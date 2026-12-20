@@ -23,6 +23,31 @@ TABLE = 0xA09FE
 TABLE_END = 0xA1C72  # first record pointed to by the table; entries are before this (UNVERIFIED bound)
 
 
+# Offsets (bytes into the frame table, = frame id of the palette entry) of the 10 sprite sets. They come from the two
+# index tables at ROM 0x80F2 / 0x8128 used by the palette loaders at 0x80D4 / 0x810A (see docs/RESEARCH.md).
+PAL_MODE = 2  # 1 = 12-word palette (0x80D4), 2 = 15-word palette (0x810A); set with --pal-mode
+SET_PALETTE_IDS = sorted([0x04, 0x118, 0x38C, 0x2B8, 0x328, 0x414, 0x4A4, 0x208, 0x98, 0x178])
+
+
+def md_color(word):
+    """Mega Drive 0BGR word (3 bits per channel) -> (r, g, b) 0..255, linear scale (approximation, D8)."""
+    r, g, b = (word >> 1) & 7, (word >> 5) & 7, (word >> 9) & 7
+    return (r * 255 // 7, g * 255 // 7, b * 255 // 7)
+
+
+def set_palette(rom, ptrs, frame_id):
+    """16-entry RGBA palette for a frame: colours 1..12 from the palette entry of the frame's set; 13..15 stay
+    magenta (unknown). Colour 0 is transparent."""
+    pid = max([i for i in SET_PALETTE_IDS if i <= frame_id] or [SET_PALETTE_IDS[0]])
+    if PAL_MODE == 2:  # the 15-word palette used by the loader at 0x810A (index table at 0x8128 = first table + 8)
+        base = ptrs[(pid + (0 if pid == 4 else 8)) // 4]
+        return [(0, 0, 0, 0)] + [md_color(u16(rom, base + 2 * k)) + (255,) for k in range(15)]
+    base = ptrs[pid // 4]
+    pal = [(0, 0, 0, 0)] + [md_color(u16(rom, base + 2 * k)) + (255,) for k in range(12)]
+    pal += [(255, 0, 255, 255)] * 3
+    return pal
+
+
 def u16(rom, a):
     return struct.unpack_from(">H", rom, a)[0]
 
@@ -91,13 +116,14 @@ def render(rom, rec, w, h):
     return pw, ph, img, pos - rec
 
 
-def write_png(path, w, h, idx, scale=1):
+def write_png(path, w, h, idx, scale=1, pal=None):
     rows = []
     for y in range(h):
         row = bytearray()
         for x in range(w):
             v = idx[y * w + x]
-            row += bytes((v * 17, v * 17, v * 17, 0 if v == 0 else 255)) * scale
+            rgba = pal[v] if pal else (v * 17, v * 17, v * 17, 0 if v == 0 else 255)
+            row += bytes(rgba) * scale
         rows += [b"\x00" + bytes(row)] * scale
 
     def chunk(t, d):
@@ -116,8 +142,12 @@ def main():
     ap.add_argument("--out", default="assets_generated/sprites")
     ap.add_argument("--max", type=int, default=0)
     ap.add_argument("--scale", type=int, default=2)
+    ap.add_argument("--pal-mode", type=int, choices=(1, 2), default=2)
+    ap.add_argument("--gray", action="store_true", help="grayscale instead of the set palettes")
     ap.add_argument("--sheet", type=int, default=0, help="also write a contact sheet of the N widest frames")
     a = ap.parse_args()
+    global PAL_MODE
+    PAL_MODE = a.pal_mode
     rom = open(a.rom, "rb").read()
     os.makedirs(a.out, exist_ok=True)
 
@@ -147,7 +177,8 @@ def main():
             skipped += 1
             continue
         pw, ph, img, _ = res
-        write_png(os.path.join(a.out, f"frame_{4 * i:04x}_{pw}x{ph}.png"), pw, ph, img, a.scale)
+        pal = None if a.gray else set_palette(rom, ptrs, 4 * i)
+        write_png(os.path.join(a.out, f"frame_{4 * i:04x}_{pw}x{ph}.png"), pw, ph, img, a.scale, pal)
         frames.append((pw, ph, img, 4 * i))
         done += 1
         if a.max and done >= a.max:
@@ -160,12 +191,17 @@ def main():
         rows_n = (len(pick) + cols - 1) // cols
         W, H = cols * cell_w, rows_n * cell_h
         sheet = [0] * (W * H)
-        for k, (pw, ph, img, _) in enumerate(pick):
+        # colour sheet: every cell is converted to RGBA individually (cells may use different set palettes)
+        rgba = [(0, 0, 0, 0)] * (W * H)
+        for k, (pw, ph, img, fid) in enumerate(pick):
+            pal = None if a.gray else set_palette(rom, ptrs, fid)
             ox, oy = (k % cols) * cell_w + 2, (k // cols) * cell_h + 2
             for y in range(ph):
                 for x in range(pw):
-                    sheet[(oy + y) * W + ox + x] = img[y * pw + x]
-        write_png(os.path.join(a.out, "_sheet_widest.png"), W, H, sheet, 2)
+                    v = img[y * pw + x]
+                    rgba[(oy + y) * W + ox + x] = pal[v] if pal else (v * 17, v * 17, v * 17, 0 if v == 0 else 255)
+        flat = list(range(len(rgba)))
+        write_png(os.path.join(a.out, "_sheet_widest.png"), W, H, flat, 2, rgba)
     print(f"table entries: {n_entries}, unique records: {len(uniq)}, extracted: {done}, skipped: {skipped}")
     return 0
 

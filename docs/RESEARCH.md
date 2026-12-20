@@ -261,3 +261,33 @@ The streamed path appends `(tile count, ROM pointer)` to the DMA queue and advan
 **Palette:** an object's palette line is object byte `+0x11` (0-3) and the colours live in the RAM palette buffer
 (uploaded by `0x970`); which ROM palette block is loaded for which frame is NOT yet known, so the extractor writes
 grayscale (index x 17) PNGs. Transparent index = 0.
+
+## Palettes (2026-12-21)
+
+**Format (VERIFIED by reading and by the rendered result):** 16-bit words `0000BBB0GGG0RRR0` (`0BGR`, 3 bits per channel in bits
+1-3 / 5-7 / 9-11, so only even nibble values occur). Index 0 of every line is transparent for sprites and tiles.
+
+**RAM palette buffers:** `0xFFFF4E58` (64 words = 4 lines x 16; uploaded to CRAM by `0x970` every frame) and a second 64-word
+buffer at `0xFFFF4ED8` (used by fades: `0x289A` copies the first into the second; `0x1C85E` manipulates entries - role
+UNVERIFIED). Line 1 = `0xFFFF4E78`, line 2 = `0xFFFF4E98`, line 3 = `0xFFFF4EB8`.
+
+**Palettes live in the same pointer table as the sprite frames (`0xA09FE`).** Loaders `0x80D4`, `0x810A`, `0x8148` take an id
+from small index tables in ROM and copy words from that table entry into line 3 of the RAM buffer (from `0xFFFF4EBA`):
+- `0x80D4`: **12 words** (colours 1-12); index table at ROM `0x80F2` = `04 118 38C 2B8 328 414 4A4 208 98 178` (10 entries).
+- `0x810A`: **15 words** (colours 1-15); index table at `0x8128` = same list + 8 (except the first, `04`).
+- `0x8148`: 3 words into `0xFFFF4EC2`, index from a table at `0x8162` selected by word `0xFFFFFC46`.
+The 10 entries are frame-table offsets of the palette of each of **10 sprite sets** (UNVERIFIED reading: the 10 transformations
+/ forms). The frames of a set follow its palette entry (a frame belongs to the set of the nearest palette id below it).
+Callers: `0x7D54`, `0x7D76`, `0x7DF6`, `0x7DFA`, `0xBC68`.
+Other palette sources seen: block copies in `0x1C4B2` (51 words from PC-relative data), `0x1C820` (16 words), `0x6CCA` (all 64 words from a
+RAM copy at `0xFFFF7D8E`), `0x6122` (pointer from the resource index entry at `0x7B0C8`), 30-byte palette blocks (15 words) in
+`0x7B684..0x7B8CC` referenced by the resource index at `0x7B040` (entries 5-22). Which of these the levels use is NOT yet known.
+
+**Resource index at ROM `0x7B040`** (long per entry, entry n at `0x7B040 + 4n`): entry 0 = level map table; 1-4 = `0x9784A`,
+`0x97B2C`, `0x97E0E`, `0x980F0` (0x2E2 apart; UNVERIFIED: tile/block data); 5.. = palette-sized blocks; `0x7B0AC...` DMA blocks; further
+entries at `0x7B000-0x7B03F` (negative side) are other tables (e.g. `0x7B104`, `0x7B130`, `0x7B168`, `0x7B194`).
+
+**Extractor result:** with the 15-word palette (`--pal-mode 2`, default) the 301 frames render with natural colours and
+coherent auras/effects (fire, lightning). With the 12-word palette colours 13-15 are missing (auras look magenta) and the costumes
+look different (e.g. teal vs red clothes on the axe/mask character) - so the two palettes are alternatives (UNVERIFIED which is the
+normal one; maybe a damaged/alternate state). Colour conversion is linear (D8 assumption).

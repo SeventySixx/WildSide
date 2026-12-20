@@ -84,3 +84,6 @@ Only ~15–20 s per run. Never paste long disassembly listings into docs (ROM-de
 `python -I tools/extract_sprites.py "<rom>" --out assets_generated/sprites [--sheet N] [--max N] [--scale K]`
 Writes grayscale PNGs of the streamed sprite frames (about 300) and optionally `_sheet_widest.png`. Output is ROM-derived:
 it goes under `assets_generated/` (git-ignored). Pure standard library (no Pillow). Also `Deref.java <table> <byte index> <n words>`.
+
+`extract_sprites.py` now colours frames with the set palettes: `--pal-mode 2` (default, 15 words) or `1` (12 words), `--gray` for
+grayscale. Other Ghidra helpers: `Back.java <addr> <before> <after>` (context around an address).
