@@ -67,3 +67,14 @@ Run: `powershell -File tools/ghidra_run.ps1 -Script Dis.java -ScriptArgs "5aa 12
 `-Raw "-postScript Dis.java 5aa 20 -postScript Xref.java fffff80a"`. Output is also saved to `scratch/ghidra_last.txt`
 (git-ignored). Work-RAM addresses must be given sign-extended (`fffff80a`, not `ff80a`).
 Only ~15–20 s per run. Never paste long disassembly listings into docs (ROM-derived): describe in words + addresses.
+
+## Ghidra traps found while analysing (read before searching)
+- **Two RAM blocks:** the loader maps work RAM both at `0x00FF0000-0x00FFFFFF` and at `0xFFFF0000-0xFFFFFFFF`. Short
+  absolute accesses (`(0xfffff80a).w`) land in the second; long absolute ones (`0xFF4E58`) in the first. Run `Xref` on
+  BOTH forms (`fffff80a` and `00fff80a`), otherwise accesses are missed. (So far no instruction used the long form for
+  the variables checked.)
+- **cmd.exe special characters in script args:** `|`, `)` and `&` break `ghidra_run.ps1` (the .bat re-parses them).
+  Write regexes without them (use `.` for `)` and character classes instead of alternation).
+- `Grep.java <regex> [max]` prints instructions whose text matches; instruction text uses Ghidra's format
+  (`lea (-0x7a8).w,A4`, `move.w #0x4,(0xfffff820).w`), so write patterns accordingly.
+- Indirectly written variables (struct copied through a base register) show only READ xrefs; search for the copy loop instead.

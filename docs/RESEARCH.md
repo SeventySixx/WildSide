@@ -172,3 +172,22 @@ x-offset words (+4 / +6) chosen by the flip flag. Continues at `0x129E`/`0x132A`
 
 **Corrections to earlier notes:** the "VSRAM + DMA" routine is the scroll updater, not a generic DMA. Camera
 variables are widely used (about 80 readers of `0xFFFFF820`), so camera logic is spread across the whole game.
+
+## Level/background engine at 0x30000+ (first look, 2026-12-20)
+Tags as before. Data values below were read from the ROM with Ghidra; only addresses are recorded here.
+
+- **Level index** is the word at `0xFFFFFC44`. `0x307D8` uses it to select the background layer map: a long stored in ROM
+  at `0x4033E` (= `0x0004043E`) points to a byte table (one byte per level), whose value x4 indexes a table of pointers
+  reached through the long stored at ROM `0x7B040` (= `0x0007B1EC`; the words that follow at `0x7B044...` are
+  `0x9784A, 0x97B2C, 0x97E0E, 0x980F0, 0x7B684, 0x7B6A2, 0x7B6C0`, i.e. ROM pointers — exact table boundaries NOT yet
+  determined). VERIFIED chain of reads; the meaning "one map per level" is an interpretation.
+- The selected map is a **byte array, one byte per column of tiles along X (0xFF terminates)**. Each byte selects a column
+  description via a RAM table at `0xFFFF7392` (+4 word = a width/position value) and a 256-entry word lookup table in ROM
+  at `0x309B8` that converts bytes into VDP nametable words (UNVERIFIED for the exact meaning).
+- `0x307D8` writes tile rows to VDP address `0xE000 + ...` (nametable with 64-column rows, writes 41 entries per row;
+  DECODED). With the init code that set VDP register 4, this is the **background plane B nametable at VRAM 0xE000**.
+- `0x3043C`: maintains 19 8-byte descriptors at RAM `0xFFFF7392` (2 + 17 bands: previous/current scroll positions) and
+  calls `0x304B4` when a band crosses an 8-pixel column. This is the parallax band bookkeeping.
+- **Level size/limit variables** `0xFFFFF8A0..F8AC` are only ever READ (comparisons with camera positions, e.g. against
+  `0xE0` and `0x1C` in the scroll code). They are written indirectly (block copy via a base register); the writer has
+  NOT been found yet. Foreground layer (plane A) and the collision/block map have NOT been located yet.
