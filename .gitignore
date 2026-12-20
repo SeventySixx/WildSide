@@ -24,3 +24,6 @@ CMakeUserPresets.json
 # Scratch
 *.ppm
 *.tmp
+
+# Local scratch (scripts/output of ad-hoc analysis; may contain ROM-derived data)
+/scratch/
