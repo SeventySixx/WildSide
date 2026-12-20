@@ -3,7 +3,6 @@
 #        (several scripts: -Script "Dis.java 5aa 20 -postScript Xref.java fffff80a" is NOT supported; run twice or
 #         pass the raw tail via -Raw)
 # Output goes to WildSide/scratch/ghidra_last.txt (git-ignored; may contain ROM-derived data).
-# Needs the standing authorisation recorded in CLAUDE.md (Ghidra + JDK under <TOOLS_DIR>).
 param(
     [string]$Script = "Entry.java",
     [string]$ScriptArgs = "",
