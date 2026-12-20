@@ -31,6 +31,10 @@ assets are extracted from it locally.
    structuring whatever the work needs (new folders, scripts, local tool copies, scratch data in git-ignored `WildSide/scratch/`).
    If the work needs files that live outside (tools such as Ghidra, the JDK, SDL3, compilers), tell the user which ones and let the
    user decide: grant that one operation, or authorise copying them into the project folder.
+   **Standing exception (granted by the user 2026-12-21, permanent):** the Claude Code memory folder
+   `<USER_HOME>\.claude\projects\<this project>\memory\` may be read and written freely.
+   **Toolchain:** the user authorised, for that one operation only, copying Ghidra, the JDK, llvm-mingw, SDL3, CMake and Ninja into
+   `<PROJECT_ROOT>\toolchain\`. Use only the copies there (see docs/TOOLS.md); never go back to the originals.
 
 ## Before you start a session
 Read, in this order: `docs/HANDOVER.md`, `docs/PROGRESS.md`, `docs/MISTAKES.md`, `docs/TOOLS.md`.
@@ -42,6 +46,7 @@ Read, in this order: `docs/HANDOVER.md`, `docs/PROGRESS.md`, `docs/MISTAKES.md`,
 - Propose (do not silently install) tools/MCP servers that would help; the user decides.
 
 ## Build & test (Windows, this machine)
+Always first: `. tools\toolchain.ps1` (PowerShell) - puts ONLY the copies in `..\toolchain\` on PATH and redirects temp/AppData/user.home into `scratch\`.
 ```
 cmake --preset local-win          # uses CMakeUserPresets.json (git-ignored, machine-specific)
 cmake --build --preset local-win

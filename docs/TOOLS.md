@@ -87,3 +87,18 @@ it goes under `assets_generated/` (git-ignored). Pure standard library (no Pillo
 
 `extract_sprites.py` now colours frames with the set palettes: `--pal-mode 2` (default, 15 words) or `1` (12 words), `--gray` for
 grayscale. Other Ghidra helpers: `Back.java <addr> <before> <after>` (context around an address).
+
+## Local toolchain (since 2026-12-21; boundary rule 8)
+Copied once (user-authorised) into `<PROJECT_ROOT>\toolchain\` (sibling of `WildSide\`, not in git; ~2 GB):
+`ghidra` (12.2 with the rebuilt Mega Drive loader inside `Ghidra\Extensions`), `jdk` (25), `llvm-mingw` (clang 23.1.6), `SDL3` (3.4.22),
+`cmake` (4.4.4), `ninja`. The one-off copy script is `scratch/copy_toolchain.ps1` (log: `scratch/copy_log.txt`).
+- `. tools\toolchain.ps1` sets PATH = toolchain bins + Windows system folders only, `JAVA_HOME`, `GHIDRA_INSTALL_DIR`, and redirects
+  `TEMP/TMP`, `USERPROFILE`, `APPDATA`, `LOCALAPPDATA` and Java `user.home` into `WildSide\scratch\` so nothing is written outside.
+  VERIFIED: Ghidra's cache landed in `scratch\home\AppData\Local\ghidra`. (I did not inspect the real `%APPDATA%` to prove nothing
+  else was written there before the redirect existed.)
+- `tools/ghidra_run.ps1` sources it automatically. `CMakeUserPresets.json` uses `${sourceDir}/../toolchain/...` paths.
+- Verified after the move: fresh `cmake --preset local-win` + build + `ctest` (1/1) + game replay hash `69dd715514759f22`
+  (identical to before the move); `CMakeCache.txt` contains no `<TOOLS_DIR>`, `<TOOLS_DIR>` or WinGet paths.
+- The originals (`<TOOLS_DIR>\...`, `<TOOLS_DIR>\...`, WinGet packages) and the earlier download folder `<TOOLS_DIR>\_downloads` are untouched
+  and no longer used; deleting them is the user's call (outside the project folder).
+- The in-project Ghidra copy is a clone of the user's install: do not update it in place without telling the user.
