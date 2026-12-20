@@ -50,3 +50,12 @@ analyzeHeadless.bat <projdir> <ProjName> -process <file> -noanalysis -readOnly -
 - From bash, `.bat` + quoted spaces fails: call it from PowerShell (`Start-Process` with redirected output and a
   `WaitForExit(timeout)` so a hang cannot block the session).
 - A Ghidra project made from the ROM is ROM-derived: keep it outside the repo.
+
+## The persistent Ghidra project
+Location: `<PROJECT_ROOT>\ghidra\` (outside the repo; ROM-derived, never commit). Created with:
+```
+analyzeHeadless.bat "<proj dir>" KidChameleon -import "<rom>" -processor 68000:BE:32:default
+```
+(took < 90 s). Open it in the Ghidra GUI (`ghidraRun.bat`, File > Open Project) or query headless with
+`-process "Kid Chameleon USA - Europe.md" -noanalysis -readOnly -postScript X.java`. Use `-readOnly` for
+queries so analysis data is not modified; close the GUI before running headless (project lock).
