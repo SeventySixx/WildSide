@@ -181,7 +181,7 @@ Tags as before. Data values below were read from the ROM with Ghidra; only addre
   reached through the long stored at ROM `0x7B040` (= `0x0007B1EC`; the words that follow at `0x7B044...` are
   `0x9784A, 0x97B2C, 0x97E0E, 0x980F0, 0x7B684, 0x7B6A2, 0x7B6C0`, i.e. ROM pointers — exact table boundaries NOT yet
   determined). VERIFIED chain of reads; the meaning "one map per level" is an interpretation.
-- The selected map is a **byte array, one byte per column of tiles along X (0xFF terminates)**. Each byte selects a column
+- The selected map is a **byte array (0xFF terminates)**. [CORRECTED 2026-12-20: it is indexed by the camera Y divided by 32, not by X - see below.] Each byte selects a column
   description via a RAM table at `0xFFFF7392` (+4 word = a width/position value) and a 256-entry word lookup table in ROM
   at `0x309B8` that converts bytes into VDP nametable words (UNVERIFIED for the exact meaning).
 - `0x307D8` writes tile rows to VDP address `0xE000 + ...` (nametable with 64-column rows, writes 41 entries per row;
@@ -191,3 +191,39 @@ Tags as before. Data values below were read from the ROM with Ghidra; only addre
 - **Level size/limit variables** `0xFFFFF8A0..F8AC` are only ever READ (comparisons with camera positions, e.g. against
   `0xE0` and `0x1C` in the scroll code). They are written indirectly (block copy via a base register); the writer has
   NOT been found yet. Foreground layer (plane A) and the collision/block map have NOT been located yet.
+
+## Level tables, background maps, graphics loading, RNG (2026-12-20, second pass)
+
+**Level index chain (VERIFIED reads):** word `0xFFFFFC44` = level number (values seen compared up to `0x33`, so >= 52
+levels, UNVERIFIED count). `byte = table[0x4043E + level]` (values up to
+`0x74` seen, several levels share a value). That byte x4 indexes the pointer table whose base is stored at ROM `0x7B040`
+(= `0x7B1EC`; entries seen: `0x9FB08, 0x9FB3A, 0x9FBA4, 0x9FBC8, 0x9F9F2, 0x9FA16, 0xA048E, ...`; `0xA048E` repeats, probably
+an empty/default map). A second routine (`0x2366`) turns the same byte into a signed word from a table at `0x43A6`, adds `0x2BB6`
+and stores the result in `0xFFFFFA88` (purpose UNVERIFIED).
+
+**Background maps are tiny and uncompressed (VERIFIED by dumping one at 0x9FB08):** a byte array indexed by
+`cameraY >> 5` (one byte per 32 pixel row), values like `0x10, 0x30, 0x40, 0x50, 0x60` (multiples of 8 = offsets into the 19
+descriptors x 8 bytes at RAM `0xFFFF7392`, i.e. **which parallax band is shown at that height**), terminated by `0xFF`.
+`0x30744` and `0x307D8` both walk it. So plane B is built from horizontal parallax bands selected per height; the real
+tile graphics of the bands are elsewhere (not yet located).
+
+**Graphics loading is DMA from ROM, uncompressed, at least for sprites (VERIFIED code, DECODED values):**
+- The queue at RAM `0xFF0500` (processed by `0xA5C`): entries are a word tile count (0 ends the list) followed by a long
+  source address; the loader sets the DMA length to count x 16 words, source = that address, and destinations are
+  consecutive in VRAM starting at `0xC4A0`. The queue is filled by the per-object draw pass (`0x1492` -> `0x11B6`), i.e.
+  **each visible sprite requests its own tiles every frame** (tile streaming; typical for this hardware).
+- `0x5D4A`/`0x5DA6`: single DMA of a block whose pointer is read from a table based at ROM `0x7B0AC` (index in A0).
+- No `roxl`, `roxr` or `addx` instruction exists anywhere in the analysed code, so a classic bit-stream decompressor is
+  unlikely; other schemes (byte RLE) not yet searched for. Whether background/foreground tiles and level layouts
+  are compressed is still OPEN.
+
+**Sprite frame definition (partly decoded):** table of longs at ROM `0xA09FE` indexed by the frame id (first entry 0, then
+`0xA1C72, 0xA1C72, 0xA23CC, 0xA2552, ...`, records of ~0x186 bytes). The draw code reads: a word that is added to the tile
+base, two x-extent words (+4 / +6) selected by the flip flag, then two signed bytes (x and y offset), then width and height in
+pixels (multiples of 8). The frame is cut into hardware sprites: 32-pixel-wide columns/rows first (size code 0xF = 4x4 tiles),
+remainders with smaller size codes, each emitted by `0x13C0`. Per-piece tile addresses and the exact record layout are
+NOT yet decoded.
+
+**Random numbers (VERIFIED code):** stubs `0x21C` (init), `0x220` (byte), `0x224` (word), `0x228` (long). It is a lagged
+subtractive generator over a 55-byte circular state in RAM (`byte[i] -= byte[i + 31 mod 55]`, then returns it); init
+copies 55 bytes from ROM `0x9C6`. Deterministic, trivially portable; needed for exact replay compatibility.

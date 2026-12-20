@@ -78,3 +78,4 @@ Only ~15–20 s per run. Never paste long disassembly listings into docs (ROM-de
 - `Grep.java <regex> [max]` prints instructions whose text matches; instruction text uses Ghidra's format
   (`lea (-0x7a8).w,A4`, `move.w #0x4,(0xfffff820).w`), so write patterns accordingly.
 - Indirectly written variables (struct copied through a base register) show only READ xrefs; search for the copy loop instead.
+- `Func.java <hex addrs>`: containing function + callers. `Grep.java` found **0** `roxl/roxr/addx` in the code (no bit-stream decompressor).
