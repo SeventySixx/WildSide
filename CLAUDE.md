@@ -31,6 +31,10 @@ assets are extracted from it locally.
    tool output in a git-ignored folder inside the project (e.g. `WildSide/scratch/`, never committed).
    If a task needs an outside location (running Ghidra, building against SDL3, installing a tool), ask before
    starting and say exactly what will be touched.
+   **Standing authorisations (granted by the user 2026-12-20, scope = ROM study only):** run/read Ghidra
+   (`<TOOLS_DIR>\ghidra_12.2_PUBLIC`) and the JDK (`<TOOLS_DIR>\jdk-25`), and let them write their own cache/settings
+   in the user profile (`%APPDATA%\ghidra`, Java temp). Anything else outside the project folder (e.g.
+   `<TOOLS_DIR>\SDL3` for builds, new downloads) still needs a fresh yes.
 
 ## Before you start a session
 Read, in this order: `docs/HANDOVER.md`, `docs/PROGRESS.md`, `docs/MISTAKES.md`, `docs/TOOLS.md`.
