@@ -24,6 +24,13 @@ assets are extracted from it locally.
 6. Simulation stays deterministic: fixed timestep, integer/fixed-point only, no floats, no wall-clock,
    no unordered iteration, no `rand()`.
 7. `sim` must never include render/platform/SDL headers. Only `platform` includes SDL.
+8. **Stay inside `<PROJECT_ROOT>\`** (repo `WildSide\`, `resources\`, `ghidra\` and any new
+   subfolder). Do not read, write, create, copy, install, delete or execute anything located outside it without asking the
+   user FIRST. An authorisation is valid ONLY for the specific request it was given for: it never carries over to later
+   requests, to other paths or to other operations; ask again every time. Inside the folder the user allows freely
+   structuring whatever the work needs (new folders, scripts, local tool copies, scratch data in git-ignored `WildSide/scratch/`).
+   If the work needs files that live outside (tools such as Ghidra, the JDK, SDL3, compilers), tell the user which ones and let the
+   user decide: grant that one operation, or authorise copying them into the project folder.
 
 ## Before you start a session
 Read, in this order: `docs/HANDOVER.md`, `docs/PROGRESS.md`, `docs/MISTAKES.md`, `docs/TOOLS.md`.
