@@ -59,3 +59,11 @@ analyzeHeadless.bat "<proj dir>" KidChameleon -import "<rom>" -processor 68000:B
 (took < 90 s). Open it in the Ghidra GUI (`ghidraRun.bat`, File > Open Project) or query headless with
 `-process "Kid Chameleon USA - Europe.md" -noanalysis -readOnly -postScript X.java`. Use `-readOnly` for
 queries so analysis data is not modified; close the GUI before running headless (project lock).
+
+## Reusable Ghidra scripts (tools/ghidra_scripts, tools/ghidra_run.ps1)
+`Entry.java` (vectors, header, reset/H-int/V-int code), `Dis.java <hex addr> <n>` (linear disassembly),
+`Xref.java <hex addrs...>` (all references), `Words.java <hex addr> <n words>` (big-endian dump).
+Run: `powershell -File tools/ghidra_run.ps1 -Script Dis.java -ScriptArgs "5aa 120"`. Several scripts in one run:
+`-Raw "-postScript Dis.java 5aa 20 -postScript Xref.java fffff80a"`. Output is also saved to `scratch/ghidra_last.txt`
+(git-ignored). Work-RAM addresses must be given sign-extended (`fffff80a`, not `ff80a`).
+Only ~15–20 s per run. Never paste long disassembly listings into docs (ROM-derived): describe in words + addresses.
