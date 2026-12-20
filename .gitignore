@@ -1,0 +1,26 @@
+# Build output
+/build/
+/out/
+CMakeUserPresets.json
+
+# IDE
+.idea/
+.vs/
+*.user
+
+# NEVER commit anything derived from the original ROM
+/assets_generated/
+/rom/
+*.md.rom
+*.gen
+*.smd
+*.bin
+*.68k
+*.z80
+# Kid Chameleon dump uses the .md extension in this setup; docs are the only
+# .md files and live in known places, so ROM-like dumps are blocked by size
+# check in tools/check_no_rom.py (see docs/TOOLS.md).
+
+# Scratch
+*.ppm
+*.tmp

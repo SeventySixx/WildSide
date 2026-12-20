@@ -1,0 +1,54 @@
+// Software indexed-colour framebuffer. Each pixel is an index into a 64-entry palette
+// (4 lines x 16 colours, the same layout idea as the original console, but not emulating it).
+#pragma once
+
+#include <array>
+#include <cstdint>
+#include <vector>
+
+namespace ws {
+
+inline constexpr int kDefaultWidth = 320;
+inline constexpr int kDefaultHeight = 224;
+inline constexpr int kPaletteSize = 64;
+
+struct Rgb {
+    uint8_t r = 0, g = 0, b = 0;
+};
+
+struct Palette {
+    std::array<Rgb, kPaletteSize> colors{};
+
+    // Sets a colour from 3-bit-per-channel components (0..7), scaled linearly to 8 bits.
+    // NOTE: the real console's DAC output levels are not exactly linear; this is an
+    // approximation chosen for simplicity (see docs/DECISIONS.md).
+    void set_3bit(int index, int r3, int g3, int b3);
+};
+
+class Framebuffer {
+public:
+    explicit Framebuffer(int w = kDefaultWidth, int h = kDefaultHeight)
+        : w_(w), h_(h), pix_(static_cast<size_t>(w) * static_cast<size_t>(h), 0) {}
+
+    int width() const { return w_; }
+    int height() const { return h_; }
+    const std::vector<uint8_t>& pixels() const { return pix_; }
+
+    void clear(uint8_t index) { pix_.assign(pix_.size(), index); }
+    // Clipped. Out-of-bounds writes are ignored.
+    void set_pixel(int x, int y, uint8_t index) {
+        if (x < 0 || y < 0 || x >= w_ || y >= h_) return;
+        pix_[static_cast<size_t>(y) * static_cast<size_t>(w_) + static_cast<size_t>(x)] = index;
+    }
+    void fill_rect(int x, int y, int w, int h, uint8_t index);
+
+    // Converts to tightly packed RGBA bytes (R,G,B,A order in memory); out has w*h*4 bytes.
+    void to_rgba(const Palette& pal, uint8_t* out) const;
+    uint64_t hash() const;
+
+private:
+    int w_, h_;
+    std::vector<uint8_t> pix_;
+};
+
+}  // namespace ws

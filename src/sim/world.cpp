@@ -1,0 +1,76 @@
+#include "sim/world.hpp"
+
+#include "core/hash.hpp"
+
+namespace ws {
+
+namespace {
+constexpr Fixed kAccel = fx_ratio(3, 16);
+constexpr Fixed kFriction = fx_ratio(2, 16);
+constexpr Fixed kMaxSpeed = Fixed::from_int(3);
+constexpr Fixed kGravity = fx_ratio(3, 16);
+constexpr Fixed kJumpSpeed = fx_ratio(-37, 8);  // -4.625 px/frame
+constexpr Fixed kMaxFall = Fixed::from_int(6);
+constexpr int kViewWidth = 320;
+}  // namespace
+
+void world_init(World& w) {
+    w = World{};
+    w.y = Fixed::from_int(World::kGroundY);
+    w.on_ground = true;
+}
+
+void world_step(World& w, Input in) {
+    const bool left = in.pressed(kBtnLeft);
+    const bool right = in.pressed(kBtnRight);
+    if (left != right) {
+        w.vx += right ? kAccel : -kAccel;
+    } else if (w.vx > Fixed{}) {
+        w.vx = w.vx > kFriction ? w.vx - kFriction : Fixed{};
+    } else if (w.vx < Fixed{}) {
+        w.vx = w.vx < -kFriction ? w.vx + kFriction : Fixed{};
+    }
+    w.vx = fx_clamp(w.vx, -kMaxSpeed, kMaxSpeed);
+
+    const bool jump = in.pressed(kBtnJump);
+    if (jump && !w.prev_jump && w.on_ground) {
+        w.vy = kJumpSpeed;
+        w.on_ground = false;
+    }
+    w.prev_jump = jump;
+
+    if (!w.on_ground) {
+        w.vy = fx_clamp(w.vy + kGravity, -kMaxFall, kMaxFall);
+    }
+
+    w.x += w.vx;
+    w.y += w.vy;
+    w.x = fx_clamp(w.x, Fixed::from_int(8), Fixed::from_int(World::kLevelWidth - 8));
+    if (w.y >= Fixed::from_int(World::kGroundY)) {
+        w.y = Fixed::from_int(World::kGroundY);
+        w.vy = Fixed{};
+        w.on_ground = true;
+    }
+
+    const Fixed target = w.x - Fixed::from_int(kViewWidth / 2);
+    w.camera_x = fx_clamp(target, Fixed{}, Fixed::from_int(World::kLevelWidth - kViewWidth));
+
+    w.rng.next();
+    ++w.frame;
+}
+
+uint64_t world_hash(const World& w) {
+    Hasher h;
+    h.add_u32(w.frame);
+    h.add_u32(static_cast<uint32_t>(w.x.raw));
+    h.add_u32(static_cast<uint32_t>(w.y.raw));
+    h.add_u32(static_cast<uint32_t>(w.vx.raw));
+    h.add_u32(static_cast<uint32_t>(w.vy.raw));
+    h.add_u32(static_cast<uint32_t>(w.camera_x.raw));
+    h.add_u32(w.on_ground ? 1u : 0u);
+    h.add_u32(w.prev_jump ? 1u : 0u);
+    h.add_u32(w.rng.state);
+    return h.value();
+}
+
+}  // namespace ws

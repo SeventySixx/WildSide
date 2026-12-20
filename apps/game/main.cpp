@@ -1,0 +1,29 @@
+#include <cstdlib>
+#include <cstring>
+#include <cstdio>
+
+#include "platform/sdl_app.hpp"
+
+int main(int argc, char** argv) {
+    ws::AppOptions opts;
+    for (int i = 1; i < argc; ++i) {
+        if (!std::strcmp(argv[i], "--frames") && i + 1 < argc) {
+            opts.max_frames = static_cast<unsigned>(std::atoi(argv[++i]));
+        } else if (!std::strcmp(argv[i], "--scale") && i + 1 < argc) {
+            opts.scale = std::atoi(argv[++i]);
+        } else if (!std::strcmp(argv[i], "--dump") && i + 1 < argc) {
+            opts.dump_ppm = argv[++i];
+        } else if (!std::strcmp(argv[i], "--replay")) {
+            opts.use_test_replay = true;
+        } else if (!std::strcmp(argv[i], "--fullscreen")) {
+            opts.fullscreen = true;
+        } else {
+            std::fprintf(stderr,
+                         "Usage: wildside [--scale N] [--fullscreen] [--frames N] [--replay] "
+                         "[--dump file.ppm]\n");
+            return 2;
+        }
+    }
+    if (opts.scale < 1) opts.scale = 1;
+    return ws::run_app(opts);
+}

@@ -1,0 +1,57 @@
+cmake_minimum_required(VERSION 3.21)
+project(WildSide VERSION 0.1.0 LANGUAGES CXX)
+
+set(CMAKE_CXX_STANDARD 20)
+set(CMAKE_CXX_STANDARD_REQUIRED ON)
+set(CMAKE_CXX_EXTENSIONS OFF)
+set(CMAKE_EXPORT_COMPILE_COMMANDS ON)
+
+option(WILDSIDE_BUILD_GAME "Build the SDL3 game executable" ON)
+option(WILDSIDE_BUILD_TESTS "Build the regression tests" ON)
+
+function(wildside_warnings target)
+    if(MSVC)
+        target_compile_options(${target} PRIVATE /W4)
+    else()
+        target_compile_options(${target} PRIVATE -Wall -Wextra -Wpedantic -Wconversion -Wshadow)
+    endif()
+endfunction()
+
+# core: header-only, no dependencies (fixed-point, RNG, hashing).
+add_library(ws_core INTERFACE)
+target_include_directories(ws_core INTERFACE src)
+target_compile_features(ws_core INTERFACE cxx_std_20)
+
+# sim: deterministic simulation. Must never depend on render/platform/SDL.
+add_library(ws_sim STATIC src/sim/world.cpp src/sim/replay.cpp)
+target_link_libraries(ws_sim PUBLIC ws_core)
+wildside_warnings(ws_sim)
+
+# render: software indexed-colour renderer. No SDL.
+add_library(ws_render STATIC src/render/framebuffer.cpp src/render/placeholder.cpp
+                             src/render/scene.cpp)
+target_link_libraries(ws_render PUBLIC ws_core ws_sim)
+wildside_warnings(ws_render)
+
+if(WILDSIDE_BUILD_GAME)
+    find_package(SDL3 REQUIRED CONFIG)
+    add_library(ws_platform STATIC src/platform/sdl_app.cpp)
+    target_link_libraries(ws_platform PUBLIC ws_core ws_sim ws_render SDL3::SDL3)
+    wildside_warnings(ws_platform)
+
+    add_executable(wildside apps/game/main.cpp)
+    target_link_libraries(wildside PRIVATE ws_platform)
+    wildside_warnings(wildside)
+    add_custom_command(TARGET wildside POST_BUILD
+        COMMAND ${CMAKE_COMMAND} -E copy_if_different $<TARGET_RUNTIME_DLLS:wildside>
+                $<TARGET_FILE_DIR:wildside>
+        COMMAND_EXPAND_LISTS)
+endif()
+
+if(WILDSIDE_BUILD_TESTS)
+    enable_testing()
+    add_executable(ws_tests tests/test_main.cpp)
+    target_link_libraries(ws_tests PRIVATE ws_core ws_sim ws_render)
+    wildside_warnings(ws_tests)
+    add_test(NAME ws_tests COMMAND ws_tests)
+endif()

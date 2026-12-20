@@ -1,0 +1,34 @@
+// Milestone-0 simulation: a placeholder player on flat ground with a scrolling camera.
+// It exists to exercise the fixed timestep, fixed-point maths, RNG and replay machinery.
+#pragma once
+
+#include <cstdint>
+
+#include "core/fixed.hpp"
+#include "core/rng.hpp"
+#include "sim/input.hpp"
+
+namespace ws {
+
+inline constexpr int kSimHz = 60;  // fixed timestep rate
+
+struct World {
+    uint32_t frame = 0;
+    Fixed x = Fixed::from_int(32);  // horizontal centre of the player
+    Fixed y = Fixed::from_int(0);   // feet position, set to ground on first step
+    Fixed vx{};
+    Fixed vy{};
+    bool on_ground = false;
+    bool prev_jump = false;
+    Fixed camera_x{};
+    Rng rng{};
+
+    static constexpr int kGroundY = 160;  // pixel row of the ground surface
+    static constexpr int kLevelWidth = 1024;  // pixels
+};
+
+void world_init(World& w);
+void world_step(World& w, Input in);
+uint64_t world_hash(const World& w);
+
+}  // namespace ws

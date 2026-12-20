@@ -1,0 +1,20 @@
+# Decisions
+
+Format: ID — decision — why — status.
+
+- **D1** — Functional reimplementation in C++20; no emulation of 68000/Z80/VDP/YM2612/SN76489 unless an
+  isolated compatibility component is justified in writing. — User requirement. — Approved.
+- **D2** — Module split core/sim/render/platform (+ later data/audio/game), static libraries, `sim`
+  independent from render/SDL. — Testability and determinism. — Approved 2026-12-20.
+- **D3** — Fixed 60 Hz timestep, 16.16 fixed-point, xorshift32 RNG, FNV-1a state hashing; golden hashes
+  as regression oracle. — Determinism. — Approved.
+- **D4** — Indexed 8-bit framebuffer (64-colour palette = 4×16) rendered in software, uploaded as RGBA
+  texture; default 320×224, configurable; SDL integer-scale presentation. — Pixel-perfect, palette
+  effects possible. — Approved.
+- **D5** — SDL3 is the only third-party dependency, found with `find_package(SDL3 CONFIG)`; not vendored.
+  Local paths live in git-ignored `CMakeUserPresets.json`. — Minimal deps. — Approved.
+- **D6** — Toolchain on this machine: llvm-mingw clang + Ninja. MSVC not used. — Already installed. — Approved.
+- **D7** — Tests use a tiny in-repo runner instead of a framework. — No extra dependency. — Revisit if it hurts.
+- **D8** — Palette 3-bit→8-bit conversion is linear (`v*255/7`). Real hardware levels differ slightly. —
+  Simplicity. — Assumption, UNVERIFIED; revisit in Phase 2.
+- **D9** — The ROM stays outside the repo; `tools/check_no_rom.py` + `.gitignore` guard against accidents. — Legal rule.

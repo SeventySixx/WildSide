@@ -1,0 +1,31 @@
+# Research log
+
+Convention: every claim is tagged **VERIFIED (source/method)** or **UNVERIFIED**. Nothing here has
+been verified yet against primary sources; the Mega Drive facts below are general background
+knowledge recorded at project start and must be confirmed before the engine relies on them.
+
+## Mega Drive hardware (background) — all UNVERIFIED
+- CPU Motorola 68000 ~7.67 MHz (game logic); Zilog Z80 ~3.58 MHz (typically audio driver).
+- VDP: two scroll planes (A/B) + window plane, 8×8 4bpp tiles, 4 palette lines × 16 colours
+  (colour 0 transparent), 9-bit colour, per-cell/per-line scroll, up to 80 sprites (64 in 256-px mode)
+  with per-line limits, 320×224 (NTSC) or 256×224.
+- Audio: Yamaha YM2612 (6-ch FM) + SN76489 (PSG).
+- Engine consequence (decision, not a fact about the hardware): we do not emulate these chips;
+  we model palette/tilemap/sprite concepts in software.
+
+## Kid Chameleon (reference game) — all UNVERIFIED
+- Level format, compression, physics constants, enemy AI, transformation ("mask") behaviour:
+  unknown until analysed in Ghidra / MAME debugger (Phase 5).
+
+## Local resources
+- ROM dump (user-provided, not in repo): `<PROJECT_ROOT>\resources\Kid Chameleon (USA, Europe).md`,
+  1,048,576 bytes (size VERIFIED via directory listing; content not yet inspected).
+- Ghidra 12.2: `<TOOLS_DIR>\ghidra_12.2_PUBLIC` (JDK 25 at `<TOOLS_DIR>\jdk-25`). Needs a Genesis ROM loader
+  extension — not yet chosen or verified.
+- MAME (has a 68000 debugger and genesis driver): `a local MAME install` — not yet tested.
+- Schematics folder: `a local folder of Mega Drive schematics` — not yet opened.
+
+## Open questions
+1. Which Ghidra Genesis loader works with Ghidra 12.2?
+2. Is MAME's debugger sufficient, or do we want BlastEm/Exodus for VRAM/CRAM/sprite inspection?
+3. Real VDP DAC levels (current palette scaling is a linear approximation).
