@@ -26,6 +26,6 @@ knowledge recorded at project start and must be confirmed before the engine reli
 - Schematics folder: `a local folder of Mega Drive schematics` — not yet opened.
 
 ## Open questions
-1. Which Ghidra Genesis loader works with Ghidra 12.2?
+1. ~~Which Ghidra Genesis loader works with Ghidra 12.2?~~ Answered: lab313ru/ghidra_sega_ldr, locally rebuilt.
 2. Is MAME's debugger sufficient, or do we want BlastEm/Exodus for VRAM/CRAM/sprite inspection?
 3. Real VDP DAC levels (current palette scaling is a linear approximation).

@@ -26,3 +26,27 @@ prints the actual value. Update only for intended behaviour changes.
 - CMake warns `CMAKE_C_COMPILER unused` — harmless (project is CXX only).
 - `$<TARGET_RUNTIME_DLLS>` copies `SDL3.dll` next to `wildside.exe` post-build.
 - IDE clang diagnostics are unreliable here (no compile_commands.json); trust the CMake build.
+
+## Ghidra Mega Drive loader (installed 2026-12-20)
+- Upstream: `lab313ru/ghidra_sega_ldr` (v2.3, built for Ghidra 11.0.1, **no declared licence** → never copy into this repo).
+- Upstream does not load in Ghidra 12.2 as-is (loader API changed: `load(Program, ImporterSettings)`), so it was
+  rebuilt locally with `javac` (no Gradle on this machine) after two small patches:
+  1. new `load(Program, ImporterSettings)` delegating to the old body;
+  2. `SegmentOptions`: skip the "Create Sega 32X / Sega CD segments?" Yes/No dialogs in headless mode (default No).
+     **Without this, headless import hangs forever at 0% CPU.**
+- Installed in `<TOOLS_DIR>\ghidra_12.2_PUBLIC\Ghidra\Extensions\ghidra_sega_ldr\` (`extension.properties` version=12.2).
+- Artifacts/recipe: `<TOOLS_DIR>\_downloads\ghidra_sega_ldr_build\` (README_LOCAL.txt, local_patches.diff), sources in
+  `..\ghidra_sega_ldr_src` (pristine) and `..\ghidra_sega_ldr_patched`.
+- Rebuild: `javac -d classes -cp <all jars under Ghidra/> $(find src/main/java -name '*.java')`, `jar cf lib/ghidra_sega_ldr.jar -C classes .`,
+  copy `Module.manifest` + `extension.properties` + `lib/` into `Ghidra/Extensions/ghidra_sega_ldr/`.
+
+## Headless Ghidra import (works)
+```
+analyzeHeadless.bat <projdir> <ProjName> -import <rom> -noanalysis
+analyzeHeadless.bat <projdir> <ProjName> -process <file> -noanalysis -readOnly -scriptPath <dir> -postScript X.java
+```
+- **cmd.exe breaks on `)` in paths** (the ROM is named `Kid Chameleon (USA, Europe).md`): use a copy with a simple
+  name in a scratch dir, delete it afterwards, and never keep ROM copies/Ghidra projects inside the repo.
+- From bash, `.bat` + quoted spaces fails: call it from PowerShell (`Start-Process` with redirected output and a
+  `WaitForExit(timeout)` so a hang cannot block the session).
+- A Ghidra project made from the ROM is ROM-derived: keep it outside the repo.
