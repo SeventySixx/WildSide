@@ -9,6 +9,7 @@ public class Dis extends GhidraScript {
     String[] a = getScriptArgs();
     Address ad = toAddr(Long.parseLong(a[0], 16));
     int max = Integer.parseInt(a[1]);
+    if (getInstructionAt(ad) == null) disassemble(ad);  // in-memory only (project opened read-only)
     Instruction i = getInstructionAt(ad);
     for (int n = 0; n < max && i != null; n++) {
       println(String.format("  %s  %s", i.getAddress(), i));

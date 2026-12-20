@@ -129,3 +129,46 @@ nodes with 32-bit position/velocity + animation bytecode + coroutine task". Our 
 able to express (a) fixed-point motion, (b) frame-timed animation scripts, (c) per-entity scripted behaviour with
 timers. We should decide with the user whether behaviours are reimplemented as C++ state machines or as a small
 script VM that mirrors the original opcodes.
+
+## Animation VM, sprite drawing, camera, scrolling (found 2026-12-20)
+
+**Animation bytecode: only 3 opcodes (VERIFIED, handlers disassembled).** The interpreter at `0x1158` reads an opcode
+byte and jumps through a 3-entry table at `0x1176`:
+- op 0 (`0x1182`) END: sets flag byte +0x18, clears the animation-enable byte +0x15, timer = 1.
+- op 1 (`0x1194`) FRAME: next byte = duration in frames (-> +0x32), next word = frame id (-> +0x22); calls the stub at
+  `0x270`; saves the stream pointer to +0x2E.
+- op 2 (`0x11AC`) JUMP BACK: next byte is a signed offset subtracted from the stream pointer (loop).
+This is trivial to reimplement (and probably to extract: streams are in ROM, pointed to by +0x2E).
+
+**Object node layout, as far as seen (VERIFIED offsets; names are my interpretation):**
+`+0x00` next node (long) | `+0x04` resume address of the task | `+0x08` task delay | `+0x10` priority/mode byte |
+`+0x11` palette line | `+0x12` horizontal-flip | `+0x13` visible | `+0x14` motion enabled | `+0x15` animation enabled |
+`+0x16/+0x17` flags | `+0x18/+0x19` flags (+0x19 set while off-screen) | `+0x1A` X position (long) |
+`+0x1E` Y position (long) | `+0x22` frame id (word) | `+0x24` tile-base offset (word) | `+0x26` X velocity (long) |
+`+0x2A` Y velocity (long) | `+0x2E` animation stream pointer | `+0x32` animation timer | `+0x16..+0x35` saved task registers
+(overlap with the flag bytes above — layout of the task area vs. the flag area is NOT resolved; treat as UNVERIFIED).
+Positions are **32-bit with the integer part in the high word**: the draw code reads the *word* at +0x1A/+0x1E as the
+pixel position, which strongly suggests 16.16 fixed point (same format as our `Fixed`). X/Y assignment: the culling in
+the draw routine uses `+0x1E` against `0xFFFFF820` with a symmetric margin of 0x80 around a 224-pixel range, and `+0x1A`
+against `0xFFFFF81C` with a 320-ish range -> **camera X = `0xFFFFF81C`, camera Y = `0xFFFFF820`** (UNVERIFIED, inferred).
+
+**Sprite drawing (`0x11B6`, per object, VERIFIED flow):** skip if +0x13 clear; look up a sprite-frame definition via
+a table of longs at ROM `0xA09FE` indexed by the frame id; compute the position relative to the camera; cull if
+outside roughly -0x80..0x160 (Y) / -0x40..0x160 (X); build the VDP sprite attribute word from the palette line,
+priority (+0x10), tile base (first word of the frame record + +0x24) and the flip flag; the frame record has two
+x-offset words (+4 / +6) chosen by the flip flag. Continues at `0x129E`/`0x132A` (not yet read).
+
+**Scrolling (VERIFIED code, DECODED values):** the three stubs at `0x2FFDC` go to `0x3009A`, `0x30194`, `0x3038A`.
+- `0x3009A`: writes camera Y (`0xFFFFF820`) to VSRAM for plane A, and `>>2` for plane B (the background moves at 1/4
+  speed vertically — VERIFIED), then DMA of 0x1C0 words (448 = 224 lines x 2 planes) from RAM `0xFF7432` to VRAM
+  `0x1400`: a **per-scanline horizontal scroll table** (DECODED; VRAM `0x1400` matches the earlier init that clears it).
+- `0x14C0`: builds parallax: fills a 15-byte table at `0xFFFFF878` with linearly decreasing factors from
+  `0x100 - (0xFFFFF876)`, then expands it into the line-scroll buffers; runs only when `0xFFFFF888|0xFFFFF88C` != 0.
+- `0x30194`: streams new tile columns when the camera crosses an 8-pixel boundary (compares `camera>>3` with the previous
+  value kept in `0xFFFFF82E`), using a RAM row-address table at `0xFFFF4A04` and a level pointer at `0xFFFFF8AE`
+  (UNVERIFIED: level data source).
+- `0x3038A`: per-frame level-layer update, calls `0x3043C`, `0x304E8` and (unless `0xFFFFFB48/49` say otherwise)
+  `0x30744`, `0x307D8`. Not yet read.
+
+**Corrections to earlier notes:** the "VSRAM + DMA" routine is the scroll updater, not a generic DMA. Camera
+variables are widely used (about 80 readers of `0xFFFFF820`), so camera logic is spread across the whole game.
