@@ -20,8 +20,11 @@ knowledge recorded at project start and must be confirmed before the engine reli
 ## Local resources
 - ROM dump (user-provided, not in repo): `<PROJECT_ROOT>\resources\Kid Chameleon (USA, Europe).md`,
   1,048,576 bytes (size VERIFIED via directory listing; content not yet inspected).
-- Ghidra 12.2: `<TOOLS_DIR>\ghidra_12.2_PUBLIC` (JDK 25 at `<TOOLS_DIR>\jdk-25`). Needs a Genesis ROM loader
-  extension — not yet chosen or verified.
+- Ghidra 12.2: `<TOOLS_DIR>\ghidra_12.2_PUBLIC` (JDK 25 at `<TOOLS_DIR>\jdk-25`). Genesis loader installed and
+  **VERIFIED** (headless import of the ROM, 2026-12-20): loader "Sega Mega Drive / Genesis Loader", language
+  `68000:BE:32:MC68020` (the loader's choice; plain `68000:BE:32:default` may be more accurate — to check),
+  blocks ROM 0x000000–0x0FFFFF, Z80 0xA00000, I/O 0xA10000.., VDP 0xC00000, RAM 0xFF0000; exception-vector
+  symbols created; 63 functions found without running auto-analysis. See `docs/TOOLS.md`.
 - MAME (has a 68000 debugger and genesis driver): `a local MAME install` — not yet tested.
 - Schematics folder: `a local folder of Mega Drive schematics` — not yet opened.
 
