@@ -227,3 +227,37 @@ NOT yet decoded.
 **Random numbers (VERIFIED code):** stubs `0x21C` (init), `0x220` (byte), `0x224` (word), `0x228` (long). It is a lagged
 subtractive generator over a 55-byte circular state in RAM (`byte[i] -= byte[i + 31 mod 55]`, then returns it); init
 copies 55 bytes from ROM `0x9C6`. Deterministic, trivially portable; needed for exact replay compatibility.
+
+## Sprite frame records - decoded and VISUALLY VERIFIED (2026-12-21)
+
+Method: decoded from the draw code (`0x11B6`, `0x129E`, `0x132A`, `0x13C0`, `0x141A`), then confirmed by extracting 301 frames
+with `tools/extract_sprites.py` and looking at a contact sheet: coherent characters, including multi-piece frames wider
+than 32 px, so the piece order below is right.
+
+**Corrections:** object byte `+0x12` is NOT the horizontal flip. It selects **streamed** sprites (tiles come from ROM through the
+DMA queue every frame) versus **static** sprites (tiles already in VRAM, pattern base taken from the record). The horizontal flip is
+byte `+0x16` (it takes the mirrored path at `0x132A`, which sets pattern bit 11 - inferred from `bset #3` on the high byte).
+
+**Table:** ROM `0xA09FE`, 32-bit big-endian pointers, index = frame id / 4 (the id stored at object `+0x22` is a byte offset).
+Entry 0 is null. About 1181 entries (bound assumed from the first record address; UNVERIFIED). Some entries point at palettes
+(e.g. `0xA1C72` = 16 words like `0000 0666 0888 0ccc 0eee ...`, format `0BGR`, 4 bits per channel = even values only - VERIFIED
+by reading) and some at static records; 301 of 1155 distinct pointers fit the streamed format.
+
+**Streamed record (VERIFIED):**
+```
++0  int8   x offset   (sprite left  = object X - x_off)
++1  int8   y offset   (sprite top   = object Y + y_off)
++2  uint16 width  in pixels
++4  uint16 height in pixels
++6  tile data: 4 bits/pixel, 32 bytes/tile, high nibble = left pixel; consecutive pieces are consecutive
+```
+Static records have an extra leading word (pattern base) and the same fields afterwards.
+**Piece decomposition (emission order = data order):** while height >= 32: a row of 4x4-tile pieces for each full 32 px of width,
+then one piece of (remaining width rounded up to 8)/8 x 4 tiles; then the remaining height (rounded up to 8): full-width pieces
+of 4 x rows tiles, and a final corner piece of (remaining width/8) x rows. Inside a piece tiles are **column-major** (VDP
+order). The tile count of a piece is read from a table at ROM `0x13FA` (index = size code; 4*(cols-1)+(rows-1)... see code).
+The streamed path appends `(tile count, ROM pointer)` to the DMA queue and advances the pointer by count x 32.
+
+**Palette:** an object's palette line is object byte `+0x11` (0-3) and the colours live in the RAM palette buffer
+(uploaded by `0x970`); which ROM palette block is loaded for which frame is NOT yet known, so the extractor writes
+grayscale (index x 17) PNGs. Transparent index = 0.
