@@ -80,3 +80,52 @@ current game state (the word at `0xFFFFFBCA`, always a multiple of 4) through th
 
 **Consequence for the engine design (hypothesis):** the original is a polled single-threaded loop locked to V-Int
 with a coarse state machine — it maps naturally onto our fixed 60 Hz `world_step`.
+
+## The per-frame routine at 0x77A (found 2026-12-20)
+Tags: VERIFIED = read directly in the disassembly; DECODED = VDP/controller register values decoded by hand with
+background hardware knowledge (itself UNVERIFIED against a manual); UNVERIFIED = interpretation.
+
+**Fixed-address call table.** `0x200-0x2FF` is a table of 4-byte `jmp` stubs to internal routines (e.g. `0x210` -> wait
+V-Int `0x93A`, `0x218` -> `0x970`, `0x230` -> `0xA5C`, `0x288` -> `0x11B6`). Code calls the stubs, not the routines.
+`0xE1300-0xE13xx` is a second stub table in the far ROM area (sound/Z80 side, UNVERIFIED). VERIFIED.
+
+**Order of work each frame (state-independent part, `0x77A`):** `0x956` short busy-wait -> `0x970` palette upload ->
+`0xA5C` sprite/VRAM-list upload -> `0x2FFDC` (far, not yet read) -> `0x1596` queued small VRAM writes ->
+`0xE12` task scheduler -> `0x1444` object motion/animation -> `0xB6C` controller input -> `0x1492` per-object draw
+pass -> `0x14C0` (not yet read).
+
+**Video uploads happen in the main loop right after the V-Int wake-up, not in the interrupt.** (VERIFIED order.)
+- `0x970` (skipped if byte `0xFFFFF890` != 0): requests the Z80 bus (`0xE1304` writes `0x100` to `0xA11100` and polls
+  bit 0 - VERIFIED), programs a 68k->VDP DMA and releases the bus. DECODED: 64 words from RAM `0xFF4E58` to CRAM
+  address 0, i.e. the whole 64-colour palette, from a RAM palette buffer. The VDP command long is staged in RAM
+  (`0xFFFFF800`) and written as two words (known idiom).
+- `0xA5C` (does nothing if the long at `0xFFFFF832` is `0xFFFF0000`): DECODED: DMA of 0x140 words (640 bytes = 80
+  sprites x 8 bytes, UNVERIFIED that it is the sprite table) from RAM `0xFF0000` to VRAM `0x1000`; then
+  a queue at RAM `0xFF0500` is processed (UNVERIFIED purpose).
+- `0x1596`: walks a table at RAM `0xFFFF43BC` writing VDP commands + 32-bit data (small tile/VRAM updates).
+
+**Objects are cooperative tasks with their own scripts (the key architectural finding).**
+- `0xE12` (task scheduler, VERIFIED): head pointer at `0xFFFFF842`; each node is linked via a next-pointer at +0.
+  Per node: word counter at +8 is decremented; at zero the scheduler stores the node in `0xFFFFF846`, **restores
+  registers D0-D3/A0-A3 from the node (+0x16..)**, restores the stack pointer saved in `0xFFFFF84C` and **jumps to the
+  resume address stored at +4**. So every task is a coroutine: (delay counter, resume address, saved registers).
+  A global pause byte `0xFFFFFA2A` plus a per-node byte at +0x10 gate the update (every 4th frame while set).
+- `0x1444` (VERIFIED): second list, head at `0xFFFFF858`, nodes in A3. Per node, `0x1120`: if byte +0x14 is set,
+  adds the long at +0x26 to the long at +0x1A and the long at +0x2A to the long at +0x1E (**position += velocity,
+  32-bit each**; 16.16 format is a UNVERIFIED guess). `0x113E`: if byte +0x15 is set, reads a bytecode stream pointed
+  to by +0x2E with a frame timer at +0x32; each opcode byte indexes a table of handler addresses at `0x1176`
+  (**animation/script bytecode interpreter**). Both are skipped while byte `0xFFFFF80B` is set.
+- `0x1492` (VERIFIED structure): walks the same list calling the routine at `0x11B6` (via stub `0x288`) with output
+  pointers kept in `0xFFFFF832`/`0xFFFFF838` (+ counter `0xFFFFF83C` = 0x625). UNVERIFIED: this builds the sprite
+  list that `0xA5C` uploads on the next frame.
+
+**Input (`0xB6C`, VERIFIED pattern):** reads the controller ports `0xA10003` (pad 1) and `0xA10005` (pad 2) with the
+standard two-phase TH read (`0xCAA`/`0xCCE`), inverts to active-high, stores into `0xFFFFF80C...` and keeps the
+previous state in `0xFFFFF80D/E`, `0xFFFFF810/811`. It can also take the pad state from `0xFFFFF812/813` when
+`0xFFFFFDC8`/`0xFFFFFC39` are set (UNVERIFIED: probably demo/attract playback).
+
+**Implication for our engine (for discussion, no change made):** the original entity model is "linked list of
+nodes with 32-bit position/velocity + animation bytecode + coroutine task". Our data-driven entity design should be
+able to express (a) fixed-point motion, (b) frame-timed animation scripts, (c) per-entity scripted behaviour with
+timers. We should decide with the user whether behaviours are reimplemented as C++ state machines or as a small
+script VM that mirrors the original opcodes.
