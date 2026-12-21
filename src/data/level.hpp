@@ -63,6 +63,7 @@ enum class EnemyStyle : uint8_t {
     kHopper = 1,  // hidden until the player passes below, then drops and hops towards them
     kFlyer = 2,   // flies to and fro and shoots sideways, down or diagonally at the player
     kThrower = 3,  // two-piece walker that stops to throw, and runs away harmlessly when beaten
+    kNest = 4,     // drips from the ceiling; the puddle hatches creatures that crawl along any surface
 };
 inline constexpr int kEnemyParams = 20;
 // Meaning of EnemyKind::param for a hopper (distances in pixels, speeds 16.16, times in frames).
@@ -94,6 +95,17 @@ enum ThrowerParam {
     kThrowPose,      // length of the throwing pose
     kThrowEvery,     // below pace 2, only every n-th head cycle
     kThrowFleeSpeed,
+};
+
+// Meaning of EnemyKind::param for a nest. The contact box and die_ticks are those of its creatures.
+enum NestParam {
+    kNestCrawlSpeed,  // pace 0; pace 1 and 2 are twice and three times as fast
+    kNestDripTicks,   // length of the drip animation before the drop falls
+    kNestGravity,     // of the drop
+    kNestSplashTicks,
+    kNestPuddleSteps,  // drops that grow the puddle before one hatches
+    kNestHatchTicks,
+    kNestMaxAlive,  // creatures alive at once, over all nests
 };
 
 // How one kind of enemy behaves in this level. Spawns of kinds not listed stay inert.

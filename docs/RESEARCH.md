@@ -548,3 +548,12 @@ plain rectangle of the original hit box instead.
 - a hit staggers it for 9 frames; the last hit turns it into a harmless runner (2.5 px/frame).
 Port choices: the random test (`0x228`) is replaced by "every third head cycle" (probability of the original
 UNVERIFIED); no random turns while running away; the runner is removed when it leaves the view.
+
+**Enemy type 22** (code `0x3333E`, creature `0x335D8`), a nest, read from disassembly:
+- floats up to the ceiling and cannot be touched; after a wait (random, mixed with the player position) it drips; the
+  drop falls with gravity `0x2000`. Two drops grow a puddle under it, the third hatches a creature (at most 5 alive);
+- the creature crawls at 0.19 px/frame (x2, x3 for spawn word 1, 2) in a random direction along floors, walls and
+  ceilings; any stomp kills it; it disappears when it leaves the view.
+Port choices: no random part in the wait; creatures head towards the player when hatching; corners are followed pixel
+by pixel on block solidity (slopes count as blocks); on walls and ceilings the crawling frames are rotated (which art
+the original uses there is UNVERIFIED).

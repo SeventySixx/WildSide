@@ -79,8 +79,8 @@ def animation(rom, at):
 
 # Enemy types with behaviour in the engine: the dragon (13) and the two-piece walkers (10 bites, 11 spits).
 # Values are read from their code (docs/RESEARCH.md).
-DRAGON, BITER, SPITTER, HOPPER, FLYER, THROWER = 13, 10, 11, 28, 14, 3
-ENEMIES = (BITER, SPITTER, DRAGON, HOPPER, FLYER, THROWER)
+DRAGON, BITER, SPITTER, HOPPER, FLYER, THROWER, NEST = 13, 10, 11, 28, 14, 3, 22
+ENEMIES = (BITER, SPITTER, DRAGON, HOPPER, FLYER, THROWER, NEST)
 PARAMS = 20  # style specific values per ENMY entry
 
 
@@ -90,6 +90,10 @@ def params(*values):
 
 def animations(rom, kind):
     """One frame list per ws::EnemyAction."""
+    if kind == NEST:  # crawl, hatch, die, drip, falling drop, splash, puddle sizes, (unused)
+        crawl, hatch, die, drip = (animation(rom, at) for at in (0x33F14, 0x33FA6, 0x33F06, 0x33F90))
+        return [crawl, hatch, die, drip, [0x8A4], [0x8DC],
+                [u16(rom, 0x33520), u16(rom, 0x33522)], die]
     if kind == THROWER:  # die = transforming, attack = head turning and throwing, effect = projectile
         body, run, head, run_head, spin, shot = (animation(rom, at) for at in
                                                  (0x3A6E2, 0x3A6FC, 0x3A716, 0x3A730, 0x3A74A, 0x3A754))
@@ -127,6 +131,8 @@ def enemy_hits_and_pace(kind, word):
     hits = (word & 0xFF) + (1 if kind == DRAGON else 2)
     hits = min(hits, 64)
     if kind == FLYER:
+        return 1, min(word, 2)
+    if kind == NEST:
         return 1, min(word, 2)
     if kind == THROWER:
         return min(word + 2, 64), min(word, 2)
@@ -188,6 +194,17 @@ def thrower_kind(rom, variant):
     return entry + params(9, 10, 25, 3, u32(rom, 0x3A9A8))
 
 
+def nest_kind(rom, variant):
+    sets = animations(rom, NEST)
+    speed = u32(rom, 0x33616)
+    entry = struct.pack("<BBiiHHhhhhHHHH", NEST, variant, speed, 2 * speed, 5, 8, *frame_box(rom, sets[0][0]), 0, 0, 1,
+                        len(sets[2]))
+    entry += struct.pack("<HHHhhhhh", 0, 0, 0, 0, 0, 0, 0, 0)
+    entry += struct.pack("<BBiiihHHHihhhhhh", 0, 4, 3 * speed, 1, 1, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0)
+    # a drop falls with gravity 0x2000; two of them make the puddle, the third hatches; at most five alive
+    return entry + params(speed, len(sets[3]), u32(rom, 0x33466), 1, 2, len(sets[1]), u16(rom, 0x334CE))
+
+
 def enemy_kind(rom, kind, variant):
     """One ENMY entry."""
     if kind == HOPPER:
@@ -196,6 +213,8 @@ def enemy_kind(rom, kind, variant):
         return flyer_kind(rom, variant)
     if kind == THROWER:
         return thrower_kind(rom, variant)
+    if kind == NEST:
+        return nest_kind(rom, variant)
     sets = animations(rom, kind)
     none = (0, 0, 0, 0)
     if kind == DRAGON:

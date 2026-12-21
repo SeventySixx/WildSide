@@ -221,7 +221,9 @@ void set_stage(Enemy& e, ThrowStage stage, uint16_t timer, EnemyAction pose) {
 }
 
 void hit(Enemy& e, const EnemyKind& k) {
-    if (k.style == EnemyStyle::kThrower) {
+    if (k.style == EnemyStyle::kNest) {
+        die(e, k);
+    } else if (k.style == EnemyStyle::kThrower) {
         if (--e.hits > 0) {
             set_stage(e, kFlinching, k.hurt_ticks, EnemyAction::kHurt);
         } else {
@@ -411,6 +413,125 @@ void cruise(World& w, Enemy& e, const Level& level, const EnemyKind& k) {
     }
 }
 
+enum NestStage : uint8_t { kWaiting, kDripping, kDropFalling, kSplashing };
+enum CrawlStage : uint8_t { kHatching, kCrawling };
+
+// Waits a while, drips, lets the drop fall and splashes it; every few drops the puddle comes alive.
+// Returns true when a creature is to hatch.
+bool drip(const World& w, Enemy& e, const Level& level, const EnemyKind& k) {
+    switch (e.stage) {
+        case kWaiting:
+            if (--e.timer != 0) break;
+            e.stage = kDripping;
+            e.timer = static_cast<uint16_t>(k.param[kNestDripTicks]);
+            e.pose = static_cast<uint8_t>(EnemyAction::kAttack);
+            e.pose_age = 0;
+            break;
+        case kDripping:
+            if (--e.timer != 0) break;
+            e.stage = kDropFalling;
+            e.drop_y = e.y;
+            e.vy = Fixed{};
+            break;
+        case kDropFalling: {
+            const int before = e.drop_y.to_int();
+            e.drop_y += e.vy;
+            e.vy += Fixed::from_raw(k.param[kNestGravity]);
+            const int top = surface_between(level, e.x.to_int(), before + 1, e.drop_y.to_int() + 1);
+            if (top >= 0) {
+                e.floor_y = Fixed::from_int(top - 1);
+                e.stage = kSplashing;
+                e.timer = static_cast<uint16_t>(k.param[kNestSplashTicks]);
+            } else if (e.drop_y.to_int() > level.height * kBlockSize) {
+                e.stage = kWaiting;
+                e.timer = 1;
+            }
+            break;
+        }
+        case kSplashing: {
+            if (--e.timer != 0) break;
+            // The wait depends on where the player is, as in the original, without its random part.
+            e.stage = kWaiting;
+            e.timer = static_cast<uint16_t>(((w.x.to_int() ^ static_cast<int>(w.frame & 0x3F)) & 0xFF) + 1);
+            e.pose = static_cast<uint8_t>(EnemyAction::kWalk);
+            if (e.side < k.param[kNestPuddleSteps]) {
+                ++e.side;
+                break;
+            }
+            e.side = 0;
+            return true;
+        }
+        default: break;
+    }
+    return false;
+}
+
+// Surfaces in quarter turns: the direction away from them.
+constexpr int kOutX[4] = {0, -1, 0, 1};  // floor, right wall, ceiling, left wall
+constexpr int kOutY[4] = {-1, 0, 1, 0};
+
+// Moves one pixel along the surface, going round inner and outer corners.
+void crawl_pixel(Enemy& e, const Level& level) {
+    const int nx = kOutX[e.side], ny = kOutY[e.side];
+    const int sense = e.right ? 1 : -1;
+    const int tx = -ny * sense, ty = nx * sense;  // direction of travel
+    int x = e.x.to_int(), y = e.y.to_int();
+    if (ground_at(level, x + tx, y + ty)) {  // a wall ahead: climb it
+        e.side = static_cast<uint8_t>((e.side + (e.right ? 3 : 1)) & 3);
+        return;
+    }
+    x += tx;
+    y += ty;
+    if (!ground_at(level, x - nx, y - ny)) {  // the surface ends: round the corner
+        e.side = static_cast<uint8_t>((e.side + (e.right ? 1 : 3)) & 3);
+        x -= nx;
+        y -= ny;
+    }
+    e.x = Fixed::from_int(x);
+    e.y = Fixed::from_int(y);
+}
+
+void crawl(const World& w, Enemy& e, const Level& level, const EnemyKind& k) {
+    if (e.stage == kHatching) {
+        if (--e.timer == 0) {
+            e.stage = kCrawling;
+            e.pose = static_cast<uint8_t>(EnemyAction::kWalk);
+            e.pose_age = 0;
+        }
+        return;
+    }
+    // vx accumulates the fraction of a pixel.
+    e.vx += Fixed::from_raw(k.param[kNestCrawlSpeed] * (e.pace + 1));
+    while (e.vx >= Fixed::from_int(1)) {
+        e.vx -= Fixed::from_int(1);
+        crawl_pixel(e, level);
+    }
+    // Out of view they are gone.
+    const int seen_x = e.x.to_int() - w.camera_x.to_int(), seen_y = e.y.to_int() - w.camera_y.to_int();
+    if (seen_x < -32 || seen_x > 352 || seen_y < -32 || seen_y > 256) e.state = Enemy::State::kGone;
+}
+
+// The contact box of a creature, turned with the surface it clings to.
+EnemyKind turned(const EnemyKind& k, uint8_t side) {
+    EnemyKind t = k;
+    const int x = k.box_x, y = k.box_y, width = k.box_w, height = k.box_h;
+    if (side == 1) {
+        t.box_x = static_cast<int16_t>(y);
+        t.box_y = static_cast<int16_t>(-x - width);
+        t.box_w = static_cast<int16_t>(height);
+        t.box_h = static_cast<int16_t>(width);
+    } else if (side == 2) {
+        t.box_x = static_cast<int16_t>(-x - width);
+        t.box_y = static_cast<int16_t>(-y - height);
+    } else if (side == 3) {
+        t.box_x = static_cast<int16_t>(-y - height);
+        t.box_y = static_cast<int16_t>(x);
+        t.box_w = static_cast<int16_t>(height);
+        t.box_h = static_cast<int16_t>(width);
+    }
+    return t;
+}
+
 // Boxes overlap: landing on the enemy's top hits it and bounces, anything else hurts the player.
 void touch(World& w, const Level& level, Enemy& e, const EnemyKind& k, Fixed prev_x, Fixed prev_y) {
     const Physics& p = level.physics;
@@ -463,6 +584,13 @@ void enemies_init(World& w, const Level& level) {
             e.head_right = e.right;
             if (k.style == EnemyStyle::kHopper) e.state = Enemy::State::kAsleep;
             if (k.style == EnemyStyle::kFlyer) e.right = false;  // always sets off leftwards
+            if (k.style == EnemyStyle::kNest) {
+                // It floats up to the ceiling.
+                int y = s.y;
+                while (y > 0 && !ground_at(level, s.x, y - 3)) --y;
+                e.y = Fixed::from_int(y);
+                e.timer = static_cast<uint16_t>((w.enemies.size() * 23 & 0x3F) + 1);
+            }
             e.attack_timer = k.attack_first;
             w.enemies.push_back(e);
             break;
@@ -472,6 +600,10 @@ void enemies_init(World& w, const Level& level) {
 
 void enemies_step(World& w, const Level& level, Fixed prev_x, Fixed prev_y) {
     if (w.hurt_timer != 0) --w.hurt_timer;
+    // Hatchlings join after the loop: adding them inside would move the enemies being stepped.
+    std::vector<Enemy> hatched;
+    size_t alive_crawlers = 0;
+    for (const Enemy& e : w.enemies) alive_crawlers += e.crawler && e.state != Enemy::State::kGone ? 1u : 0u;
     for (Enemy& e : w.enemies) {
         const EnemyKind& k = level.enemy_kinds[e.kind];
         if (e.pose_age < 0xFFFF) ++e.pose_age;
@@ -486,6 +618,27 @@ void enemies_step(World& w, const Level& level, Fixed prev_x, Fixed prev_y) {
                 break;
             }
             case Enemy::State::kWalking:
+                if (k.style == EnemyStyle::kNest) {
+                    if (e.crawler) {
+                        crawl(w, e, level, k);
+                    } else if (drip(w, e, level, k) &&
+                               alive_crawlers < static_cast<size_t>(k.param[kNestMaxAlive])) {
+                        Enemy young;
+                        young.kind = e.kind;
+                        young.crawler = true;
+                        young.pace = e.pace;
+                        young.hits = 1;
+                        young.x = e.x;
+                        young.y = e.floor_y;
+                        young.right = w.x > e.x;
+                        young.stage = kHatching;
+                        young.timer = static_cast<uint16_t>(k.param[kNestHatchTicks]);
+                        young.pose = static_cast<uint8_t>(EnemyAction::kWalkFast);
+                        hatched.push_back(young);
+                        ++alive_crawlers;
+                    }
+                    break;
+                }
                 if (k.style == EnemyStyle::kHopper) {
                     hop(w, e, level, k);
                     break;
@@ -525,10 +678,19 @@ void enemies_step(World& w, const Level& level, Fixed prev_x, Fixed prev_y) {
             case Enemy::State::kGone: break;
         }
         const bool alive = e.state == Enemy::State::kWalking || e.state == Enemy::State::kAttacking;
-        if (alive && !w.dead && !harmless(e, k)) touch(w, level, e, k, prev_x, prev_y);
+        if (k.style == EnemyStyle::kNest) {
+            // The nest itself cannot be touched.
+            if (alive && e.crawler && !w.dead) touch(w, level, e, turned(k, e.side), prev_x, prev_y);
+        } else if (alive && !w.dead && !harmless(e, k)) {
+            touch(w, level, e, k, prev_x, prev_y);
+        }
         // A stomp ends the attack with it.
         if (e.state == Enemy::State::kAttacking && !w.dead) touch_attack(w, level, e, k);
     }
+    w.enemies.erase(std::remove_if(w.enemies.begin(), w.enemies.end(),
+                                   [](const Enemy& e) { return e.crawler && e.state == Enemy::State::kGone; }),
+                    w.enemies.end());
+    w.enemies.insert(w.enemies.end(), hatched.begin(), hatched.end());
     fly_shots(w, level);  // projectiles outlive whoever fired them
 }
 

@@ -76,6 +76,21 @@ void set_colours(Palette& pal, int base, const SpriteSet& sprites) {
         pal.colors[static_cast<size_t>(base) + i] = Rgb{sprites.palette[i].r, sprites.palette[i].g, sprites.palette[i].b};
 }
 
+// Like draw_sprite, turned by quarter turns around the anchor (1: clinging to a wall on the right).
+void draw_turned(Framebuffer& fb, const Frame& f, int x, int y, bool mirrored, int quarter, int palette_base) {
+    for (int row = 0; row < f.height; ++row) {
+        for (int column = 0; column < f.width; ++column) {
+            const uint8_t v = f.pixels[static_cast<size_t>(row * f.width + column)];
+            if (v == 0) continue;
+            const int dx = mirrored ? -f.left - 1 - column : f.left + column;
+            const int dy = f.top + row;
+            const int sx = quarter == 1 ? dy : quarter == 2 ? -dx - 1 : quarter == 3 ? -dy - 1 : dx;
+            const int sy = quarter == 1 ? -dx - 1 : quarter == 2 ? -dy - 1 : quarter == 3 ? dx : dy;
+            fb.set_pixel(x + sx, y + sy, static_cast<uint8_t>(palette_base + v));
+        }
+    }
+}
+
 void draw_enemies(Framebuffer& fb, const Level& level, const World& world, const EnemyArt& art, int cam_x, int cam_y) {
     for (const Enemy& e : world.enemies) {
         const EnemyKind& k = level.enemy_kinds[e.kind];
@@ -84,6 +99,32 @@ void draw_enemies(Framebuffer& fb, const Level& level, const World& world, const
         const SpriteSet* set = e.kind < art.size() && e.kind < kEnemyPalettes ? art[e.kind] : nullptr;
         if (set == nullptr) {
             fb.fill_rect(x + k.box_x, y + k.box_y, k.box_w, k.box_h, kSpawnMarker);
+            continue;
+        }
+        if (k.style == EnemyStyle::kNest) {
+            const auto frame = [&](EnemyAction action, size_t tick) -> const Frame& {
+                const auto& list = set->actions[static_cast<size_t>(action)];
+                return set->frames[list[std::min(tick, list.size() - 1)]];
+            };
+            const int palette = kEnemyBase + 16 * e.kind;
+            const EnemyAction pose = static_cast<EnemyAction>(e.pose);
+            if (e.crawler) {
+                const size_t length = set->actions[static_cast<size_t>(pose)].size();
+                const size_t tick = pose == EnemyAction::kWalk ? e.pose_age % length : e.pose_age;
+                // The anchor is the free pixel next to the surface.
+                const int ax = x + (e.side == 1 ? 1 : 0), ay = y + (e.side == 0 ? 1 : 0);
+                draw_turned(fb, frame(pose, tick), ax, ay, e.right, e.side, palette);
+                continue;
+            }
+            // Nest, puddle and drop.
+            const bool dripping = pose == EnemyAction::kAttack;
+            draw_sprite(fb, frame(EnemyAction::kAttack, dripping ? e.pose_age : 0), x, y, false, palette);
+            const int floor = e.floor_y.to_int() + 1 - cam_y;
+            if (e.side != 0)
+                draw_sprite(fb, frame(EnemyAction::kHeadFast, static_cast<size_t>(e.side) - 1), x, floor, false,
+                            palette);
+            if (e.stage == 2) draw_sprite(fb, frame(EnemyAction::kEffect, 0), x, e.drop_y.to_int() - cam_y, false, palette);
+            if (e.stage == 3) draw_sprite(fb, frame(EnemyAction::kHead, 0), x, floor, false, palette);
             continue;
         }
         if (k.style == EnemyStyle::kThrower) {

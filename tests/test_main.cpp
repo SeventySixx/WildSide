@@ -670,6 +670,42 @@ void test_enemy_thrower() {
     CHECK(w.health < 9);
 }
 
+void test_enemy_nest() {
+    ws::Level level = make_level({"####################", "....................", "....................",
+                                  "####################"}, 100, 47);
+    ws::EnemyKind k;
+    k.kind = 5;
+    k.style = ws::EnemyStyle::kNest;
+    k.turn_first = 0;
+    k.box_x = -5;
+    k.box_y = -6;
+    k.box_w = 10;
+    k.box_h = 6;
+    k.die_ticks = 4;
+    k.param[ws::kNestCrawlSpeed] = 1 << 16;
+    k.param[ws::kNestDripTicks] = 4;
+    k.param[ws::kNestGravity] = 1 << 14;
+    k.param[ws::kNestSplashTicks] = 1;
+    k.param[ws::kNestPuddleSteps] = 0;
+    k.param[ws::kNestHatchTicks] = 4;
+    k.param[ws::kNestMaxAlive] = 1;
+    level.enemy_kinds.push_back(k);
+    ws::Spawn s;
+    s.kind = 5;
+    s.x = 200;
+    s.y = 30;
+    level.spawns.push_back(s);
+    level.health = 9;
+    ws::World w;
+    ws::level_world_init(w, level);
+    CHECK(w.enemies[0].y.to_int() < 30);  // went up to the ceiling
+    run(w, level, 0, 80);
+    CHECK(w.enemies.size() == 2);  // one creature, no more than allowed
+    CHECK(w.enemies.size() == 2 && w.enemies[1].y.to_int() == 47 && w.enemies[1].x.to_int() < 200);
+    run(w, level, 0, 200);
+    CHECK(w.health < 9);
+}
+
 }  // namespace
 
 int main() {
@@ -691,6 +727,7 @@ int main() {
     test_enemy_hopper();
     test_enemy_flyer();
     test_enemy_thrower();
+    test_enemy_nest();
     if (g_failures) {
         std::printf("%d check(s) FAILED\n", g_failures);
         return 1;
