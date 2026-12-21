@@ -114,3 +114,6 @@ New Ghidra helper: `Callers.java <hex target> [n]` (callers with the n previous 
 `python -B tools/test_md_lz.py` tests the decompressor without the ROM.
 To find code Ghidra has not disassembled that calls a routine, search the ROM bytes for `4E B9 <abs address>` (`jsr`).
 
+## Levels
+`python -I -B tools/extract_levels.py "<rom>" [--level 0x02]` -> `assets_generated/levels/level_XX.png`,
+`level_XX_collision.png` (4 px per block; magenta = solid, blue/yellow = slopes) and `levels.json` (headers).

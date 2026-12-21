@@ -1,0 +1,183 @@
+#!/usr/bin/env python3
+"""Parse the level headers of the user's own ROM; render each level's foreground layer and collision classes.
+
+Format knowledge: docs/RESEARCH.md, "Level format". Output is ROM-derived: it goes under assets_generated/
+(git-ignored), never commit it.
+
+Not rendered: the background layer, objects (enemies, items) and the runtime-only secondary block table.
+The palettes of CRAM lines 2 and 3 are not known yet; tiles using them are drawn in grayscale.
+
+Usage: python -I tools/extract_levels.py <rom> [--out assets_generated/levels] [--level N ...]
+"""
+import argparse
+import json
+import os
+import struct
+import sys
+
+sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+from extract_sprites import md_color, write_png  # noqa: E402
+from md_lz import decompress  # noqa: E402
+
+LEVEL_COUNT = 0x6A  # indices 0x00-0x69 have their own headers (UNVERIFIED as the real upper bound)
+
+
+def u16(rom, a):
+    return struct.unpack_from(">H", rom, a)[0]
+
+
+def s16(rom, a):
+    return struct.unpack_from(">h", rom, a)[0]
+
+
+def u32(rom, a):
+    return struct.unpack_from(">I", rom, a)[0]
+
+
+def pc_target(rom, at):
+    """Target of the `lea d16(pc),An` instruction at `at`."""
+    return at + 2 + s16(rom, at + 2)
+
+
+def parse_header(rom, level):
+    index = struct.unpack_from(">b", rom, u32(rom, 0x4033E) + level)[0]
+    at = 0x4033A + s16(rom, 0x40342 + 2 * index)
+    width = rom[at] * 20
+    height = (rom[at + 1] & 0x3F) * 14 + (rom[at + 1] >> 6) * 2
+    return dict(level=level, header=at, width=width, height=height, kind=rom[at + 2] & 0x3F,
+                theme=rom[at + 3] & 0x0F, start=(u16(rom, at + 4), u16(rom, at + 6)),
+                flag=(u16(rom, at + 8), u16(rom, at + 10)), map=u32(rom, at + 12), objects=u32(rom, at + 16))
+
+
+def block_map(rom, h):
+    """One byte per 16x16 block, row-major. Some levels store a few bytes more or fewer than width*height."""
+    data, _ = decompress(rom, h["map"])
+    size = h["width"] * h["height"]
+    return (data + bytes(size))[:size], len(data)
+
+
+# Collision classes (bits 12-14 of the map word). Seen in data and code: 4 and 5 are the two slope directions, 6 is
+# solid; 7 is treated like a solid variant; 0 is empty. Names beyond that are not established.
+CLASS_COLOURS = [(20, 20, 40), (230, 230, 230), (255, 60, 60), (60, 255, 60), (60, 120, 255), (255, 220, 0),
+                 (255, 0, 255), (0, 255, 255)]
+
+
+def collision_classes(rom, h, blocks):
+    table = u32(rom, u32(rom, 0x7B030) + 4 * h["kind"])
+    return bytes(rom[table + b] & 7 for b in blocks)
+
+
+def remap_tables(rom, h):
+    """(block graphics table, theme graphics table): the 16-entry colour remaps chosen at 0x11E38-0x11E9E."""
+    kind = {10: 0x11E44, 9: 0x11E50, 7: 0x11E5C}.get(h["kind"], 0x11E38)
+    theme = {9: 0x11E86, 7: 0x11E92, 3: 0x11E9E}.get(h["theme"], 0x11E7A)
+    return pc_target(rom, kind), pc_target(rom, theme)
+
+
+def load_vram(rom, h):
+    vram = bytearray(0x10000)
+
+    def load(source, dest, remap=None):
+        data, _ = decompress(rom, source)
+        if remap is not None:
+            lut = rom[remap:remap + 16]
+            data = bytes(((lut[b >> 4] << 4) | lut[b & 15]) & 0xFF for b in data)
+        data = data[:len(vram) - dest]
+        vram[dest:dest + len(data)] = data
+
+    kind_remap, theme_remap = remap_tables(rom, h)
+    theme_table = u32(rom, 0x7B01C)
+    load(u32(rom, u32(rom, 0x7B018) + 4 * h["kind"]), 0x1780, kind_remap)
+    load(u32(rom, theme_table + 4 * h["theme"]), 0xF000, theme_remap)
+    load(u32(rom, 0x7B034), 0x4400)
+    load(u32(rom, 0x7B03C), 0xD740)
+    return vram
+
+
+def palettes(rom, h):
+    """4 CRAM lines of RGBA; unknown entries are grayscale."""
+    pal = [(i % 16 * 17, i % 16 * 17, i % 16 * 17, 255) for i in range(64)]
+
+    def colour(a):
+        return md_color(u16(rom, a)) + (255,)
+
+    fg = u32(rom, 0x7B018 + s16(rom, u32(rom, 0x7B028) + 2 * h["kind"]))
+    for k in range(15):
+        pal[1 + k] = colour(fg + 2 * k)
+    bg = u32(rom, 0x7B018 + s16(rom, u32(rom, 0x7B02C) + 2 * h["theme"]))
+    pal[0] = colour(bg)
+    for k in range(7):
+        pal[16 + 9 + k] = colour(bg + 2 + 2 * k)
+    return pal
+
+
+def render(rom, h, blocks):
+    vram, pal = load_vram(rom, h), palettes(rom, h)
+    table = u32(rom, u32(rom, 0x7B020) + 4 * h["kind"])
+    width, height = h["width"] * 16, h["height"] * 16
+    img = bytearray(width * height)  # CRAM index per pixel, 0 = backdrop
+    cache = {}
+
+    def tile(word):
+        if word not in cache:
+            at = (word & 0x7FF) * 32
+            px = []
+            for b in vram[at:at + 32]:
+                px += (b >> 4, b & 15)
+            rows = [px[8 * y:8 * y + 8] for y in range(8)]
+            if word & 0x800:
+                rows = [r[::-1] for r in rows]
+            if word & 0x1000:
+                rows = rows[::-1]
+            line = ((word >> 13) & 3) * 16
+            cache[word] = [bytes(line + v if v else 0 for v in r) for r in rows]
+        return cache[word]
+
+    for n, block in enumerate(blocks):
+        bx, by = n % h["width"] * 16, n // h["width"] * 16
+        for q in range(4):
+            rows = tile(u16(rom, table + 8 * block + 2 * q))
+            x, y = bx + (q & 1) * 8, by + (q >> 1) * 8
+            for r in range(8):
+                start = (y + r) * width + x
+                img[start:start + 8] = rows[r]
+    return width, height, img, pal
+
+
+def main():
+    ap = argparse.ArgumentParser()
+    ap.add_argument("rom")
+    ap.add_argument("--out", default="assets_generated/levels")
+    ap.add_argument("--level", type=lambda s: int(s, 0), action="append", help="render only these (repeatable)")
+    a = ap.parse_args()
+    with open(a.rom, "rb") as f:
+        rom = f.read()
+    os.makedirs(a.out, exist_ok=True)
+
+    headers, failed = [], 0
+    for level in range(LEVEL_COUNT):
+        h = parse_header(rom, level)
+        headers.append(h)
+        if a.level and level not in a.level:
+            continue
+        try:
+            blocks, stored = block_map(rom, h)
+            h["stored_blocks"] = stored
+            width, height, img, pal = render(rom, h, blocks)
+        except (ValueError, IndexError, struct.error) as e:
+            failed += 1
+            print(f"level {level:02x}: {e}")
+            continue
+        write_png(os.path.join(a.out, f"level_{level:02x}.png"), width, height, img, 1, pal)
+        write_png(os.path.join(a.out, f"level_{level:02x}_collision.png"), h["width"], h["height"],
+                  collision_classes(rom, h, blocks), 4, [c + (255,) for c in CLASS_COLOURS])
+        print(f"level {level:02x}: {h['width']}x{h['height']} blocks, type {h['kind']}, theme {h['theme']}, "
+              f"map bytes {stored}")
+    with open(os.path.join(a.out, "levels.json"), "w", encoding="utf-8") as f:
+        json.dump(headers, f, indent=1)
+    print(f"headers: {len(headers)}, render failures: {failed}")
+    return 0
+
+
+if __name__ == "__main__":
+    sys.exit(main())

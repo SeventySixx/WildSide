@@ -348,3 +348,46 @@ object X - x_off. Object Y is therefore near the sprite's feet. The animation st
 **Second format at `0x134CA` (stub `0x11944`, 20 calls):** expands to RAM and adds a base tile to the output words. It
 looks like Sega's "Enigma" tilemap compression (UNVERIFIED; not implemented).
 
+## Level format (2026-12-21)
+Tags: VERIFIED = read in the disassembly AND confirmed by rendering the levels with `tools/extract_levels.py`.
+
+**Header lookup (VERIFIED, `0x11A32`):** `index = int8 table[0x4043E + level]`; `header = 0x4033A + int16 [0x40342 + 2*index]`.
+Levels `0x00`-`0x69` give plausible headers (upper bound UNVERIFIED).
+
+| Offset | Field |
+|---|---|
+| +0 | width in screens (1 screen = 20 blocks of 16 px) |
+| +1 | bits 0-5 height in screens (14 blocks each); bits 6-7: 0-3 extra pairs of rows |
+| +2 | bits 0-5 level "kind" (`0xFFFFF8AA`); bits 6-7 flags (`0xFAC1/0xFAC2`, meaning unknown) |
+| +3 | low nibble theme (`0xFFFFF8AC`); high nibble (`0xFFFFFB40`) |
+| +4 | 2 words: player start x, y (UNVERIFIED meaning; skipped when `0xFFFFFC29` is set) |
+| +8 | 2 words: second position, probably the goal flag (UNVERIFIED) |
+| +12 | long: block map, LZ-compressed (format above, no VRAM) |
+| +16 | long: object list (optional prefix starting with `0x40`, then word types up to `0xFFFF`; NOT decoded) |
+
+**Block map (VERIFIED):** one byte per 16x16 block, row-major. Stored length is usually width*height, sometimes a few bytes
+off or whole rows more/fewer (the extractor pads or cuts). At load it becomes a word map at `0xFFFFA652` (row pointers at
+`0xFFFF4A04`): low byte = block id, bits 12-15 = `attribute[id] & 0x0F`, attribute table = `[[0x7B030] + 4*kind]`.
+
+**Collision (VERIFIED for classes 4-6 by code and picture):** bits 12-14 of the map word (code masks `0x7000`).
+6 = solid, 4 and 5 = the two slope directions, 0 = empty, 7 tested together with 6. Classes 1-3 and bit 15 (a special
+drawing path at `0x30336`) are not analysed. Bits 8-11 are zero at load and used at run time (e.g. `0xC00` at `0xF108`).
+
+**Graphics per level (VERIFIED, `0x11E2A`-`0x11F12`):**
+| Source (pointer at) | Index | VRAM | Loader |
+|---|---|---|---|
+| `[0x7B018]` | kind | `0x1780` | remap, table chosen by kind |
+| `[0x7B01C]` | theme | `0xF000` (themes 3 and 7 load one more block at `0xF800` / `0xFCA0`) | remap, table by theme |
+| `0x7B034` (direct data) | - | `0x4400` | plain |
+| `0x7B03C` (direct data) | - | `0xD740` | plain |
+
+**Block to tiles (VERIFIED):** `[0x7B020] + 4*kind` -> table (pointer also kept at `0xFFFFF8AE`), 8 bytes per block id: four
+nametable words TL, TR, BL, BR. `0x7B024` -> 162 longs copied to `0xFFFF503A`, used instead when bit 8 of the map word is set.
+
+**Level palettes (VERIFIED visually):** `[0x7B018 + word[[0x7B028] + 2*kind]]` = 15 colours for line 0 (indices 1-15);
+`[0x7B018 + word[[0x7B02C] + 2*theme]]` = backdrop colour followed by 7 colours for line 1 (indices 9-15). Some level
+indices override these (`0x11D72`-`0x11E16`, not implemented). Lines 2 and 3 as used by level tiles: not determined.
+
+**Background layer (partly understood):** `[0x7B038] + 4*theme` -> list of chunks (w, h, bytes) that `0x12848` stamps into a
+map at `0xFFFF87B2` of size `0xF8A6` x `0xF8A8` (about a quarter of the foreground, matching the 1/4 scroll speed).
+Placement logic (`0x128C4`-) not read yet.
