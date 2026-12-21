@@ -117,3 +117,8 @@ To find code Ghidra has not disassembled that calls a routine, search the ROM by
 ## Levels
 `python -I -B tools/extract_levels.py "<rom>" [--level 0x02]` -> `assets_generated/levels/level_XX.png`,
 `level_XX_collision.png` (4 px per block; magenta = solid, blue/yellow = slopes) and `levels.json` (headers).
+
+## Enemies
+`python -I -B tools/extract_enemies.py "<rom>"` -> `assets_generated/enemies/enemy_NN.png`. `levels.json` from
+`extract_levels.py` also lists each level's blocks (`objects_list`) and enemy spawns. Library modules: `md_objects.py`
+(packed block lists), `md_entities.py` (blocks, spawns, enemy graphics).

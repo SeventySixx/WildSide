@@ -1,10 +1,11 @@
 #!/usr/bin/env python3
-"""Parse the level headers of the user's own ROM; render each level's foreground layer and collision classes.
+"""Parse the level headers of the user's own ROM; render each level's foreground, special blocks, enemies and collision classes.
 
 Format knowledge: docs/RESEARCH.md, "Level format". Output is ROM-derived: it goes under assets_generated/
 (git-ignored), never commit it.
 
-Not rendered: the background layer, objects (enemies, items) and the runtime-only secondary block table.
+Not rendered: the background layer, moving platforms' motion and the player. Enemies are drawn with one frame each at
+their spawn position; hidden blocks look like scenery, as in the game (see the collision image).
 The palettes of CRAM lines 2 and 3 are not known yet; tiles using them are drawn in grayscale.
 
 Usage: python -I tools/extract_levels.py <rom> [--out assets_generated/levels] [--level N ...]
@@ -17,6 +18,8 @@ import sys
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 from extract_sprites import md_color, write_png  # noqa: E402
+from md_entities import (apply_blocks, behaviour_frames, enemies, enemy_graphics, static_frame,  # noqa: E402
+                         variant_of)  # noqa: E402
 from md_lz import decompress  # noqa: E402
 
 LEVEL_COUNT = 0x6A  # indices 0x00-0x69 have their own headers (UNVERIFIED as the real upper bound)
@@ -62,9 +65,12 @@ CLASS_COLOURS = [(20, 20, 40), (230, 230, 230), (255, 60, 60), (60, 255, 60), (6
                  (255, 0, 255), (0, 255, 255)]
 
 
-def collision_classes(rom, h, blocks):
+def map_words(rom, h, blocks):
+    """The word map the game builds: bits 12-15 attribute, low byte block id, then the special blocks on top."""
     table = u32(rom, u32(rom, 0x7B030) + 4 * h["kind"])
-    return bytes(rom[table + b] & 7 for b in blocks)
+    words = [(rom[table + b] & 0x0F) << 12 | b for b in blocks]
+    objects = apply_blocks(rom, h, blocks, words)
+    return words, objects
 
 
 def remap_tables(rom, h):
@@ -111,9 +117,10 @@ def palettes(rom, h):
     return pal
 
 
-def render(rom, h, blocks):
+def render(rom, h, words):
     vram, pal = load_vram(rom, h), palettes(rom, h)
     table = u32(rom, u32(rom, 0x7B020) + 4 * h["kind"])
+    special = u32(rom, 0x7B024)  # used by map words with bit 15 set
     width, height = h["width"] * 16, h["height"] * 16
     img = bytearray(width * height)  # CRAM index per pixel, 0 = backdrop
     cache = {}
@@ -133,15 +140,47 @@ def render(rom, h, blocks):
             cache[word] = [bytes(line + v if v else 0 for v in r) for r in rows]
         return cache[word]
 
-    for n, block in enumerate(blocks):
+    for n, cell in enumerate(words):
+        block, source = cell & 0xFF, special if cell & 0x8000 else table
         bx, by = n % h["width"] * 16, n // h["width"] * 16
         for q in range(4):
-            rows = tile(u16(rom, table + 8 * block + 2 * q))
+            rows = tile(u16(rom, source + 8 * block + 2 * q))
             x, y = bx + (q & 1) * 8, by + (q >> 1) * 8
             for r in range(8):
                 start = (y + r) * width + x
                 img[start:start + 8] = rows[r]
     return width, height, img, pal
+
+
+def draw_enemies(rom, h, width, height, img, pal, cache):
+    """Appends the enemy colours to `pal` and draws each spawn into `img` (8-bit indices)."""
+    slots, spawns = enemies(rom, h)
+    for s in spawns:
+        kind = s["type"]
+        key = (kind, variant_of(rom, slots, kind))
+        if key not in cache:
+            tiles, colours = enemy_graphics(rom, *key)
+            frames = (static_frame(rom, tiles, i) for i in behaviour_frames(rom, kind))
+            # first frame that is reasonably large, so effects and projectiles are not picked
+            cache[key] = (next((f for f in frames if f and f["h"] >= 16), None), colours)
+        frame, colours = cache[key]
+        if frame is None:
+            continue
+        base = len(pal)
+        if base + 16 > 256:
+            raise ValueError("palette overflow")
+        found = next((i for i in range(64, base, 16) if pal[i:i + 16] == colours), None)
+        if found is None:
+            pal += colours
+        else:
+            base = found
+        left, top = s["x"] - frame["x_off"], s["y"] - frame["height"] + frame["y_off"]
+        for y in range(max(0, -top), min(frame["h"], height - top)):
+            for x in range(max(0, -left), min(frame["w"], width - left)):
+                v = frame["img"][y * frame["w"] + x]
+                if v:
+                    img[(top + y) * width + left + x] = base + v
+    return spawns
 
 
 def main():
@@ -154,7 +193,7 @@ def main():
         rom = f.read()
     os.makedirs(a.out, exist_ok=True)
 
-    headers, failed = [], 0
+    headers, failed, enemy_cache = [], 0, {}
     for level in range(LEVEL_COUNT):
         h = parse_header(rom, level)
         headers.append(h)
@@ -163,16 +202,19 @@ def main():
         try:
             blocks, stored = block_map(rom, h)
             h["stored_blocks"] = stored
-            width, height, img, pal = render(rom, h, blocks)
+            words, h["objects_list"] = map_words(rom, h, blocks)
+            width, height, img, pal = render(rom, h, words)
+            h["enemy_slots"] = enemies(rom, h)[0]
+            h["enemies"] = draw_enemies(rom, h, width, height, img, pal, enemy_cache)
         except (ValueError, IndexError, struct.error) as e:
             failed += 1
             print(f"level {level:02x}: {e}")
             continue
         write_png(os.path.join(a.out, f"level_{level:02x}.png"), width, height, img, 1, pal)
         write_png(os.path.join(a.out, f"level_{level:02x}_collision.png"), h["width"], h["height"],
-                  collision_classes(rom, h, blocks), 4, [c + (255,) for c in CLASS_COLOURS])
+                  [(w >> 12) & 7 for w in words], 4, [c + (255,) for c in CLASS_COLOURS])
         print(f"level {level:02x}: {h['width']}x{h['height']} blocks, type {h['kind']}, theme {h['theme']}, "
-              f"map bytes {stored}")
+              f"map bytes {stored}, objects {len(h['objects_list'])}, enemies {len(h['enemies'])}")
     with open(os.path.join(a.out, "levels.json"), "w", encoding="utf-8") as f:
         json.dump(headers, f, indent=1)
     print(f"headers: {len(headers)}, render failures: {failed}")

@@ -391,3 +391,43 @@ indices override these (`0x11D72`-`0x11E16`, not implemented). Lines 2 and 3 as 
 **Background layer (partly understood):** `[0x7B038] + 4*theme` -> list of chunks (w, h, bytes) that `0x12848` stamps into a
 map at `0xFFFF87B2` of size `0xF8A6` x `0xF8A8` (about a quarter of the foreground, matching the 1/4 scroll speed).
 Placement logic (`0x128C4`-) not read yet.
+
+## Level objects and enemies (2026-12-21)
+Note: the word list at header +16 holds **special blocks**, not enemies.
+
+**Packing (VERIFIED, `0x132A6`; all 103 distinct headers decode, every coordinate is inside its map, each list ends where
+the next known block starts, +0/1 byte):** byte `0x40`, 4 bits = X width, 4 bits = Y width; groups of 1 flag bit + 5-bit
+type (31 = end); records of X (all ones ends the group), Y, type-specific fields. Decoder: `tools/md_objects.py`.
+X, Y are block coordinates. 9,357 records in total.
+
+**Block types (VERIFIED from the handlers in the table at `0x12274`; names are not assigned):** fields "count, dir" mean a
+run of `count` cells, horizontal (dir 0) or vertical (1).
+
+| Type | Fields | Map word(s) written |
+|---|---|---|
+| 0, 2, 5, 7, 9 | count, dir | `E001`, `E203`, `E50B`, `E710`, `E919` |
+| 1 | count, dir, one value per cell (top bit) | `E101` if set else `E102` |
+| 3 | count, dir, 8, 3, 8, 8 bits | `E304` cells only when the 3-bit value is 0; a runtime record is kept (probably moving) |
+| 4 | - (16 + 9 bits) | 2 cells `E407`, `E408` |
+| 6 | count, dir | `E60E` over a non-empty layout cell, else `E60C` |
+| 8 | count, dir | 2x2 cells `B811`-`B814` |
+| 10, 12 | count, dir, one value per cell | `EA1C`+value, `EC2D`+value |
+| 11 | - | `EB2C` |
+| 16 | count, dir, one value per cell | collision-shape override: high byte = class from `0x1274E` << 4 + 1, low = layout |
+
+The group flag bit means **hidden**: the word becomes `0x20` << 8 | layout byte (class 2, looks like scenery).
+**Drawing:** words with bit 15 use the special table `[0x7B024]` (8 bytes per id; its tiles come from the block `0x7B034` at
+`0x4400`); words with bit 8 set and bit 15 clear use the normal table with priority.
+
+**Enemies (header +24, VERIFIED by code and by the rendered levels):** long -> `[long spawn table][word][3 words]`. The 3
+words are the types whose graphics are loaded (slot 0-2; bits 14-15 = colour variant; `FFFF` = none). Spawn table:
+word `n` (low byte = count - 1, `FFFF` = none), then 8-byte records: type, byte, word, int16 x, int16 y (pixels). Types
+that share graphics (e.g. `0x0C`/`0x0D`, `0x0A`/`0x0B`) are covered by one slot. Record bytes 1-3 are not understood.
+
+**Enemy types (`0x36EC2`, 37 entries of 8 bytes):** word palette entry, word graphics entry (both ids in the frame table
+`0xA09FE`), long behaviour code address. Slot 0/1/2: VRAM `0x5F60` / `0x8120` / `0xA2E0` (table `0x36E4E`), tile base
+`0x2FB` / `0x409` / `0x517`, palette line 1 / 2 / 2. Seven colours are copied (15 for types 32, 34-36); variant adds 4 bytes
+per step to the palette entry. Frames of a type are static records relative to the slot's tile base.
+
+**Background (header +20, partly understood):** `0x1280A` reads chunk placements (chunk id, x, y) ending with a negative
+word (`0x8000` prefix = with an origin); themes with `0xFB48` set store a byte array instead.
