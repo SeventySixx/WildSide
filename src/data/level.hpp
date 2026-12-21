@@ -61,8 +61,9 @@ inline constexpr uint8_t kStopsWhenHit = 2;   // a hit that does not kill leaves
 enum class EnemyStyle : uint8_t {
     kWalker = 0,
     kHopper = 1,  // hidden until the player passes below, then drops and hops towards them
+    kFlyer = 2,   // flies to and fro and shoots sideways, down or diagonally at the player
 };
-inline constexpr int kEnemyParams = 12;
+inline constexpr int kEnemyParams = 20;
 // Meaning of EnemyKind::param for a hopper (distances in pixels, speeds 16.16, times in frames).
 enum HopperParam {
     kHopWakeX, kHopWakeY,            // wakes when the player is this near sideways and no further below
@@ -71,6 +72,17 @@ enum HopperParam {
     kHopStrongVy, kHopStrongVx,      // take-off, pace 1
     kHopSit, kHopCrouch,             // rest after landing, then crouch before jumping
     kHopKnockDown,                   // fall speed after being stomped in the air
+};
+
+// Meaning of EnemyKind::param for a flyer. Boxes are x, y, width, height from the muzzle, facing left.
+enum FlyerParam {
+    kFlyShotSpeed, kFlyDiagonalSpeed,
+    kFlyMuzzle,     // height of the muzzle above the position
+    kFlyDiagonalShift,
+    kFlyWindUp,     // frames between aiming and shooting
+    kFlyLevelBand,  // shoots sideways when the player is this near in height
+    kFlyAimBand,    // tolerance of the downward and diagonal shots
+    kFlySideBox = 7, kFlyDownBox = 11, kFlyDiagonalBox = 15,
 };
 
 // How one kind of enemy behaves in this level. Spawns of kinds not listed stay inert.

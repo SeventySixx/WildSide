@@ -19,7 +19,6 @@ struct Enemy {
     uint8_t kind = 0;  // index into Level::enemy_kinds
     bool right = false, falling = false, second_leg = false;
     bool stopped = false;  // hit once, stays where it is
-    bool shot_on = false, shot_right = false;
     uint8_t pace = 0;
     // Styles other than the walker drive their own animation and phases.
     uint8_t stage = 0;
@@ -33,8 +32,19 @@ struct Enemy {
     uint32_t age = 0;    // frames walked, for the animation
     Fixed x{}, y{};      // bottom centre
     Fixed vy{};
-    Fixed shot_x{}, shot_y{};  // one projectile in flight at most
 };
+
+// Something flying that hurts on contact.
+struct Shot {
+    static constexpr uint8_t kPlain = 0xFF;  // no sprite: drawn as its box
+    uint8_t kind = 0;                        // index into Level::enemy_kinds, for the art
+    uint8_t look = kPlain;                   // ws::EnemyAction
+    bool mirrored = false;
+    int16_t box_x = 0, box_y = 0, box_w = 0, box_h = 0;  // already turned the right way
+    uint16_t age = 0;
+    Fixed x{}, y{}, vx{}, vy{};
+};
+inline constexpr size_t kMaxShots = 64;
 
 struct World {
     uint32_t frame = 0;
@@ -53,6 +63,7 @@ struct World {
     bool to_point = false;    // arrive at (to_x, to_y) instead of the level's start
     int16_t to_x = 0, to_y = 0;
     std::vector<Enemy> enemies;
+    std::vector<Shot> shots;
     int health = 0;
     int hurt_timer = 0;  // frames of invulnerability left
     bool dead = false;

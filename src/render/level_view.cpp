@@ -13,6 +13,7 @@ constexpr uint8_t kSpawnMarker = 67;
 constexpr uint8_t kFlagPole = 68;
 constexpr uint8_t kFlagCloth = 69;
 constexpr uint8_t kHealth = 70;
+constexpr uint8_t kBolt = 71;
 constexpr int kSpriteBase = 80;  // palette entries of the player sprite
 constexpr int kEnemyBase = 96;   // then 16 per enemy kind
 constexpr size_t kEnemyPalettes = 10;
@@ -78,17 +79,6 @@ void set_colours(Palette& pal, int base, const SpriteSet& sprites) {
 void draw_enemies(Framebuffer& fb, const Level& level, const World& world, const EnemyArt& art, int cam_x, int cam_y) {
     for (const Enemy& e : world.enemies) {
         const EnemyKind& k = level.enemy_kinds[e.kind];
-        const SpriteSet* shots = e.kind < art.size() && e.kind < kEnemyPalettes ? art[e.kind] : nullptr;
-        if (e.shot_on) {
-            const int sx = e.shot_x.to_int() - cam_x, sy = e.shot_y.to_int() - cam_y;
-            if (shots == nullptr) {
-                fb.fill_rect(sx + k.shot_x, sy + k.shot_y, k.shot_w, k.shot_h, kSpawnMarker);
-            } else {
-                const auto& effect = shots->actions[static_cast<size_t>(EnemyAction::kEffect)];
-                draw_sprite(fb, shots->frames[effect[e.age % effect.size()]], sx, sy, e.shot_right,
-                            kEnemyBase + 16 * e.kind);
-            }
-        }
         if (e.state == Enemy::State::kGone || e.state == Enemy::State::kAsleep) continue;
         const int x = e.x.to_int() - cam_x, y = e.y.to_int() - cam_y;
         const SpriteSet* set = e.kind < art.size() && e.kind < kEnemyPalettes ? art[e.kind] : nullptr;
@@ -98,7 +88,9 @@ void draw_enemies(Framebuffer& fb, const Level& level, const World& world, const
         }
         if (k.style != EnemyStyle::kWalker) {
             const auto& list = set->actions[e.pose % set->actions.size()];
-            const size_t step = e.pose == static_cast<uint8_t>(EnemyAction::kDie)
+            const bool once = e.pose == static_cast<uint8_t>(EnemyAction::kDie) ||
+                              (k.style == EnemyStyle::kFlyer && e.pose == static_cast<uint8_t>(EnemyAction::kAttack));
+            const size_t step = once
                                     ? std::min<size_t>(e.pose_age, list.size() - 1)
                                     : e.pose_age % list.size();
             draw_sprite(fb, set->frames[list[step]], x, y, e.right, kEnemyBase + 16 * e.kind);
@@ -135,6 +127,19 @@ void draw_enemies(Framebuffer& fb, const Level& level, const World& world, const
     }
 }
 
+void draw_shots(Framebuffer& fb, const World& world, const EnemyArt& art, int cam_x, int cam_y) {
+    for (const Shot& s : world.shots) {
+        const int x = s.x.to_int() - cam_x, y = s.y.to_int() - cam_y;
+        const SpriteSet* set = s.kind < art.size() && s.kind < kEnemyPalettes ? art[s.kind] : nullptr;
+        if (set == nullptr || s.look == Shot::kPlain) {
+            fb.fill_rect(x + s.box_x, y + s.box_y, s.box_w, s.box_h, kBolt);
+            continue;
+        }
+        const auto& list = set->actions[s.look % set->actions.size()];
+        draw_sprite(fb, set->frames[list[s.age % list.size()]], x, y, s.mirrored, kEnemyBase + 16 * s.kind);
+    }
+}
+
 }  // namespace
 
 Palette level_palette(const Level& level, const SpriteSet* sprites, const EnemyArt& enemies) {
@@ -148,6 +153,7 @@ Palette level_palette(const Level& level, const SpriteSet* sprites, const EnemyA
     pal.colors[kFlagPole] = Rgb{230, 230, 230};
     pal.colors[kFlagCloth] = Rgb{220, 40, 40};
     pal.colors[kHealth] = Rgb{240, 60, 60};
+    pal.colors[kBolt] = Rgb{255, 240, 120};
     if (sprites != nullptr) set_colours(pal, kSpriteBase, *sprites);
     for (size_t i = 0; i < enemies.size() && i < kEnemyPalettes; ++i)
         if (enemies[i] != nullptr) set_colours(pal, kEnemyBase + 16 * static_cast<int>(i), *enemies[i]);
@@ -168,6 +174,7 @@ void render_level(Framebuffer& fb, const Level& level, const World& world, const
         if (!known) fb.fill_rect(s.x - cam_x - 4, s.y - cam_y - 8, 8, 8, kSpawnMarker);
     }
     draw_enemies(fb, level, world, enemies, cam_x, cam_y);
+    draw_shots(fb, world, enemies, cam_x, cam_y);
 
     if (level.next_level >= 0) {
         const int gx = level.goal_x - cam_x, gy = level.goal_y - cam_y;

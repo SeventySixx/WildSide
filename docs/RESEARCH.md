@@ -531,3 +531,10 @@ is our reading of `0x3B4B2`.
 - hit points = word + 1; stomped in the air it drops straight (2.53 px/frame) and dies or recovers on landing.
 Terrain codes written by the object movement routine (`0x16F0`): 4/8 right/left wall, `0xC` floor, `0x10` ceiling,
 `0x14`/`0x18` slopes. Simplifications: slopes are plain floors for it; no culling when many enemies are active.
+
+**Enemy type 14** (code `0x35B44`), a flying shooter, read from disassembly:
+- flies horizontally, leftwards first, at 0.19 / 0.31 / 0.44 px/frame (spawn word 0..2), turning at walls; one hit kills;
+- aims when the player is level with it (within 24 px, ahead), straight below (within 16 px) or diagonally below; winds
+  up, then shoots one bolt sideways, down or diagonally (6 px/frame, 3+3 when diagonal) until it hits something.
+UNVERIFIED: where the bolt tiles (frames `0x720/0x724/0x728`, tile base `0x409`) are loaded from. The port draws a
+plain rectangle of the original hit box instead.

@@ -90,10 +90,6 @@ uint64_t world_hash(const World& w) {
         h.add_u32(static_cast<uint32_t>(e.stage) | (static_cast<uint32_t>(e.pose) << 8) |
                   (static_cast<uint32_t>(e.pose_age) << 16));
         h.add_u32(static_cast<uint32_t>(e.vx.raw));
-        if (e.shot_on) {
-            h.add_u32(static_cast<uint32_t>(e.shot_x.raw));
-            h.add_u32(static_cast<uint32_t>(e.shot_y.raw));
-        }
         h.add_u32(e.hits);
         h.add_u32(e.turn_timer);
         h.add_u32(e.timer);
@@ -101,6 +97,12 @@ uint64_t world_hash(const World& w) {
         h.add_u32(static_cast<uint32_t>(e.x.raw));
         h.add_u32(static_cast<uint32_t>(e.y.raw));
         h.add_u32(static_cast<uint32_t>(e.vy.raw));
+    }
+    for (const Shot& s : w.shots) {
+        h.add_u32(static_cast<uint32_t>(s.x.raw));
+        h.add_u32(static_cast<uint32_t>(s.y.raw));
+        h.add_u32(static_cast<uint32_t>(s.vx.raw));
+        h.add_u32(static_cast<uint32_t>(s.vy.raw));
     }
     if (!w.enemies.empty()) {
         h.add_u32(static_cast<uint32_t>(w.health));

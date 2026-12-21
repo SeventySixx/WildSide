@@ -206,6 +206,8 @@ void hit_hopper(Enemy& e, const EnemyKind& k) {
 void hit(Enemy& e, const EnemyKind& k) {
     if (k.style == EnemyStyle::kHopper) {
         hit_hopper(e, k);
+    } else if (k.style == EnemyStyle::kFlyer) {
+        if (--e.hits == 0) die(e, k);
     } else if (--e.hits > 0) {
         e.state = Enemy::State::kStunned;
         e.timer = k.hurt_ticks;
@@ -243,28 +245,94 @@ void touch_attack(World& w, const Level& level, const Enemy& e, const EnemyKind&
     if (overlaps(w, level, left, e.y.to_int() + k.attack_y, k.attack_w, k.attack_h)) hurt_player(w, level);
 }
 
-void fire(Enemy& e, const EnemyKind& k) {
-    const uint32_t period = e.pace == 2 ? k.shot_period_fast : k.shot_period;
-    if (k.shot_period == 0 || e.shot_on || e.age % period != k.shot_delay) return;
-    e.shot_on = true;
-    e.shot_right = e.right;
-    e.shot_x = e.x + Fixed::from_int(e.right ? k.shot_dx : -k.shot_dx);
-    e.shot_y = e.y + Fixed::from_int(k.shot_dy);
+// Adds a projectile; `box` is given facing left and turned when `right`.
+void shoot(World& w, uint8_t kind, uint8_t look, bool mirrored, bool right, int x, int y, int32_t vx, int32_t vy,
+           int box_x, int box_y, int box_w, int box_h) {
+    if (w.shots.size() >= kMaxShots) return;
+    Shot s;
+    s.kind = kind;
+    s.look = look;
+    s.mirrored = mirrored;
+    s.box_x = static_cast<int16_t>(right ? -box_x - box_w : box_x);
+    s.box_y = static_cast<int16_t>(box_y);
+    s.box_w = static_cast<int16_t>(box_w);
+    s.box_h = static_cast<int16_t>(box_h);
+    s.x = Fixed::from_int(x);
+    s.y = Fixed::from_int(y);
+    s.vx = Fixed::from_raw(right ? vx : -vx);
+    s.vy = Fixed::from_raw(vy);
+    w.shots.push_back(s);
 }
 
-// A projectile flies straight until it meets a wall or the player, or is well out of view.
-void fly(World& w, const Level& level, Enemy& e, const EnemyKind& k) {
-    e.shot_x += Fixed::from_raw(e.shot_right ? k.shot_speed : -k.shot_speed);
-    const int x = e.shot_x.to_int(), y = e.shot_y.to_int();
-    const int seen = x - w.camera_x.to_int();
-    if (x < 0 || x >= level.width * kBlockSize || seen < -128 || seen > 448 || ground_at(level, x, y - 1)) {
-        e.shot_on = false;
-        return;
+void spit(World& w, const Enemy& e, const EnemyKind& k) {
+    const uint32_t period = e.pace == 2 ? k.shot_period_fast : k.shot_period;
+    if (k.shot_period == 0 || e.age % period != k.shot_delay) return;
+    shoot(w, e.kind, static_cast<uint8_t>(EnemyAction::kEffect), e.right, e.right,
+          e.x.to_int() + (e.right ? k.shot_dx : -k.shot_dx), e.y.to_int() + k.shot_dy, k.shot_speed, 0, k.shot_x,
+          k.shot_y, k.shot_w, k.shot_h);
+}
+
+// Projectiles fly straight until they meet a wall or the player, or are well out of view.
+void fly_shots(World& w, const Level& level) {
+    for (Shot& s : w.shots) {
+        s.x += s.vx;
+        s.y += s.vy;
+        ++s.age;
+        const int left = s.x.to_int() + s.box_x, top = s.y.to_int() + s.box_y;
+        const int cx = left + s.box_w / 2, cy = top + s.box_h / 2;
+        const int seen_x = cx - w.camera_x.to_int(), seen_y = cy - w.camera_y.to_int();
+        bool gone = cx < 0 || cx >= level.width * kBlockSize || seen_x < -128 || seen_x > 448 || seen_y < -128 ||
+                    seen_y > 352 || ground_at(level, cx, cy);
+        if (!gone && !w.dead && overlaps(w, level, left, top, s.box_w, s.box_h)) {
+            hurt_player(w, level);
+            gone = true;
+        }
+        if (gone) s.box_w = 0;
     }
-    const int left = e.shot_right ? x - k.shot_x - k.shot_w : x + k.shot_x;
-    if (!w.dead && overlaps(w, level, left, y + k.shot_y, k.shot_w, k.shot_h)) {
-        hurt_player(w, level);
-        e.shot_on = false;
+    w.shots.erase(std::remove_if(w.shots.begin(), w.shots.end(), [](const Shot& s) { return s.box_w == 0; }),
+                  w.shots.end());
+}
+
+enum FlyStage : uint8_t { kCruising, kAimSide, kAimDown, kAimDiagonal };
+
+// Which shot would reach the player from here, or kCruising.
+uint8_t aim(const World& w, const Enemy& e, const EnemyKind& k) {
+    const int dx = w.x.to_int() - e.x.to_int(), dy = w.y.to_int() - e.y.to_int();
+    const bool ahead = e.right ? dx >= 0 : dx < 0;
+    const int away = dx < 0 ? -dx : dx;
+    const int band = k.param[kFlyAimBand];
+    if (dy >= 0 && ahead && dy <= away && dy >= away - band) return kAimDiagonal;
+    if (dy >= 0 && dx > -band && dx <= band) return kAimDown;
+    if (dy >= -k.param[kFlyLevelBand] && dy <= k.param[kFlyLevelBand] && ahead) return kAimSide;
+    return kCruising;
+}
+
+void release(World& w, const Enemy& e, const EnemyKind& k) {
+    const bool down = e.stage == kAimDown, diagonal = e.stage == kAimDiagonal;
+    const size_t box = down ? kFlyDownBox : diagonal ? kFlyDiagonalBox : kFlySideBox;
+    const int32_t speed = k.param[diagonal ? kFlyDiagonalSpeed : kFlyShotSpeed];
+    const int shift = diagonal ? (e.right ? k.param[kFlyDiagonalShift] : -k.param[kFlyDiagonalShift]) : 0;
+    shoot(w, e.kind, Shot::kPlain, !e.right, e.right, e.x.to_int() + shift, e.y.to_int() - k.param[kFlyMuzzle],
+          down ? 0 : speed, down || diagonal ? speed : 0, k.param[box], k.param[box + 1], k.param[box + 2],
+          k.param[box + 3]);
+}
+
+void cruise(World& w, Enemy& e, const Level& level, const EnemyKind& k) {
+    const int32_t speed = e.pace == 2 ? k.fastest_speed : e.pace == 1 ? k.fast_speed : k.speed;
+    const Fixed next = e.x + Fixed::from_raw(e.right ? speed : -speed);
+    if (blocked(level, k, next.to_int(), e.y.to_int() - 6, e.right)) e.right = !e.right;
+    else e.x = next;
+    e.vx = Fixed::from_raw(e.right ? speed : -speed);
+
+    if (e.stage == kCruising) {
+        e.stage = aim(w, e, k);
+        if (e.stage == kCruising) return;
+        e.timer = static_cast<uint16_t>(k.param[kFlyWindUp]);
+        set_pose(e, EnemyAction::kAttack);
+    } else if (e.timer == 0 || --e.timer == 0) {
+        release(w, e, k);
+        e.stage = kCruising;
+        set_pose(e, EnemyAction::kWalk);
     }
 }
 
@@ -304,6 +372,7 @@ void touch(World& w, const Level& level, Enemy& e, const EnemyKind& k, Fixed pre
 void enemies_init(World& w, const Level& level) {
     w.health = level.health;
     w.enemies.clear();
+    w.shots.clear();
     for (const Spawn& s : level.spawns) {
         for (size_t i = 0; i < level.enemy_kinds.size(); ++i) {
             const EnemyKind& k = level.enemy_kinds[i];
@@ -317,6 +386,7 @@ void enemies_init(World& w, const Level& level) {
             e.pace = s.pace;
             e.turn_timer = k.turn_first;
             if (k.style == EnemyStyle::kHopper) e.state = Enemy::State::kAsleep;
+            if (k.style == EnemyStyle::kFlyer) e.right = false;  // always sets off leftwards
             e.attack_timer = k.attack_first;
             w.enemies.push_back(e);
             break;
@@ -344,6 +414,10 @@ void enemies_step(World& w, const Level& level, Fixed prev_x, Fixed prev_y) {
                     hop(w, e, level, k);
                     break;
                 }
+                if (k.style == EnemyStyle::kFlyer) {
+                    cruise(w, e, level, k);
+                    break;
+                }
                 // Due while in the air, the attack is skipped.
                 if (k.attack_ticks != 0 && --e.attack_timer == 0) {
                     e.attack_timer = k.attack_period;
@@ -353,7 +427,7 @@ void enemies_step(World& w, const Level& level, Fixed prev_x, Fixed prev_y) {
                         break;
                     }
                 }
-                fire(e, k);
+                spit(w, e, k);
                 ++e.age;
                 walk(e, level, k);
                 break;
@@ -361,7 +435,7 @@ void enemies_step(World& w, const Level& level, Fixed prev_x, Fixed prev_y) {
                 if (--e.timer == 0) e.state = Enemy::State::kWalking;
                 break;
             case Enemy::State::kStunned:
-                fire(e, k);
+                spit(w, e, k);
                 ++e.age;
                 if (--e.timer == 0) e.state = Enemy::State::kWalking;
                 break;
@@ -374,9 +448,8 @@ void enemies_step(World& w, const Level& level, Fixed prev_x, Fixed prev_y) {
         if (alive && !w.dead) touch(w, level, e, k, prev_x, prev_y);
         // A stomp ends the attack with it.
         if (e.state == Enemy::State::kAttacking && !w.dead) touch_attack(w, level, e, k);
-        // Projectiles outlive whoever fired them.
-        if (e.shot_on) fly(w, level, e, k);
     }
+    fly_shots(w, level);  // projectiles outlive whoever fired them
 }
 
 }  // namespace ws

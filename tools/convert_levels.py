@@ -79,9 +79,9 @@ def animation(rom, at):
 
 # Enemy types with behaviour in the engine: the dragon (13) and the two-piece walkers (10 bites, 11 spits).
 # Values are read from their code (docs/RESEARCH.md).
-DRAGON, BITER, SPITTER, HOPPER = 13, 10, 11, 28
-ENEMIES = (BITER, SPITTER, DRAGON, HOPPER)
-PARAMS = 12  # style specific values per ENMY entry
+DRAGON, BITER, SPITTER, HOPPER, FLYER = 13, 10, 11, 28, 14
+ENEMIES = (BITER, SPITTER, DRAGON, HOPPER, FLYER)
+PARAMS = 20  # style specific values per ENMY entry
 
 
 def params(*values):
@@ -90,6 +90,9 @@ def params(*values):
 
 def animations(rom, kind):
     """One frame list per ws::EnemyAction."""
+    if kind == FLYER:  # attack = winding up; its bolts have no sprite of their own
+        flap, die, charge = (animation(rom, at) for at in (0x35EA0, 0x35EBA, 0x35EC8))
+        return [flap, flap, die, charge, flap, flap, flap, flap]
     if kind == HOPPER:  # walk = drop, fast walk = rising, attack = sitting, effect = crouching, head = falling
         drop, die = animation(rom, 0x3E98E), animation(rom, 0x3E9AC)
         return [drop, [0xBCC], die, [0xBC4], [0xBC8], [0xBD0], [0xBD0], animation(rom, 0x3E9C2)[:1]]
@@ -118,6 +121,8 @@ def enemy_hits_and_pace(kind, word):
     """(total hits, pace) of a spawn."""
     hits = (word & 0xFF) + (1 if kind == DRAGON else 2)
     hits = min(hits, 64)
+    if kind == FLYER:
+        return 1, min(word, 2)
     if kind == HOPPER:
         hits = min((word & 0xFF) + 1, 64)
         return hits, 1 if word else 0
@@ -142,10 +147,29 @@ def s32(rom, a):
     return struct.unpack_from(">i", rom, a)[0]
 
 
+def flyer_kind(rom, variant):
+    sets = animations(rom, FLYER)
+    speeds = [-s32(rom, 0x35B38 + 4 * i) for i in range(3)]
+
+    def bolt(frame_id, turned):  # box of a bolt frame as x, y, width, height, facing left
+        x, y, w, h = frame_box(rom, frame_id)
+        return (-x - w if turned else x, y, w, h)
+
+    entry = struct.pack("<BBiiHHhhhhHHHH", FLYER, variant, speeds[0], speeds[1], 14, 22,
+                        *frame_box(rom, sets[0][0]), 0, 0, 1, len(sets[2]))
+    entry += struct.pack("<HHHhhhhh", 0, 0, 0, 0, 0, 0, 0, 0)
+    entry += struct.pack("<BBiiihHHHihhhhhh", 0, 2, speeds[2], 1, 1, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0)
+    # shot speeds 6 and 3, muzzle 11 above, 4 forward when diagonal; aim bands 24 (level) and 16
+    return entry + params(6 << 16, 3 << 16, 11, 4, len(sets[3]), 24, 16,
+                          *bolt(0x720, True), *bolt(0x724, False), *bolt(0x728, True))
+
+
 def enemy_kind(rom, kind, variant):
     """One ENMY entry."""
     if kind == HOPPER:
         return hopper_kind(rom, variant)
+    if kind == FLYER:
+        return flyer_kind(rom, variant)
     sets = animations(rom, kind)
     none = (0, 0, 0, 0)
     if kind == DRAGON:

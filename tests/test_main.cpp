@@ -546,7 +546,7 @@ void test_enemy_ledge_and_shot() {
     ws::World w;
     ws::level_world_init(w, level);
     run(w, level, 0, 1);
-    CHECK(w.enemies[0].shot_on && !w.enemies[0].shot_right);
+    CHECK(w.shots.size() == 1 && w.shots[0].vx < ws::Fixed{});
     for (int i = 0; i < 400; ++i) {
         run(w, level, 0, 1);
         const int x = w.enemies[0].x.to_int();
@@ -592,6 +592,40 @@ void test_enemy_hopper() {
     CHECK(w.health < 9);
 }
 
+void test_enemy_flyer() {
+    ws::Level level = make_level({"....................", "....................", "....................",
+                                  "####################"}, 40, 47);
+    ws::EnemyKind k;
+    k.kind = 5;
+    k.style = ws::EnemyStyle::kFlyer;
+    k.turn_first = 0;
+    k.half = 8;
+    k.height = 10;
+    k.box_y = -10;
+    k.param[ws::kFlyShotSpeed] = 4 << 16;
+    k.param[ws::kFlyWindUp] = 5;
+    k.param[ws::kFlyLevelBand] = 24;
+    k.param[ws::kFlyAimBand] = 16;
+    k.param[ws::kFlySideBox + 1] = -4;
+    k.param[ws::kFlySideBox + 2] = 8;
+    k.param[ws::kFlySideBox + 3] = 8;
+    level.enemy_kinds.push_back(k);
+    ws::Spawn s;
+    s.kind = 5;
+    s.x = 200;
+    s.y = 47;
+    level.spawns.push_back(s);
+    level.health = 9;
+    ws::World w;
+    ws::level_world_init(w, level);
+    run(w, level, 0, 4);
+    CHECK(w.shots.empty());  // still winding up
+    run(w, level, 0, 4);
+    CHECK(!w.shots.empty() && w.shots[0].vx < ws::Fixed{});
+    run(w, level, 0, 60);
+    CHECK(w.health < 9);
+}
+
 }  // namespace
 
 int main() {
@@ -611,6 +645,7 @@ int main() {
     test_enemy_attack();
     test_enemy_ledge_and_shot();
     test_enemy_hopper();
+    test_enemy_flyer();
     if (g_failures) {
         std::printf("%d check(s) FAILED\n", g_failures);
         return 1;
