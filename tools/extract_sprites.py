@@ -138,7 +138,8 @@ def write_png(path, w, h, idx, scale=1, pal=None):
 
 def load_streamed_frames(rom):
     """Returns (ptrs, frames): ptrs = the frame-table pointers; frames = {frame id (byte offset): dict} for every
-    record that fits the streamed format (x_off, y_off, pw, ph, img = list of colour indices, pw*ph)."""
+    record that fits the streamed format (x_off, y_off, pw, ph, height = unrounded height, img = list of colour
+    indices, pw*ph). The sprite's left is object X - x_off, its top is object Y - height + y_off."""
     n_entries = (TABLE_END - TABLE) // 4
     ptrs = [struct.unpack_from(">I", rom, TABLE + 4 * i)[0] for i in range(n_entries)]
     uniq = sorted({p for p in ptrs if 0 < p < len(rom) - 6})
@@ -160,7 +161,7 @@ def load_streamed_frames(rom):
             skipped += 1
             continue
         pw, ph, img, _ = res
-        frames[4 * i] = dict(x_off=s8(rom[p]), y_off=s8(rom[p + 1]), w=pw, h=ph, img=img)
+        frames[4 * i] = dict(x_off=s8(rom[p]), y_off=s8(rom[p + 1]), w=pw, h=ph, height=h, img=img)
     # a pointer shared by several ids (e.g. ids 4 and 8) is only extracted once, under its first id
     return ptrs, frames, skipped, len(uniq)
 

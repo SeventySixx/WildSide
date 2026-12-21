@@ -49,15 +49,15 @@ def strip_image(rom, ptrs, frames, ids):
     fl = [frames[i] for i in ids]
     min_x = min(-f["x_off"] for f in fl)
     max_x = max(-f["x_off"] + f["w"] for f in fl)
-    min_y = min(f["y_off"] for f in fl)
-    max_y = max(f["y_off"] + f["h"] for f in fl)
+    min_y = min(f["y_off"] - f["height"] for f in fl)
+    max_y = max(f["y_off"] - f["height"] + f["h"] for f in fl)
     cw, ch = max_x - min_x + 2, max_y - min_y + 2
     W, H = cw * len(fl), ch
     out = [(0, 0, 0, 0)] * (W * H)
     for k, (fid, f) in enumerate(zip(ids, fl)):
         pal = es.set_palette(rom, ptrs, fid)
         ox = k * cw + 1 - f["x_off"] - min_x
-        oy = 1 + f["y_off"] - min_y
+        oy = 1 + f["y_off"] - f["height"] - min_y
         for y in range(f["h"]):
             for x in range(f["w"]):
                 v = f["img"][y * f["w"] + x]

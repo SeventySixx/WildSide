@@ -214,8 +214,8 @@ tile graphics of the bands are elsewhere (not yet located).
   **each visible sprite requests its own tiles every frame** (tile streaming; typical for this hardware).
 - `0x5D4A`/`0x5DA6`: single DMA of a block whose pointer is read from a table based at ROM `0x7B0AC` (index in A0).
 - No `roxl`, `roxr` or `addx` instruction exists anywhere in the analysed code, so a classic bit-stream decompressor is
-  unlikely; other schemes (byte RLE) not yet searched for. Whether background/foreground tiles and level layouts
-  are compressed is still OPEN.
+  unlikely. **WRONG (corrected 2026-12-21):** there is an LZ decompressor that reads its control bits with `add.b`;
+  see "Compressed tile blocks" below.
 
 **Sprite frame definition (partly decoded):** table of longs at ROM `0xA09FE` indexed by the frame id (first entry 0, then
 `0xA1C72, 0xA1C72, 0xA23CC, 0xA2552, ...`, records of ~0x186 bytes). The draw code reads: a word that is added to the tile
@@ -246,12 +246,13 @@ by reading) and some at static records; 301 of 1155 distinct pointers fit the st
 **Streamed record (VERIFIED):**
 ```
 +0  int8   x offset   (sprite left  = object X - x_off)
-+1  int8   y offset   (sprite top   = object Y + y_off)
++1  int8   y offset   (sprite top   = object Y - height + y_off; CORRECTED 2026-12-21, see below)
 +2  uint16 width  in pixels
 +4  uint16 height in pixels
 +6  tile data: 4 bits/pixel, 32 bytes/tile, high nibble = left pixel; consecutive pieces are consecutive
 ```
-Static records have an extra leading word (pattern base) and the same fields afterwards.
+Static records have an extra leading word (tile number relative to object `+0x24`), the same four fields, and no
+tile data.
 **Piece decomposition (emission order = data order):** while height >= 32: a row of 4x4-tile pieces for each full 32 px of width,
 then one piece of (remaining width rounded up to 8)/8 x 4 tiles; then the remaining height (rounded up to 8): full-width pieces
 of 4 x rows tiles, and a final corner piece of (remaining width/8) x rows. Inside a piece tiles are **column-major** (VDP
@@ -313,3 +314,37 @@ frame ids whose records are NOT in the streamed format (static records: tiles al
 streamed ones, enemies/items/background objects mostly are not. A rendered check shows coherent animations (e.g. a 4-frame spinning axe).
 
 **Open:** decode static frame records and learn which tiles are in VRAM when (level graphics loading) before the other 65 can be drawn.
+
+## Compressed tile blocks and static sprites (2026-12-21)
+
+**LZ decompressor (VERIFIED by disassembly, by decoding the ROM blocks and by looking at the result).** Core at `0x13684`
+(unrolled 8 times, one copy per control-bit position); entry `0x142FA` (stub `0x11938`): D0 = VRAM byte address, A0 = source.
+`0x143C0` (stub `0x11940`) is the same with a nibble colour remap (16-byte table at A3).
+- Input: word n, then n bytes of control bits (MSB first), then the byte stream.
+- `1` literal. `00b` short copy: offset = 1 byte, length 3 if b else 2. `01hhh` long copy: offset = hhh:byte (11 bits),
+  then `00` length 3, `01` length 4, `10` length 5, `11` length = next byte (0 = end; 1..5 = no output, the routine
+  flushes its RAM window; 6.. = that length).
+- Implementation: `tools/md_lz.py`; synthetic tests: `tools/test_md_lz.py`.
+- Evidence: the blocks decode to whole numbers of tiles; consecutive blocks start exactly where the previous one ends
+  (e.g. `0x5B92` + 241 = `0x5C83`); block `0xE06B5` shows readable lettering (BONUS, SCORE, TIME, ...).
+
+**Loader calls (VERIFIED by scanning the ROM bytes):** 48 `jsr` to the two stubs, many in code Ghidra has not
+disassembled. `tools/extract_vram.py` resolves source and destination for 43 of them (34 distinct blocks). The other 5
+take them from tables or variables; `0x36E24`/`0x36E38` follow a comparison with the word at `0xFFFFF8AC`, so they are
+probably the per-level graphics loader (UNVERIFIED).
+
+**Static sprite frames (VERIFIED by disassembly at `0x11B6`/`0x129E`/`0x13C0` and visually):**
+- Record: `+0` word tile number, `+2` int8 x_off, `+3` int8 y_off, `+4` width, `+6` height. No pixel data.
+- First VRAM tile = object `+0x24` + record word; following pieces are consecutive (same decomposition as streamed).
+- Object `+0x24` is set by the code that creates the object. Values `0x409` and `0x517` are exactly the VRAM tile
+  numbers where blocks `0x19C68` (to `0x8120`) and `0xE06B5` (to `0xA2E0`) are loaded; frames rendered with them give
+  clean single letters and the words BONUS, PATH, SCORE, SPEED, TIME, UNDER.
+- So a static frame can only be drawn knowing (frame id, tile base, loaded blocks): an asset pipeline needs that
+  pairing per object type, not per frame.
+
+**Vertical anchor, correction (VERIFIED, `0x11D6`-`0x11EE` and `0x129E`):** top = object Y - height + y_off, left =
+object X - x_off. Object Y is therefore near the sprite's feet. The animation strips were aligned wrongly before.
+
+**Second format at `0x134CA` (stub `0x11944`, 20 calls):** expands to RAM and adds a base tile to the output words. It
+looks like Sega's "Enigma" tilemap compression (UNVERIFIED; not implemented).
+

@@ -108,3 +108,9 @@ Copied once (user-authorised) into `<PROJECT_ROOT>\toolchain\` (sibling of `Wild
 frames) + `anim_<addr>_<n>f.png` strips + `_all_animations.png`. Stream addresses: `tools/data/anim_stream_addrs.txt` (addresses only; regenerate
 with `Callers.java 274 3`, then the harvest logic described in RESEARCH.md). `extract_sprites.py` now exposes `load_streamed_frames(rom)`.
 New Ghidra helper: `Callers.java <hex target> [n]` (callers with the n previous instructions on one line).
+
+## Compressed tiles
+`python -I -B tools/extract_vram.py "<rom>"` -> `assets_generated/vram/blk_<src>_vram<addr>.png` (grayscale tile sheets, 16 per row).
+`python -B tools/test_md_lz.py` tests the decompressor without the ROM.
+To find code Ghidra has not disassembled that calls a routine, search the ROM bytes for `4E B9 <abs address>` (`jsr`).
+
