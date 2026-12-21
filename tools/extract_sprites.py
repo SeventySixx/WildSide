@@ -136,6 +136,35 @@ def write_png(path, w, h, idx, scale=1, pal=None):
         f.write(png)
 
 
+def load_streamed_frames(rom):
+    """Returns (ptrs, frames): ptrs = the frame-table pointers; frames = {frame id (byte offset): dict} for every
+    record that fits the streamed format (x_off, y_off, pw, ph, img = list of colour indices, pw*ph)."""
+    n_entries = (TABLE_END - TABLE) // 4
+    ptrs = [struct.unpack_from(">I", rom, TABLE + 4 * i)[0] for i in range(n_entries)]
+    uniq = sorted({p for p in ptrs if 0 < p < len(rom) - 6})
+    nxt = {p: (uniq[i + 1] if i + 1 < len(uniq) else len(rom)) for i, p in enumerate(uniq)}
+    frames, seen, skipped = {}, set(), 0
+    for i, p in enumerate(ptrs):
+        if p in seen or not (0 < p < len(rom) - 6):
+            continue
+        seen.add(p)
+        w, h = u16(rom, p + 2), u16(rom, p + 4)
+        if not (0 < w <= 256 and 0 < h <= 256):
+            skipped += 1
+            continue
+        if 6 + 32 * sum(c * r for (_, _, c, r) in pieces_for(w, h)) > nxt[p] - p:
+            skipped += 1
+            continue
+        res = render(rom, p, w, h)
+        if res is None:
+            skipped += 1
+            continue
+        pw, ph, img, _ = res
+        frames[4 * i] = dict(x_off=s8(rom[p]), y_off=s8(rom[p + 1]), w=pw, h=ph, img=img)
+    # a pointer shared by several ids (e.g. ids 4 and 8) is only extracted once, under its first id
+    return ptrs, frames, skipped, len(uniq)
+
+
 def main():
     ap = argparse.ArgumentParser()
     ap.add_argument("rom")
@@ -151,35 +180,15 @@ def main():
     rom = open(a.rom, "rb").read()
     os.makedirs(a.out, exist_ok=True)
 
-    n_entries = (TABLE_END - TABLE) // 4
-    ptrs = [struct.unpack_from(">I", rom, TABLE + 4 * i)[0] for i in range(n_entries)]
-    uniq = sorted({p for p in ptrs if 0 < p < len(rom) - 6})
-    nxt = {p: (uniq[i + 1] if i + 1 < len(uniq) else len(rom)) for i, p in enumerate(uniq)}
-
-    done = skipped = 0
+    ptrs, fr, skipped, n_uniq = load_streamed_frames(rom)
+    n_entries = len(ptrs)
     frames = []
-    seen = set()
-    for i, p in enumerate(ptrs):
-        if p in seen or not (0 < p < len(rom) - 6):
-            continue
-        seen.add(p)
-        xo, yo = s8(rom[p]), s8(rom[p + 1])
-        w, h = u16(rom, p + 2), u16(rom, p + 4)
-        if not (0 < w <= 256 and 0 < h <= 256):
-            skipped += 1
-            continue
-        need = 6 + 32 * sum(c * r for (_, _, c, r) in pieces_for(w, h))
-        if need > nxt[p] - p:
-            skipped += 1
-            continue
-        res = render(rom, p, w, h)
-        if res is None:
-            skipped += 1
-            continue
-        pw, ph, img, _ = res
-        pal = None if a.gray else set_palette(rom, ptrs, 4 * i)
-        write_png(os.path.join(a.out, f"frame_{4 * i:04x}_{pw}x{ph}.png"), pw, ph, img, a.scale, pal)
-        frames.append((pw, ph, img, 4 * i))
+    done = 0
+    for fid, f in sorted(fr.items()):
+        pw, ph, img = f["w"], f["h"], f["img"]
+        pal = None if a.gray else set_palette(rom, ptrs, fid)
+        write_png(os.path.join(a.out, f"frame_{fid:04x}_{pw}x{ph}.png"), pw, ph, img, a.scale, pal)
+        frames.append((pw, ph, img, fid))
         done += 1
         if a.max and done >= a.max:
             break
@@ -202,7 +211,7 @@ def main():
                     rgba[(oy + y) * W + ox + x] = pal[v] if pal else (v * 17, v * 17, v * 17, 0 if v == 0 else 255)
         flat = list(range(len(rgba)))
         write_png(os.path.join(a.out, "_sheet_widest.png"), W, H, flat, 2, rgba)
-    print(f"table entries: {n_entries}, unique records: {len(uniq)}, extracted: {done}, skipped: {skipped}")
+    print(f"table entries: {n_entries}, unique records: {n_uniq}, extracted: {done}, skipped: {skipped}")
     return 0
 
 

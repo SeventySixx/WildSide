@@ -102,3 +102,9 @@ Copied once (user-authorised) into `<PROJECT_ROOT>\toolchain\` (sibling of `Wild
 - The originals (`<TOOLS_DIR>\...`, `<TOOLS_DIR>\...`, WinGet packages) and the earlier download folder `<TOOLS_DIR>\_downloads` are untouched
   and no longer used; deleting them is the user's call (outside the project folder).
 - The in-project Ghidra copy is a clone of the user's install: do not update it in place without telling the user.
+- cmd.exe also treats `,` and `;` as argument separators: write Ghidra script regexes without commas (use `.`).
+
+`python -I tools/extract_animations.py "<rom>" [--out assets_generated/animations]` -> `animations.json` (ops, loop target, frames used, missing
+frames) + `anim_<addr>_<n>f.png` strips + `_all_animations.png`. Stream addresses: `tools/data/anim_stream_addrs.txt` (addresses only; regenerate
+with `Callers.java 274 3`, then the harvest logic described in RESEARCH.md). `extract_sprites.py` now exposes `load_streamed_frames(rom)`.
+New Ghidra helper: `Callers.java <hex target> [n]` (callers with the n previous instructions on one line).

@@ -7,7 +7,7 @@ $projectRoot = Split-Path -Parent $ws                  # <PROJECT_ROOT>
 $tc = Join-Path $projectRoot 'toolchain'
 $home2 = Join-Path $ws 'scratch\home'
 foreach ($d in 'tmp', 'home', 'home\AppData\Roaming', 'home\AppData\Local') { New-Item -ItemType Directory -Force (Join-Path $ws "scratch\$d") | Out-Null }
-$env:PATH = ((@("$tc\cmake\bin", "$tc\ninja", "$tc\llvm-mingw\bin", "$tc\jdk\bin") -join ';') + ";$env:SystemRoot\System32;$env:SystemRoot")
+$env:PATH = ((@("$tc\cmake\bin", "$tc\ninja", "$tc\llvm-mingw\bin", "$tc\jdk\bin") -join ';') + ";$env:SystemRoot\System32;$env:SystemRoot;$env:SystemRoot\System32\WindowsPowerShell\v1.0")
 $env:JAVA_HOME = "$tc\jdk"
 $env:TEMP = $env:TMP = (Join-Path $ws 'scratch\tmp')
 $env:USERPROFILE = $home2

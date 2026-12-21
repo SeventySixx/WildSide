@@ -291,3 +291,25 @@ entries at `0x7B000-0x7B03F` (negative side) are other tables (e.g. `0x7B104`, `
 coherent auras/effects (fire, lightning). With the 12-word palette colours 13-15 are missing (auras look magenta) and the costumes
 look different (e.g. teal vs red clothes on the axe/mask character) - so the two palettes are alternatives (UNVERIFIED which is the
 normal one; maybe a damaged/alternate state). Colour conversion is linear (D8 assumption).
+
+## Animation streams (2026-12-21)
+
+**Grammar confirmed on real data (VERIFIED):** 80 distinct stream addresses were harvested from the game's own call sites of the
+start-animation stub (`0x274` -> `0x1040`; 91 call sites, most pass `move.l #addr,D7`) and ALL 80 parse with the 3-opcode grammar
+(END / FRAME dur,id / JUMP back) without a single invalid opcode, 35 of them loop and 45 end. Random addresses would not do that.
+- Stream = bytes: `01 dd ff ff` (FRAME: duration `dd` in frames, frame id `ffff`, always a multiple of 4 and < `0x1274`), `00` (END),
+  `02 oo` (JUMP: new position = address of `oo` minus signed `oo`).
+- Start routine `0x1040`: stores the pointer in `+0x2E`, timer `+0x32` = 1, animation-enable `+0x15` = FF, end flag `+0x18` = 0 and takes
+  the first frame id from stream offset +2 (so a stream must start with a FRAME).
+- Opcode FRAME also calls the stub `0x270` -> `0x103E` (a hook; UNVERIFIED but looks like an empty `rts`).
+- The animation tables are not in one place: each behaviour passes its own immediate address (spread over `0x8B86..0x10C2E`,
+  `0x1B68A`, `0x1DA0E`, `0x326EE..0x345E4`, `0x34C92..0x37C0E`, `0x39FC6..0x3A762`, `0x3B81C..0x3CCC8`). Some callers pick from tables
+  (`0x33B4C`, `0x33B8A`: index byte -> long) or use `(0x62,A5)` as saved stream pointer; those were not harvested.
+- Draw order: `0xFF6` (stub `0x26C`) re-inserts a node into the object list `0xFFFFF858` **sorted by the word at +0x0A** (draw priority).
+  Stubs `0x260`/`0x264` -> `0xF5E`/`0xF66` create objects (details not read yet).
+
+**Results of the extractor (`tools/extract_animations.py`):** 80 streams -> JSON; only **15** render completely, because the other 65 use
+frame ids whose records are NOT in the streamed format (static records: tiles already in VRAM) - the player's own animations are among the
+streamed ones, enemies/items/background objects mostly are not. A rendered check shows coherent animations (e.g. a 4-frame spinning axe).
+
+**Open:** decode static frame records and learn which tiles are in VRAM when (level graphics loading) before the other 65 can be drawn.
