@@ -27,3 +27,6 @@ CMakeUserPresets.json
 
 # Local scratch (scripts/output of ad-hoc analysis; may contain ROM-derived data)
 /scratch/
+
+# Python
+__pycache__/
