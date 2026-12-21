@@ -189,7 +189,63 @@ void control(World& w, Input in, const Level& level) {
     }
 }
 
-void move_horizontally(World& w, const Level& level) {
+void note_change(World& w, const Trigger& t) {
+    w.changes = (w.changes ^ (t.cell * 8 + static_cast<uint32_t>(t.kind) + 1)) * 16777619u;
+}
+
+Block block_kind(Level& level, int bx, int by) {
+    const Trigger* t = level.trigger_at(bx, by);
+    return t != nullptr && level.shape_at(bx, by) == Shape::kSolid ? t->kind : Block::kPlain;
+}
+
+// Reveals the hidden cells the head runs into. True if there was any.
+bool reveal(World& w, Level& level, int first, int last, int by) {
+    bool found = false;
+    for (int bx = first; bx <= last; ++bx) {
+        if (level.shape_at(bx, by) != Shape::kHidden) continue;
+        Trigger* t = level.trigger_at(bx, by);
+        if (t == nullptr) continue;
+        level.map[t->cell] = t->revealed;
+        level.shapes[t->cell] = Shape::kSolid;
+        note_change(w, *t);
+        found = true;
+    }
+    return found;
+}
+
+// One block reacts per hit: the leftmost solid one, or the next when the player is mostly under it.
+// Returns true if the block throws the player back.
+bool strike(World& w, Level& level, int first, int last, int by) {
+    int bx = first;
+    while (bx <= last && level.shape_at(bx, by) != Shape::kSolid) ++bx;
+    if (bx > last) return false;
+    if (floor_block(w.x.to_int()) > bx && block_kind(level, bx + 1, by) != Block::kPlain) ++bx;
+    const Block kind = block_kind(level, bx, by);
+    if (kind == Block::kPlain) return false;
+    if (kind == Block::kRubber) return true;
+    Trigger& t = *level.trigger_at(bx, by);
+    if (kind == Block::kPrize) {
+        level.map[t.cell] = level.used_block;
+        t.kind = Block::kBreakable;
+    } else {
+        level.map[t.cell] = t.under;
+        level.shapes[t.cell] = t.under_shape;
+        t.kind = Block::kPlain;
+    }
+    note_change(w, t);
+    return false;
+}
+
+void check_goal(World& w, const Level& level) {
+    if (level.next_level < 0) return;
+    const int dx = w.x.to_int() - level.goal_x;
+    const int feet = w.y.to_int();
+    const int reach = body_of(w, level.physics).half + 8;
+    if (dx > -reach && dx < reach && feet > level.goal_y - kBlockSize && feet - level.physics.height < level.goal_y + kBlockSize)
+        w.finished = true;
+}
+
+void move_horizontally(World& w, Level& level) {
     const Body body = body_of(w, level.physics);
     const int half = body.half;
     const Fixed next = w.x + w.vx;
@@ -204,14 +260,16 @@ void move_horizontally(World& w, const Level& level) {
         const int bx = floor_block(edge);
         const int stop = dir > 0 ? bx * kBlockSize - half - 1 : (bx + 1) * kBlockSize + half;
         w.x = Fixed::from_int(stop);
-        w.vx = Fixed{};
+        // A rubber wall throws the player back.
+        const bool rubber = block_kind(level, bx, floor_block(w.y.to_int() - body.height / 2)) == Block::kRubber;
+        w.vx = rubber ? Fixed::from_raw(-w.vx.raw) : Fixed{};
     } else {
         w.x = next;
     }
     w.x = fx_clamp(w.x, Fixed::from_int(half), Fixed::from_int(level.width * kBlockSize - half - 1));
 }
 
-void move_vertically(World& w, const Level& level) {
+void move_vertically(World& w, Level& level) {
     const int x = w.x.to_int();
     const int before = w.y.to_int();
     if (w.on_ground) {
@@ -234,9 +292,12 @@ void move_vertically(World& w, const Level& level) {
     if (w.vy < Fixed{}) {
         const int head = after - level.physics.height;
         const int reach = level.physics.half_width - 1;
-        if (solid_at(level, x - reach, head) || solid_at(level, x, head) || solid_at(level, x + reach, head)) {
-            w.y = Fixed::from_int((floor_block(head) + 1) * kBlockSize + level.physics.height);
-            w.vy = Fixed{};
+        const int first = floor_block(x - reach), last = floor_block(x + reach), row = floor_block(head);
+        const bool revealed = reveal(w, level, first, last, row);
+        if (revealed || solid_at(level, x - reach, head) || solid_at(level, x, head) || solid_at(level, x + reach, head)) {
+            const bool bounce = !revealed && strike(w, level, first, last, row);
+            w.y = Fixed::from_int((row + 1) * kBlockSize + level.physics.height);
+            w.vy = bounce ? Fixed::from_raw(-w.vy.raw) : Fixed{};
         }
         return;
     }
@@ -244,6 +305,13 @@ void move_vertically(World& w, const Level& level) {
     const int top = ground_in(level, x, level.physics.half_width, before - 4, after, before);
     if (top != kNoSurface) {
         w.y = Fixed::from_int(top);
+        const int half = level.physics.half_width;
+        const int row = floor_block(top);
+        for (const int side : {x, x - half, x + half}) {
+            if (block_kind(level, floor_block(side), row) != Block::kRubber) continue;
+            w.vy = Fixed::from_raw(-w.vy.raw);  // bounce
+            return;
+        }
         w.vy = Fixed{};
         w.on_ground = true;
     }
@@ -301,11 +369,12 @@ void level_world_init(World& w, const Level& level) {
     follow_camera(w, level);
 }
 
-void level_world_step(World& w, Input in, const Level& level) {
+void level_world_step(World& w, Input in, Level& level) {
     control(w, in, level);
     move_horizontally(w, level);
     move_vertically(w, level);
     if (w.y.to_int() > level.height * kBlockSize + 4 * kBlockSize) respawn(w, level);
+    check_goal(w, level);
     animate(w, in);
     follow_camera(w, level);
     w.rng.next();

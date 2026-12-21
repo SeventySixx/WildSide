@@ -10,6 +10,8 @@ constexpr uint8_t kPlayerOutline = 64;
 constexpr uint8_t kPlayerBody = 65;
 constexpr uint8_t kPlayerEye = 66;
 constexpr uint8_t kSpawnMarker = 67;
+constexpr uint8_t kFlagPole = 68;
+constexpr uint8_t kFlagCloth = 69;
 constexpr int kSpriteBase = 80;  // palette entries of the player sprite
 
 void draw_cell(Framebuffer& fb, const Level& level, uint16_t cell, int x, int y) {
@@ -75,6 +77,8 @@ Palette level_palette(const Level& level, const SpriteSet* sprites) {
     pal.colors[kPlayerBody] = Rgb{255, 219, 0};
     pal.colors[kPlayerEye] = Rgb{255, 255, 255};
     pal.colors[kSpawnMarker] = Rgb{255, 0, 255};
+    pal.colors[kFlagPole] = Rgb{230, 230, 230};
+    pal.colors[kFlagCloth] = Rgb{220, 40, 40};
     if (sprites != nullptr)
         for (size_t i = 0; i < sprites->palette.size(); ++i)
             pal.colors[kSpriteBase + i] = Rgb{sprites->palette[i].r, sprites->palette[i].g, sprites->palette[i].b};
@@ -89,6 +93,12 @@ void render_level(Framebuffer& fb, const Level& level, const World& world, const
 
     // Enemies are not simulated yet: show where they would appear.
     for (const Spawn& s : level.spawns) fb.fill_rect(s.x - cam_x - 4, s.y - cam_y - 8, 8, 8, kSpawnMarker);
+
+    if (level.next_level >= 0) {
+        const int gx = level.goal_x - cam_x, gy = level.goal_y - cam_y;
+        fb.fill_rect(gx - 1, gy - 16, 2, 32, kFlagPole);
+        fb.fill_rect(gx + 1, gy - 16, 12, 9, kFlagCloth);
+    }
 
     const int px = world.x.to_int() - cam_x;
     const int py = world.y.to_int() - cam_y;

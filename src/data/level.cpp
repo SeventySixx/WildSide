@@ -13,7 +13,8 @@ constexpr unsigned kMaxTiles = 2048;
 
 enum ChunkBit : unsigned {
     kInfo = 1, kPalt = 2, kTile = 4, kBlck = 8, kMapb = 16, kColl = 32, kSpwn = 64, kRequired = 127,
-    kPhys = 128,  // optional
+    kPhys = 128,  // optional, as are the two below
+    kTrig = 256, kNext = 512,
 };
 
 // Parses one known chunk. INFO must precede MAPB and COLL.
@@ -103,14 +104,41 @@ bool parse_chunk(unsigned bit, Reader r, Level& out) {
                    p.height <= 64 && p.crouch_half_width >= 1 && p.crouch_half_width <= 32 && p.crouch_height >= 8 &&
                    p.crouch_height <= p.height;
         }
+        case kTrig: {
+            if (!r.has(4)) return false;
+            out.used_block = r.u16();
+            const unsigned n = r.u16();
+            if (r.left != size_t{n} * 12) return false;
+            out.triggers.resize(n);
+            for (size_t i = 0; i < n; ++i) {
+                Trigger& t = out.triggers[i];
+                t.cell = r.u32();
+                const uint8_t kind = r.u8();
+                r.u8();
+                t.revealed = r.u16();
+                t.under = r.u16();
+                const uint8_t shape = r.u8();
+                r.u8();
+                if (kind > static_cast<uint8_t>(Block::kRubber) || shape > static_cast<uint8_t>(Shape::kHidden))
+                    return false;
+                if (i > 0 && t.cell <= out.triggers[i - 1].cell) return false;
+                t.kind = static_cast<Block>(kind);
+                t.under_shape = static_cast<Shape>(shape);
+            }
+            return true;
+        }
+        case kNext:
+            if (r.left != 2) return false;
+            out.next_level = r.u16();
+            return true;
         default:
             return false;
     }
 }
 
 unsigned chunk_bit(const uint8_t* id) {
-    static constexpr const char* kIds[] = {"INFO", "PALT", "TILE", "BLCK", "MAPB", "COLL", "SPWN", "PHYS"};
-    for (unsigned i = 0; i < 8; ++i)
+    static constexpr const char* kIds[] = {"INFO", "PALT", "TILE", "BLCK", "MAPB", "COLL", "SPWN", "PHYS", "TRIG", "NEXT"};
+    for (unsigned i = 0; i < 10; ++i)
         if (std::memcmp(id, kIds[i], 4) == 0) return 1u << i;
     return 0;
 }
@@ -165,6 +193,15 @@ bool load_level(const uint8_t* bytes, size_t size, Level& out, std::string& erro
     for (uint16_t b : out.map)
         if (b >= out.blocks.size()) {
             error = "block index out of range";
+            return false;
+        }
+    if (!out.triggers.empty() && out.used_block >= out.blocks.size()) {
+        error = "block index out of range";
+        return false;
+    }
+    for (const Trigger& t : out.triggers)
+        if (t.cell >= out.map.size() || t.revealed >= out.blocks.size() || t.under >= out.blocks.size()) {
+            error = "trigger out of range";
             return false;
         }
     return true;

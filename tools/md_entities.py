@@ -24,9 +24,10 @@ def u32(rom, a):
     return struct.unpack_from(">I", rom, a)[0]
 
 
-def apply_blocks(rom, h, layout, words):
+def apply_blocks(rom, h, layout, words, revealed=None):
     """Writes the level's special blocks into `words` (one map word per cell). Returns the decoded object list.
-    A group with its flag bit set is hidden: class 2, graphics of the underlying layout block."""
+    A group with its flag bit set is hidden: class 2, graphics of the underlying layout block; `revealed`, if given,
+    receives {cell index: word it turns into}."""
     objects, _ = decode(rom, h["objects"])
     width, height = h["width"], h["height"]
 
@@ -34,6 +35,10 @@ def apply_blocks(rom, h, layout, words):
         if 0 <= x < width and 0 <= y < height:
             at = y * width + x
             words[at] = 0x2000 | layout[at] if hidden else word
+            if revealed is not None:
+                revealed.pop(at, None)
+                if hidden:
+                    revealed[at] = word
 
     for o in objects:
         kind, x, y, f, hidden = o["type"], o["x"], o["y"], o["fields"], bool(o["flag"])

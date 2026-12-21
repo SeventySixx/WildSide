@@ -5,6 +5,7 @@
 #include <algorithm>
 #include <cstdio>
 #include <string>
+#include <utility>
 #include <vector>
 
 #include "data/level.hpp"
@@ -75,11 +76,21 @@ bool read_level(const std::string& path, Level& level) {
     return ok;
 }
 
+// The directory part of a path, with its separator; empty for a bare file name.
+std::string folder_of(const std::string& path) {
+    const size_t slash = path.find_last_of("/\\");
+    return slash == std::string::npos ? std::string() : path.substr(0, slash + 1);
+}
+
+std::string level_file(const std::string& folder, int number) {
+    char name[32];
+    std::snprintf(name, sizeof name, "level_%02x.wsl", static_cast<unsigned>(number));
+    return folder + name;
+}
+
 // The player's sprites sit next to the level file. They are optional.
 bool read_sprites(const std::string& level_path, SpriteSet& sprites) {
-    const size_t slash = level_path.find_last_of("/\\");
-    const std::string path =
-        (slash == std::string::npos ? std::string() : level_path.substr(0, slash + 1)) + "player.wss";
+    const std::string path = folder_of(level_path) + "player.wss";
     size_t size = 0;
     void* bytes = SDL_LoadFile(path.c_str(), &size);
     if (!bytes) return false;
@@ -108,7 +119,8 @@ int run_app(const AppOptions& opts) {
     }
     SpriteSet sprite_set;
     const SpriteSet* sprites = playing_level && read_sprites(opts.level_path, sprite_set) ? &sprite_set : nullptr;
-    const Palette palette = playing_level ? level_palette(level, sprites) : assets.palette;
+    Palette palette = playing_level ? level_palette(level, sprites) : assets.palette;
+    std::string level_path = opts.level_path;
     World world;
     if (playing_level) {
         level_world_init(world, level);
@@ -168,6 +180,16 @@ int run_app(const AppOptions& opts) {
             }
             if (playing_level) {
                 level_world_step(world, in, level);
+                if (world.finished) {
+                    // On to the next level; if its file is missing, this one starts over.
+                    const std::string next = level_file(folder_of(level_path), level.next_level);
+                    Level loaded;
+                    if (read_level(next, loaded)) level_path = next;
+                    else if (!read_level(level_path, loaded)) loaded = level;
+                    level = std::move(loaded);
+                    palette = level_palette(level, sprites);
+                    level_world_init(world, level);
+                }
             } else {
                 world_step(world, in);
             }

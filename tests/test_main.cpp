@@ -177,7 +177,7 @@ ws::Level make_level(const std::vector<std::string>& rows, int start_x, int star
     return level;
 }
 
-void run(ws::World& w, const ws::Level& level, uint16_t held, int frames) {
+void run(ws::World& w, ws::Level& level, uint16_t held, int frames) {
     for (int i = 0; i < frames; ++i) ws::level_world_step(w, ws::Input{held}, level);
 }
 
@@ -212,7 +212,7 @@ void test_level_play() {
         "....../####\\#...",
         "################",
     };
-    const ws::Level level = make_level(rows, 24, 80);
+    ws::Level level = make_level(rows, 24, 80);
     ws::World w;
     ws::level_world_init(w, level);
     run(w, level, 0, 60);
@@ -232,7 +232,7 @@ void test_level_play() {
     CHECK(w.x.to_int() == level.physics.half_width);
     CHECK(w.y.to_int() == 112);
 
-    const ws::Level pit = make_level({"....", "....", "#h.."}, 24, 8);
+    ws::Level pit = make_level({"....", "....", "#h.."}, 24, 8);
     ws::level_world_init(w, pit);
     run(w, pit, 0, 30);
     CHECK(!w.on_ground);  // a hidden block does not hold the player
@@ -282,7 +282,7 @@ void test_level_play() {
     CHECK(!ws::load_level(file.data(), file.size(), custom, error));
 
     // Crouching fits under a one-block gap, cannot jump, and cannot stand up inside it.
-    const ws::Level tunnel = make_level({"..........", "....###...", "..........", "##########"}, 24, 40);
+    ws::Level tunnel = make_level({"..........", "....###...", "..........", "##########"}, 24, 40);
     ws::level_world_init(w, tunnel);
     run(w, tunnel, 0, 30);
     CHECK(w.y.to_int() == 48);
@@ -332,7 +332,7 @@ void test_sprites() {
         CHECK(!ws::load_sprites(cut.data(), cut.size(), other, error));
     }
 
-    const ws::Level level = make_level({"................", "................", "################"}, 40, 24);
+    ws::Level level = make_level({"................", "................", "################"}, 40, 24);
     ws::World w;
     ws::level_world_init(w, level);
     run(w, level, 0, 30);
@@ -355,6 +355,71 @@ void test_sprites() {
     ws::render_level(fb, level, w, &set);  // mirrored, must stay inside the buffer
 }
 
+void test_blocks() {
+    // A breakable, a prize, a hidden and a rubber cell, each two rows above the floor.
+    const std::vector<std::string> rows = {
+        "....................", "..#...#...h.........", "....................", "....................",
+        "###############.####"};
+    ws::Level level = make_level(rows, 40, 64);
+    level.blocks.push_back(level.blocks[0]);  // block 2 stands for a spent prize
+    level.used_block = 2;
+    const auto add = [&level](int bx, int by, ws::Block kind) {
+        ws::Trigger t;
+        t.cell = static_cast<uint32_t>(level.index(bx, by));
+        t.kind = kind;
+        t.revealed = 1;
+        level.triggers.push_back(t);
+    };
+    add(2, 1, ws::Block::kBreakable);
+    add(6, 1, ws::Block::kPrize);
+    add(10, 1, ws::Block::kPlain);
+    add(15, 4, ws::Block::kRubber);
+    level.shapes[level.index(15, 4)] = ws::Shape::kSolid;
+
+    ws::World w;
+    ws::level_world_init(w, level);
+    const auto jump_at = [&](int x) {
+        w.x = ws::Fixed::from_int(x);
+        w.y = ws::Fixed::from_int(64);
+        w.vx = w.vy = ws::Fixed{};
+        w.on_ground = true;
+        run(w, level, 0, 2);
+        run(w, level, ws::kBtnJump, 30);
+        run(w, level, 0, 60);
+    };
+    jump_at(40);
+    CHECK(level.shape_at(2, 1) == ws::Shape::kEmpty && level.map[level.index(2, 1)] == 0);
+    jump_at(104);
+    CHECK(level.map[level.index(6, 1)] == 2 && level.shape_at(6, 1) == ws::Shape::kSolid);
+    jump_at(104);
+    CHECK(level.shape_at(6, 1) == ws::Shape::kEmpty);
+    CHECK(level.shape_at(10, 1) == ws::Shape::kHidden);
+    jump_at(168);
+    CHECK(level.shape_at(10, 1) == ws::Shape::kSolid);
+    CHECK(w.changes != 0);
+
+    // Dropping onto rubber bounces back up.
+    w.x = ws::Fixed::from_int(248);
+    w.y = ws::Fixed::from_int(20);
+    w.vx = w.vy = ws::Fixed{};
+    w.on_ground = false;
+    bool bounced = false;
+    for (int i = 0; i < 60; ++i) {
+        run(w, level, 0, 1);
+        bounced = bounced || w.vy < ws::Fixed{};
+    }
+    CHECK(bounced);
+
+    // The goal only exists when there is a next level.
+    level.goal_x = 40;
+    level.goal_y = 56;
+    jump_at(40);
+    CHECK(!w.finished);
+    level.next_level = 1;
+    jump_at(40);
+    CHECK(w.finished);
+}
+
 }  // namespace
 
 int main() {
@@ -366,6 +431,7 @@ int main() {
     test_level_format();
     test_level_play();
     test_sprites();
+    test_blocks();
     if (g_failures) {
         std::printf("%d check(s) FAILED\n", g_failures);
         return 1;

@@ -24,6 +24,22 @@ struct LevelColour {
     uint8_t r = 0, g = 0, b = 0;
 };
 
+// What a cell does when the player hits it.
+enum class Block : uint8_t {
+    kPlain = 0,
+    kBreakable = 1,  // breaks when hit from below
+    kPrize = 2,      // spent by a hit from below, then breakable
+    kRubber = 3,     // bounces the player
+};
+
+struct Trigger {
+    uint32_t cell = 0;  // map index
+    Block kind = Block::kPlain;
+    Shape under_shape = Shape::kEmpty;
+    uint16_t revealed = 0;  // block shown when a hidden cell is revealed
+    uint16_t under = 0;     // block left when the cell breaks
+};
+
 struct Spawn {
     uint8_t kind = 0;
     int16_t x = 0, y = 0;
@@ -72,9 +88,23 @@ struct Level {
     std::vector<Shape> shapes;                    // width * height
     std::vector<Spawn> spawns;
     Physics physics;
+    std::vector<Trigger> triggers;  // sorted by cell
+    uint16_t used_block = 0;        // what a spent prize looks like
+    int next_level = -1;            // level entered at the goal; -1 = no goal
 
     size_t index(int bx, int by) const {
         return static_cast<size_t>(by) * static_cast<size_t>(width) + static_cast<size_t>(bx);
+    }
+    Trigger* trigger_at(int bx, int by) {
+        if (bx < 0 || by < 0 || bx >= width || by >= height) return nullptr;
+        const uint32_t cell = static_cast<uint32_t>(index(bx, by));
+        size_t lo = 0, hi = triggers.size();
+        while (lo < hi) {
+            const size_t mid = (lo + hi) / 2;
+            if (triggers[mid].cell < cell) lo = mid + 1;
+            else hi = mid;
+        }
+        return lo < triggers.size() && triggers[lo].cell == cell ? &triggers[lo] : nullptr;
     }
     // Outside the map everything is empty.
     Shape shape_at(int bx, int by) const {

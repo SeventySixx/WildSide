@@ -65,11 +65,11 @@ CLASS_COLOURS = [(20, 20, 40), (230, 230, 230), (255, 60, 60), (60, 255, 60), (6
                  (255, 0, 255), (0, 255, 255)]
 
 
-def map_words(rom, h, blocks):
+def map_words(rom, h, blocks, revealed=None):
     """The word map the game builds: bits 12-15 attribute, low byte block id, then the special blocks on top."""
     table = u32(rom, u32(rom, 0x7B030) + 4 * h["kind"])
     words = [(rom[table + b] & 0x0F) << 12 | b for b in blocks]
-    objects = apply_blocks(rom, h, blocks, words)
+    objects = apply_blocks(rom, h, blocks, words, revealed)
     return words, objects
 
 

@@ -465,3 +465,18 @@ VERIFIED by reading the code and looking at the extracted frames; timing not com
   helmet 7 only (the test at `0x94F8`), not to the helmet-less kid.
 - Streamed sprite mirrored (`0x132A`): right edge = X + x_off (read from the code).
 
+## Block reactions and level order
+
+VERIFIED by reading the code, not compared with the running original.
+
+- Bits 8-11 of a special word (bit 15) are the behaviour type, the low byte only picks graphics. Head hit dispatch `0xBB54`
+  (table `0xBB80`); one block per hit, chosen by `0xBBE2`.
+- Type 0 (`0x10E86`) breaks. A broken cell becomes the layout block with its own collision class (`0x11542`).
+- Type 1 (`0x1002E`) prize box: bumps, releases its content (not studied), turns into word `0xE001` (breakable rock).
+- Type 6: rubber; the vertical probe `0x914A` reports it and the vertical speed is negated, on landing too.
+- Types 2, 5, 7, 9 (`0x10F44`, `0x110D0`, `0x11364`, `0x11430`): not reimplemented (they stay plain solid blocks).
+- Hidden cells are revealed while moving up into them (`0xDFB0`). The exact trigger rows are not reproduced.
+- Level order: byte list `[0x4033E]` maps position to header; the converter's file numbers are positions. Finishing a level adds
+  1 (`0xD806`), except at position `0x33` (special sequence, not studied).
+- 48 of 106 levels have no flag (header position outside the map): they are left through teleporters (cells of class 7,
+  destination list at `0xFFFFF8E0`, lookup at `0xBC80`), not reimplemented.

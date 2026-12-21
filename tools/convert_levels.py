@@ -72,18 +72,27 @@ def chunk(name, payload):
     return name + struct.pack("<I", len(payload)) + payload
 
 
+def behaviour(word):
+    """What a map word does when hit: 0 nothing, 1 breakable, 2 prize, 3 rubber (docs/RESEARCH.md)."""
+    if word & 0x8000 and (word >> 12) & 7 == 6:
+        return {0: 1, 1: 2, 6: 3}.get((word >> 8) & 15, 0)
+    return 0
+
+
 def convert(rom, level):
     """Returns (file bytes, number of cells whose collision class is not understood)."""
     h = parse_header(rom, level)
     blocks, _ = block_map(rom, h)
-    words, _ = map_words(rom, h, blocks)
+    revealed = {}
+    words, _ = map_words(rom, h, blocks, revealed)
+    attributes = u32(rom, u32(rom, 0x7B030) + 4 * h["kind"])
     vram = load_vram(rom, h)
     table = u32(rom, u32(rom, 0x7B020) + 4 * h["kind"])
     special = u32(rom, 0x7B024)
 
     tiles = [bytes(64)]  # tile 0 is fully transparent
     tile_ids = {tiles[0]: 0}
-    out_blocks, block_ids, level_map = [], {}, []
+    out_blocks, block_ids = [], {}
 
     def cell(word):
         at = (word & 0x7FF) * 32
@@ -93,7 +102,7 @@ def convert(rom, level):
             tiles.append(pixels)
         return (word & 0xF800) | tile_ids[pixels]
 
-    for w in words:
+    def block_of(w):
         # bit 15 selects the special table; otherwise bit 8 puts the normal tiles in front
         source = special if w & 0x8000 else table
         front = 0x8000 if not w & 0x8000 and w & 0x100 else 0
@@ -101,7 +110,19 @@ def convert(rom, level):
         if cells not in block_ids:
             block_ids[cells] = len(out_blocks)
             out_blocks.append(cells)
-        level_map.append(block_ids[cells])
+        return block_ids[cells]
+
+    level_map = [block_of(w) for w in words]
+    used_block = block_of(0xE001)  # a spent prize becomes a breakable rock
+    triggers = []
+    for at, w in enumerate(words):
+        real = revealed.get(at, w)
+        kind = behaviour(real)
+        if not kind and at not in revealed:
+            continue
+        under = (rom[attributes + blocks[at]] & 0x0F) << 12 | blocks[at]
+        triggers.append(struct.pack("<IBBHHBB", at, kind, 0, block_of(real), block_of(under),
+                                    SHAPES[(under >> 12) & 7], 0))
     if len(tiles) > 2048:
         raise ValueError(f"{len(tiles)} tiles do not fit the format")
 
@@ -119,6 +140,11 @@ def convert(rom, level):
     data += chunk(b"SPWN", struct.pack("<H", len(spawns))
                   + b"".join(struct.pack("<BBhh", s["type"], 0, s["x"], s["y"]) for s in spawns))
     data += chunk(b"PHYS", physics(rom))
+    data += chunk(b"TRIG", struct.pack("<HH", used_block, len(triggers)) + b"".join(triggers))
+    # Some levels have no flag (its position is outside the map): they are left through teleporters.
+    gx, gy = start[2], start[3]
+    if level + 1 < LEVEL_COUNT and 0 <= gx < h["width"] * 16 and 0 <= gy < h["height"] * 16:
+        data += chunk(b"NEXT", struct.pack("<H", level + 1))
     return data, sum((w >> 12) & 7 in (1, 3) for w in words)
 
 
