@@ -29,3 +29,18 @@ revealed; revealing is not implemented). Slopes are 45 degrees, corner to corner
 
 A loader must reject: a wrong magic or version, truncated chunks, sizes that do not match the counts, out-of-range tile,
 block or pixel values, unknown collision shapes, and missing chunks.
+
+# Player sprites (`player.wss`), version 1
+
+Optional, read from the directory of the level. All little-endian, no chunks:
+
+| Field | Type |
+|---|---|
+| magic, version (= 1), reserved | `"WSLS"`, u16, u16 |
+| palette | 16 x (r, g, b); entry 0 is transparent |
+| frame count | u16 (1..1024) |
+| each frame | i16 left, i16 top (from the actor's bottom centre, facing right), u16 width, u16 height (1..256), width x height bytes (0..15) |
+| 6 animations: idle, walk, skid, rise, fall, crouch | each u16 n (1..64), n x u16 frame index |
+
+Facing left mirrors a frame about the actor position. No bytes may follow the last animation.
+

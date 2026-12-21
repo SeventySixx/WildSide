@@ -19,7 +19,10 @@ struct World {
     Fixed vx{};
     Fixed vy{};
     bool on_ground = false;
-    bool crouching = false;  // level play only
+    bool crouching = false;  // level play only, as are the fields below
+    bool facing_left = false;
+    uint8_t action = 0;       // ws::Action
+    uint16_t anim_phase = 0;  // 8.8 frame counter of the current walk/crawl cycle
     bool prev_jump = false;
     Fixed camera_x{};
     Fixed camera_y{};  // only moves in level play

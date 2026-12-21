@@ -453,3 +453,15 @@ VERIFIED (read from the disassembly; not yet compared against the running origin
   at the sides (`0x7A10`); standing needs head room, with a sideways nudge (`0x81B4`); cannot climb slopes (`0x83E6`); falling
   stands the player up. Speeds: per-surface pointers at `0x84FA` to 5 longs (max, accel, overspeed decel, friction, turn).
 - Not reimplemented: helmet 1 (own routine `0x9A20`), special abilities (C), slopes' exact shape, ice, conveyors.
+
+## Player animation (helmet-less)
+
+VERIFIED by reading the code and looking at the extracted frames; timing not compared with the running original.
+
+- Frame id = object `+0x22`. Sources: idle `0x79B2` (per helmet, chosen at `0x78E8`); walk `0x9618` (pointers per helmet, 6
+  frames); skid immediate at `0x959C` (moving against the facing direction); rising/falling `0xB3B8` (4 words per helmet, `0xB304`);
+  crawl `0x84A2` (pointers per helmet, 3 frames).
+- Cycle position: phase += floor(|vx| x 32) per frame, frame = phase / 256. The separate running cycle at `0x9688` belongs to
+  helmet 7 only (the test at `0x94F8`), not to the helmet-less kid.
+- Streamed sprite mirrored (`0x132A`): right edge = X + x_off (read from the code).
+

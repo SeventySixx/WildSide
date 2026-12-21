@@ -8,6 +8,7 @@
 #include <vector>
 
 #include "data/level.hpp"
+#include "data/sprites.hpp"
 #include "render/framebuffer.hpp"
 #include "render/level_view.hpp"
 #include "render/placeholder.hpp"
@@ -74,6 +75,21 @@ bool read_level(const std::string& path, Level& level) {
     return ok;
 }
 
+// The player's sprites sit next to the level file. They are optional.
+bool read_sprites(const std::string& level_path, SpriteSet& sprites) {
+    const size_t slash = level_path.find_last_of("/\\");
+    const std::string path =
+        (slash == std::string::npos ? std::string() : level_path.substr(0, slash + 1)) + "player.wss";
+    size_t size = 0;
+    void* bytes = SDL_LoadFile(path.c_str(), &size);
+    if (!bytes) return false;
+    std::string error;
+    const bool ok = load_sprites(static_cast<const uint8_t*>(bytes), size, sprites, error);
+    SDL_free(bytes);
+    if (!ok) std::fprintf(stderr, "Ignoring %s: %s\n", path.c_str(), error.c_str());
+    return ok;
+}
+
 }  // namespace
 
 int run_app(const AppOptions& opts) {
@@ -90,7 +106,9 @@ int run_app(const AppOptions& opts) {
         SDL_Quit();
         return 1;
     }
-    const Palette palette = playing_level ? level_palette(level) : assets.palette;
+    SpriteSet sprite_set;
+    const SpriteSet* sprites = playing_level && read_sprites(opts.level_path, sprite_set) ? &sprite_set : nullptr;
+    const Palette palette = playing_level ? level_palette(level, sprites) : assets.palette;
     World world;
     if (playing_level) {
         level_world_init(world, level);
@@ -158,7 +176,7 @@ int run_app(const AppOptions& opts) {
         }
 
         if (playing_level) {
-            render_level(fb, level, world);
+            render_level(fb, level, world, sprites);
         } else {
             render_scene(fb, assets, world);
         }

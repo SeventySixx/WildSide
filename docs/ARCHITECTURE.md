@@ -12,7 +12,7 @@ tools/ (Python): user ROM ─► converters ─► assets_generated/*.wsl ─►
 | Module | Path | Role | Depends on |
 |---|---|---|---|
 | core | `src/core` | header-only: `Fixed` (16.16), `Rng` (xorshift32), `Hasher` (FNV-1a) | — |
-| data | `src/data` | the engine's own file formats (`Level`, `.wsl` parser, see FORMAT.md); no file or device access | core |
+| data | `src/data` | the engine's own file formats (`Level` and `SpriteSet` parsers, see FORMAT.md); no file or device access | core |
 | sim | `src/sim` | deterministic world state, placeholder `world_step`, level play `level_world_step`, replays | core, data |
 | render | `src/render` | indexed `Framebuffer`, `Palette`, `render_scene`, `render_level`, placeholder assets | core, data, sim |
 | platform | `src/platform` | SDL3 window, texture upload, integer scaling, keyboard/gamepad, fixed-timestep loop | all, SDL3 |

@@ -76,6 +76,11 @@ uint64_t world_hash(const World& w) {
     h.add_u32(w.rng.state);
     // Added only when used, so the placeholder world keeps its recorded fingerprint.
     if (w.crouching) h.add_u32(1);
+    if (w.facing_left || w.action != 0 || w.anim_phase != 0) {
+        h.add_u32(w.facing_left ? 1u : 0u);
+        h.add_u32(w.action);
+        h.add_u32(w.anim_phase);
+    }
     if (w.camera_y != Fixed{}) h.add_u32(static_cast<uint32_t>(w.camera_y.raw));
     return h.value();
 }

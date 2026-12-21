@@ -2,6 +2,8 @@
 
 #include <algorithm>
 
+#include "data/sprites.hpp"
+
 
 namespace ws {
 
@@ -247,6 +249,31 @@ void move_vertically(World& w, const Level& level) {
     }
 }
 
+// Chooses the animation from the movement state. The cycle advances with the distance covered.
+void animate(World& w, Input in) {
+    if (in.pressed(kBtnRight) && !in.pressed(kBtnLeft)) w.facing_left = false;
+    if (in.pressed(kBtnLeft) && !in.pressed(kBtnRight)) w.facing_left = true;
+    const int speed = w.vx.raw < 0 ? -w.vx.raw : w.vx.raw;
+    const int forward = w.facing_left ? -w.vx.raw : w.vx.raw;
+
+    Action action = Action::kIdle;
+    int advance = 0;
+    if (!w.on_ground) {
+        action = w.vy.raw < 0 ? Action::kJump : Action::kFall;
+    } else if (w.crouching) {
+        action = Action::kCrouch;
+        advance = speed >> 11;
+    } else if (forward < 0) {
+        action = Action::kSkid;
+    } else if (speed != 0) {
+        action = Action::kWalk;
+        advance = speed >> 11;
+    }
+    w.action = static_cast<uint8_t>(action);
+    // 1536 = 6 frames x 256: a whole number of cycles for both 3- and 6-frame animations.
+    w.anim_phase = static_cast<uint16_t>((w.anim_phase + advance) % 1536);
+}
+
 void follow_camera(World& w, const Level& level) {
     const int max_x = std::max(0, level.width * kBlockSize - kViewWidth);
     const int max_y = std::max(0, level.height * kBlockSize - kViewHeight);
@@ -261,6 +288,9 @@ void respawn(World& w, const Level& level) {
     w.vy = Fixed{};
     w.on_ground = false;
     w.crouching = false;
+    w.facing_left = false;
+    w.action = 0;
+    w.anim_phase = 0;
 }
 
 }  // namespace
@@ -276,6 +306,7 @@ void level_world_step(World& w, Input in, const Level& level) {
     move_horizontally(w, level);
     move_vertically(w, level);
     if (w.y.to_int() > level.height * kBlockSize + 4 * kBlockSize) respawn(w, level);
+    animate(w, in);
     follow_camera(w, level);
     w.rng.next();
     ++w.frame;

@@ -9,6 +9,7 @@
 
 #include "core/fixed.hpp"
 #include "data/level.hpp"
+#include "data/sprites.hpp"
 #include "render/level_view.hpp"
 #include "sim/level_sim.hpp"
 #include "core/rng.hpp"
@@ -308,6 +309,52 @@ void test_level_play() {
     CHECK(fb.pixels()[0] == 0);                                     // sky
 }
 
+void test_sprites() {
+    std::vector<uint8_t> file = {'W', 'S', 'L', 'S', 1, 0, 0, 0};
+    file.resize(8 + 16 * 3, 0);
+    file[8 + 3] = 99;  // colour 1
+    put16(file, 1);
+    // one 2x1 frame, one pixel left of the actor and one above: an opaque pixel then a clear one
+    for (unsigned v : {0xFFFFu, 0xFFFFu, 2u, 1u}) put16(file, v);
+    file.push_back(1);
+    file.push_back(0);
+    for (int i = 0; i < ws::kActions; ++i) {
+        put16(file, 1);
+        put16(file, 0);
+    }
+    ws::SpriteSet set;
+    std::string error;
+    CHECK(ws::load_sprites(file.data(), file.size(), set, error));
+    CHECK(set.frames.size() == 1 && set.frames[0].left == -1);
+    for (size_t n = 0; n < file.size(); ++n) {
+        const std::vector<uint8_t> cut(file.begin(), file.begin() + static_cast<std::ptrdiff_t>(n));
+        ws::SpriteSet other;
+        CHECK(!ws::load_sprites(cut.data(), cut.size(), other, error));
+    }
+
+    const ws::Level level = make_level({"................", "................", "################"}, 40, 24);
+    ws::World w;
+    ws::level_world_init(w, level);
+    run(w, level, 0, 30);
+    CHECK(w.action == static_cast<uint8_t>(ws::Action::kIdle));
+    ws::Framebuffer fb;
+    ws::render_level(fb, level, w, &set);
+    const int row = (w.y.to_int() - 1) * 320;
+    CHECK(fb.pixels()[static_cast<size_t>(row + w.x.to_int() - 1)] == 81);
+    CHECK(fb.pixels()[static_cast<size_t>(row + w.x.to_int())] == 0);
+    CHECK(ws::level_palette(level, &set).colors[81].r == 99);
+
+    run(w, level, ws::kBtnRight, 5);
+    CHECK(w.action == static_cast<uint8_t>(ws::Action::kWalk) && !w.facing_left);
+    run(w, level, ws::kBtnRight, 30);
+    CHECK(w.anim_phase != 0);
+    run(w, level, ws::kBtnLeft, 1);
+    CHECK(w.action == static_cast<uint8_t>(ws::Action::kSkid) && w.facing_left);
+    run(w, level, ws::kBtnJump, 3);
+    CHECK(w.action == static_cast<uint8_t>(ws::Action::kJump));
+    ws::render_level(fb, level, w, &set);  // mirrored, must stay inside the buffer
+}
+
 }  // namespace
 
 int main() {
@@ -318,6 +365,7 @@ int main() {
     test_render();
     test_level_format();
     test_level_play();
+    test_sprites();
     if (g_failures) {
         std::printf("%d check(s) FAILED\n", g_failures);
         return 1;

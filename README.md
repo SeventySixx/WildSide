@@ -43,7 +43,7 @@ wildside --level assets_generated/wsl/level_00.wsl
 ```
 
 Only the level layout, graphics and collision are used so far: no enemies, items, background layer or sound, and the
-player is a rectangle. Movement follows the original for the helmet-less kid; down = crouch. B/run = X key.
+player has its sprites (helmet-less only). Movement follows the original for the helmet-less kid; down = crouch. B/run = X key.
 
 ## Run
 

@@ -13,6 +13,7 @@ import sys
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 from extract_levels import (LEVEL_COUNT, block_map, load_vram, map_words, palettes, parse_header,  # noqa: E402
                             u16, u32)
+from extract_sprites import load_streamed_frames, set_palette  # noqa: E402
 from md_entities import enemies  # noqa: E402
 
 # Original collision class -> engine shape. Classes 1 and 3 are not understood and become empty; 7 is
@@ -37,6 +38,34 @@ def physics(rom):
                        air_max, air_friction, overspeed, gravity, gravity_held, max_fall, jump_unit, half_width,
                        height, crouch_half_width, crouch_height, crawl_max, crawl_accel, crawl_over, crawl_friction,
                        crawl_turn)
+
+
+def player_sprites(rom):
+    """The helmet-less player's sprites as a .wss file. Frame ids come from the animation code (docs/RESEARCH.md)."""
+    def cycle(at, count):
+        return [u16(rom, at + 2 * i) for i in range(count)]
+
+    actions = [  # order of ws::Action
+        cycle(0x79B2, 1),             # idle
+        cycle(u32(rom, 0x9618), 6),   # walk
+        cycle(0x959E, 1),             # skid (immediate operand)
+        cycle(0xB3B8, 1),             # rising
+        cycle(0xB3BC, 1),             # falling
+        cycle(u32(rom, 0x84A2), 3),   # crouch / crawl
+    ]
+    ptrs, frames, _, _ = load_streamed_frames(rom)
+    by_record = {ptrs[fid // 4]: f for fid, f in frames.items()}
+    ids = sorted({fid for a in actions for fid in a})
+    pal = set_palette(rom, ptrs, ids[0])
+    data = b"WSLS" + struct.pack("<HH", 1, 0)
+    data += bytes(c for colour in pal[:16] for c in colour[:3])
+    data += struct.pack("<H", len(ids))
+    for fid in ids:
+        f = by_record[ptrs[fid // 4]]
+        data += struct.pack("<hhHH", -f["x_off"], f["y_off"] - f["height"], f["w"], f["h"]) + bytes(f["img"])
+    for a in actions:
+        data += struct.pack(f"<{len(a) + 1}H", len(a), *[ids.index(fid) for fid in a])
+    return data
 
 
 def chunk(name, payload):
@@ -102,6 +131,8 @@ def main():
     with open(a.rom, "rb") as f:
         rom = f.read()
     os.makedirs(a.out, exist_ok=True)
+    with open(os.path.join(a.out, "player.wss"), "wb") as f:
+        f.write(player_sprites(rom))
 
     done, failed, unknown = 0, 0, 0
     for level in a.level or range(LEVEL_COUNT):

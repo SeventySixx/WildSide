@@ -23,7 +23,7 @@ target_include_directories(ws_core INTERFACE src)
 target_compile_features(ws_core INTERFACE cxx_std_20)
 
 # data: the engine's own file formats (parsing from memory, no file or device access).
-add_library(ws_data STATIC src/data/level.cpp)
+add_library(ws_data STATIC src/data/level.cpp src/data/sprites.cpp)
 target_link_libraries(ws_data PUBLIC ws_core)
 wildside_warnings(ws_data)
 
