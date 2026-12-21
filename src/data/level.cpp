@@ -1,0 +1,176 @@
+#include "data/level.hpp"
+
+#include <cstring>
+
+namespace ws {
+
+namespace {
+
+constexpr int kMaxDimension = 1024;
+constexpr unsigned kMaxTiles = 2048;
+
+struct Reader {
+    const uint8_t* p;
+    size_t left;
+
+    bool has(size_t n) const { return left >= n; }
+    const uint8_t* take(size_t n) {
+        const uint8_t* at = p;
+        p += n;
+        left -= n;
+        return at;
+    }
+    uint8_t u8() { return *take(1); }
+    uint16_t u16() {
+        const uint8_t* b = take(2);
+        return static_cast<uint16_t>(b[0] | (b[1] << 8));
+    }
+    int16_t i16() { return static_cast<int16_t>(u16()); }
+    uint32_t u32() {
+        const uint32_t lo = u16();
+        return lo | (static_cast<uint32_t>(u16()) << 16);
+    }
+};
+
+enum ChunkBit : unsigned {
+    kInfo = 1, kPalt = 2, kTile = 4, kBlck = 8, kMapb = 16, kColl = 32, kSpwn = 64, kAll = 127,
+};
+
+// Parses one known chunk. INFO must precede MAPB and COLL.
+bool parse_chunk(unsigned bit, Reader r, Level& out) {
+    const size_t cells = static_cast<size_t>(out.width) * static_cast<size_t>(out.height);
+    switch (bit) {
+        case kInfo:
+            if (r.left != 12) return false;
+            out.width = r.u16();
+            out.height = r.u16();
+            out.start_x = r.i16();
+            out.start_y = r.i16();
+            out.goal_x = r.i16();
+            out.goal_y = r.i16();
+            return out.width >= 1 && out.width <= kMaxDimension && out.height >= 1 &&
+                   out.height <= kMaxDimension;
+        case kPalt:
+            if (r.left != kLevelColours * 3) return false;
+            for (LevelColour& c : out.palette) {
+                c.r = r.u8();
+                c.g = r.u8();
+                c.b = r.u8();
+            }
+            return true;
+        case kTile: {
+            if (!r.has(2)) return false;
+            const unsigned n = r.u16();
+            if (n < 1 || n > kMaxTiles || r.left != size_t{n} * 64) return false;
+            out.tiles.resize(n);
+            for (auto& tile : out.tiles) {
+                std::memcpy(tile.data(), r.take(64), 64);
+                for (uint8_t v : tile)
+                    if (v > 15) return false;
+            }
+            return true;
+        }
+        case kBlck: {
+            if (!r.has(2)) return false;
+            const unsigned n = r.u16();
+            if (n < 1 || r.left != size_t{n} * 8) return false;
+            out.blocks.resize(n);
+            for (auto& block : out.blocks)
+                for (uint16_t& cell : block) cell = r.u16();
+            return true;
+        }
+        case kMapb:
+            if (cells == 0 || r.left != cells * 2) return false;
+            out.map.resize(cells);
+            for (uint16_t& b : out.map) b = r.u16();
+            return true;
+        case kColl:
+            if (cells == 0 || r.left != cells) return false;
+            out.shapes.resize(cells);
+            for (Shape& s : out.shapes) {
+                const uint8_t v = r.u8();
+                if (v > static_cast<uint8_t>(Shape::kHidden)) return false;
+                s = static_cast<Shape>(v);
+            }
+            return true;
+        case kSpwn: {
+            if (!r.has(2)) return false;
+            const unsigned n = r.u16();
+            if (r.left != size_t{n} * 6) return false;
+            out.spawns.resize(n);
+            for (Spawn& s : out.spawns) {
+                s.kind = r.u8();
+                r.u8();
+                s.x = r.i16();
+                s.y = r.i16();
+            }
+            return true;
+        }
+        default:
+            return false;
+    }
+}
+
+unsigned chunk_bit(const uint8_t* id) {
+    static constexpr const char* kIds[] = {"INFO", "PALT", "TILE", "BLCK", "MAPB", "COLL", "SPWN"};
+    for (unsigned i = 0; i < 7; ++i)
+        if (std::memcmp(id, kIds[i], 4) == 0) return 1u << i;
+    return 0;
+}
+
+}  // namespace
+
+bool load_level(const uint8_t* bytes, size_t size, Level& out, std::string& error) {
+    out = Level{};
+    Reader r{bytes, size};
+    if (!r.has(8) || std::memcmp(r.take(4), "WSLV", 4) != 0) {
+        error = "not a .wsl file";
+        return false;
+    }
+    if (r.u16() != 1) {
+        error = "unsupported version";
+        return false;
+    }
+    r.u16();
+
+    unsigned seen = 0;
+    while (r.left > 0) {
+        if (!r.has(8)) {
+            error = "truncated chunk header";
+            return false;
+        }
+        const uint8_t* id = r.take(4);
+        const uint32_t length = r.u32();
+        if (!r.has(length)) {
+            error = "truncated chunk";
+            return false;
+        }
+        const Reader payload{r.take(length), length};
+        const unsigned bit = chunk_bit(id);
+        if (bit == 0) continue;
+        if ((seen & bit) != 0 || !parse_chunk(bit, payload, out)) {
+            error = "bad chunk " + std::string(reinterpret_cast<const char*>(id), 4);
+            return false;
+        }
+        seen |= bit;
+    }
+    if (seen != kAll) {
+        error = "missing chunk";
+        return false;
+    }
+
+    for (const auto& block : out.blocks)
+        for (uint16_t cell : block)
+            if ((cell & 0x7FFu) >= out.tiles.size()) {
+                error = "tile index out of range";
+                return false;
+            }
+    for (uint16_t b : out.map)
+        if (b >= out.blocks.size()) {
+            error = "block index out of range";
+            return false;
+        }
+    return true;
+}
+
+}  // namespace ws

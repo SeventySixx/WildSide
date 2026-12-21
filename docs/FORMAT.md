@@ -1,0 +1,30 @@
+# WildSide level format (`.wsl`), version 1
+
+The engine's own level file. The engine knows nothing about any original game layout: converters in `tools/` produce this
+format, and tests build it from invented data. All integers are **little-endian**.
+
+```
+file  = "WSLV" u16 version (= 1) u16 reserved (= 0) chunk*
+chunk = 4 char id, u32 payload size, payload
+```
+
+Unknown chunk ids are skipped. Every chunk below is required and appears once.
+
+| Id | Payload |
+|---|---|
+| `INFO` | u16 width, u16 height (in 16x16 blocks, 1..1024); i16 start x, start y, goal x, goal y (pixels) |
+| `PALT` | 64 x (u8 r, u8 g, u8 b): 4 lines of 16 colours; entry 0 is the backdrop |
+| `TILE` | u16 count (1..2048); count x 64 bytes: 8x8 pixels, row-major, values 0..15, 0 = transparent |
+| `BLCK` | u16 count (1..65535); count x 4 u16 cells: top-left, top-right, bottom-left, bottom-right |
+| `MAPB` | width x height u16 block indices, row-major |
+| `COLL` | width x height u8 collision shapes, row-major |
+| `SPWN` | u16 count; count x (u8 kind, u8 reserved, i16 x, i16 y): enemy spawn points (pixels) |
+
+**Cell:** bits 0-10 tile index, bit 11 horizontal flip, bit 12 vertical flip, bits 13-14 palette line, bit 15 priority (drawn
+in front of actors). A pixel's colour is `line * 16 + value`.
+
+**Collision shapes:** 0 empty, 1 solid, 2 slope rising to the right, 3 slope rising to the left, 4 hidden (not solid until
+revealed; revealing is not implemented). Slopes are 45 degrees, corner to corner.
+
+A loader must reject: a wrong magic or version, truncated chunks, sizes that do not match the counts, out-of-range tile,
+block or pixel values, unknown collision shapes, and missing chunks.

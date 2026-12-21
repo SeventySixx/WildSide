@@ -122,3 +122,7 @@ To find code Ghidra has not disassembled that calls a routine, search the ROM by
 `python -I -B tools/extract_enemies.py "<rom>"` -> `assets_generated/enemies/enemy_NN.png`. `levels.json` from
 `extract_levels.py` also lists each level's blocks (`objects_list`) and enemy spawns. Library modules: `md_objects.py`
 (packed block lists), `md_entities.py` (blocks, spawns, enemy graphics).
+
+## Playing converted levels
+`python -I -B tools/convert_levels.py "<rom>"` then `build\local-win\wildside.exe --level assets_generated\wsl\level_00.wsl`.
+Headless: set `SDL_VIDEODRIVER=dummy`, add `--replay --frames N --dump out.ppm`.

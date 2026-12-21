@@ -13,14 +13,16 @@ int main(int argc, char** argv) {
             opts.scale = std::atoi(argv[++i]);
         } else if (!std::strcmp(argv[i], "--dump") && i + 1 < argc) {
             opts.dump_ppm = argv[++i];
+        } else if (!std::strcmp(argv[i], "--level") && i + 1 < argc) {
+            opts.level_path = argv[++i];
         } else if (!std::strcmp(argv[i], "--replay")) {
             opts.use_test_replay = true;
         } else if (!std::strcmp(argv[i], "--fullscreen")) {
             opts.fullscreen = true;
         } else {
             std::fprintf(stderr,
-                         "Usage: wildside [--scale N] [--fullscreen] [--frames N] [--replay] "
-                         "[--dump file.ppm]\n");
+                         "Usage: wildside [--level file.wsl] [--scale N] [--fullscreen] [--frames N] "
+                         "[--replay] [--dump file.ppm]\n");
             return 2;
         }
     }

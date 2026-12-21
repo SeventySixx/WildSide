@@ -1,5 +1,5 @@
-// Software indexed-colour framebuffer. Each pixel is an index into a 64-entry palette
-// (4 lines x 16 colours, the same layout idea as the original console, but not emulating it).
+// Software indexed-colour framebuffer. Each pixel is an index into a 256-entry palette; the first
+// 64 are used as 4 lines x 16 colours (the layout idea of the original console, not emulating it).
 #pragma once
 
 #include <array>
@@ -10,7 +10,7 @@ namespace ws {
 
 inline constexpr int kDefaultWidth = 320;
 inline constexpr int kDefaultHeight = 224;
-inline constexpr int kPaletteSize = 64;
+inline constexpr int kPaletteSize = 256;  // 0..63 tile colours, the rest for actors and effects
 
 struct Rgb {
     uint8_t r = 0, g = 0, b = 0;

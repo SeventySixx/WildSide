@@ -22,14 +22,19 @@ add_library(ws_core INTERFACE)
 target_include_directories(ws_core INTERFACE src)
 target_compile_features(ws_core INTERFACE cxx_std_20)
 
+# data: the engine's own file formats (parsing from memory, no file or device access).
+add_library(ws_data STATIC src/data/level.cpp)
+target_link_libraries(ws_data PUBLIC ws_core)
+wildside_warnings(ws_data)
+
 # sim: deterministic simulation. Must never depend on render/platform/SDL.
-add_library(ws_sim STATIC src/sim/world.cpp src/sim/replay.cpp)
-target_link_libraries(ws_sim PUBLIC ws_core)
+add_library(ws_sim STATIC src/sim/world.cpp src/sim/replay.cpp src/sim/level_sim.cpp)
+target_link_libraries(ws_sim PUBLIC ws_core ws_data)
 wildside_warnings(ws_sim)
 
 # render: software indexed-colour renderer. No SDL.
 add_library(ws_render STATIC src/render/framebuffer.cpp src/render/placeholder.cpp
-                             src/render/scene.cpp)
+                             src/render/scene.cpp src/render/level_view.cpp)
 target_link_libraries(ws_render PUBLIC ws_core ws_sim)
 wildside_warnings(ws_render)
 
@@ -51,7 +56,7 @@ endif()
 if(WILDSIDE_BUILD_TESTS)
     enable_testing()
     add_executable(ws_tests tests/test_main.cpp)
-    target_link_libraries(ws_tests PRIVATE ws_core ws_sim ws_render)
+    target_link_libraries(ws_tests PRIVATE ws_core ws_data ws_sim ws_render)
     wildside_warnings(ws_tests)
     add_test(NAME ws_tests COMMAND ws_tests)
 endif()

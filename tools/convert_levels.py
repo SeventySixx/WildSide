@@ -1,0 +1,103 @@
+#!/usr/bin/env python3
+"""Convert the levels of the user's own ROM into the engine's format (docs/FORMAT.md).
+
+Output is ROM-derived: it goes under assets_generated/ (git-ignored), never commit it.
+
+Usage: python -I tools/convert_levels.py <rom> [--out assets_generated/wsl] [--level N ...]
+"""
+import argparse
+import os
+import struct
+import sys
+
+sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+from extract_levels import (LEVEL_COUNT, block_map, load_vram, map_words, palettes, parse_header,  # noqa: E402
+                            u16, u32)
+from md_entities import enemies  # noqa: E402
+
+# Original collision class -> engine shape. Classes 1 and 3 are not understood and become empty; 7 is
+# treated as solid, 2 as hidden.
+SHAPES = {0: 0, 1: 0, 2: 4, 3: 0, 4: 2, 5: 3, 6: 1, 7: 1}
+
+
+def chunk(name, payload):
+    return name + struct.pack("<I", len(payload)) + payload
+
+
+def convert(rom, level):
+    """Returns (file bytes, number of cells whose collision class is not understood)."""
+    h = parse_header(rom, level)
+    blocks, _ = block_map(rom, h)
+    words, _ = map_words(rom, h, blocks)
+    vram = load_vram(rom, h)
+    table = u32(rom, u32(rom, 0x7B020) + 4 * h["kind"])
+    special = u32(rom, 0x7B024)
+
+    tiles = [bytes(64)]  # tile 0 is fully transparent
+    tile_ids = {tiles[0]: 0}
+    out_blocks, block_ids, level_map = [], {}, []
+
+    def cell(word):
+        at = (word & 0x7FF) * 32
+        pixels = bytes(v for b in vram[at:at + 32] for v in (b >> 4, b & 15))
+        if pixels not in tile_ids:
+            tile_ids[pixels] = len(tiles)
+            tiles.append(pixels)
+        return (word & 0xF800) | tile_ids[pixels]
+
+    for w in words:
+        # bit 15 selects the special table; otherwise bit 8 puts the normal tiles in front
+        source = special if w & 0x8000 else table
+        front = 0x8000 if not w & 0x8000 and w & 0x100 else 0
+        cells = tuple(cell(u16(rom, source + 8 * (w & 0xFF) + 2 * q) | front) for q in range(4))
+        if cells not in block_ids:
+            block_ids[cells] = len(out_blocks)
+            out_blocks.append(cells)
+        level_map.append(block_ids[cells])
+    if len(tiles) > 2048:
+        raise ValueError(f"{len(tiles)} tiles do not fit the format")
+
+    colours = palettes(rom, h)
+    _, spawns = enemies(rom, h)
+    n = len(words)
+    start = [v - 0x10000 if v > 0x7FFF else v for v in h["start"] + h["flag"]]
+    data = b"WSLV" + struct.pack("<HH", 1, 0)
+    data += chunk(b"INFO", struct.pack("<HHhhhh", h["width"], h["height"], *start))
+    data += chunk(b"PALT", bytes(c for colour in colours[:64] for c in colour[:3]))
+    data += chunk(b"TILE", struct.pack("<H", len(tiles)) + b"".join(tiles))
+    data += chunk(b"BLCK", struct.pack("<H", len(out_blocks)) + b"".join(struct.pack("<4H", *b) for b in out_blocks))
+    data += chunk(b"MAPB", struct.pack(f"<{n}H", *level_map))
+    data += chunk(b"COLL", bytes(SHAPES[(w >> 12) & 7] for w in words))
+    data += chunk(b"SPWN", struct.pack("<H", len(spawns))
+                  + b"".join(struct.pack("<BBhh", s["type"], 0, s["x"], s["y"]) for s in spawns))
+    return data, sum((w >> 12) & 7 in (1, 3) for w in words)
+
+
+def main():
+    ap = argparse.ArgumentParser()
+    ap.add_argument("rom")
+    ap.add_argument("--out", default="assets_generated/wsl")
+    ap.add_argument("--level", type=lambda s: int(s, 0), action="append", help="convert only these (repeatable)")
+    a = ap.parse_args()
+    with open(a.rom, "rb") as f:
+        rom = f.read()
+    os.makedirs(a.out, exist_ok=True)
+
+    done, failed, unknown = 0, 0, 0
+    for level in a.level or range(LEVEL_COUNT):
+        try:
+            data, odd = convert(rom, level)
+        except (ValueError, IndexError, struct.error) as e:
+            failed += 1
+            print(f"level {level:02x}: {e}")
+            continue
+        with open(os.path.join(a.out, f"level_{level:02x}.wsl"), "wb") as f:
+            f.write(data)
+        done += 1
+        unknown += odd
+    print(f"converted: {done}, failed: {failed}, cells with a collision class not understood: {unknown}")
+    return 1 if failed else 0
+
+
+if __name__ == "__main__":
+    sys.exit(main())

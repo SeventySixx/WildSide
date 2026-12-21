@@ -4,8 +4,13 @@
 // intentionally alters behaviour, update them in the same commit and say why in the message.
 #include <cinttypes>
 #include <cstdio>
+#include <string>
+#include <vector>
 
 #include "core/fixed.hpp"
+#include "data/level.hpp"
+#include "render/level_view.hpp"
+#include "sim/level_sim.hpp"
 #include "core/rng.hpp"
 #include "render/framebuffer.hpp"
 #include "render/placeholder.hpp"
@@ -117,6 +122,141 @@ void test_render() {
     CHECK(fa.hash() != fbb.hash());
 }
 
+// --- level format and level play, on an invented level ------------------------------------------
+
+void put16(std::vector<uint8_t>& out, unsigned v) {
+    out.push_back(static_cast<uint8_t>(v));
+    out.push_back(static_cast<uint8_t>(v >> 8));
+}
+
+void put_chunk(std::vector<uint8_t>& out, const char* id, const std::vector<uint8_t>& payload) {
+    for (int i = 0; i < 4; ++i) out.push_back(static_cast<uint8_t>(id[i]));
+    put16(out, static_cast<unsigned>(payload.size()));
+    put16(out, static_cast<unsigned>(payload.size() >> 16));
+    out.insert(out.end(), payload.begin(), payload.end());
+}
+
+// '.' empty, '#' solid, '/' rising to the right, '\\' rising to the left, 'h' hidden.
+std::vector<uint8_t> make_level_file(const std::vector<std::string>& rows, int start_x, int start_y) {
+    const unsigned w = static_cast<unsigned>(rows[0].size()), h = static_cast<unsigned>(rows.size());
+    std::vector<uint8_t> info, palette(64 * 3, 0), tiles, blocks, map, shapes, spawns;
+    for (unsigned v : {w, h, static_cast<unsigned>(start_x), static_cast<unsigned>(start_y), 0u, 0u}) put16(info, v);
+    palette[3] = 200;
+    put16(tiles, 2);
+    tiles.insert(tiles.end(), 64, 0);
+    tiles.insert(tiles.end(), 64, 1);
+    put16(blocks, 2);
+    for (int i = 0; i < 4; ++i) put16(blocks, 0);
+    for (int i = 0; i < 4; ++i) put16(blocks, 1);
+    for (const std::string& row : rows) {
+        for (char c : row) {
+            const std::string kinds = ".#/\\h";
+            const auto shape = static_cast<uint8_t>(kinds.find(c));
+            put16(map, shape ? 1u : 0u);
+            shapes.push_back(shape);
+        }
+    }
+    put16(spawns, 0);
+    std::vector<uint8_t> out = {'W', 'S', 'L', 'V', 1, 0, 0, 0};
+    put_chunk(out, "INFO", info);
+    put_chunk(out, "PALT", palette);
+    put_chunk(out, "TILE", tiles);
+    put_chunk(out, "BLCK", blocks);
+    put_chunk(out, "MAPB", map);
+    put_chunk(out, "COLL", shapes);
+    put_chunk(out, "SPWN", spawns);
+    return out;
+}
+
+ws::Level make_level(const std::vector<std::string>& rows, int start_x, int start_y) {
+    const std::vector<uint8_t> file = make_level_file(rows, start_x, start_y);
+    ws::Level level;
+    std::string error;
+    CHECK(ws::load_level(file.data(), file.size(), level, error));
+    return level;
+}
+
+void run(ws::World& w, const ws::Level& level, uint16_t held, int frames) {
+    for (int i = 0; i < frames; ++i) ws::level_world_step(w, ws::Input{held}, level);
+}
+
+void test_level_format() {
+    const std::vector<std::string> rows = {"....", "#/\\h"};
+    std::vector<uint8_t> file = make_level_file(rows, 8, 0);
+    ws::Level level;
+    std::string error;
+    CHECK(ws::load_level(file.data(), file.size(), level, error));
+    CHECK(level.width == 4 && level.height == 2);
+    CHECK(level.shape_at(1, 1) == ws::Shape::kSlopeUpRight);
+    CHECK(level.shape_at(3, 1) == ws::Shape::kHidden);
+    CHECK(level.shape_at(-1, 0) == ws::Shape::kEmpty);
+    // Every truncation must be rejected, and must not read past the end.
+    for (size_t n = 0; n < file.size(); ++n) {
+        const std::vector<uint8_t> cut(file.begin(), file.begin() + static_cast<std::ptrdiff_t>(n));
+        CHECK(!ws::load_level(cut.data(), cut.size(), level, error));
+    }
+    std::vector<uint8_t> bad = file;
+    bad[4] = 2;  // version
+    CHECK(!ws::load_level(bad.data(), bad.size(), level, error));
+}
+
+void test_level_play() {
+    const std::vector<std::string> rows = {
+        "................",
+        "................",
+        "................",
+        "................",
+        "............#...",
+        "......./##\\.#...",
+        "....../####\\#...",
+        "################",
+    };
+    const ws::Level level = make_level(rows, 24, 80);
+    ws::World w;
+    ws::level_world_init(w, level);
+    run(w, level, 0, 60);
+    CHECK(w.on_ground);
+    CHECK(w.y.to_int() == 112);  // top of the floor row
+
+    run(w, level, ws::kBtnRight, 48);  // walks up the two slopes onto the plateau
+    CHECK(w.on_ground);
+    CHECK(w.y.to_int() == 80);
+    CHECK(w.x.to_int() > 128 && w.x.to_int() < 176);
+
+    run(w, level, ws::kBtnRight, 120);  // down the other side, then stopped by the wall
+    CHECK(w.on_ground);
+    CHECK(w.x.to_int() == 12 * 16 - ws::kPlayerHalfWidth - 1);
+
+    run(w, level, ws::kBtnLeft, 300);  // back over the hill to the left border
+    CHECK(w.x.to_int() == ws::kPlayerHalfWidth);
+    CHECK(w.y.to_int() == 112);
+
+    const ws::Level pit = make_level({"....", "....", "#h.."}, 24, 8);
+    ws::level_world_init(w, pit);
+    run(w, pit, 0, 30);
+    CHECK(!w.on_ground);  // a hidden block does not hold the player
+    run(w, pit, 0, 30);
+    CHECK(w.y.to_int() < 3 * 16 + 4 * 16 + 8);  // fell out and respawned
+
+    ws::World a, b;
+    ws::level_world_init(a, level);
+    ws::level_world_init(b, level);
+    const ws::Replay r = ws::make_test_replay(kReplayFrames);
+    for (const ws::Input& in : r.frames) {
+        ws::level_world_step(a, in, level);
+        ws::level_world_step(b, in, level);
+    }
+    CHECK(ws::world_hash(a) == ws::world_hash(b));
+
+    ws::Framebuffer fb;
+    ws::level_world_init(w, level);
+    run(w, level, 0, 60);
+    ws::render_level(fb, level, w);
+    CHECK(ws::level_palette(level).colors[1].r == 200);
+    CHECK(fb.pixels()[static_cast<size_t>(120 * 320 + 100)] == 1);  // floor tile
+    CHECK(fb.pixels()[0] == 0);                                     // sky
+}
+
 }  // namespace
 
 int main() {
@@ -125,6 +265,8 @@ int main() {
     test_physics();
     test_determinism();
     test_render();
+    test_level_format();
+    test_level_play();
     if (g_failures) {
         std::printf("%d check(s) FAILED\n", g_failures);
         return 1;

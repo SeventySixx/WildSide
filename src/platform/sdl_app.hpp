@@ -11,6 +11,7 @@ struct AppOptions {
     bool use_test_replay = false;  // feed the built-in replay instead of live input
     std::string dump_ppm;        // if set, write the last framebuffer to this PPM file on exit
     bool fullscreen = false;
+    std::string level_path;      // .wsl level to play; empty = built-in placeholder scene
 };
 
 // Returns the process exit code.

@@ -21,6 +21,7 @@ struct World {
     bool on_ground = false;
     bool prev_jump = false;
     Fixed camera_x{};
+    Fixed camera_y{};  // only moves in level play
     Rng rng{};
 
     static constexpr int kGroundY = 160;  // pixel row of the ground surface

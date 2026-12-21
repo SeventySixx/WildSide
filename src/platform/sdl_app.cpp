@@ -4,11 +4,15 @@
 
 #include <algorithm>
 #include <cstdio>
+#include <string>
 #include <vector>
 
+#include "data/level.hpp"
 #include "render/framebuffer.hpp"
+#include "render/level_view.hpp"
 #include "render/placeholder.hpp"
 #include "render/scene.hpp"
+#include "sim/level_sim.hpp"
 #include "sim/replay.hpp"
 #include "sim/world.hpp"
 
@@ -56,6 +60,20 @@ bool write_ppm(const char* path, const Framebuffer& fb, const Palette& pal) {
     return true;
 }
 
+bool read_level(const std::string& path, Level& level) {
+    size_t size = 0;
+    void* bytes = SDL_LoadFile(path.c_str(), &size);
+    if (!bytes) {
+        std::fprintf(stderr, "Could not read %s: %s\n", path.c_str(), SDL_GetError());
+        return false;
+    }
+    std::string error;
+    const bool ok = load_level(static_cast<const uint8_t*>(bytes), size, level, error);
+    SDL_free(bytes);
+    if (!ok) std::fprintf(stderr, "Bad level %s: %s\n", path.c_str(), error.c_str());
+    return ok;
+}
+
 }  // namespace
 
 int run_app(const AppOptions& opts) {
@@ -66,8 +84,19 @@ int run_app(const AppOptions& opts) {
 
     Framebuffer fb;
     const SceneAssets assets = make_placeholder_assets();
+    Level level;
+    const bool playing_level = !opts.level_path.empty();
+    if (playing_level && !read_level(opts.level_path, level)) {
+        SDL_Quit();
+        return 1;
+    }
+    const Palette palette = playing_level ? level_palette(level) : assets.palette;
     World world;
-    world_init(world);
+    if (playing_level) {
+        level_world_init(world, level);
+    } else {
+        world_init(world);
+    }
     const Replay replay = make_test_replay(opts.max_frames ? opts.max_frames : 1);
 
     SDL_Window* window = nullptr;
@@ -119,13 +148,21 @@ int run_app(const AppOptions& opts) {
             } else {
                 in.held = static_cast<uint16_t>(read_keyboard() | read_gamepad(pad));
             }
-            world_step(world, in);
+            if (playing_level) {
+                level_world_step(world, in, level);
+            } else {
+                world_step(world, in);
+            }
             acc -= kStepNs;
             if (opts.max_frames && world.frame >= opts.max_frames) running = false;
         }
 
-        render_scene(fb, assets, world);
-        fb.to_rgba(assets.palette, rgba.data());
+        if (playing_level) {
+            render_level(fb, level, world);
+        } else {
+            render_scene(fb, assets, world);
+        }
+        fb.to_rgba(palette, rgba.data());
         SDL_UpdateTexture(tex, nullptr, rgba.data(), fb.width() * 4);
         SDL_RenderClear(renderer);
         SDL_RenderTexture(renderer, tex, nullptr, nullptr);
@@ -133,7 +170,7 @@ int run_app(const AppOptions& opts) {
     }
 
     int rc = 0;
-    if (!opts.dump_ppm.empty() && !write_ppm(opts.dump_ppm.c_str(), fb, assets.palette)) {
+    if (!opts.dump_ppm.empty() && !write_ppm(opts.dump_ppm.c_str(), fb, palette)) {
         std::fprintf(stderr, "Could not write %s\n", opts.dump_ppm.c_str());
         rc = 1;
     }

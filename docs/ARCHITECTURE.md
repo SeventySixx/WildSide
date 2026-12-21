@@ -3,21 +3,25 @@
 Modules are static libraries; dependencies point downward only.
 
 ```
-apps/game ─► platform ─► render ─► sim ─► core
-                    └──────────────► sim
-tests ─► core, sim, render            (never platform/SDL)
+apps/game ─► platform ─► render ─► sim ─► data ─► core
+                    └──────────────► sim, data
+tests ─► core, data, sim, render      (never platform/SDL)
+tools/ (Python): user ROM ─► converters ─► assets_generated/*.wsl ─► engine
 ```
 
 | Module | Path | Role | Depends on |
 |---|---|---|---|
 | core | `src/core` | header-only: `Fixed` (16.16), `Rng` (xorshift32), `Hasher` (FNV-1a) | — |
-| sim | `src/sim` | deterministic world state, `world_step`, input bits, replays | core |
-| render | `src/render` | indexed `Framebuffer`, `Palette`, tiles/tilemaps, `render_scene`, placeholder assets | core, sim |
+| data | `src/data` | the engine's own file formats (`Level`, `.wsl` parser, see FORMAT.md); no file or device access | core |
+| sim | `src/sim` | deterministic world state, placeholder `world_step`, level play `level_world_step`, replays | core, data |
+| render | `src/render` | indexed `Framebuffer`, `Palette`, `render_scene`, `render_level`, placeholder assets | core, data, sim |
 | platform | `src/platform` | SDL3 window, texture upload, integer scaling, keyboard/gamepad, fixed-timestep loop | all, SDL3 |
 | apps/game | `apps/game` | CLI parsing, calls `run_app` | platform |
 
-Planned (not yet present): `data` (own resource format + loaders), `audio`, `game` (states, save),
-`tools/` (extractors, asset packer, debug viewer). See ROADMAP.
+Planned (not yet present): `audio`, `game` (states, save, entities), a debug viewer. See ROADMAP.
+
+The engine never reads the original ROM: it only knows its own formats. Everything about the original layout (addresses,
+compression) lives in `tools/`.
 
 ## Key invariants
 - **Determinism:** `world_step(World&, Input)` is a pure function of its arguments. Integer /
@@ -27,7 +31,7 @@ Planned (not yet present): `data` (own resource format + loaders), `audio`, `gam
 - **Render path:** `render_scene` → `Framebuffer` (1 byte/pixel palette index, 320×224 default,
   resolution is a constructor parameter) → `to_rgba` → SDL streaming texture, nearest filtering,
   `SDL_LOGICAL_PRESENTATION_INTEGER_SCALE` for pixel-perfect integer scaling.
-- **Palette model:** 64 entries = 4 lines × 16; index 0 of each tile pixel is transparent; entry 0 is
+- **Palette model:** 256 entries; the first 64 are 4 lines × 16 (tiles), the rest is for actors; index 0 of each tile pixel is transparent; entry 0 is
   the backdrop. Inspired by the console, not an emulation of the VDP.
 - **Tilemap cell:** bits 0–10 tile, bits 13–14 palette line (engine-native format, may change).
 - **Parallax:** layer B scrolls at camera/2 and wraps horizontally; layer A at camera, no wrap.

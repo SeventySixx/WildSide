@@ -1,6 +1,7 @@
 #include "sim/world.hpp"
 
 #include "core/hash.hpp"
+#include "sim/movement.hpp"
 
 namespace ws {
 
@@ -20,7 +21,7 @@ void world_init(World& w) {
     w.on_ground = true;
 }
 
-void world_step(World& w, Input in) {
+void apply_controls(World& w, Input in) {
     const bool left = in.pressed(kBtnLeft);
     const bool right = in.pressed(kBtnRight);
     if (left != right) {
@@ -42,6 +43,10 @@ void world_step(World& w, Input in) {
     if (!w.on_ground) {
         w.vy = fx_clamp(w.vy + kGravity, -kMaxFall, kMaxFall);
     }
+}
+
+void world_step(World& w, Input in) {
+    apply_controls(w, in);
 
     w.x += w.vx;
     w.y += w.vy;
@@ -70,6 +75,8 @@ uint64_t world_hash(const World& w) {
     h.add_u32(w.on_ground ? 1u : 0u);
     h.add_u32(w.prev_jump ? 1u : 0u);
     h.add_u32(w.rng.state);
+    // Added only when used, so the placeholder world keeps its recorded fingerprint.
+    if (w.camera_y != Fixed{}) h.add_u32(static_cast<uint32_t>(w.camera_y.raw));
     return h.value();
 }
 
