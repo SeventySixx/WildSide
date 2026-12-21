@@ -13,6 +13,7 @@ enum Button : uint16_t {
     kBtnJump = 1 << 4,
     kBtnAction = 1 << 5,
     kBtnStart = 1 << 6,
+    kBtnSpecial = 1 << 7,  // the helmet's power
 };
 
 struct Input {

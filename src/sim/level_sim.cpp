@@ -4,6 +4,7 @@
 
 #include "data/sprites.hpp"
 #include "sim/enemies.hpp"
+#include "sim/powers.hpp"
 
 
 namespace ws {
@@ -154,6 +155,10 @@ void control(World& w, Input in, const Level& level) {
     const bool run = in.pressed(kBtnAction);
     const int dir = static_cast<int>(in.pressed(kBtnRight)) - static_cast<int>(in.pressed(kBtnLeft));
 
+    if (power_holds_player(w)) {  // a power's pose: no steering, no jump
+        w.vx = Fixed{};
+        return;
+    }
     if (w.on_ground) {
         const bool down = in.pressed(kBtnDown);
         if (w.crouching && !down) {
@@ -389,12 +394,15 @@ void respawn(World& w, const Level& level) {
     w.facing_left = false;
     w.action = 0;
     w.anim_phase = 0;
+    powers_reset(w);
 }
 
 }  // namespace
 
 void level_world_init(World& w, const Level& level) {
+    const uint8_t helmet = w.helmet;  // the helmet stays on when a level starts
     w = World{};
+    w.helmet = helmet;
     respawn(w, level);
     enemies_init(w, level);
     follow_camera(w, level);
@@ -407,6 +415,7 @@ void level_world_step(World& w, Input in, Level& level) {
     move_vertically(w, level);
     if (w.y.to_int() > level.height * kBlockSize + 4 * kBlockSize) respawn(w, level);
     enemies_step(w, level, prev_x, prev_y);
+    powers_step(w, in, level);
     check_goal(w, level);
     check_exit(w, level);
     animate(w, in);

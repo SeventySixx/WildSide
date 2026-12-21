@@ -248,6 +248,20 @@ void draw_shots(Framebuffer& fb, const World& world, const EnemyArt& art, int ca
     }
 }
 
+// What the helmet powers send out: the art of the player's helmet file when it has some, else the box.
+void draw_attacks(Framebuffer& fb, const World& world, const SpriteSet* sprites, int cam_x, int cam_y) {
+    for (const Attack& a : world.attacks) {
+        const int x = a.x.to_int() - cam_x, y = a.y.to_int() - cam_y;
+        const size_t slot = size_t{kActions} + static_cast<size_t>(PowerAction::kBolt);
+        if (sprites == nullptr || sprites->actions.size() <= slot) {
+            fb.fill_rect(x + a.box_x, y + a.box_y, a.box_w, a.box_h, kBolt);
+            continue;
+        }
+        const auto& list = sprites->actions[slot];
+        draw_sprite(fb, sprites->frames[list[a.age % list.size()]], x, y, a.mirrored, kSpriteBase);
+    }
+}
+
 }  // namespace
 
 Palette level_palette(const Level& level, const SpriteSet* sprites, const EnemyArt& enemies) {
@@ -295,6 +309,11 @@ void render_level(Framebuffer& fb, const Level& level, const World& world, const
     const bool blink = (world.hurt_timer & 4) != 0;
     if (blink) {
         // not drawn this frame
+    } else if (sprites != nullptr && world.pose != 0 && sprites->actions.size() >= size_t{kActions} + world.pose) {
+        // A power's pose: one frame per simulation frame, the last one held.
+        const auto& pose = sprites->actions[size_t{kActions} + world.pose - 1];
+        draw_sprite(fb, sprites->frames[pose[std::min<size_t>(world.pose_age, pose.size() - 1)]], px, py,
+                    world.facing_left, kSpriteBase);
     } else if (sprites != nullptr) {
         const auto& cycle = sprites->actions[world.action % kActions];
         draw_sprite(fb, sprites->frames[cycle[(world.anim_phase >> 8) % cycle.size()]], px, py, world.facing_left,
@@ -303,6 +322,7 @@ void render_level(Framebuffer& fb, const Level& level, const World& world, const
         draw_box(fb, level, world, px, py);
     }
 
+    draw_attacks(fb, world, sprites, cam_x, cam_y);
     draw_cells(fb, level, cam_x, cam_y, true);
 
     if (!world.enemies.empty())

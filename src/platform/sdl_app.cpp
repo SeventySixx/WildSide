@@ -31,6 +31,7 @@ uint16_t read_keyboard() {
     if (k[SDL_SCANCODE_RIGHT]) h |= kBtnRight;
     if (k[SDL_SCANCODE_Z] || k[SDL_SCANCODE_SPACE]) h |= kBtnJump;
     if (k[SDL_SCANCODE_X]) h |= kBtnAction;
+    if (k[SDL_SCANCODE_C]) h |= kBtnSpecial;
     if (k[SDL_SCANCODE_RETURN]) h |= kBtnStart;
     return h;
 }
@@ -44,6 +45,7 @@ uint16_t read_gamepad(SDL_Gamepad* pad) {
     if (SDL_GetGamepadButton(pad, SDL_GAMEPAD_BUTTON_DPAD_RIGHT)) h |= kBtnRight;
     if (SDL_GetGamepadButton(pad, SDL_GAMEPAD_BUTTON_SOUTH)) h |= kBtnJump;
     if (SDL_GetGamepadButton(pad, SDL_GAMEPAD_BUTTON_WEST)) h |= kBtnAction;
+    if (SDL_GetGamepadButton(pad, SDL_GAMEPAD_BUTTON_EAST)) h |= kBtnSpecial;
     if (SDL_GetGamepadButton(pad, SDL_GAMEPAD_BUTTON_START)) h |= kBtnStart;
     const Sint16 ax = SDL_GetGamepadAxis(pad, SDL_GAMEPAD_AXIS_LEFTX);
     if (ax < -12000) h |= kBtnLeft;
@@ -131,13 +133,24 @@ int run_app(const AppOptions& opts) {
         return 1;
     }
     SpriteSet sprite_set;
-    const SpriteSet* sprites = playing_level && read_sprites(opts.level_path, "player.wss", sprite_set, kActions) ? &sprite_set : nullptr;
+    const SpriteSet* sprites = nullptr;
+    if (playing_level) {
+        // A helmet has its own sprites and power poses; without its file the helmet-less player is drawn.
+        char name[32];
+        std::snprintf(name, sizeof name, "player_%d.wss", opts.helmet);
+        if (opts.helmet > 0 && read_sprites(opts.level_path, name, sprite_set, kActions + kPowerActions)) {
+            sprites = &sprite_set;
+        } else if (read_sprites(opts.level_path, "player.wss", sprite_set, kActions)) {
+            sprites = &sprite_set;
+        }
+    }
     std::vector<SpriteSet> enemy_sets;
     EnemyArt enemy_art;
     if (playing_level) enemy_art = read_enemy_art(opts.level_path, level, enemy_sets);
     Palette palette = playing_level ? level_palette(level, sprites, enemy_art) : assets.palette;
     std::string level_path = opts.level_path;
     World world;
+    world.helmet = static_cast<uint8_t>(std::clamp(opts.helmet, 0, 9));
     if (playing_level) {
         level_world_init(world, level);
     } else {
@@ -194,6 +207,8 @@ int run_app(const AppOptions& opts) {
             } else {
                 in.held = static_cast<uint16_t>(read_keyboard() | read_gamepad(pad));
             }
+            if (opts.auto_special != 0 && world.frame != 0 && world.frame % opts.auto_special == 0)
+                in.held |= kBtnSpecial;
             if (playing_level) {
                 level_world_step(world, in, level);
                 // Restarting or changing level resets the world; the session's frame count goes on.

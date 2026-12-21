@@ -16,6 +16,7 @@
 #include "render/framebuffer.hpp"
 #include "render/placeholder.hpp"
 #include "render/scene.hpp"
+#include "sim/powers.hpp"
 #include "sim/replay.hpp"
 #include "sim/world.hpp"
 
@@ -1030,6 +1031,102 @@ void test_enemy_bat() {
 
 }  // namespace
 
+// Helmet 8: the player stops in a pose, then a bolt flies off; it ends on a wall, on an enemy or outside the window.
+void test_power_bolt() {
+    const std::vector<std::string> arena = {"....................", "....................", "....................",
+                                            "....................", "....................", "....................",
+                                            "....................", "####################"};
+    // Nothing happens without the helmet.
+    {
+        ws::Level level = make_level(arena, 40, 111);
+        ws::World w;
+        ws::level_world_init(w, level);
+        run(w, level, ws::kBtnSpecial, 20);
+        CHECK(w.pose == 0 && w.attacks.empty());
+    }
+    ws::Level level = make_level(arena, 40, 111);
+    ws::World w;
+    w.helmet = 8;
+    ws::level_world_init(w, level);
+    CHECK(w.helmet == 8);
+    run(w, level, 0, 10);
+    // The pose holds the player still, even against the direction keys, and lasts 17 frames.
+    run(w, level, ws::kBtnSpecial | ws::kBtnRight, 1);
+    CHECK(w.pose == 1 && w.attacks.empty());
+    run(w, level, ws::kBtnRight, 5);
+    CHECK(w.attacks.empty());
+    const int held_x = w.x.to_int();
+    run(w, level, ws::kBtnRight, 1);  // 6th frame of the pose: the bolt appears
+    CHECK(w.pose != 0 && w.attacks.size() == 1);
+    CHECK(w.x.to_int() == held_x && w.vx == ws::Fixed{});
+    const ws::Fixed first = w.attacks[0].x;
+    CHECK(first == w.x && w.attacks[0].y == w.y - ws::Fixed::from_int(16));
+    run(w, level, ws::kBtnRight, 1);
+    CHECK(w.attacks[0].x == first + ws::Fixed::from_int(5));  // 5 pixels per frame
+    run(w, level, 0, 11);
+    CHECK(w.pose == 0);  // 17 frames after the press
+    // Held down, the button fires once; a new press fires again.
+    run(w, level, ws::kBtnSpecial, 30);
+    CHECK(w.pose == 0);
+    run(w, level, 0, 1);
+    run(w, level, ws::kBtnSpecial, 1);
+    CHECK(w.pose != 0);
+    // The bolt leaves the window and is gone.
+    run(w, level, 0, 100);
+    CHECK(w.attacks.empty());
+
+    // A wall ends it.
+    {
+        std::vector<std::string> walled = arena;
+        walled[6][10] = '#';
+        ws::Level l2 = make_level(walled, 40, 111);
+        ws::World w2;
+        w2.helmet = 8;
+        ws::level_world_init(w2, l2);
+        run(w2, l2, 0, 10);
+        run(w2, l2, ws::kBtnSpecial, 1);
+        run(w2, l2, 0, 6);
+        CHECK(w2.attacks.size() == 1);
+        run(w2, l2, 0, 10);
+        CHECK(w2.attacks.size() == 1);  // the block at x 160 is 120 pixels away: 24 frames
+        run(w2, l2, 0, 20);
+        CHECK(w2.attacks.empty());
+    }
+    // An enemy that cannot be stomped dies of it.
+    for (const bool facing_left : {false, true}) {
+        ws::Level l3 = make_level(arena, 160, 111);
+        ws::EnemyKind k;
+        k.kind = 0;
+        k.speed = 0;
+        k.fast_speed = 0;
+        k.turn_first = 0;
+        k.flags = ws::kStompImmune;
+        k.box_x = -8;
+        k.box_y = -16;
+        k.box_w = 16;
+        k.box_h = 16;
+        k.die_ticks = 5;
+        l3.enemy_kinds.push_back(k);
+        ws::Spawn sp;
+        sp.kind = 0;
+        sp.x = facing_left ? 100 : 220;
+        sp.y = 111;
+        l3.spawns.push_back(sp);
+        l3.health = 9;
+        ws::World w3;
+        w3.helmet = 8;
+        ws::level_world_init(w3, l3);
+        run(w3, l3, 0, 10);
+        run(w3, l3, (facing_left ? ws::kBtnLeft : ws::kBtnRight) | ws::kBtnSpecial, 1);
+        run(w3, l3, 0, 7);
+        CHECK(w3.attacks.size() == 1 && w3.enemies[0].state == ws::Enemy::State::kWalking);
+        run(w3, l3, 0, 14);
+        CHECK(w3.enemies[0].state == ws::Enemy::State::kDying || w3.enemies[0].state == ws::Enemy::State::kGone);
+        CHECK(w3.attacks.empty());
+        CHECK(w3.health == 9);
+    }
+}
+
 int main() {
     test_fixed();
     test_rng();
@@ -1058,6 +1155,7 @@ int main() {
     test_enemy_path_flyer();
     test_enemy_bat();
     test_enemy_stomp_immune();
+    test_power_bolt();
     if (g_failures) {
         std::printf("%d check(s) FAILED\n", g_failures);
         return 1;

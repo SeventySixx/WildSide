@@ -1309,4 +1309,35 @@ void enemies_step(World& w, const Level& level, Fixed prev_x, Fixed prev_y) {
     fly_shots(w, level);  // projectiles outlive whoever fired them
 }
 
+bool enemies_strike(World& w, const Level& level, int left, int top, int width, int height) {
+    for (Enemy& e : w.enemies) {
+        const EnemyKind& base = level.enemy_kinds[e.kind];
+        const bool alive = e.state == Enemy::State::kWalking || e.state == Enemy::State::kAttacking;
+        if (!alive || harmless(e, base) || (base.style == EnemyStyle::kPouncer && e.stage == kLatched)) continue;
+        // The same boxes that hurt the player: nests and hiding turrets cannot be touched.
+        const EnemyKind* k = &base;
+        EnemyKind shaped;
+        if (base.style == EnemyStyle::kTurret) {
+            if (!out_of_hiding(e)) continue;
+            shaped = mirrored_box(base, e.right);
+            k = &shaped;
+        } else if (base.style == EnemyStyle::kNest) {
+            if (!e.crawler) continue;
+            shaped = turned(base, e.side);
+            k = &shaped;
+        }
+        const int sag = e.stopped && k->head_lift != 0 ? 2 : 0;
+        const int bx = e.x.to_int() + k->box_x, by = e.y.to_int() + k->box_y + sag;
+        if (bx >= left + width || bx + k->box_w <= left || by >= top + height || by + k->box_h <= top) continue;
+        // Unlike a stomp, a power also beats the kinds that cannot be stomped.
+        if ((base.flags & kStompImmune) != 0) {
+            die(e, base);
+        } else {
+            hit(e, base);
+        }
+        return true;
+    }
+    return false;
+}
+
 }  // namespace ws

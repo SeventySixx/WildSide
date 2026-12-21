@@ -40,19 +40,45 @@ def physics(rom):
                        crawl_turn)
 
 
-def player_sprites(rom):
-    """The helmet-less player's sprites as a .wss file. Frame ids come from the animation code (docs/public/RESEARCH.md)."""
+# Animations of the helmet powers, in the order of ws::PowerAction (docs/public/RESEARCH.md, "Helmet powers"): each is a stream
+# address giving one frame id per simulation frame. Helmets without an entry use their idle frame for every slot.
+POWER_ANIMATIONS = {
+    8: {0: 0x8B4E, 1: 0x8B86},  # pose of the thrown bolt, the bolt
+}
+POWER_ACTIONS = 7
+HELMETS = tuple(sorted(POWER_ANIMATIONS))
+
+
+def player_sprites(rom, helmet=0):
+    """The player's sprites as a .wss file. Frame ids come from the animation code (docs/public/RESEARCH.md): per helmet
+    tables at 0x79B2 (idle), 0x9618 (walk), 0xB3B8 (air) and 0x84A2 (crawl). A helmet file also holds the power animations."""
     def cycle(at, count):
         return [u16(rom, at + 2 * i) for i in range(count)]
 
+    idle = cycle(0x79B2 + 2 * helmet, 1)
+    walk_at, crawl_at = u32(rom, 0x9618 + 4 * helmet), u32(rom, 0x84A2 + 4 * helmet)
     actions = [  # order of ws::Action
-        cycle(0x79B2, 1),             # idle
-        cycle(u32(rom, 0x9618), 6),   # walk
-        cycle(0x959E, 1),             # skid (immediate operand)
-        cycle(0xB3B8, 1),             # rising
-        cycle(0xB3BC, 1),             # falling
-        cycle(u32(rom, 0x84A2), 3),   # crouch / crawl
+        idle,
+        cycle(walk_at, 6) if walk_at else idle,
+        cycle(0x959E, 1) if helmet == 0 else idle,  # skid (immediate operand); other helmets: unknown, idle is used
+        cycle(0xB3B8 + 8 * helmet, 1),      # rising
+        cycle(0xB3B8 + 8 * helmet + 4, 1),  # falling
+        cycle(crawl_at, 3) if crawl_at else idle,
     ]
+    if helmet:
+        powers = POWER_ANIMATIONS[helmet]
+        actions += [animation(rom, powers[i]) if i in powers else idle for i in range(POWER_ACTIONS)]
+    ptrs, _, _, _ = load_streamed_frames(rom)
+    pal = set_palette(rom, ptrs, idle[0])
+    for a in actions:
+        for fid in a:
+            if set_palette(rom, ptrs, fid) != pal:
+                raise ValueError(f"helmet {helmet}: frame {fid:#x} has another palette than its idle frame")
+    return sprite_file(rom, actions)
+
+
+def sprite_file(rom, actions):
+    """A .wss file (docs/public/FORMAT.md) from lists of frame ids, one list per action."""
     ptrs, frames, _, _ = load_streamed_frames(rom)
     by_record = {ptrs[fid // 4]: f for fid, f in frames.items()}
     ids = sorted({fid for a in actions for fid in a})
@@ -613,6 +639,9 @@ def main():
     os.makedirs(a.out, exist_ok=True)
     with open(os.path.join(a.out, "player.wss"), "wb") as f:
         f.write(player_sprites(rom))
+    for helmet in HELMETS:
+        with open(os.path.join(a.out, f"player_{helmet}.wss"), "wb") as f:
+            f.write(player_sprites(rom, helmet))
     for kind in ENEMIES:
         for variant in range(3):
             with open(os.path.join(a.out, f"enemy_{kind:02x}_{variant:x}.wss"), "wb") as f:

@@ -11,4 +11,8 @@ void enemies_init(World& w, const Level& level);
 // Moves the enemies, then resolves contact. `prev_x/y` is where the player was before this frame.
 void enemies_step(World& w, const Level& level, Fixed prev_x, Fixed prev_y);
 
+// A helmet power touches the rectangle (pixels, top left corner): the first enemy it can hurt takes the hit.
+// Returns true if one did (the attack is then used up).
+bool enemies_strike(World& w, const Level& level, int left, int top, int width, int height);
+
 }  // namespace ws

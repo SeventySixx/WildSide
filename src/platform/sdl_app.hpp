@@ -12,6 +12,8 @@ struct AppOptions {
     std::string dump_ppm;        // if set, write the last framebuffer to this PPM file on exit
     bool fullscreen = false;
     std::string level_path;      // .wsl level to play; empty = built-in placeholder scene
+    int helmet = 0;              // helmet worn at the start (1..9), 0 = none
+    unsigned auto_special = 0;   // press the special button every N frames (0 = never), for headless checks
 };
 
 // Returns the process exit code.

@@ -48,6 +48,11 @@ Optional, read from the directory of the level. All little-endian, no chunks:
 
 Facing left mirrors a frame about the actor position. No bytes may follow the last animation.
 
+**Helmet files `player_N.wss`** (N = helmet 1..9, same layout) hold the six animations above for that helmet, then 7 more, one
+frame index per simulation frame, in the order of `PowerAction` (sprites.hpp): pose of the bolt power, the bolt, pose of the
+strike, pose of the sweep, the sweep, pose of the dig, the toss. A helmet without a power in a slot repeats its idle frame there.
+The game reads `player_N.wss` for the helmet worn at the start and falls back to `player.wss`.
+
 # Enemy sprites (`enemy_KK_V.wss`)
 
 Same layout as `player.wss` (KK = kind, V = colour variant, both hexadecimal) with eight animations instead of six: walk (the legs of a two-piece

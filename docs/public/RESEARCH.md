@@ -722,3 +722,18 @@ a set of small branches, not one routine.
   is `0x228` or lower the enemy takes contact code `0x2C` (as if hit). The "fast run" animation table `0x9688` belongs to it
   (MISTAKES.md). Type 17 also tests helmets 3 and 8 at `0x3D6E4`, `0x3D76C`, `0x3D77C`, `0x3D7C2`: it reacts to helmets.
 - Helmets 5 and 9 are short: their player frames and boxes differ (UNVERIFIED sizes).
+
+### Helmet powers: what the engine does (2026-12-22)
+- **Player sprites per helmet** (VERIFIED by building the files and looking at them): idle frame = word at `0x79B2 + 2*helmet`;
+  walk = pointer at `0x9618 + 4*helmet` to 6 frame ids (0 = special code, helmets 1 and 5); air = 4 words at `0xB3B8 + 8*helmet`
+  (rising, rising, falling, falling); crawl = pointer at `0x84A2 + 4*helmet` to 3 frames (0 for helmets 5 and 9, which do not
+  crawl). The skid frame (`0x959E`) is used for helmet 0 only; other helmets show their idle frame there (UNVERIFIED). Each helmet
+  has its own palette: the converter checks that all frames of one helmet file share it.
+- **`0xFA65` (helmet 8) is cleared by the frame chooser at `0xB334`** once the pose animation `0x8B4E` has ended (VERIFIED by
+  reading), not by the bolt. The engine does the same: the pose lasts 17 frames; a new press is possible then, even while the
+  bolt still flies. In the original the movement code returns early while the flag is set; the engine only stops steering on
+  the ground (UNVERIFIED for the air).
+- **Helmet 8 as built:** pose 17 frames, bolt after 6 frames at (x, feet-16), 5 px/frame plus the player's speed, mirrored every
+  12 frames, ends on a solid cell, outside the window (16 px margin) or on the first enemy it can hurt (box 4x14). The death
+  puff `0x8BDE` is not drawn (its frames are not in the streamed format). A hit calls the enemy's stomp reaction, but kinds that
+  cannot be stomped die of it (UNVERIFIED: the original chooses by the class table `0x1EBE`).

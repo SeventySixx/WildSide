@@ -54,6 +54,17 @@ struct Shot {
 };
 inline constexpr size_t kMaxShots = 64;
 
+// Something a helmet power sends out. It hurts enemies, never the player. Boxes are already turned the right way.
+struct Attack {
+    enum class Kind : uint8_t { kBolt };
+    Kind kind = Kind::kBolt;
+    bool mirrored = false;
+    int16_t box_x = 0, box_y = 0, box_w = 0, box_h = 0;  // from the position
+    uint16_t age = 0;
+    Fixed x{}, y{}, vx{}, vy{};
+};
+inline constexpr size_t kMaxAttacks = 16;
+
 struct World {
     uint32_t frame = 0;
     Fixed x = Fixed::from_int(32);  // horizontal centre of the player
@@ -76,6 +87,12 @@ struct World {
     int hurt_timer = 0;  // frames of invulnerability left
     bool dead = false;
     bool latched = false;  // something clings to the player: jumps are weaker
+    // Helmet powers (src/sim/powers.hpp). Helmet 0 is none; the helmet is kept when a level starts over.
+    uint8_t helmet = 0;
+    bool prev_special = false;
+    uint8_t pose = 0;       // 0 none, else 1 + ws::PowerAction of the pose being shown
+    uint16_t pose_age = 0;  // frames since the pose began
+    std::vector<Attack> attacks;
     uint32_t changes = 0;     // running hash of the blocks changed in the level
     bool prev_jump = false;
     Fixed camera_x{};
