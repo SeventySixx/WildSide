@@ -563,3 +563,12 @@ the original uses there is UNVERIFIED).
   into a 27 frame pose, 4 px/frame), waits 30, hides 70, comes out turned round for 20, hides 70;
 - can be hit only while fully out; hit points 2, 4 or 6 by spawn word; a hit interrupts the current pause.
 The debris thrown by the projectile and on death (harmless in the original) is not reproduced.
+
+**Enemy type 6** (code `0x35EF2`), a bouncing ball, read from disassembly:
+- starts rightwards at 1 px/frame, gravity `0x800` per frame; walls turn it round, floors send it back up at the same
+  speed, ceilings at half; any hit (player's stomp or shot) destroys it (30 frame explosion); touching it from the side
+  hurts the player (player code); slopes swap or rotate its velocity in the original (not reproduced: slopes act as
+  floors, UNVERIFIED how the original behaves exactly).
+**Not done, found while reading:** type 24 (`0x35898`) is a moving platform that carries the player along a path
+(needs player-riding physics, so an architecture decision first); type 12 (`0x34664`) is driven by script and path tables
+(dives at the player when below it) and needs a careful table decode.

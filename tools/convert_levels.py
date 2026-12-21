@@ -79,8 +79,8 @@ def animation(rom, at):
 
 # Enemy types with behaviour in the engine: the dragon (13) and the two-piece walkers (10 bites, 11 spits).
 # Values are read from their code (docs/RESEARCH.md).
-DRAGON, BITER, SPITTER, HOPPER, FLYER, THROWER, NEST, TURRET = 13, 10, 11, 28, 14, 3, 22, 5
-ENEMIES = (BITER, SPITTER, DRAGON, HOPPER, FLYER, THROWER, NEST, TURRET)
+DRAGON, BITER, SPITTER, HOPPER, FLYER, THROWER, NEST, TURRET, BALL = 13, 10, 11, 28, 14, 3, 22, 5, 6
+ENEMIES = (BITER, SPITTER, DRAGON, HOPPER, FLYER, THROWER, NEST, TURRET, BALL)
 PARAMS = 20  # style specific values per ENMY entry
 
 
@@ -90,6 +90,9 @@ def params(*values):
 
 def animations(rom, kind):
     """One frame list per ws::EnemyAction."""
+    if kind == BALL:
+        roll, die = animation(rom, 0x36174), animation(rom, 0x36182)
+        return [roll, roll, die, roll, roll, roll, roll, roll]
     if kind == TURRET:  # walk = out, walk fast = rising, attack = shooting, head = lamp, head fast = sinking
         hurt, die, rise, sink = (animation(rom, at) for at in (0x326EE, 0x32700, 0x3272E, 0x3274C))
         shoot = [0x6C4] * 9 + [0x6C8] * 9 + [0x6C4] * 9 + [0x6C0]
@@ -136,6 +139,8 @@ def enemy_hits_and_pace(kind, word):
     hits = min(hits, 64)
     if kind == FLYER:
         return 1, min(word, 2)
+    if kind == BALL:
+        return 1, 0
     if kind == TURRET:
         return 2 * (min(word, 2) + 1), 0  # table at 0x321BC: 2, 4, 6
     if kind == NEST:
@@ -226,6 +231,15 @@ def turret_kind(rom, variant):
     return entry + params(len(sets[1]), *pauses, wait(13), wait(15), wait(18), 27)
 
 
+def ball_kind(rom, variant):
+    sets = animations(rom, BALL)
+    entry = struct.pack("<BBiiHHhhhhHHHH", BALL, variant, u32(rom, 0x35F44), 0, 7, 14, *frame_box(rom, 0xC34), 0, 0, 1,
+                        len(sets[2]))
+    entry += struct.pack("<HHHhhhhh", 0, 0, 0, 0, 0, 0, 0, 0)
+    entry += struct.pack("<BBiiihHHHihhhhhh", 0, 6, 0, u32(rom, 0x35F64), 8 << 16, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0)
+    return entry + params()
+
+
 def enemy_kind(rom, kind, variant):
     """One ENMY entry."""
     if kind == HOPPER:
@@ -238,6 +252,8 @@ def enemy_kind(rom, kind, variant):
         return nest_kind(rom, variant)
     if kind == TURRET:
         return turret_kind(rom, variant)
+    if kind == BALL:
+        return ball_kind(rom, variant)
     sets = animations(rom, kind)
     none = (0, 0, 0, 0)
     if kind == DRAGON:

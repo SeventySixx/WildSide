@@ -221,7 +221,9 @@ void set_stage(Enemy& e, ThrowStage stage, uint16_t timer, EnemyAction pose) {
 }
 
 void hit(Enemy& e, const EnemyKind& k) {
-    if (k.style == EnemyStyle::kTurret) {
+    if (k.style == EnemyStyle::kBouncer) {
+        die(e, k);
+    } else if (k.style == EnemyStyle::kTurret) {
         if (--e.hits == 0) {
             die(e, k);
         } else {
@@ -531,6 +533,32 @@ EnemyKind mirrored_box(const EnemyKind& k, bool right) {
     return t;
 }
 
+// A ball centred on (x, y): flies sideways, turns at walls, bounces on floors (keeping its speed) and ceilings
+// (losing half of it). Slopes are plain floors for it.
+void bounce(Enemy& e, const Level& level, const EnemyKind& k) {
+    const Fixed next = e.x + e.vx;
+    const int edge = next.to_int() + (e.vx > Fixed{} ? k.half - 1 : -k.half);
+    if (edge < 0 || edge >= level.width * kBlockSize || ground_at(level, edge, e.y.to_int())) {
+        e.vx = Fixed::from_raw(-e.vx.raw);
+    } else {
+        e.x = next;
+    }
+    e.vy += Fixed::from_raw(k.fall_accel);
+    const int before = e.y.to_int();
+    e.y += e.vy;
+    const int after = e.y.to_int(), x = e.x.to_int();
+    if (e.vy > Fixed{}) {
+        const int top = surface_between(level, x, before + k.half, after + k.half);
+        if (top >= 0) {
+            e.y = Fixed::from_int(top - k.half);
+            e.vy = Fixed::from_raw(-e.vy.raw);
+        }
+    } else if (e.vy < Fixed{} && ground_at(level, x, after - k.half)) {
+        e.vy = Fixed::from_raw(-(e.vy.raw / 2));
+    }
+    if (after > level.height * kBlockSize + 64) e.state = Enemy::State::kGone;
+}
+
 // Surfaces in quarter turns: the direction away from them.
 constexpr int kOutX[4] = {0, -1, 0, 1};  // floor, right wall, ceiling, left wall
 constexpr int kOutY[4] = {-1, 0, 1, 0};
@@ -657,6 +685,7 @@ void enemies_init(World& w, const Level& level) {
                 e.timer = static_cast<uint16_t>((w.enemies.size() * 23 & 0x3F) + 1);
             }
             e.attack_timer = k.attack_first;
+            if (k.style == EnemyStyle::kBouncer) e.vx = Fixed::from_raw(k.speed);
             if (k.style == EnemyStyle::kTurret) {
                 e.right = false;
                 begin_step(e, k, kRise);
@@ -687,6 +716,10 @@ void enemies_step(World& w, const Level& level, Fixed prev_x, Fixed prev_y) {
                 break;
             }
             case Enemy::State::kWalking:
+                if (k.style == EnemyStyle::kBouncer) {
+                    bounce(e, level, k);
+                    break;
+                }
                 if (k.style == EnemyStyle::kTurret) {
                     turret(w, e, k);
                     break;
