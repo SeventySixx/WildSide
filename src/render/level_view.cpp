@@ -87,7 +87,11 @@ void draw_enemies(Framebuffer& fb, const Level& level, const World& world, const
         }
         EnemyAction action = e.fast ? EnemyAction::kWalkFast : EnemyAction::kWalk;
         size_t tick = e.age;
-        if (e.state != Enemy::State::kWalking) {
+        const bool attacking = e.state == Enemy::State::kAttacking;
+        if (attacking) {
+            action = EnemyAction::kAttack;
+            tick = 0;
+        } else if (e.state != Enemy::State::kWalking) {
             action = EnemyAction::kDie;
             tick = e.state == Enemy::State::kDying ? size_t{k.die_ticks} - e.timer : 0;
         }
@@ -95,6 +99,12 @@ void draw_enemies(Framebuffer& fb, const Level& level, const World& world, const
         const size_t at = action == EnemyAction::kDie ? std::min(tick, frames.size() - 1) : tick % frames.size();
         // Enemy art faces left.
         draw_sprite(fb, set->frames[frames[at]], x, y, e.right, kEnemyBase + 16 * e.kind);
+        if (attacking) {
+            const auto& effect = set->actions[static_cast<size_t>(EnemyAction::kEffect)];
+            const size_t step = std::min<size_t>(size_t{k.attack_ticks} - e.timer, effect.size() - 1);
+            draw_sprite(fb, set->frames[effect[step]], x + (e.right ? k.reach : -k.reach), y, e.right,
+                        kEnemyBase + 16 * e.kind);
+        }
     }
 }
 

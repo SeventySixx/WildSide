@@ -65,6 +65,11 @@ struct EnemyKind {
     uint16_t turn_first = 240, turn_second = 60;  // frames before turning round, alternating
     uint16_t hurt_ticks = 30;               // standstill after a hit that did not kill
     uint16_t die_ticks = 60;
+    // Ranged attack: every so often it stands still while something hurtful appears in front of it.
+    uint16_t attack_first = 0, attack_period = 0;  // frames of walking between attacks
+    uint16_t attack_ticks = 0;                     // how long it lasts; 0 = no attack
+    int16_t reach = 0;                             // distance of the attack from the enemy
+    int16_t attack_x = 0, attack_y = 0, attack_w = 0, attack_h = 0;  // its hurting box
 };
 
 // Player movement parameters. Speeds and accelerations are 16.16 pixels per frame (per frame). The

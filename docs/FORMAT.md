@@ -23,7 +23,7 @@ Unknown chunk ids are skipped. Every chunk below appears once and is required, e
 | `TRIG` | optional: u16 used block, u16 count; count x 12 bytes: u32 cell (map index, strictly increasing), u8 kind (0 plain, 1 breakable, 2 prize, 3 rubber), u8 0, u16 revealed block, u16 block left when broken, u8 its collision shape, u8 0. A hidden cell (shape 4) shows the revealed block once hit from below |
 | `NEXT` | optional: u16 number of the next level (file `level_%02x.wsl` in the same folder). Without it there is no goal |
 | `EXIT` | optional: u16 count; count x 10 bytes: u32 cell (map index), u16 destination level, i16 x, i16 y (arrival, pixels). Standing on such a solid cell for 90 frames leaves the level |
-| `ENMY` | optional: u16 player hit points, u16 invulnerability frames, u32 bounce speed after a stomp (16.16), u16 count; count x 30 bytes: u8 kind, u8 colour variant, u32 speed, u32 fast speed (spawns with 2 extra hits), u16 half width, u16 height, 4 x i16 contact box (x, y, width, height from the bottom centre), u16 first turn, u16 second turn, u16 stun frames after a hit, u16 death frames. Spawns of other kinds stay inert |
+| `ENMY` | optional: u16 player hit points, u16 invulnerability frames, u32 bounce speed after a stomp (16.16), u16 count; count x 46 bytes: u8 kind, u8 colour variant, u32 speed, u32 fast speed (spawns with 2 extra hits), u16 half width, u16 height, 4 x i16 contact box (x, y, width, height from the bottom centre), u16 first turn, u16 second turn, u16 stun frames after a hit, u16 death frames; attack: u16 first delay, u16 period, u16 duration (0 = none), i16 reach ahead, 4 x i16 hurting box (given facing left). Spawns of other kinds stay inert |
 
 **Cell:** bits 0-10 tile index, bit 11 horizontal flip, bit 12 vertical flip, bits 13-14 palette line, bit 15 priority (drawn
 in front of actors). A pixel's colour is `line * 16 + value`.
@@ -50,6 +50,6 @@ Facing left mirrors a frame about the actor position. No bytes may follow the la
 
 # Enemy sprites (`enemy_KK_V.wss`)
 
-Same layout as `player.wss` (KK = kind, V = colour variant, both hexadecimal) with three animations instead of six: walk,
-fast walk, death. Each lists one frame index per simulation frame (up to 1024); walks loop, death holds its last entry.
+Same layout as `player.wss` (KK = kind, V = colour variant, both hexadecimal) with five animations instead of six: walk,
+fast walk, death, attack pose, attack effect. Each lists one frame index per simulation frame (up to 1024); walks loop, death holds its last entry.
 Enemy art faces left.

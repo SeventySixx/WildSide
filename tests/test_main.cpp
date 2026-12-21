@@ -495,6 +495,32 @@ void test_enemy_stomp() {
     CHECK(w.enemies[0].state == ws::Enemy::State::kGone);
 }
 
+void test_enemy_attack() {
+    ws::Level level = make_arena(100, 0);
+    ws::EnemyKind& k = level.enemy_kinds[0];
+    k.attack_first = 10;
+    k.attack_period = 200;
+    k.attack_ticks = 30;
+    k.reach = 40;
+    k.attack_x = -8;
+    k.attack_y = -16;
+    k.attack_w = 16;
+    k.attack_h = 16;
+    ws::World w;
+    ws::level_world_init(w, level);  // enemy 60 pixels to the right, facing left
+    run(w, level, 0, 9);
+    CHECK(w.health == 2);
+    run(w, level, 0, 1);
+    CHECK(w.enemies[0].state == ws::Enemy::State::kAttacking);
+    const ws::Fixed stood = w.enemies[0].x;
+    run(w, level, 0, 5);
+    CHECK(w.enemies[0].x == stood);
+    CHECK(w.health == 2);  // the attack reaches x 48..64, the player spans 33..47
+    w.x = ws::Fixed::from_int(52);
+    run(w, level, 0, 1);
+    CHECK(w.health == 1);
+}
+
 }  // namespace
 
 int main() {
@@ -511,6 +537,7 @@ int main() {
     test_enemy_walk();
     test_enemy_contact();
     test_enemy_stomp();
+    test_enemy_attack();
     if (g_failures) {
         std::printf("%d check(s) FAILED\n", g_failures);
         return 1;

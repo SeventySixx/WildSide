@@ -82,7 +82,11 @@ WALKER = 13
 
 
 def walker_animations(rom):
-    return [animation(rom, u32(rom, at)) for at in (0x3CE4A, 0x3CE36)] + [animation(rom, u32(rom, 0x3CEFE))]
+    walk, fast = (animation(rom, u32(rom, at)) for at in (0x3CE4A, 0x3CE36))
+    die = animation(rom, u32(rom, 0x3CEFE))
+    breathe = animation(rom, 0x3CCC2)[:1]  # held until the flame is over
+    flame = animation(rom, 0x3CCC8)
+    return [walk, fast, die, breathe, flame]
 
 
 def frame_box(rom, frame_id):
@@ -93,12 +97,15 @@ def frame_box(rom, frame_id):
 
 def enemy_kinds(rom, variant):
     """The ENMY payload of a level whose walkers use this colour variant."""
-    walk, _, die = walker_animations(rom)
+    walk, _, die, _, flame = walker_animations(rom)
     slow = u32(rom, 0x3CDFE)
     turns = u32(rom, 0x3CE1A)
     entry = struct.pack("<BBiiHHhhhhHHHH", WALKER, variant, slow, u32(rom, 0x3CDEE) + slow,
                         u16(rom, 0x3CE14), u16(rom, 0x3CE0E), *frame_box(rom, walk[0]),
                         turns & 0xFFFF, turns >> 16, len(animation(rom, 0x3CCE6)), len(die))
+    # attack: first after 300 frames, then every 500; the flame appears 28 pixels ahead
+    entry += struct.pack("<HHHhhhhh", u16(rom, 0x3CE62), u16(rom, 0x3CF70), len(flame), 0x1C,
+                         *frame_box(rom, flame[0]))
     # player hits without helmet, invulnerability (11 blinks of 6 frames), bounce after a stomp
     return struct.pack("<HHIH", rom[0xBDB6], 66, (1 << 32) - u32(rom, 0xB6CC), 1) + entry
 

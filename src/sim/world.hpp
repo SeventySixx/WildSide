@@ -14,13 +14,14 @@ namespace ws {
 inline constexpr int kSimHz = 60;  // fixed timestep rate
 
 struct Enemy {
-    enum class State : uint8_t { kWalking, kStunned, kDying, kGone };
+    enum class State : uint8_t { kWalking, kStunned, kDying, kGone, kAttacking };
     State state = State::kWalking;
     uint8_t kind = 0;  // index into Level::enemy_kinds
     bool right = false, falling = false, fast = false, second_leg = false;
     uint16_t hits = 1;
     uint16_t turn_timer = 1;
-    uint16_t timer = 0;  // of the stunned and dying states
+    uint16_t timer = 0;  // of the stunned, dying and attacking states
+    uint16_t attack_timer = 0;
     uint32_t age = 0;    // frames walked, for the animation
     Fixed x{}, y{};      // bottom centre
     Fixed vy{};

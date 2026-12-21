@@ -90,15 +90,30 @@ void hurt_player(World& w, const Level& level) {
     w.hurt_timer = level.invulnerable_ticks;
 }
 
+bool overlaps(const World& w, const Level& level, int left, int top, int width, int height) {
+    const Physics& p = level.physics;
+    const int half = w.crouching ? p.crouch_half_width : p.half_width;
+    const int tall = w.crouching ? p.crouch_height : p.height;
+    const int px = w.x.to_int(), py = w.y.to_int();
+    return px + half > left && px - half < left + width && py > top && py - tall < top + height;
+}
+
+// The attack cannot be stomped: touching it always hurts.
+void touch_attack(World& w, const Level& level, const Enemy& e, const EnemyKind& k) {
+    // The box is given facing left.
+    const int centre = e.x.to_int() + (e.right ? k.reach : -k.reach);
+    const int left = e.right ? centre - k.attack_x - k.attack_w : centre + k.attack_x;
+    if (overlaps(w, level, left, e.y.to_int() + k.attack_y, k.attack_w, k.attack_h)) hurt_player(w, level);
+}
+
 // Boxes overlap: landing on the enemy's top hits it and bounces, anything else hurts the player.
 void touch(World& w, const Level& level, Enemy& e, const EnemyKind& k, Fixed prev_x, Fixed prev_y) {
     const Physics& p = level.physics;
     const int half = w.crouching ? p.crouch_half_width : p.half_width;
-    const int height = w.crouching ? p.crouch_height : p.height;
     const int px = w.x.to_int(), py = w.y.to_int();
     const int left = e.x.to_int() + k.box_x, top = e.y.to_int() + k.box_y;
-    const int right = left + k.box_w, bottom = top + k.box_h;
-    if (px + half <= left || px - half >= right || py <= top || py - height >= bottom) return;
+    const int right = left + k.box_w;
+    if (!overlaps(w, level, left, top, k.box_w, k.box_h)) return;
 
     if (!w.on_ground && w.vy > Fixed{}) {
         // The overlap was entered through the top face if undoing it vertically takes less time than
@@ -135,6 +150,7 @@ void enemies_init(World& w, const Level& level) {
             e.hits = static_cast<uint16_t>(s.extra_hits + 1);
             e.fast = e.hits == 3;
             e.turn_timer = k.turn_first;
+            e.attack_timer = k.attack_first;
             w.enemies.push_back(e);
             break;
         }
@@ -147,8 +163,20 @@ void enemies_step(World& w, const Level& level, Fixed prev_x, Fixed prev_y) {
         const EnemyKind& k = level.enemy_kinds[e.kind];
         switch (e.state) {
             case Enemy::State::kWalking:
+                // Due while in the air, the attack is skipped.
+                if (k.attack_ticks != 0 && --e.attack_timer == 0) {
+                    e.attack_timer = k.attack_period;
+                    if (!e.falling) {
+                        e.state = Enemy::State::kAttacking;
+                        e.timer = k.attack_ticks;
+                        break;
+                    }
+                }
                 ++e.age;
                 walk(e, level, k);
+                break;
+            case Enemy::State::kAttacking:
+                if (--e.timer == 0) e.state = Enemy::State::kWalking;
                 break;
             case Enemy::State::kStunned:
                 if (--e.timer == 0) e.state = Enemy::State::kWalking;
@@ -158,7 +186,10 @@ void enemies_step(World& w, const Level& level, Fixed prev_x, Fixed prev_y) {
                 break;
             case Enemy::State::kGone: break;
         }
-        if (e.state == Enemy::State::kWalking && !w.dead) touch(w, level, e, k, prev_x, prev_y);
+        const bool alive = e.state == Enemy::State::kWalking || e.state == Enemy::State::kAttacking;
+        if (alive && !w.dead) touch(w, level, e, k, prev_x, prev_y);
+        // A stomp ends the attack with it.
+        if (e.state == Enemy::State::kAttacking && !w.dead) touch_attack(w, level, e, k);
     }
 }
 

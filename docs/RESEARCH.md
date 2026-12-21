@@ -495,7 +495,10 @@ Read from disassembly; none of it compared with the running original yet.
 - hit points = spawn record word + 1; with 3 it walks at 1.5 px/frame, otherwise 0.5 (`0x3CDEC`/`0x3CDFC`);
 - walks towards where the player is at start; turns at walls, and by itself after 300 and then 50 frames, alternating
   (`0x3CE18`); walks off ledges; falls with gravity `0x4000`, capped at 24 px/frame (`0x3E6AE`);
-- every 300 frames (then 500) it also attacks with a short-range object (`0x3CF6E` -> `0x3D02A`): **not implemented**;
+- every 300 frames (then 500) it also attacks with a short-range object (`0x3CF6E` -> `0x3D02A`): the dragon
+  stands with frame `0x55C` while a flame (stream `0x3CCC8`, 68 frames) sits 28 pixels ahead. The flame is an object of
+  list 3, which the contact routine always answers with `0x28` (`0x1C22`): it hurts from any side. A stomp on the dragon
+  ends it; skipped if the dragon is airborne when due;
 - art faces left; `+0x16` set means facing right (mirrored).
 
 **Contact** (`0x1B76`..`0x1D58`): boxes come from the table at `0x30BF4`, indexed by frame id (4 words: x, width, y,

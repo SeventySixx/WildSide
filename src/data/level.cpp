@@ -151,7 +151,7 @@ bool parse_chunk(unsigned bit, Reader r, Level& out) {
             out.stomp_speed = static_cast<int32_t>(r.u32());
             const unsigned n = r.u16();
             if (out.health < 1 || out.health > 99 || out.stomp_speed < 0 || out.stomp_speed > (32 << 16) || n > 64 ||
-                r.left != size_t{n} * 30)
+                r.left != size_t{n} * 46)
                 return false;
             out.enemy_kinds.resize(n);
             for (EnemyKind& k : out.enemy_kinds) {
@@ -169,6 +169,16 @@ bool parse_chunk(unsigned bit, Reader r, Level& out) {
                 k.turn_second = r.u16();
                 k.hurt_ticks = r.u16();
                 k.die_ticks = r.u16();
+                k.attack_first = r.u16();
+                k.attack_period = r.u16();
+                k.attack_ticks = r.u16();
+                k.reach = r.i16();
+                k.attack_x = r.i16();
+                k.attack_y = r.i16();
+                k.attack_w = r.i16();
+                k.attack_h = r.i16();
+                if (k.attack_ticks != 0 && (k.attack_first < 1 || k.attack_period < 1 || k.attack_w < 1 || k.attack_h < 1))
+                    return false;
                 const auto speed_ok = [](int32_t v) { return v >= 0 && v <= (16 << 16); };
                 if (!speed_ok(k.speed) || !speed_ok(k.fast_speed) || k.half < 1 || k.half > 64 || k.height < 1 ||
                     k.height > 128 || k.box_w < 1 || k.box_h < 1 || k.turn_first < 1 || k.turn_second < 1 ||
