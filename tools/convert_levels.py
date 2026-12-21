@@ -46,8 +46,9 @@ POWER_ANIMATIONS = {
     8: {0: 0x8B4E, 1: 0x8B86},  # pose of the thrown bolt, the bolt
     3: {2: 0x8B3C},             # pose of the strike
     5: {3: 0x8BD8, 4: 0x8BA2},  # pose of the sweep, the sweep
+    2: {7: [0x398, 0x398, 0x39C, 0x39C, 0x3A0, 0x3A0]},  # the spin: 3 frames, 2 ticks each (code at 0xB2A4)
 }
-POWER_ACTIONS = 7
+POWER_ACTIONS = 8
 HELMETS = tuple(sorted(POWER_ANIMATIONS))
 
 
@@ -69,7 +70,8 @@ def player_sprites(rom, helmet=0):
     ]
     if helmet:
         powers = POWER_ANIMATIONS[helmet]
-        actions += [animation(rom, powers[i]) if i in powers else idle for i in range(POWER_ACTIONS)]
+        actions += [(powers[i] if isinstance(powers.get(i), list) else animation(rom, powers[i])) if i in powers else idle
+                    for i in range(POWER_ACTIONS)]
     ptrs, _, _, _ = load_streamed_frames(rom)
     pal = set_palette(rom, ptrs, idle[0])
     for a in actions:

@@ -117,7 +117,7 @@ uint64_t world_hash(const World& w) {
         h.add_u32(static_cast<uint32_t>(s.age) | (static_cast<uint32_t>(s.life) << 16));
     }
     if (w.helmet != 0 || w.pose != 0 || !w.attacks.empty()) {
-        h.add_u32(static_cast<uint32_t>(w.helmet) | (w.prev_special ? 0x100u : 0u) | (static_cast<uint32_t>(w.pose) << 16));
+        h.add_u32(static_cast<uint32_t>(w.helmet) | (w.prev_special ? 0x100u : 0u) | (w.spinning ? 0x200u : 0u) | (static_cast<uint32_t>(w.pose) << 16));
         h.add_u32(w.pose_age);
         for (const Attack& a : w.attacks) {
             h.add_u32(static_cast<uint32_t>(a.x.raw));

@@ -92,7 +92,8 @@ struct World {
     uint8_t helmet = 0;
     bool prev_special = false;
     uint8_t pose = 0;       // 0 none, else 1 + ws::PowerAction of the pose being shown
-    uint16_t pose_age = 0;  // frames since the pose began
+    uint16_t pose_age = 0;  // frames since the pose began (or since the spin began)
+    bool spinning = false;  // helmet 2: a jump from the ground is a spin until the player lands
     std::vector<Attack> attacks;
     uint32_t changes = 0;     // running hash of the blocks changed in the level
     bool prev_jump = false;

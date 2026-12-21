@@ -748,3 +748,8 @@ a set of small branches, not one routine.
   window. Probes are the original's (the cell at the toss's position, looked at when a step crosses a block edge; the downward
   probe is made every frame because the original's comparison there is always true). The toss art is not in the streamed
   format: it is drawn as its box. UNVERIFIED: whether the sweep hits one enemy per frame or all of them; the engine hits one.
+- **Helmet 2 as built (spin):** a jump that starts on the ground sets `World::spinning` (the original's `0xFA68`, set at `0xACC4`)
+  and shows the 3 spin frames `0x398..0x3A0`, two ticks each (the counter at `0xB2A4`: it advances by 128 of 768 per frame),
+  until the player lands. Falling off a ledge is no spin; where the original clears the flag is UNVERIFIED (landing is assumed).
+  What the spin DOES is only partly read and not built: contact code `0x18` is ignored while it is set (`0xB69E`), and the
+  whirlwind enemy (type 24, `0x35986`) pushes a spinning player sideways at 2 px/frame and makes it bounce back at half that.

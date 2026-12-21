@@ -243,6 +243,7 @@ bool power_holds_player(const World& w) {
 }
 
 void powers_reset(World& w) {
+    w.spinning = false;
     w.pose = 0;
     w.pose_age = 0;
     w.attacks.clear();
@@ -260,6 +261,14 @@ void powers_step(World& w, Input in, const Level& level) {
         w.attacks[kept++] = a;
     }
     w.attacks.resize(kept);
+    if (w.spinning) {
+        if (w.on_ground) {
+            w.spinning = false;
+            w.pose_age = 0;
+        } else {
+            ++w.pose_age;
+        }
+    }
     if (w.dead) return;
 
     if (const Power* p = power_of_pose(w.pose)) {

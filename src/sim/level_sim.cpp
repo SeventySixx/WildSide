@@ -180,6 +180,7 @@ void control(World& w, Input in, const Level& level) {
         if (w.latched) w.vy += Fixed::from_int(2);  // a clinging enemy weighs the jump down
         w.vx = Fixed::from_raw((w.vx.raw >> 1) + (w.vx.raw >> 2));
         w.on_ground = false;
+        if (w.helmet == 2) w.spinning = true;  // that helmet's jump is a spin
         return;  // gravity starts on the next frame
     }
     if (dir == 0) {

@@ -15,8 +15,8 @@ enum class Action : uint8_t { kIdle, kWalk, kSkid, kJump, kFall, kCrouch };
 inline constexpr int kActions = 6;
 // A helmet's sprite file holds these animations after the six above, one frame index per simulation frame:
 // the player's poses while a power runs and the objects it sends out.
-enum class PowerAction : uint8_t { kPoseBolt, kBolt, kPoseStrike, kPoseSweep, kSweep, kPoseDig, kToss };
-inline constexpr int kPowerActions = 7;
+enum class PowerAction : uint8_t { kPoseBolt, kBolt, kPoseStrike, kPoseSweep, kSweep, kPoseDig, kToss, kSpin };
+inline constexpr int kPowerActions = 8;
 // Enemy sprite files hold these actions instead, one frame index per simulation frame.
 // kWalk is the body (the legs of a two-piece enemy); kEffect is the attack effect or the projectile.
 enum class EnemyAction : uint8_t { kWalk, kWalkFast, kDie, kAttack, kEffect, kHead, kHeadFast, kHurt };
