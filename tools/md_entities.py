@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Special blocks and enemies of a level (formats: docs/RESEARCH.md, "Level objects and enemies")."""
+"""Special blocks and enemies of a level (formats: docs/public/RESEARCH.md, "Level objects and enemies")."""
 import struct
 
 from extract_sprites import decode_tile, md_color, pieces_for

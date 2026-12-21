@@ -1,4 +1,4 @@
-// Level data in the engine's own format (docs/FORMAT.md). No knowledge of any original game.
+// Level data in the engine's own format (docs/public/FORMAT.md). No knowledge of any original game.
 #pragma once
 
 #include <array>

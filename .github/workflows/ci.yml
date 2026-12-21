@@ -4,7 +4,7 @@ on: [push, pull_request]
 jobs:
   tests:
     # Builds and runs the headless regression tests on all three platforms.
-    # The SDL3 game target is NOT built here yet (see docs/PROGRESS.md, "Known gaps").
+    # The SDL3 game target is NOT built here yet (not verified yet).
     strategy:
       matrix:
         os: [ubuntu-latest, macos-latest, windows-latest]

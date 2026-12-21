@@ -19,7 +19,10 @@ CMakeUserPresets.json
 *.z80
 # Kid Chameleon dump uses the .md extension in this setup; docs are the only
 # .md files and live in known places, so ROM-like dumps are blocked by size
-# check in tools/check_no_rom.py (see docs/TOOLS.md).
+# check in tools/check_no_rom.py (see docs/public/TOOLS.md).
+
+# Private working notes (session handover, progress log, mistakes): never published
+/docs/private/
 
 # Scratch
 *.ppm

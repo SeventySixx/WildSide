@@ -21,7 +21,7 @@ struct Palette {
 
     // Sets a colour from 3-bit-per-channel components (0..7), scaled linearly to 8 bits.
     // NOTE: the real console's DAC output levels are not exactly linear; this is an
-    // approximation chosen for simplicity (see docs/DECISIONS.md).
+    // approximation chosen for simplicity (see docs/public/DECISIONS.md).
     void set_3bit(int index, int r3, int g3, int b3);
 };
 

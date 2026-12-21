@@ -24,9 +24,9 @@ knowledge recorded at project start and must be confirmed before the engine reli
   **VERIFIED** (headless import of the ROM, 2026-12-20): loader "Sega Mega Drive / Genesis Loader", default language
   `68000:BE:32:MC68020` (the loader's choice; we import with `-processor 68000:BE:32:default`, which works),
   blocks ROM 0x000000–0x0FFFFF, Z80 0xA00000, I/O 0xA10000.., VDP 0xC00000, RAM 0xFF0000; exception-vector
-  symbols created; 63 functions found without running auto-analysis. See `docs/TOOLS.md`.
-- MAME (has a 68000 debugger and genesis driver): `a local MAME install` — not yet tested.
-- Schematics folder: `a local folder of Mega Drive schematics` — not yet opened.
+  symbols created; 63 functions found without running auto-analysis. See `docs/public/TOOLS.md`.
+- MAME (has a 68000 debugger and genesis driver): a local MAME install — not yet tested.
+- Schematics folder: a local folder of Mega Drive schematics — not yet opened.
 
 ## Open questions
 1. ~~Which Ghidra Genesis loader works with Ghidra 12.2?~~ Answered: lab313ru/ghidra_sega_ldr, locally rebuilt.

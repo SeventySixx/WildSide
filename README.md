@@ -17,7 +17,7 @@ It exists to preserve the game on modern PCs.
 
 Milestone 0 (foundations) is complete: fixed-timestep deterministic simulation, indexed-colour
 software renderer with parallax tile layers, SDL3 front-end with integer scaling, keyboard/gamepad
-input, headless regression tests. See `docs/PROGRESS.md` and `docs/ROADMAP.md`.
+input, headless regression tests. See `docs/public/ROADMAP.md`.
 
 ## Requirements
 
@@ -56,5 +56,4 @@ Controls: arrows = move, Z/Space = jump, X = action, Esc = quit. Gamepad: D-pad/
 
 ## Documentation
 
-`docs/ARCHITECTURE.md`, `RESEARCH.md`, `ROADMAP.md`, `PROGRESS.md`, `DECISIONS.md`,
-`FORMAT.md`, `HANDOVER.md`, `MISTAKES.md`, `TOOLS.md`.
+`docs/public/`: `ARCHITECTURE.md`, `RESEARCH.md`, `ROADMAP.md`, `DECISIONS.md`, `FORMAT.md`, `TOOLS.md`.

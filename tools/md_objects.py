@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Decoder for the bit-packed level object lists (routine at ROM 0x132A6, see docs/RESEARCH.md).
+"""Decoder for the bit-packed level object lists (routine at ROM 0x132A6, see docs/public/RESEARCH.md).
 
 A list starts with the byte 0x40, then 4 bits = width of X, 4 bits = width of Y, then groups:
     1 bit flag, 5 bits type (31 = end of list)

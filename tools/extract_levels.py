@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """Parse the level headers of the user's own ROM; render each level's foreground, special blocks, enemies and collision classes.
 
-Format knowledge: docs/RESEARCH.md, "Level format". Output is ROM-derived: it goes under assets_generated/
+Format knowledge: docs/public/RESEARCH.md, "Level format". Output is ROM-derived: it goes under assets_generated/
 (git-ignored), never commit it.
 
 Not rendered: the background layer, moving platforms' motion and the player. Enemies are drawn with one frame each at

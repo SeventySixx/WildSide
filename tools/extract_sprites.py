@@ -4,7 +4,7 @@
 Reads the ROM from a path given on the command line. Writes ONLY under assets_generated/ (git-ignored).
 Never commit the output: it is derived from the original game.
 
-Format knowledge (see docs/RESEARCH.md, "Sprite frame records"):
+Format knowledge (see docs/public/RESEARCH.md, "Sprite frame records"):
   * table of 32-bit big-endian pointers at ROM 0xA09FE, indexed by frame id / 4
   * a streamed record = int8 x_off, int8 y_off, uint16 width, uint16 height, then 4bpp tiles
   * the frame is cut into hardware sprite pieces in a fixed order; tiles of consecutive pieces are
@@ -24,7 +24,7 @@ TABLE_END = 0xA1C72  # first record pointed to by the table; entries are before 
 
 
 # Offsets (bytes into the frame table, = frame id of the palette entry) of the 10 sprite sets. They come from the two
-# index tables at ROM 0x80F2 / 0x8128 used by the palette loaders at 0x80D4 / 0x810A (see docs/RESEARCH.md).
+# index tables at ROM 0x80F2 / 0x8128 used by the palette loaders at 0x80D4 / 0x810A (see docs/public/RESEARCH.md).
 PAL_MODE = 2  # 1 = 12-word palette (0x80D4), 2 = 15-word palette (0x810A); set with --pal-mode
 SET_PALETTE_IDS = sorted([0x04, 0x118, 0x38C, 0x2B8, 0x328, 0x414, 0x4A4, 0x208, 0x98, 0x178])
 

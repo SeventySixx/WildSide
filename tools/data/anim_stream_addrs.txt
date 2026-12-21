@@ -1,5 +1,5 @@
 # Addresses of animation streams passed to the start-animation stub 0x274 as immediates (analysis output, no ROM bytes).
-# Harvested with tools/ghidra_scripts/Callers.java; validated against the 3-opcode grammar (docs/RESEARCH.md).
+# Harvested with tools/ghidra_scripts/Callers.java; validated against the 3-opcode grammar (docs/public/RESEARCH.md).
 008b86
 008b98
 008ba2

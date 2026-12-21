@@ -3,7 +3,7 @@
 
 Heuristics (not proof): files larger than 256 KiB, ROM-like extensions, or files
 containing the Mega Drive cartridge header magic strings.
-Run before every commit (see docs/TOOLS.md):  python tools/check_no_rom.py
+Run before every commit (see docs/public/TOOLS.md):  python tools/check_no_rom.py
 """
 import subprocess
 import sys

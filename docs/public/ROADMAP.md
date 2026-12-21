@@ -13,5 +13,5 @@
 | 8 | First faithful level playable end-to-end | |
 | 9 | Audio, save system, polish; further levels | |
 
-Each phase ends with: tests green, docs updated (PROGRESS, HANDOVER), commit. Architectural changes
+Each phase ends with: tests green, docs updated, commit. Architectural changes
 inside a phase require user approval first.

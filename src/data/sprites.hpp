@@ -1,4 +1,4 @@
-// Player sprites in the engine's own format (docs/FORMAT.md).
+// Player sprites in the engine's own format (docs/public/FORMAT.md).
 #pragma once
 
 #include <array>

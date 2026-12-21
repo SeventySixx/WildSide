@@ -3,7 +3,7 @@
 
 Output goes ONLY under assets_generated/ (git-ignored, ROM-derived: never commit).
 
-Stream grammar (docs/RESEARCH.md, "Animation VM"): opcode byte, then
+Stream grammar (docs/public/RESEARCH.md, "Animation VM"): opcode byte, then
   0 = END; 1 = FRAME  <duration byte> <frame id word>; 2 = JUMP <signed byte>, target = address_of_that_byte - value.
 Frame ids are byte offsets into the frame table at ROM 0xA09FE (see extract_sprites.py).
 The list of stream addresses comes from tools/data/anim_stream_addrs.txt (harvested from the game's own call sites).

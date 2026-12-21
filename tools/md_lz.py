@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Decompressor for the LZ format used by the original game (routine at ROM 0x13684, see docs/RESEARCH.md).
+"""Decompressor for the LZ format used by the original game (routine at ROM 0x13684, see docs/public/RESEARCH.md).
 
 Layout: uint16 n (big-endian), then n bytes of control bits (read MSB first), then the byte stream.
   1            literal byte

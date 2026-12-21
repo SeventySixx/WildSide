@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Convert the levels of the user's own ROM into the engine's format (docs/FORMAT.md).
+"""Convert the levels of the user's own ROM into the engine's format (docs/public/FORMAT.md).
 
 Output is ROM-derived: it goes under assets_generated/ (git-ignored), never commit it.
 
@@ -22,7 +22,7 @@ SHAPES = {0: 0, 1: 0, 2: 4, 3: 0, 4: 2, 5: 3, 6: 1, 7: 1}
 
 
 def physics(rom):
-    """Movement values of the player without a helmet, read from the user's ROM (docs/RESEARCH.md)."""
+    """Movement values of the player without a helmet, read from the user's ROM (docs/public/RESEARCH.md)."""
     walk_max, walk_accel, walk_decel, turn_right, run_max, run_accel, turn = (u32(rom, 0x9C0A + 4 * i) for i in range(7))
     air_accel = u16(rom, 0xA4B2)
     air_max = u32(rom, 0xA4C6)
@@ -41,7 +41,7 @@ def physics(rom):
 
 
 def player_sprites(rom):
-    """The helmet-less player's sprites as a .wss file. Frame ids come from the animation code (docs/RESEARCH.md)."""
+    """The helmet-less player's sprites as a .wss file. Frame ids come from the animation code (docs/public/RESEARCH.md)."""
     def cycle(at, count):
         return [u16(rom, at + 2 * i) for i in range(count)]
 
@@ -69,7 +69,7 @@ def player_sprites(rom):
 
 
 def animation(rom, at):
-    """An animation stream (docs/RESEARCH.md) as one frame id per tick, up to its end or loop."""
+    """An animation stream (docs/public/RESEARCH.md) as one frame id per tick, up to its end or loop."""
     ticks = []
     while rom[at] == 1 and len(ticks) < 1024:
         ticks += [u16(rom, at + 2)] * rom[at + 1]
@@ -78,7 +78,7 @@ def animation(rom, at):
 
 
 # Enemy types with behaviour in the engine: the dragon (13) and the two-piece walkers (10 bites, 11 spits).
-# Values are read from their code (docs/RESEARCH.md).
+# Values are read from their code (docs/public/RESEARCH.md).
 DRAGON, BITER, SPITTER, HOPPER, FLYER, THROWER, NEST, TURRET, BALL, CHARGER, POUNCER, SPIKE = 13, 10, 11, 28, 14, 3, 22, 5, 6, 4, 23, 25
 BAT, AIRSHIP, DRIFTER, STALKER = 12, 15, 24, 0
 ENEMIES = (STALKER, BITER, SPITTER, DRAGON, HOPPER, FLYER, THROWER, NEST, TURRET, BALL, CHARGER, POUNCER, SPIKE, BAT,
@@ -497,7 +497,7 @@ def chunk(name, payload):
 
 
 def behaviour(word):
-    """What a map word does when hit: 0 nothing, 1 breakable, 2 prize, 3 rubber (docs/RESEARCH.md)."""
+    """What a map word does when hit: 0 nothing, 1 breakable, 2 prize, 3 rubber (docs/public/RESEARCH.md)."""
     if word & 0x8000 and (word >> 12) & 7 == 6:
         return {0: 1, 1: 2, 6: 3}.get((word >> 8) & 15, 0)
     return 0

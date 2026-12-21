@@ -2,7 +2,7 @@
 """Decompress the tile blocks the original game loads into VRAM and write them as tile sheets.
 
 The blocks are found by scanning the user's ROM for calls to the two loader stubs (0x11938 plain,
-0x11940 with colour remap; see docs/RESEARCH.md). Source and VRAM destination are recovered from the
+0x11940 with colour remap; see docs/public/RESEARCH.md). Source and VRAM destination are recovered from the
 instructions just before the call; call sites that take them from variables or tables are reported as
 unresolved. Output is ROM-derived: it goes under assets_generated/ (git-ignored), never commit it.
 
