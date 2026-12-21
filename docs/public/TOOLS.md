@@ -148,3 +148,12 @@ Run from the repo root, after `python -I -B tools/convert_levels.py "<rom>"` and
 - Python from PowerShell may not exist: use the Bash tool for `python -I -B`. Scratch scripts that patch several source files at
   once were written to `scratch/*.py` (git-ignored); they are throwaways, do not rely on them.
 
+
+## Helmet powers (added 2026-12-22)
+- `wildside --level f.wsl --helmet N [--diamonds N] [--auto-special K]`: wear helmet N from the start (its sprites come from
+  `player_N.wss` next to the level); `--auto-special K` presses the special button (C) every K frames (also without `--replay`,
+  so a headless run can show a power). Keys: C = special, X = run (A of the original), Z/Space = jump; helmet 4's wave is X+C
+  and costs two diamonds.
+- `python -I -B tools/view_power.py LEVEL HELMET FRAME...` renders those frames side by side to `scratch/view.png` (read it with
+  the Read tool). `python -I -B tools/view_wss.py FILE COUNT ACTION...` shows animation first frames of a `.wss` (`scratch/wss.png`).
+- There is no way yet to get a helmet in play (prize contents are not built): use `--helmet`.

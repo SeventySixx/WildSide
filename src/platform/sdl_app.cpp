@@ -151,6 +151,7 @@ int run_app(const AppOptions& opts) {
     std::string level_path = opts.level_path;
     World world;
     world.helmet = static_cast<uint8_t>(std::clamp(opts.helmet, 0, 9));
+    world.diamonds = std::clamp(opts.diamonds, 0, 99);
     if (playing_level) {
         level_world_init(world, level);
     } else {

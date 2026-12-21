@@ -56,7 +56,7 @@ inline constexpr size_t kMaxShots = 64;
 
 // Something a helmet power sends out. It hurts enemies, never the player. Boxes are already turned the right way.
 struct Attack {
-    enum class Kind : uint8_t { kBolt, kStrike, kSweep, kToss };
+    enum class Kind : uint8_t { kBolt, kStrike, kSweep, kToss, kWave };
     Kind kind = Kind::kBolt;
     bool mirrored = false;
     int16_t box_x = 0, box_y = 0, box_w = 0, box_h = 0;  // from the position
@@ -90,6 +90,7 @@ struct World {
     bool latched = false;  // something clings to the player: jumps are weaker
     // Helmet powers (src/sim/powers.hpp). Helmet 0 is none; the helmet is kept when a level starts over.
     uint8_t helmet = 0;
+    int diamonds = 0;  // kept when a level starts; helmet 4's wave costs two
     bool prev_special = false;
     uint8_t pose = 0;       // 0 none, else 1 + ws::PowerAction of the pose being shown
     uint16_t pose_age = 0;  // frames since the pose began (or since the spin began)

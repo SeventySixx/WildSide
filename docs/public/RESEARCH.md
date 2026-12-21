@@ -685,7 +685,7 @@ Velocities are 16.16 longs; the code writes only the high word, so "5" means 5 p
   gravity +0x1000 (1/16 px/frame^2) on vy, at most 4 bounces: on a wall vx is reversed and decays by 1, on the floor vy is
   reversed and scaled by 3/4 (`v' = -v/2 - v/4`), dies on 0 bounces, off-window or hit. Death
   puff `0x8BDE`, sound `0x24`.
-- **Helmet 4**: A+C together (`0xF812` bits 6 and 7) with at least 2 hit points (`0xFC42`): sets `0xFAB8 = 0x8001`, remembers the
+- **Helmet 4**: A+C together (`0xF812` bits 6 and 7) with at least 2 diamonds (`0xFC42`, see the correction below): sets `0xFAB8 = 0x8001`, remembers the
   facing in `0xFABE`, pose animation `0x8B36` (10 ticks, frame `0x360`), sound `0x3B`. C alone sets `0xFAB8 = 1`. `0xE790` counts
   `0xFAB8` up to 3: the effect itself is not read yet.
 - Not read yet: helmets 1, 2, 6, 7, 9 (movement-code abilities) and the effect of `0xFAB8`.
@@ -699,7 +699,7 @@ a set of small branches, not one routine.
   points and sets bit 15 as well. Each frame `0xFAB8` counts up (`0xE79C`); from the 3rd step on, one more block of a horizontal
   row in front of the player is processed per frame by `0xE446`: a cell whose type bits are `0x2000` is removed (the cell is
   rewritten and the tile redrawn). So it digs a row of type-2 blocks. Bit 15 (A+C): creates object `0xEADE` (three stacked
-  sprites drawn in front of the player at 16 or 24 px) and subtracts 2 from the hit points `0xFC42`. UNVERIFIED: which block
+  sprites drawn in front of the player at 16 or 24 px) and subtracts 2 from `0xFC42`. UNVERIFIED: which block
   type 2 is in our `BlockKind` (prize and breakable boxes are the candidates).
 - **Helmet 1** (walk code at `0x9A20`, taken only while `0xFA65` is clear): different ground speed rules: acceleration `0x2000`
   per frame up to `0x20000` (2 px/frame), or `0x4000` up to `0x40000` (4 px/frame) when the direction flag `0xF814` is held;
@@ -753,3 +753,12 @@ a set of small branches, not one routine.
   until the player lands. Falling off a ledge is no spin; where the original clears the flag is UNVERIFIED (landing is assumed).
   What the spin DOES is only partly read and not built: contact code `0x18` is ignored while it is set (`0xB69E`), and the
   whirlwind enemy (type 24, `0x35986`) pushes a spinning player sideways at 2 px/frame and makes it bounce back at half that.
+
+**Correction (2026-12-22): `0xFC42` is the diamond counter, not hit points** (VERIFIED by reading: it is incremented by two
+pick-up routines with thresholds 20, 50 and 99 and capped at 99). The current hit points are `0xFC40`, clamped to the helmet's
+maximum from the table at `0xBDB6` (`0xB704..0xB72C`). So helmet 4's A+C attack needs 2 diamonds and costs 2.
+- **Helmet 4 wave (A+C) as read:** per frame `s = 0, 1, 2..`: a hurt box 8 px wide at x = player +- (34 + 8 s) (towards the facing
+  taken when it started), top at feet - 19 - 2 s, height 16 + 4 (s & ~1) capped at 80 (the frames `0x1160..0x1180`, boxes 8 wide
+  and 16..80 tall). It follows the player's position each frame and ends when its tip leaves the window. The effect is drawn
+  with hardware sprites built from tile tables (not extractable yet): the engine draws its box. UNVERIFIED: whether it hurts
+  each enemy once or every frame. The C-only mode (digging type-2 cells, `0xE446`) is not built.

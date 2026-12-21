@@ -17,6 +17,8 @@ int main(int argc, char** argv) {
             opts.level_path = argv[++i];
         } else if (!std::strcmp(argv[i], "--helmet") && i + 1 < argc) {
             opts.helmet = std::atoi(argv[++i]);
+        } else if (!std::strcmp(argv[i], "--diamonds") && i + 1 < argc) {
+            opts.diamonds = std::atoi(argv[++i]);
         } else if (!std::strcmp(argv[i], "--auto-special") && i + 1 < argc) {
             opts.auto_special = static_cast<unsigned>(std::atoi(argv[++i]));
         } else if (!std::strcmp(argv[i], "--replay")) {
@@ -26,7 +28,7 @@ int main(int argc, char** argv) {
         } else {
             std::fprintf(stderr,
                          "Usage: wildside [--level file.wsl] [--scale N] [--fullscreen] [--frames N] "
-                         "[--replay] [--dump file.ppm] [--helmet N] [--auto-special N]\n");
+                         "[--replay] [--dump file.ppm] [--helmet N] [--diamonds N] [--auto-special N]\n");
             return 2;
         }
     }

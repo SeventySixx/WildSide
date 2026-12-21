@@ -1304,6 +1304,64 @@ void test_power_spin() {
     CHECK(!w.spinning);
 }
 
+// Helmet 4: A and C together, for two diamonds, send a wave along the ground.
+void test_power_wave() {
+    const std::vector<std::string> arena = {"....................", "....................", "....................",
+                                            "....................", "....................", "....................",
+                                            "....................", "####################"};
+    const uint16_t both = ws::kBtnAction | ws::kBtnSpecial;
+    // Without two diamonds, with the wrong helmet or with one button only: nothing.
+    for (const int variant : {0, 1, 2}) {
+        ws::Level level = make_level(arena, 40, 111);
+        ws::World w;
+        w.helmet = variant == 1 ? 8 : 4;
+        w.diamonds = variant == 0 ? 1 : 5;
+        ws::level_world_init(w, level);
+        run(w, level, variant == 2 ? ws::kBtnSpecial : both, 3);
+        CHECK(w.attacks.empty() || (variant == 1 && w.attacks.size() == 1));
+        CHECK(w.diamonds == (variant == 0 ? 1 : 5));
+    }
+    for (const bool left : {false, true}) {
+        ws::Level level = make_level(arena, 160, 111);
+        ws::EnemyKind k;
+        k.kind = 0;
+        k.speed = 0;
+        k.fast_speed = 0;
+        k.turn_first = 0;
+        k.flags = ws::kStompImmune;
+        k.box_x = -8;
+        k.box_y = -16;
+        k.box_w = 16;
+        k.box_h = 16;
+        k.die_ticks = 50;
+        level.enemy_kinds.push_back(k);
+        ws::Spawn sp;
+        sp.kind = 0;
+        sp.x = static_cast<int16_t>(left ? 160 - 90 : 160 + 90);
+        sp.y = 111;
+        level.spawns.push_back(sp);
+        level.health = 9;
+        ws::World w;
+        w.helmet = 4;
+        w.diamonds = 5;
+        ws::level_world_init(w, level);
+        run(w, level, left ? ws::kBtnLeft : 0, 10);
+        run(w, level, both | (left ? ws::kBtnLeft : 0), 1);
+        CHECK(w.diamonds == 3 && w.pose != 0 && w.attacks.size() == 1);
+        const ws::Attack& a = w.attacks[0];
+        CHECK(a.kind == ws::Attack::Kind::kWave && a.box_h == 16);
+        CHECK(a.x.to_int() == w.x.to_int() + (left ? -34 : 34));
+        run(w, level, 0, 1);  // not held: it goes on alone
+        CHECK(w.attacks.size() == 1 && w.attacks[0].box_h == 16 && w.attacks[0].age == 2);
+        CHECK(w.enemies[0].state == ws::Enemy::State::kWalking);
+        run(w, level, 0, 6);  // frame 7: 34 + 56 = 90 ahead
+        CHECK(w.enemies[0].state != ws::Enemy::State::kWalking);
+        CHECK(w.diamonds == 3);
+        run(w, level, 0, 60);
+        CHECK(w.attacks.empty() && w.pose == 0);
+    }
+}
+
 int main() {
     test_fixed();
     test_rng();
@@ -1336,6 +1394,7 @@ int main() {
     test_power_strike();
     test_power_sweep();
     test_power_spin();
+    test_power_wave();
     if (g_failures) {
         std::printf("%d check(s) FAILED\n", g_failures);
         return 1;

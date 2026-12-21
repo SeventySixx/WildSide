@@ -33,6 +33,13 @@ constexpr int kTossBoxX = -3, kTossBoxY = -5, kTossBoxW = 6, kTossBoxH = 7;
 constexpr uint8_t kTossBounces = 4;
 constexpr int32_t kTossGravity = 0x1000;
 constexpr size_t kMaxTosses = 8;
+// Helmet 4, A+C with two diamonds to spend: a pose of 10 frames and a wave. On frame s its hurt box, 8 pixels wide, is
+// (34 + 8 s) pixels ahead of the player and starts 19 + 2 s above the feet; it is 16 + 4 (s & ~1) pixels tall, at most 80.
+// It follows the player and ends when its tip leaves the window.
+constexpr int kWaveCost = 2;
+constexpr uint16_t kWavePoseFrames = 10;
+constexpr int kWaveAhead = 34, kWaveSpeed = 8, kWaveRise = 19;
+constexpr int kWaveBoxX = -1, kWaveBoxW = 8, kWaveMinH = 16, kWaveMaxH = 80;
 
 // One power: the helmet, the pose it shows, how long it lasts, when it fires (frames after the press), whether it keeps the
 // player still on the ground.
@@ -100,6 +107,12 @@ void sweep(World& w) {
     w.attacks.push_back(a);
 }
 
+bool wave_flying(const World& w) {
+    for (const Attack& t : w.attacks)
+        if (t.kind == Attack::Kind::kWave) return true;
+    return false;
+}
+
 size_t tosses_flying(const World& w) {
     size_t flying = 0;
     for (const Attack& t : w.attacks) flying += t.kind == Attack::Kind::kToss ? 1u : 0u;
@@ -147,6 +160,24 @@ void fire(World& w, const Power& p) {
 bool outside_view(const World& w, int x, int y) {
     const int cx = w.camera_x.to_int(), cy = w.camera_y.to_int();
     return x < cx - 16 || x > cx - 16 + kViewWidth + 32 || y < cy - 16 || y > cy - 16 + kViewHeight + 32;
+}
+
+// The wave of helmet 4. `a.age` is the frame it is on; its geometry is recomputed from the player each frame.
+bool step_wave(World& w, const Level& level, Attack& a) {
+    const int s = a.age++;
+    const int ahead = kWaveAhead + kWaveSpeed * s;
+    a.x = w.x + Fixed::from_int(a.mirrored ? -ahead : ahead);
+    a.y = w.y - Fixed::from_int(kWaveRise + 2 * s);
+    a.box_x = kWaveBoxX;
+    a.box_y = 0;
+    a.box_w = kWaveBoxW;
+    a.box_h = static_cast<int16_t>(std::min(kWaveMaxH, kWaveMinH + 4 * (s & ~1)));
+    if (s >= 2) {  // the window test of the original, from the second frame on
+        const int along = (w.x.to_int() - w.camera_x.to_int()) + (a.mirrored ? -kWaveSpeed * s : kWaveSpeed * s);
+        if (a.mirrored ? along <= 2 : along >= 318) return false;
+    }
+    enemies_strike(w, level, a.x.to_int() + a.box_x, a.y.to_int() + a.box_y, a.box_w, a.box_h);
+    return true;
 }
 
 // One bounce used up; false when none is left.
@@ -216,6 +247,10 @@ bool step_toss(World& w, const Level& level, Attack& a) {
 bool step_attack(World& w, const Level& level, Attack& a) {
     ++a.age;
     if (a.kind == Attack::Kind::kToss) return step_toss(w, level, a);
+    if (a.kind == Attack::Kind::kWave) {
+        --a.age;  // step_wave counts frames from 0
+        return step_wave(w, level, a);
+    }
     if (a.kind == Attack::Kind::kSweep) {
         a.x = w.x;  // it goes with the player
         a.y = w.y;
@@ -271,7 +306,25 @@ void powers_step(World& w, Input in, const Level& level) {
     }
     if (w.dead) return;
 
-    if (const Power* p = power_of_pose(w.pose)) {
+    // Helmet 4: A and C held together (not a fresh press), two diamonds to pay, one wave at a time.
+    if (w.helmet == 4 && in.pressed(kBtnAction) && special && w.diamonds >= kWaveCost && !wave_flying(w) &&
+        w.attacks.size() < kMaxAttacks) {
+        w.diamonds -= kWaveCost;
+        w.pose = pose_of(PowerAction::kPoseDig);
+        w.pose_age = 0;
+        Attack a;
+        a.kind = Attack::Kind::kWave;
+        a.mirrored = w.facing_left;
+        w.attacks.push_back(a);
+        if (!step_wave(w, level, w.attacks.back())) w.attacks.pop_back();
+        return;
+    }
+    if (w.pose == pose_of(PowerAction::kPoseDig)) {
+        if (++w.pose_age >= kWavePoseFrames) {
+            w.pose = 0;
+            w.pose_age = 0;
+        }
+    } else if (const Power* p = power_of_pose(w.pose)) {
         ++w.pose_age;
         if (w.pose_age == p->fire_at) fire(w, *p);
         if (w.pose_age >= p->pose_frames) {

@@ -401,9 +401,11 @@ void respawn(World& w, const Level& level) {
 }  // namespace
 
 void level_world_init(World& w, const Level& level) {
-    const uint8_t helmet = w.helmet;  // the helmet stays on when a level starts
+    const uint8_t helmet = w.helmet;  // the helmet and the diamonds stay when a level starts
+    const int diamonds = w.diamonds;
     w = World{};
     w.helmet = helmet;
+    w.diamonds = diamonds;
     respawn(w, level);
     enemies_init(w, level);
     follow_camera(w, level);
