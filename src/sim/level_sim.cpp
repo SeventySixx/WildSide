@@ -172,6 +172,7 @@ void control(World& w, Input in, const Level& level) {
     if (w.on_ground && new_press) {
         const int speed = w.vx.raw < 0 ? -w.vx.raw : w.vx.raw;
         w.vy = Fixed::from_raw(-p.jump_unit * (256 + (speed >> 12)));
+        if (w.latched) w.vy += Fixed::from_int(2);  // a clinging enemy weighs the jump down
         w.vx = Fixed::from_raw((w.vx.raw >> 1) + (w.vx.raw >> 2));
         w.on_ground = false;
         return;  // gravity starts on the next frame

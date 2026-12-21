@@ -76,6 +76,7 @@ uint64_t world_hash(const World& w) {
     h.add_u32(w.rng.state);
     // Added only when used, so the placeholder world keeps its recorded fingerprint.
     if (w.crouching) h.add_u32(1);
+    if (w.latched) h.add_u32(3);
     if (w.finished) {
         h.add_u32(2);
         h.add_u32(w.to_level);

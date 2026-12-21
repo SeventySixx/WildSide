@@ -580,3 +580,16 @@ The debris thrown by the projectile and on death (harmless in the original) is n
   when the player is further than 112 px or at a wall, followed by 120 frames without rushing;
 - while rushing it cannot be hurt (a stomp only bounces the player); a hit staggers it 20 frames and resets the pause.
 Not reproduced: knocked away by a helmeted player's side hit.
+
+**Enemy type 23** (code `0x32782`) and the player flag `0xFFFFFA28`, read from disassembly:
+- patrols a floor at 0.19 / 0.28 / 0.375 px/frame (spawn word 0, 1, 2), turning at ledges and walls; one stomp kills it;
+  touching it from the side while it patrols hurts the player;
+- when the player is ahead of it, within 64 / 80 / 100 px and no higher above its head than away (a 45 degree cone),
+  it leaps (vy -(base + 0..3), vx base + 0..3 towards them, base 1 / 2 / 3; gravity 0.25 px/frame^2). In the air it
+  cannot be stomped (the player only bounces); touching the player there makes it cling instead of hurting;
+- while it clings (position: player + 2 px ahead, 4 px up) the flag is set; the player must turn round ten times to
+  shake it off, then it is thrown away (base 2) and patrols again;
+- VERIFIED (disassembly of the player code): while the flag is set, the jump is 2 px/frame slower upwards
+  (`0xA458`), and two button actions are skipped (`0x7778`, `0x8C80`, `0xAB82`: the helmet power, and one action of
+  the plain form). Only the weaker jump exists in the port, the others do not exist yet.
+Random numbers of the original come from the world's generator here (not the original's sequence).

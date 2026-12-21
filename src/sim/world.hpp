@@ -71,6 +71,7 @@ struct World {
     int health = 0;
     int hurt_timer = 0;  // frames of invulnerability left
     bool dead = false;
+    bool latched = false;  // something clings to the player: jumps are weaker
     uint32_t changes = 0;     // running hash of the blocks changed in the level
     bool prev_jump = false;
     Fixed camera_x{};

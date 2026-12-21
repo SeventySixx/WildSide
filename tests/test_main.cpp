@@ -819,6 +819,55 @@ void test_enemy_charger() {
     CHECK(w.health < 9);
 }
 
+void test_enemy_pouncer() {
+    ws::Level level = make_level({"....................", "....................", "....................",
+                                  "####################"}, 40, 47);
+    ws::EnemyKind k;
+    k.kind = 5;
+    k.style = ws::EnemyStyle::kPouncer;
+    k.flags = ws::kTurnsAtLedges;
+    k.speed = 1 << 14;
+    k.half = 14;
+    k.height = 9;
+    k.box_x = -14;
+    k.box_y = -9;
+    k.box_w = 28;
+    k.box_h = 9;
+    k.hurt_ticks = 1;
+    k.die_ticks = 3;
+    k.fall_accel = 1 << 14;
+    k.max_fall = 8 << 16;
+    for (int i = 0; i < 3; ++i) {
+        k.param[static_cast<size_t>(ws::kPounceRange + i)] = 60;
+        k.param[static_cast<size_t>(ws::kPounceStrength + i)] = 2;
+    }
+    k.param[ws::kPounceShakes] = 2;
+    k.param[ws::kPounceRideDx] = 2;
+    k.param[ws::kPounceRideDy] = -4;
+    level.enemy_kinds.push_back(k);
+    ws::Spawn s;
+    s.kind = 5;
+    s.x = 200;
+    s.y = 47;
+    level.spawns.push_back(s);
+    level.health = 9;
+    ws::World w;
+    ws::level_world_init(w, level);
+    run(w, level, 0, 10);
+    CHECK(!w.latched && w.enemies[0].stage == 0);  // the player is level with it: no leap
+    // The player stands within its range, ahead of it: it must leap and cling, and the jump gets weaker.
+    bool latched = false;
+    for (int i = 0; i < 200 && !latched; ++i) {
+        w.x = ws::Fixed::from_int(165);
+        w.y = ws::Fixed::from_int(47);
+        w.vy = ws::Fixed{};
+        w.on_ground = true;
+        run(w, level, 0, 1);
+        latched = w.latched;
+    }
+    CHECK(latched);
+}
+
 }  // namespace
 
 int main() {
@@ -844,6 +893,7 @@ int main() {
     test_enemy_turret();
     test_enemy_bouncer();
     test_enemy_charger();
+    test_enemy_pouncer();
     if (g_failures) {
         std::printf("%d check(s) FAILED\n", g_failures);
         return 1;

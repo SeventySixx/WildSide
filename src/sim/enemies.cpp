@@ -30,6 +30,7 @@ bool blocked(const Level& level, const EnemyKind& k, int x, int feet, bool right
     return ground_at(level, edge, feet);
 }
 
+enum PounceStage : uint8_t { kPatrolling, kLeaping, kLatched };
 enum ThrowStage : uint8_t { kPatrol, kTurningHead, kThrowing, kFlinching, kTransforming, kFleeing };
 
 void walk(Enemy& e, const Level& level, const EnemyKind& k) {
@@ -223,7 +224,9 @@ void set_stage(Enemy& e, ThrowStage stage, uint16_t timer, EnemyAction pose) {
 }
 
 void hit(Enemy& e, const EnemyKind& k) {
-    if (k.style == EnemyStyle::kCharger) {
+    if (k.style == EnemyStyle::kPouncer) {
+        if (e.stage == kPatrolling) die(e, k);  // in the air the stomp only bounces
+    } else if (k.style == EnemyStyle::kCharger) {
         if (e.stage == 1) return;  // rushing: the stomp bounces off
         if (--e.hits > 0) {
             e.state = Enemy::State::kStunned;
@@ -572,6 +575,88 @@ void bounce(Enemy& e, const Level& level, const EnemyKind& k) {
     if (after > level.height * kBlockSize + 64) e.state = Enemy::State::kGone;
 }
 
+// The player is ahead of it, higher up and no further above than away (a 45 degree cone).
+bool in_cone(const World& w, const Enemy& e, const EnemyKind& k) {
+    const int up = e.y.to_int() - (w.y.to_int() - 16), dx = w.x.to_int() - e.x.to_int();
+    if (up <= 0) return false;
+    const int range = k.param[static_cast<size_t>(kPounceRange) + e.pace];
+    return e.right ? dx >= 0 && dx <= range && up <= dx : dx < 0 && dx >= -range && up <= -dx;
+}
+
+void leap(World& w, Enemy& e, int base) {
+    const int r = static_cast<int>(w.rng.next() >> 8);
+    e.stage = kLeaping;
+    e.vy = Fixed::from_int(-(base + (r & 3)));
+    const int sideways = base + ((r >> 2) & 3);
+    e.vx = Fixed::from_int(e.right ? sideways : -sideways);
+    e.pose = static_cast<uint8_t>(EnemyAction::kAttack);
+    e.pose_age = 0;
+}
+
+void latch(World& w, Enemy& e, const EnemyKind& k) {
+    w.latched = true;
+    e.stage = kLatched;
+    e.timer = static_cast<uint16_t>(k.param[kPounceShakes]);
+    e.side = w.facing_left ? 1 : 0;
+    e.pose = static_cast<uint8_t>(EnemyAction::kHurt);
+    e.pose_age = 0;
+}
+
+void pounce(World& w, Enemy& e, const Level& level, const EnemyKind& k) {
+    switch (e.stage) {
+        case kPatrolling:
+            walk(e, level, k);
+            if (!e.falling && in_cone(w, e, k)) leap(w, e, k.param[static_cast<size_t>(kPounceStrength) + e.pace]);
+            break;
+        case kLeaping: {
+            // Flight: walls stop the sideways motion, ceilings the rise, a floor ends the leap.
+            const Fixed next = e.x + e.vx;
+            const bool right = e.vx > Fixed{};
+            const int edge = next.to_int() + (right ? k.half - 1 : -k.half);
+            if (edge < 0 || edge >= level.width * kBlockSize || ground_at(level, edge, e.y.to_int() - k.height / 2))
+                e.vx = Fixed{};
+            else
+                e.x = next;
+            const int before = e.y.to_int();
+            e.y += e.vy;
+            const int x = e.x.to_int(), after = e.y.to_int();
+            if (e.vy > Fixed{}) {
+                const int top = surface_between(level, x, before + 1, after + 1);
+                if (top >= 0) {
+                    e.y = Fixed::from_int(top - 1);
+                    e.vx = Fixed{};
+                    e.vy = Fixed{};
+                    e.stage = kPatrolling;
+                    e.falling = false;
+                    e.pose = static_cast<uint8_t>(EnemyAction::kWalk);
+                    break;
+                }
+            } else if (e.vy < Fixed{} && ground_at(level, x, after - k.height)) {
+                e.vy = Fixed{};
+            }
+            e.vy += Fixed::from_raw(k.fall_accel);
+            if (after > level.height * kBlockSize + 64) e.state = Enemy::State::kGone;
+            break;
+        }
+        case kLatched: {
+            const bool facing = w.facing_left;
+            if (static_cast<uint8_t>(facing ? 1 : 0) != e.side) {  // the player turned
+                e.side = facing ? 1 : 0;
+                --e.timer;
+            }
+            const int dx = k.param[kPounceRideDx];
+            e.x = Fixed::from_int(w.x.to_int() + (e.right ? -dx : dx));
+            e.y = Fixed::from_int(w.y.to_int() + k.param[kPounceRideDy]);
+            if (e.timer == 0 || w.dead) {
+                w.latched = false;
+                leap(w, e, 2);
+            }
+            break;
+        }
+        default: break;
+    }
+}
+
 // Surfaces in quarter turns: the direction away from them.
 constexpr int kOutX[4] = {0, -1, 0, 1};  // floor, right wall, ceiling, left wall
 constexpr int kOutY[4] = {-1, 0, 1, 0};
@@ -666,6 +751,10 @@ void touch(World& w, const Level& level, Enemy& e, const EnemyKind& k, Fixed pre
             return;
         }
     }
+    if (k.style == EnemyStyle::kPouncer && e.stage == kLeaping) {
+        latch(w, e, k);  // touched in the air: it clings instead of hurting
+        return;
+    }
     hurt_player(w, level);
 }
 
@@ -675,6 +764,7 @@ void enemies_init(World& w, const Level& level) {
     w.health = level.health;
     w.enemies.clear();
     w.shots.clear();
+    w.latched = false;
     for (const Spawn& s : level.spawns) {
         for (size_t i = 0; i < level.enemy_kinds.size(); ++i) {
             const EnemyKind& k = level.enemy_kinds[i];
@@ -731,6 +821,10 @@ void enemies_step(World& w, const Level& level, Fixed prev_x, Fixed prev_y) {
             case Enemy::State::kWalking:
                 if (k.style == EnemyStyle::kBouncer) {
                     bounce(e, level, k);
+                    break;
+                }
+                if (k.style == EnemyStyle::kPouncer) {
+                    pounce(w, e, level, k);
                     break;
                 }
                 if (k.style == EnemyStyle::kCharger) {
@@ -830,7 +924,7 @@ void enemies_step(World& w, const Level& level, Fixed prev_x, Fixed prev_y) {
         } else if (k.style == EnemyStyle::kNest) {
             // The nest itself cannot be touched.
             if (alive && e.crawler && !w.dead) touch(w, level, e, turned(k, e.side), prev_x, prev_y);
-        } else if (alive && !w.dead && !harmless(e, k)) {
+        } else if (alive && !w.dead && !harmless(e, k) && !(k.style == EnemyStyle::kPouncer && e.stage == kLatched)) {
             touch(w, level, e, k, prev_x, prev_y);
         }
         // A stomp ends the attack with it.

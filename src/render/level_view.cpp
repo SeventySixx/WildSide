@@ -101,6 +101,12 @@ void draw_enemies(Framebuffer& fb, const Level& level, const World& world, const
             fb.fill_rect(x + k.box_x, y + k.box_y, k.box_w, k.box_h, kSpawnMarker);
             continue;
         }
+        if (k.style == EnemyStyle::kPouncer && e.pose == static_cast<uint8_t>(EnemyAction::kWalk)) {
+            const auto& list = set->actions[static_cast<size_t>(EnemyAction::kWalk)];
+            draw_sprite(fb, set->frames[list[(e.age + e.pose_age) % list.size()]], x, y, e.right,
+                        kEnemyBase + 16 * e.kind);
+            continue;
+        }
         if (k.style == EnemyStyle::kTurret) {
             const auto& list = set->actions[e.pose % set->actions.size()];
             const int palette = kEnemyBase + 16 * e.kind;

@@ -67,6 +67,7 @@ enum class EnemyStyle : uint8_t {
     kTurret = 5,   // comes out of hiding, takes aim, shoots and hides again
     kBouncer = 6,  // a ball: rolls sideways, falls and bounces for ever; any hit destroys it
     kCharger = 7,  // patrols; rushes at a player who comes near, and cannot be hurt while rushing
+    kPouncer = 8,  // patrols a floor, leaps at a player above it and latches on until shaken off
 };
 inline constexpr int kEnemyParams = 20;
 // Meaning of EnemyKind::param for a hopper (distances in pixels, speeds 16.16, times in frames).
@@ -128,6 +129,15 @@ enum ChargerParam {
     kChargeNear = 3,  // starts when the player is this near sideways
     kChargeKeep,      // stops when the player gets further than this
     kChargeCooldown,  // frames before the next rush, after a rush or a hit
+};
+
+// Meaning of EnemyKind::param for a pouncer. Values are indexed by pace (0..2), speeds are those of the kind.
+enum PouncerParam {
+    kPounceRange,       // three values: how far ahead it notices the player
+    kPounceStrength = 3,  // three values: base of the leap's speed in px/frame
+    kPounceShakes = 6,    // turns of the player needed to shake it off
+    kPounceRideDx,        // where it sits on the player, in front of the facing
+    kPounceRideDy,
 };
 
 // How one kind of enemy behaves in this level. Spawns of kinds not listed stay inert.
