@@ -77,20 +77,33 @@ void set_colours(Palette& pal, int base, const SpriteSet& sprites) {
 
 void draw_enemies(Framebuffer& fb, const Level& level, const World& world, const EnemyArt& art, int cam_x, int cam_y) {
     for (const Enemy& e : world.enemies) {
-        if (e.state == Enemy::State::kGone) continue;
         const EnemyKind& k = level.enemy_kinds[e.kind];
+        const SpriteSet* shots = e.kind < art.size() && e.kind < kEnemyPalettes ? art[e.kind] : nullptr;
+        if (e.shot_on) {
+            const int sx = e.shot_x.to_int() - cam_x, sy = e.shot_y.to_int() - cam_y;
+            if (shots == nullptr) {
+                fb.fill_rect(sx + k.shot_x, sy + k.shot_y, k.shot_w, k.shot_h, kSpawnMarker);
+            } else {
+                const auto& effect = shots->actions[static_cast<size_t>(EnemyAction::kEffect)];
+                draw_sprite(fb, shots->frames[effect[e.age % effect.size()]], sx, sy, e.shot_right,
+                            kEnemyBase + 16 * e.kind);
+            }
+        }
+        if (e.state == Enemy::State::kGone) continue;
         const int x = e.x.to_int() - cam_x, y = e.y.to_int() - cam_y;
         const SpriteSet* set = e.kind < art.size() && e.kind < kEnemyPalettes ? art[e.kind] : nullptr;
         if (set == nullptr) {
             fb.fill_rect(x + k.box_x, y + k.box_y, k.box_w, k.box_h, kSpawnMarker);
             continue;
         }
-        EnemyAction action = e.fast ? EnemyAction::kWalkFast : EnemyAction::kWalk;
+        EnemyAction action = e.pace != 0 ? EnemyAction::kWalkFast : EnemyAction::kWalk;
         size_t tick = e.age;
         const bool attacking = e.state == Enemy::State::kAttacking;
         if (attacking) {
             action = EnemyAction::kAttack;
             tick = 0;
+        } else if (k.head_lift != 0 && e.state != Enemy::State::kDying) {
+            if (e.stopped) action = EnemyAction::kHurt;
         } else if (e.state != Enemy::State::kWalking) {
             action = EnemyAction::kDie;
             tick = e.state == Enemy::State::kDying ? size_t{k.die_ticks} - e.timer : 0;
@@ -99,6 +112,12 @@ void draw_enemies(Framebuffer& fb, const Level& level, const World& world, const
         const size_t at = action == EnemyAction::kDie ? std::min(tick, frames.size() - 1) : tick % frames.size();
         // Enemy art faces left.
         draw_sprite(fb, set->frames[frames[at]], x, y, e.right, kEnemyBase + 16 * e.kind);
+        if (k.head_lift != 0 && e.state != Enemy::State::kDying) {
+            const auto& head =
+                set->actions[static_cast<size_t>(e.pace == 2 ? EnemyAction::kHeadFast : EnemyAction::kHead)];
+            draw_sprite(fb, set->frames[head[e.age % head.size()]], x, y - k.head_lift + (e.stopped ? 2 : 0), e.right,
+                        kEnemyBase + 16 * e.kind);
+        }
         if (attacking) {
             const auto& effect = set->actions[static_cast<size_t>(EnemyAction::kEffect)];
             const size_t step = std::min<size_t>(size_t{k.attack_ticks} - e.timer, effect.size() - 1);

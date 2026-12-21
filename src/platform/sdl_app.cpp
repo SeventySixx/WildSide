@@ -196,6 +196,8 @@ int run_app(const AppOptions& opts) {
             }
             if (playing_level) {
                 level_world_step(world, in, level);
+                // Restarting or changing level resets the world; the session's frame count goes on.
+                const uint32_t elapsed = world.frame;
                 if (world.dead) {
                     // No lives yet: the level starts over.
                     Level loaded;
@@ -223,6 +225,7 @@ int run_app(const AppOptions& opts) {
                     palette = level_palette(level, sprites, enemy_art);
                     level_world_init(world, level);
                 }
+                world.frame = elapsed;
             } else {
                 world_step(world, in);
             }

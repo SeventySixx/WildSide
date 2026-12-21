@@ -510,3 +510,15 @@ falling; otherwise the player just gets `0x28`).
   6 frames of invulnerability (`0xBC40`).
 - Player projectiles give enemies code `0x1C` (`0x1D76`): not implemented (no weapons yet).
 - Unknown: the role of `0xFA6E`/`0xFA6A` in contacts; enemy culling when more than 10 are active (`0x3E8BA`).
+
+**Enemy types 10 and 11** (code `0x3B2A8`/`0x3B530`, walker `0x3C026`..`0x3C34E`), read from disassembly:
+- two objects: legs, and a head 8 pixels higher (6 once hit). The leg frames have empty contact boxes, so only the head can
+  be stomped or hurts;
+- hit points = spawn word + 2; speed 0.5, 1.0 or 1.5 px/frame for 2, 3, 4+ hit points;
+- walk: turn at walls and at ledges (unlike type 13), no timed turns; gravity `0x2000`, capped at 8 px/frame;
+- a hit that does not kill sets the speed to 0 for the rest of the enemy's life;
+- type 10's head snaps (stream `0x3B27E`, cosmetic). Type 11 spits: when the head shows frame `0xAF0` with 5 ticks left
+  (`0x3C4F8`) a projectile starts 15 pixels ahead, 14 above the feet, at 3 px/frame; it dies on walls, on the player or
+  off screen (`0x3B730`). Head cycle 232 frames, 116 with 4+ hit points.
+Simplifications: slopes block these walkers like walls (original handling not analysed); the 5-frame stagger after a hit
+is our reading of `0x3B4B2`.

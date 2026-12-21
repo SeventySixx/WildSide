@@ -1,5 +1,6 @@
 #include "data/level.hpp"
 
+#include <algorithm>
 #include <cstring>
 
 #include "data/reader.hpp"
@@ -81,7 +82,9 @@ bool parse_chunk(unsigned bit, Reader r, Level& out) {
             out.spawns.resize(n);
             for (Spawn& s : out.spawns) {
                 s.kind = r.u8();
-                s.extra_hits = r.u8();
+                const uint8_t packed = r.u8();
+                s.extra_hits = packed & 0x3F;
+                s.pace = static_cast<uint8_t>(std::min(packed >> 6, 2));
                 s.x = r.i16();
                 s.y = r.i16();
             }
@@ -151,7 +154,7 @@ bool parse_chunk(unsigned bit, Reader r, Level& out) {
             out.stomp_speed = static_cast<int32_t>(r.u32());
             const unsigned n = r.u16();
             if (out.health < 1 || out.health > 99 || out.stomp_speed < 0 || out.stomp_speed > (32 << 16) || n > 64 ||
-                r.left != size_t{n} * 46)
+                r.left != size_t{n} * 84)
                 return false;
             out.enemy_kinds.resize(n);
             for (EnemyKind& k : out.enemy_kinds) {
@@ -177,13 +180,31 @@ bool parse_chunk(unsigned bit, Reader r, Level& out) {
                 k.attack_y = r.i16();
                 k.attack_w = r.i16();
                 k.attack_h = r.i16();
+                k.flags = r.u8();
+                r.u8();
+                k.fastest_speed = static_cast<int32_t>(r.u32());
+                k.fall_accel = static_cast<int32_t>(r.u32());
+                k.max_fall = static_cast<int32_t>(r.u32());
+                k.head_lift = r.i16();
+                k.shot_period = r.u16();
+                k.shot_period_fast = r.u16();
+                k.shot_delay = r.u16();
+                k.shot_speed = static_cast<int32_t>(r.u32());
+                k.shot_dx = r.i16();
+                k.shot_dy = r.i16();
+                k.shot_x = r.i16();
+                k.shot_y = r.i16();
+                k.shot_w = r.i16();
+                k.shot_h = r.i16();
                 if (k.attack_ticks != 0 && (k.attack_first < 1 || k.attack_period < 1 || k.attack_w < 1 || k.attack_h < 1))
                     return false;
                 const auto speed_ok = [](int32_t v) { return v >= 0 && v <= (16 << 16); };
-                if (!speed_ok(k.speed) || !speed_ok(k.fast_speed) || k.half < 1 || k.half > 64 || k.height < 1 ||
-                    k.height > 128 || k.box_w < 1 || k.box_h < 1 || k.turn_first < 1 || k.turn_second < 1 ||
+                if (!speed_ok(k.speed) || !speed_ok(k.fast_speed) || !speed_ok(k.fastest_speed) || !speed_ok(k.shot_speed) ||
+                    k.fall_accel < 1 || k.fall_accel > (4 << 16) || k.max_fall < 1 || k.max_fall > (32 << 16) || k.half < 1 || k.half > 64 || k.height < 1 ||
+                    k.height > 128 || k.box_w < 1 || k.box_h < 1 || (k.turn_first != 0 && k.turn_second < 1) ||
                     k.hurt_ticks < 1 || k.die_ticks < 1)
                     return false;
+                if (k.shot_period != 0 && (k.shot_period_fast < 1 || k.shot_w < 1 || k.shot_h < 1)) return false;
             }
             return true;
         }

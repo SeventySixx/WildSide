@@ -84,7 +84,13 @@ uint64_t world_hash(const World& w) {
     if (w.changes != 0) h.add_u32(w.changes);
     for (const Enemy& e : w.enemies) {
         h.add_u32(static_cast<uint32_t>(e.state) | (e.right ? 8u : 0u) | (e.falling ? 16u : 0u) |
-                  (e.second_leg ? 32u : 0u));
+                  (e.second_leg ? 32u : 0u) |
+                  (e.stopped ? 64u : 0u));
+        h.add_u32(e.age);
+        if (e.shot_on) {
+            h.add_u32(static_cast<uint32_t>(e.shot_x.raw));
+            h.add_u32(static_cast<uint32_t>(e.shot_y.raw));
+        }
         h.add_u32(e.hits);
         h.add_u32(e.turn_timer);
         h.add_u32(e.timer);

@@ -6,9 +6,6 @@ namespace ws {
 
 namespace {
 
-constexpr int32_t kFallAccel = 1 << 14;  // 16.16 per frame
-constexpr int32_t kMaxFallSpeed = 24 << 16;
-
 int block_of(int px) { return px >= 0 ? px / kBlockSize : -((-px + kBlockSize - 1) / kBlockSize); }
 
 bool ground_at(const Level& level, int x, int y) {
@@ -32,12 +29,12 @@ bool blocked(const Level& level, const EnemyKind& k, int x, int feet, bool right
 }
 
 void walk(Enemy& e, const Level& level, const EnemyKind& k) {
-    const int32_t speed = e.fast ? k.fast_speed : k.speed;
+    const int32_t speed = e.stopped ? 0 : e.pace == 2 ? k.fastest_speed : e.pace == 1 ? k.fast_speed : k.speed;
     const Fixed next = e.x + Fixed::from_raw(e.right ? speed : -speed);
     const int feet = e.y.to_int();
 
     if (!e.falling) {
-        if (--e.turn_timer == 0) {
+        if (k.turn_first != 0 && --e.turn_timer == 0) {
             e.second_leg = !e.second_leg;
             e.turn_timer = e.second_leg ? k.turn_second : k.turn_first;
             e.right = !e.right;
@@ -49,7 +46,9 @@ void walk(Enemy& e, const Level& level, const EnemyKind& k) {
             e.y += Fixed::from_int(1);
             return;
         }
-        if (blocked(level, k, next.to_int(), feet, e.right)) e.right = !e.right;
+        const int lead = next.to_int() + (e.right ? k.half - 1 : -k.half);
+        const bool ledge = (k.flags & kTurnsAtLedges) != 0 && speed != 0 && !ground_at(level, lead, feet + 1);
+        if (ledge || blocked(level, k, next.to_int(), feet, e.right)) e.right = !e.right;
         else e.x = next;
         return;
     }
@@ -65,7 +64,7 @@ void walk(Enemy& e, const Level& level, const EnemyKind& k) {
         return;
     }
     e.y = fallen;
-    e.vy = Fixed::from_raw(std::min(e.vy.raw + kFallAccel, kMaxFallSpeed));
+    e.vy = Fixed::from_raw(std::min(e.vy.raw + k.fall_accel, k.max_fall));
     if (e.y.to_int() > level.height * kBlockSize + 64) e.state = Enemy::State::kGone;
 }
 
@@ -73,6 +72,7 @@ void hit(Enemy& e, const EnemyKind& k) {
     if (--e.hits > 0) {
         e.state = Enemy::State::kStunned;
         e.timer = k.hurt_ticks;
+        if ((k.flags & kStopsWhenHit) != 0) e.stopped = true;
     } else {
         e.state = Enemy::State::kDying;
         e.timer = k.die_ticks;
@@ -106,12 +106,39 @@ void touch_attack(World& w, const Level& level, const Enemy& e, const EnemyKind&
     if (overlaps(w, level, left, e.y.to_int() + k.attack_y, k.attack_w, k.attack_h)) hurt_player(w, level);
 }
 
+void fire(Enemy& e, const EnemyKind& k) {
+    const uint32_t period = e.pace == 2 ? k.shot_period_fast : k.shot_period;
+    if (k.shot_period == 0 || e.shot_on || e.age % period != k.shot_delay) return;
+    e.shot_on = true;
+    e.shot_right = e.right;
+    e.shot_x = e.x + Fixed::from_int(e.right ? k.shot_dx : -k.shot_dx);
+    e.shot_y = e.y + Fixed::from_int(k.shot_dy);
+}
+
+// A projectile flies straight until it meets a wall or the player, or is well out of view.
+void fly(World& w, const Level& level, Enemy& e, const EnemyKind& k) {
+    e.shot_x += Fixed::from_raw(e.shot_right ? k.shot_speed : -k.shot_speed);
+    const int x = e.shot_x.to_int(), y = e.shot_y.to_int();
+    const int seen = x - w.camera_x.to_int();
+    if (x < 0 || x >= level.width * kBlockSize || seen < -128 || seen > 448 || ground_at(level, x, y - 1)) {
+        e.shot_on = false;
+        return;
+    }
+    const int left = e.shot_right ? x - k.shot_x - k.shot_w : x + k.shot_x;
+    if (!w.dead && overlaps(w, level, left, y + k.shot_y, k.shot_w, k.shot_h)) {
+        hurt_player(w, level);
+        e.shot_on = false;
+    }
+}
+
 // Boxes overlap: landing on the enemy's top hits it and bounces, anything else hurts the player.
 void touch(World& w, const Level& level, Enemy& e, const EnemyKind& k, Fixed prev_x, Fixed prev_y) {
     const Physics& p = level.physics;
     const int half = w.crouching ? p.crouch_half_width : p.half_width;
     const int px = w.x.to_int(), py = w.y.to_int();
-    const int left = e.x.to_int() + k.box_x, top = e.y.to_int() + k.box_y;
+    // A stopped two-piece enemy carries its head two pixels lower.
+    const int sag = e.stopped && k.head_lift != 0 ? 2 : 0;
+    const int left = e.x.to_int() + k.box_x, top = e.y.to_int() + k.box_y + sag;
     const int right = left + k.box_w;
     if (!overlaps(w, level, left, top, k.box_w, k.box_h)) return;
 
@@ -148,7 +175,7 @@ void enemies_init(World& w, const Level& level) {
             e.y = Fixed::from_int(s.y);
             e.right = w.x.to_int() >= s.x;
             e.hits = static_cast<uint16_t>(s.extra_hits + 1);
-            e.fast = e.hits == 3;
+            e.pace = s.pace;
             e.turn_timer = k.turn_first;
             e.attack_timer = k.attack_first;
             w.enemies.push_back(e);
@@ -172,6 +199,7 @@ void enemies_step(World& w, const Level& level, Fixed prev_x, Fixed prev_y) {
                         break;
                     }
                 }
+                fire(e, k);
                 ++e.age;
                 walk(e, level, k);
                 break;
@@ -179,6 +207,8 @@ void enemies_step(World& w, const Level& level, Fixed prev_x, Fixed prev_y) {
                 if (--e.timer == 0) e.state = Enemy::State::kWalking;
                 break;
             case Enemy::State::kStunned:
+                fire(e, k);
+                ++e.age;
                 if (--e.timer == 0) e.state = Enemy::State::kWalking;
                 break;
             case Enemy::State::kDying:
@@ -190,6 +220,8 @@ void enemies_step(World& w, const Level& level, Fixed prev_x, Fixed prev_y) {
         if (alive && !w.dead) touch(w, level, e, k, prev_x, prev_y);
         // A stomp ends the attack with it.
         if (e.state == Enemy::State::kAttacking && !w.dead) touch_attack(w, level, e, k);
+        // Projectiles outlive whoever fired them.
+        if (e.shot_on) fly(w, level, e, k);
     }
 }
 

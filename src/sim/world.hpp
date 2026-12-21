@@ -17,7 +17,10 @@ struct Enemy {
     enum class State : uint8_t { kWalking, kStunned, kDying, kGone, kAttacking };
     State state = State::kWalking;
     uint8_t kind = 0;  // index into Level::enemy_kinds
-    bool right = false, falling = false, fast = false, second_leg = false;
+    bool right = false, falling = false, second_leg = false;
+    bool stopped = false;  // hit once, stays where it is
+    bool shot_on = false, shot_right = false;
+    uint8_t pace = 0;
     uint16_t hits = 1;
     uint16_t turn_timer = 1;
     uint16_t timer = 0;  // of the stunned, dying and attacking states
@@ -25,6 +28,7 @@ struct Enemy {
     uint32_t age = 0;    // frames walked, for the animation
     Fixed x{}, y{};      // bottom centre
     Fixed vy{};
+    Fixed shot_x{}, shot_y{};  // one projectile in flight at most
 };
 
 struct World {

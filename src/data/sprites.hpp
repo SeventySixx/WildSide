@@ -14,8 +14,9 @@ namespace ws {
 enum class Action : uint8_t { kIdle, kWalk, kSkid, kJump, kFall, kCrouch };
 inline constexpr int kActions = 6;
 // Enemy sprite files hold these actions instead, one frame index per simulation frame.
-enum class EnemyAction : uint8_t { kWalk, kWalkFast, kDie, kAttack, kEffect };
-inline constexpr int kEnemyActions = 5;
+// kWalk is the body (the legs of a two-piece enemy); kEffect is the attack effect or the projectile.
+enum class EnemyAction : uint8_t { kWalk, kWalkFast, kDie, kAttack, kEffect, kHead, kHeadFast, kHurt };
+inline constexpr int kEnemyActions = 8;
 inline constexpr int kSpriteColours = 16;
 
 struct Frame {

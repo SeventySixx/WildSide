@@ -77,16 +77,27 @@ def animation(rom, at):
     return ticks
 
 
-# Enemy types with behaviour in the engine: the walker (13). Values are read from its code (docs/RESEARCH.md).
-WALKER = 13
+# Enemy types with behaviour in the engine: the dragon (13) and the two-piece walkers (10 bites, 11 spits).
+# Values are read from their code (docs/RESEARCH.md).
+DRAGON, BITER, SPITTER = 13, 10, 11
+ENEMIES = (BITER, SPITTER, DRAGON)
 
 
-def walker_animations(rom):
-    walk, fast = (animation(rom, u32(rom, at)) for at in (0x3CE4A, 0x3CE36))
-    die = animation(rom, u32(rom, 0x3CEFE))
-    breathe = animation(rom, 0x3CCC2)[:1]  # held until the flame is over
-    flame = animation(rom, 0x3CCC8)
-    return [walk, fast, die, breathe, flame]
+def animations(rom, kind):
+    """One frame list per ws::EnemyAction."""
+    if kind == DRAGON:
+        walk, fast = (animation(rom, u32(rom, at)) for at in (0x3CE4A, 0x3CE36))
+        die = animation(rom, u32(rom, 0x3CEFE))
+        breathe = animation(rom, 0x3CCC2)[:1]  # held until the flame is over
+        flame = animation(rom, 0x3CCC8)
+        return [walk, fast, die, breathe, flame, walk, walk, walk]
+    hurt = animation(rom, 0x3B294)
+    shot = animation(rom, 0x3B526)
+    if kind == BITER:
+        legs, head, fast_head, die = (animation(rom, at) for at in (0x3B270, 0x3B27E, 0x3B27E, 0x3B29A))
+    else:
+        legs, head, fast_head, die = (animation(rom, at) for at in (0x3B4CA, 0x3B4F6, 0x3B4D8, 0x3B518))
+    return [legs, legs, die, legs, shot, head, fast_head, hurt]
 
 
 def frame_box(rom, frame_id):
@@ -95,24 +106,75 @@ def frame_box(rom, frame_id):
     return dx, dy, w, h
 
 
-def enemy_kinds(rom, variant):
-    """The ENMY payload of a level whose walkers use this colour variant."""
-    walk, _, die, _, flame = walker_animations(rom)
-    slow = u32(rom, 0x3CDFE)
-    turns = u32(rom, 0x3CE1A)
-    entry = struct.pack("<BBiiHHhhhhHHHH", WALKER, variant, slow, u32(rom, 0x3CDEE) + slow,
-                        u16(rom, 0x3CE14), u16(rom, 0x3CE0E), *frame_box(rom, walk[0]),
-                        turns & 0xFFFF, turns >> 16, len(animation(rom, 0x3CCE6)), len(die))
-    # attack: first after 300 frames, then every 500; the flame appears 28 pixels ahead
-    entry += struct.pack("<HHHhhhhh", u16(rom, 0x3CE62), u16(rom, 0x3CF70), len(flame), 0x1C,
-                         *frame_box(rom, flame[0]))
+def enemy_hits_and_pace(kind, word):
+    """(total hits, pace) of a spawn."""
+    hits = (word & 0xFF) + (1 if kind == DRAGON else 2)
+    hits = min(hits, 64)
+    if kind == DRAGON:
+        return hits, 1 if hits == 3 else 0
+    return hits, 0 if hits < 3 else 1 if hits == 3 else 2
+
+
+def enemy_kind(rom, kind, variant):
+    """One ENMY entry."""
+    sets = animations(rom, kind)
+    none = (0, 0, 0, 0)
+    if kind == DRAGON:
+        step = u32(rom, 0x3CDFE)
+        turns = u32(rom, 0x3CE1A)
+        entry = struct.pack("<BBiiHHhhhhHHHH", kind, variant, step, u32(rom, 0x3CDEE) + step,
+                            u16(rom, 0x3CE14), u16(rom, 0x3CE0E), *frame_box(rom, sets[0][0]),
+                            turns & 0xFFFF, turns >> 16, len(animation(rom, 0x3CCE6)), len(sets[2]))
+        # attack: first after 300 frames, then every 500; the flame appears 28 pixels ahead
+        entry += struct.pack("<HHHhhhhh", u16(rom, 0x3CE62), u16(rom, 0x3CF70), len(sets[4]), 0x1C,
+                             *frame_box(rom, sets[4][0]))
+        entry += struct.pack("<BBiiihHHHihhhhhh", 0, 0, u32(rom, 0x3CDEE) + step, 0x4000, 24 << 16, 0,
+                             0, 0, 0, 0, 0, 0, *none)
+        return entry
+    step_at, height_at, half_at = (0x3B374, 0x3B346, 0x3B34C) if kind == BITER else (0x3B5FC, 0x3B5CE, 0x3B5D4)
+    step = u32(rom, step_at)
+    lift = u16(rom, 0x3B668)
+    head = sets[5]
+    x, y, w, h = frame_box(rom, head[0])
+    # HP, speed: +step per level of pace; the head stops the legs for good once hit
+    entry = struct.pack("<BBiiHHhhhhHHHH", kind, variant, step, 2 * step, u16(rom, half_at), u16(rom, height_at),
+                        x, y - lift, w, h, 0, 0, 5, len(sets[2]))
+    entry += struct.pack("<HHHhhhhh", 0, 0, 0, 0, *none)
+    # turns at ledges and stops when hit; gravity and fall cap of this walker
+    entry += struct.pack("<BBiiih", 3, 0, 3 * step, u32(rom, 0x3C24C), u32(rom, 0x3C252), lift)
+    if kind == BITER:
+        return entry + struct.pack("<HHHihhhhhh", 0, 0, 0, 0, 0, 0, *none)
+    # spits when the head shows frame 0xAF0, one tick into it
+    delay = head.index(0xAF0) + 1
+    return entry + struct.pack("<HHHihhhhhh", len(head), len(sets[6]), delay, -s16(rom, 0x3B76C) << 16,
+                               -s16(rom, 0x3B770), -(lift + 6), *frame_box(rom, sets[4][0]))
+
+
+def s16(rom, a):
+    return struct.unpack_from(">h", rom, a)[0]
+
+
+def enemy_chunk(rom, slots, spawns):
+    """The ENMY payload, or None if no spawn of the level has behaviour."""
+    kinds = [k for k in ENEMIES if any(s["type"] == k for s in spawns)]
+    if not kinds:
+        return None
     # player hits without helmet, invulnerability (11 blinks of 6 frames), bounce after a stomp
-    return struct.pack("<HHIH", rom[0xBDB6], 66, (1 << 32) - u32(rom, 0xB6CC), 1) + entry
+    head = struct.pack("<HHIH", rom[0xBDB6], 66, (1 << 32) - u32(rom, 0xB6CC), len(kinds))
+    return head + b"".join(enemy_kind(rom, k, variant_of(rom, slots, k)) for k in kinds)
 
 
-def walker_sprites(rom, variant):
-    tiles, pal = enemy_graphics(rom, WALKER, variant)
-    actions = walker_animations(rom)
+def spawn_record(s):
+    packed = 0
+    if s["type"] in ENEMIES:
+        hits, pace = enemy_hits_and_pace(s["type"], s["word"])
+        packed = (hits - 1) | pace << 6
+    return struct.pack("<BBhh", s["type"], packed, s["x"], s["y"])
+
+
+def enemy_sprites(rom, kind, variant):
+    tiles, pal = enemy_graphics(rom, kind, variant)
+    actions = animations(rom, kind)
     ids = sorted({fid for a in actions for fid in a})
     data = b"WSLS" + struct.pack("<HH", 1, 0)
     data += bytes(c for colour in pal for c in colour[:3])
@@ -220,10 +282,10 @@ def convert(rom, level):
     data += chunk(b"MAPB", struct.pack(f"<{n}H", *level_map))
     data += chunk(b"COLL", bytes(SHAPES[(w >> 12) & 7] for w in words))
     data += chunk(b"SPWN", struct.pack("<H", len(spawns))
-                  + b"".join(struct.pack("<BBhh", s["type"], s["word"] & 0xFF if s["type"] == WALKER else 0, s["x"], s["y"])
-                             for s in spawns))
-    if any(s["type"] == WALKER for s in spawns):
-        data += chunk(b"ENMY", enemy_kinds(rom, variant_of(rom, slots, WALKER)))
+                  + b"".join(spawn_record(s) for s in spawns))
+    enemy_data = enemy_chunk(rom, slots, spawns)
+    if enemy_data:
+        data += chunk(b"ENMY", enemy_data)
     data += chunk(b"PHYS", physics(rom))
     data += chunk(b"TRIG", struct.pack("<HH", used_block, len(triggers)) + b"".join(triggers))
     # Some levels have no flag (its position is outside the map): they are left through teleporters.
@@ -246,9 +308,10 @@ def main():
     os.makedirs(a.out, exist_ok=True)
     with open(os.path.join(a.out, "player.wss"), "wb") as f:
         f.write(player_sprites(rom))
-    for variant in range(3):
-        with open(os.path.join(a.out, f"enemy_{WALKER:02x}_{variant:x}.wss"), "wb") as f:
-            f.write(walker_sprites(rom, variant))
+    for kind in ENEMIES:
+        for variant in range(3):
+            with open(os.path.join(a.out, f"enemy_{kind:02x}_{variant:x}.wss"), "wb") as f:
+                f.write(enemy_sprites(rom, kind, variant))
 
     done, failed, unknown = 0, 0, 0
     for level in a.level or range(LEVEL_COUNT):

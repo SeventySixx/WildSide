@@ -50,19 +50,23 @@ struct Exit {
 struct Spawn {
     uint8_t kind = 0;
     uint8_t extra_hits = 0;  // hits needed beyond the first
+    uint8_t pace = 0;        // 0 slow, 1 fast, 2 fastest
     int16_t x = 0, y = 0;
 };
+
+inline constexpr uint8_t kTurnsAtLedges = 1;  // otherwise walks off them
+inline constexpr uint8_t kStopsWhenHit = 2;   // a hit that does not kill leaves it standing for good
 
 // How one kind of enemy behaves in this level. Spawns of kinds not listed stay inert.
 struct EnemyKind {
     uint8_t kind = 0;
     uint8_t variant = 0;                    // colour variant: picks the sprite file
     int32_t speed = 1 << 15;                // 16.16 pixels per frame
-    int32_t fast_speed = 3 << 15;           // tougher individuals (3 hits)
+    int32_t fast_speed = 3 << 15;           // tougher individuals (pace 1)
     uint16_t half = 8, height = 16;         // body against the terrain
     int16_t box_x = -8, box_y = -16;        // contact box from the position (bottom centre)
     int16_t box_w = 16, box_h = 16;
-    uint16_t turn_first = 240, turn_second = 60;  // frames before turning round, alternating
+    uint16_t turn_first = 240, turn_second = 60;  // frames before turning round, alternating; 0 = never
     uint16_t hurt_ticks = 30;               // standstill after a hit that did not kill
     uint16_t die_ticks = 60;
     // Ranged attack: every so often it stands still while something hurtful appears in front of it.
@@ -70,6 +74,16 @@ struct EnemyKind {
     uint16_t attack_ticks = 0;                     // how long it lasts; 0 = no attack
     int16_t reach = 0;                             // distance of the attack from the enemy
     int16_t attack_x = 0, attack_y = 0, attack_w = 0, attack_h = 0;  // its hurting box
+    uint8_t flags = 0;                  // kTurnsAtLedges, kStopsWhenHit
+    int32_t fastest_speed = 3 << 15;    // pace 2
+    int32_t fall_accel = 1 << 14;       // 16.16 per frame
+    int32_t max_fall = 16 << 16;
+    int16_t head_lift = 0;              // 0: one piece; else a head drawn this far above the legs
+    // Projectiles, fired every `shot_period` frames (pace 2: `shot_period_fast`), `shot_delay` into each.
+    uint16_t shot_period = 0, shot_period_fast = 0, shot_delay = 0;  // period 0 = none
+    int32_t shot_speed = 0;
+    int16_t shot_dx = 0, shot_dy = 0;   // start: ahead of the enemy, and relative to its feet
+    int16_t shot_x = 0, shot_y = 0, shot_w = 0, shot_h = 0;  // hurting box (facing left)
 };
 
 // Player movement parameters. Speeds and accelerations are 16.16 pixels per frame (per frame). The
