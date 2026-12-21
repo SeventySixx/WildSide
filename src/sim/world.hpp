@@ -14,13 +14,18 @@ namespace ws {
 inline constexpr int kSimHz = 60;  // fixed timestep rate
 
 struct Enemy {
-    enum class State : uint8_t { kWalking, kStunned, kDying, kGone, kAttacking };
+    enum class State : uint8_t { kWalking, kStunned, kDying, kGone, kAttacking, kAsleep };
     State state = State::kWalking;
     uint8_t kind = 0;  // index into Level::enemy_kinds
     bool right = false, falling = false, second_leg = false;
     bool stopped = false;  // hit once, stays where it is
     bool shot_on = false, shot_right = false;
     uint8_t pace = 0;
+    // Styles other than the walker drive their own animation and phases.
+    uint8_t stage = 0;
+    uint8_t pose = 0;  // ws::EnemyAction
+    uint16_t pose_age = 0;
+    Fixed vx{};
     uint16_t hits = 1;
     uint16_t turn_timer = 1;
     uint16_t timer = 0;  // of the stunned, dying and attacking states

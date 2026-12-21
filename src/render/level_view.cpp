@@ -89,11 +89,19 @@ void draw_enemies(Framebuffer& fb, const Level& level, const World& world, const
                             kEnemyBase + 16 * e.kind);
             }
         }
-        if (e.state == Enemy::State::kGone) continue;
+        if (e.state == Enemy::State::kGone || e.state == Enemy::State::kAsleep) continue;
         const int x = e.x.to_int() - cam_x, y = e.y.to_int() - cam_y;
         const SpriteSet* set = e.kind < art.size() && e.kind < kEnemyPalettes ? art[e.kind] : nullptr;
         if (set == nullptr) {
             fb.fill_rect(x + k.box_x, y + k.box_y, k.box_w, k.box_h, kSpawnMarker);
+            continue;
+        }
+        if (k.style != EnemyStyle::kWalker) {
+            const auto& list = set->actions[e.pose % set->actions.size()];
+            const size_t step = e.pose == static_cast<uint8_t>(EnemyAction::kDie)
+                                    ? std::min<size_t>(e.pose_age, list.size() - 1)
+                                    : e.pose_age % list.size();
+            draw_sprite(fb, set->frames[list[step]], x, y, e.right, kEnemyBase + 16 * e.kind);
             continue;
         }
         EnemyAction action = e.pace != 0 ? EnemyAction::kWalkFast : EnemyAction::kWalk;

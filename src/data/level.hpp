@@ -57,6 +57,22 @@ struct Spawn {
 inline constexpr uint8_t kTurnsAtLedges = 1;  // otherwise walks off them
 inline constexpr uint8_t kStopsWhenHit = 2;   // a hit that does not kill leaves it standing for good
 
+// The movement code of a kind.
+enum class EnemyStyle : uint8_t {
+    kWalker = 0,
+    kHopper = 1,  // hidden until the player passes below, then drops and hops towards them
+};
+inline constexpr int kEnemyParams = 12;
+// Meaning of EnemyKind::param for a hopper (distances in pixels, speeds 16.16, times in frames).
+enum HopperParam {
+    kHopWakeX, kHopWakeY,            // wakes when the player is this near sideways and no further below
+    kHopDropSpeed,                   // initial fall
+    kHopJumpVy, kHopJumpVx,          // take-off, pace 0
+    kHopStrongVy, kHopStrongVx,      // take-off, pace 1
+    kHopSit, kHopCrouch,             // rest after landing, then crouch before jumping
+    kHopKnockDown,                   // fall speed after being stomped in the air
+};
+
 // How one kind of enemy behaves in this level. Spawns of kinds not listed stay inert.
 struct EnemyKind {
     uint8_t kind = 0;
@@ -84,6 +100,8 @@ struct EnemyKind {
     int32_t shot_speed = 0;
     int16_t shot_dx = 0, shot_dy = 0;   // start: ahead of the enemy, and relative to its feet
     int16_t shot_x = 0, shot_y = 0, shot_w = 0, shot_h = 0;  // hurting box (facing left)
+    EnemyStyle style = EnemyStyle::kWalker;
+    std::array<int32_t, kEnemyParams> param{};  // style specific
 };
 
 // Player movement parameters. Speeds and accelerations are 16.16 pixels per frame (per frame). The

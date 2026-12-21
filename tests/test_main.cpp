@@ -555,6 +555,43 @@ void test_enemy_ledge_and_shot() {
     CHECK(w.health < 3);  // the projectile, fired 20 below the platform, reached the player
 }
 
+void test_enemy_hopper() {
+    ws::Level level = make_level({"....................", "....................", "....................",
+                                  "....................", "####################"}, 40, 63);
+    ws::EnemyKind k;
+    k.kind = 5;
+    k.style = ws::EnemyStyle::kHopper;
+    k.turn_first = 0;
+    k.half = 5;
+    k.height = 11;
+    k.fall_accel = 1 << 13;
+    k.param[ws::kHopWakeX] = 50;
+    k.param[ws::kHopWakeY] = 100;
+    k.param[ws::kHopDropSpeed] = 1 << 16;
+    k.param[ws::kHopJumpVy] = -(2 << 16);
+    k.param[ws::kHopJumpVx] = 1 << 16;
+    k.param[ws::kHopSit] = 5;
+    k.param[ws::kHopCrouch] = 5;
+    level.enemy_kinds.push_back(k);
+    ws::Spawn s;
+    s.kind = 5;
+    s.x = 160;
+    s.y = 15;
+    level.spawns.push_back(s);
+    level.health = 9;
+    ws::World w;
+    ws::level_world_init(w, level);
+    run(w, level, 0, 30);
+    CHECK(w.enemies[0].state == ws::Enemy::State::kAsleep);  // too far
+    w.x = ws::Fixed::from_int(130);
+    run(w, level, 0, 1);
+    CHECK(w.enemies[0].state != ws::Enemy::State::kAsleep);
+    run(w, level, 0, 200);
+    CHECK(w.enemies[0].y.to_int() <= 63);  // never sinks into the floor
+    CHECK(w.enemies[0].x.to_int() < 160);  // hopped towards the player
+    CHECK(w.health < 9);
+}
+
 }  // namespace
 
 int main() {
@@ -573,6 +610,7 @@ int main() {
     test_enemy_stomp();
     test_enemy_attack();
     test_enemy_ledge_and_shot();
+    test_enemy_hopper();
     if (g_failures) {
         std::printf("%d check(s) FAILED\n", g_failures);
         return 1;

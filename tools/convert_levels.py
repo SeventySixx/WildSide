@@ -79,12 +79,20 @@ def animation(rom, at):
 
 # Enemy types with behaviour in the engine: the dragon (13) and the two-piece walkers (10 bites, 11 spits).
 # Values are read from their code (docs/RESEARCH.md).
-DRAGON, BITER, SPITTER = 13, 10, 11
-ENEMIES = (BITER, SPITTER, DRAGON)
+DRAGON, BITER, SPITTER, HOPPER = 13, 10, 11, 28
+ENEMIES = (BITER, SPITTER, DRAGON, HOPPER)
+PARAMS = 12  # style specific values per ENMY entry
+
+
+def params(*values):
+    return struct.pack(f"<{PARAMS}i", *values, *[0] * (PARAMS - len(values)))
 
 
 def animations(rom, kind):
     """One frame list per ws::EnemyAction."""
+    if kind == HOPPER:  # walk = drop, fast walk = rising, attack = sitting, effect = crouching, head = falling
+        drop, die = animation(rom, 0x3E98E), animation(rom, 0x3E9AC)
+        return [drop, [0xBCC], die, [0xBC4], [0xBC8], [0xBD0], [0xBD0], animation(rom, 0x3E9C2)[:1]]
     if kind == DRAGON:
         walk, fast = (animation(rom, u32(rom, at)) for at in (0x3CE4A, 0x3CE36))
         die = animation(rom, u32(rom, 0x3CEFE))
@@ -110,13 +118,34 @@ def enemy_hits_and_pace(kind, word):
     """(total hits, pace) of a spawn."""
     hits = (word & 0xFF) + (1 if kind == DRAGON else 2)
     hits = min(hits, 64)
+    if kind == HOPPER:
+        hits = min((word & 0xFF) + 1, 64)
+        return hits, 1 if word else 0
     if kind == DRAGON:
         return hits, 1 if hits == 3 else 0
     return hits, 0 if hits < 3 else 1 if hits == 3 else 2
 
 
+def hopper_kind(rom, variant):
+    sets = animations(rom, HOPPER)
+    vy, vx = s32(rom, 0x3F118), u32(rom, 0x3F120)
+    entry = struct.pack("<BBiiHHhhhhHHHH", HOPPER, variant, 0, 0, 5, 11, *frame_box(rom, 0xBC4), 0, 0,
+                        len(animation(rom, 0x3E9C2)), len(sets[2]))
+    entry += struct.pack("<HHHhhhhh", 0, 0, 0, 0, 0, 0, 0, 0)
+    entry += struct.pack("<BBiiihHHHihhhhhh", 0, 1, 0, u32(rom, 0x3EA76), 8 << 16, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0)
+    return entry + params(u16(rom, 0x3E9E4), u16(rom, 0x3E9F4), u32(rom, 0x3EA6E), vy, vx,
+                          vy + s32(rom, 0x3F12E), vx + u32(rom, 0x3F136), u16(rom, 0x3F008), u16(rom, 0x3F0A6),
+                          u32(rom, 0x3F1EE))
+
+
+def s32(rom, a):
+    return struct.unpack_from(">i", rom, a)[0]
+
+
 def enemy_kind(rom, kind, variant):
     """One ENMY entry."""
+    if kind == HOPPER:
+        return hopper_kind(rom, variant)
     sets = animations(rom, kind)
     none = (0, 0, 0, 0)
     if kind == DRAGON:
@@ -130,7 +159,7 @@ def enemy_kind(rom, kind, variant):
                              *frame_box(rom, sets[4][0]))
         entry += struct.pack("<BBiiihHHHihhhhhh", 0, 0, u32(rom, 0x3CDEE) + step, 0x4000, 24 << 16, 0,
                              0, 0, 0, 0, 0, 0, *none)
-        return entry
+        return entry + params()
     step_at, height_at, half_at = (0x3B374, 0x3B346, 0x3B34C) if kind == BITER else (0x3B5FC, 0x3B5CE, 0x3B5D4)
     step = u32(rom, step_at)
     lift = u16(rom, 0x3B668)
@@ -143,11 +172,11 @@ def enemy_kind(rom, kind, variant):
     # turns at ledges and stops when hit; gravity and fall cap of this walker
     entry += struct.pack("<BBiiih", 3, 0, 3 * step, u32(rom, 0x3C24C), u32(rom, 0x3C252), lift)
     if kind == BITER:
-        return entry + struct.pack("<HHHihhhhhh", 0, 0, 0, 0, 0, 0, *none)
+        return entry + struct.pack("<HHHihhhhhh", 0, 0, 0, 0, 0, 0, *none) + params()
     # spits when the head shows frame 0xAF0, one tick into it
     delay = head.index(0xAF0) + 1
     return entry + struct.pack("<HHHihhhhhh", len(head), len(sets[6]), delay, -s16(rom, 0x3B76C) << 16,
-                               -s16(rom, 0x3B770), -(lift + 6), *frame_box(rom, sets[4][0]))
+                               -s16(rom, 0x3B770), -(lift + 6), *frame_box(rom, sets[4][0])) + params()
 
 
 def s16(rom, a):

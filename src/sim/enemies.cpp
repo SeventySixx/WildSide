@@ -2,6 +2,8 @@
 
 #include <algorithm>
 
+#include "data/sprites.hpp"
+
 namespace ws {
 
 namespace {
@@ -68,8 +70,143 @@ void walk(Enemy& e, const Level& level, const EnemyKind& k) {
     if (e.y.to_int() > level.height * kBlockSize + 64) e.state = Enemy::State::kGone;
 }
 
+enum HopStage : uint8_t { kDropping, kSitting, kCrouched, kJumping, kKnocked, kHurtSitting };
+
+void set_pose(Enemy& e, EnemyAction pose) {
+    if (e.pose == static_cast<uint8_t>(pose)) return;
+    e.pose = static_cast<uint8_t>(pose);
+    e.pose_age = 0;
+}
+
+void die(Enemy& e, const EnemyKind& k) {
+    e.state = Enemy::State::kDying;
+    e.timer = k.die_ticks;
+    set_pose(e, EnemyAction::kDie);
+}
+
+// The walkable surface in column x between the rows `from` and `to`, or -1.
+int surface_between(const Level& level, int x, int from, int to) {
+    const int bx = block_of(x);
+    const int in_block = x - bx * kBlockSize;
+    for (int by = block_of(from); by <= block_of(to); ++by) {
+        int top = by * kBlockSize;
+        switch (level.shape_at(bx, by)) {
+            case Shape::kSolid: break;
+            case Shape::kSlopeUpRight: top += kBlockSize - 1 - in_block; break;
+            case Shape::kSlopeUpLeft: top += in_block; break;
+            default: continue;
+        }
+        if (top >= from && top <= to) return top;
+    }
+    return -1;
+}
+
+void sit(Enemy& e, const EnemyKind& k) {
+    e.stage = kSitting;
+    e.timer = static_cast<uint16_t>(k.param[kHopSit] + 1);
+    e.vx = Fixed{};
+    e.vy = Fixed{};
+    set_pose(e, EnemyAction::kAttack);  // the sitting pose
+}
+
+// Flight under gravity, bouncing off walls and ceilings. Returns true on landing.
+bool glide(Enemy& e, const Level& level, const EnemyKind& k) {
+    const Fixed next = e.x + e.vx;
+    if (e.vx != Fixed{}) {
+        const bool right = e.vx > Fixed{};
+        const int edge = next.to_int() + (right ? k.half - 1 : -k.half);
+        if (edge < 0 || edge >= level.width * kBlockSize || ground_at(level, edge, e.y.to_int() - k.height / 2)) {
+            e.vx = Fixed::from_raw(-e.vx.raw);
+            e.right = !right;
+        } else {
+            e.x = next;
+        }
+    }
+    const int before = e.y.to_int();
+    e.y += e.vy;
+    const int x = e.x.to_int(), after = e.y.to_int();
+    if (e.vy > Fixed{}) {
+        // feet rows are one above the surface they stand on
+        int top = surface_between(level, x, before + 1, after + 1);
+        for (const int side : {x - k.half, x + k.half - 1}) {
+            const int other = surface_between(level, side, before + 1, after + 1);
+            if (other >= 0 && other % kBlockSize == 0 && (top < 0 || other < top)) top = other;
+        }
+        if (top >= 0) {
+            e.y = Fixed::from_int(top - 1);
+            return true;
+        }
+    } else if (e.vy < Fixed{} && ground_at(level, x, after - k.height)) {
+        e.vy = Fixed::from_raw(-e.vy.raw);
+    }
+    e.vy = Fixed::from_raw(std::min(e.vy.raw + k.fall_accel, k.max_fall));
+    if (after > level.height * kBlockSize + 64) e.state = Enemy::State::kGone;
+    return false;
+}
+
+void hop(const World& w, Enemy& e, const Level& level, const EnemyKind& k) {
+    switch (e.stage) {
+        case kDropping:
+        case kJumping:
+            if (e.stage == kJumping) set_pose(e, e.vy < Fixed{} ? EnemyAction::kWalkFast : EnemyAction::kHead);
+            if (glide(e, level, k)) sit(e, k);
+            break;
+        case kKnocked:
+            if (glide(e, level, k)) {
+                if (e.hits == 0) die(e, k);
+                else sit(e, k);
+            }
+            break;
+        case kHurtSitting:
+            if (--e.timer == 0) sit(e, k);
+            break;
+        case kSitting: {
+            if (--e.timer != 0) break;
+            const bool right = w.x > e.x;
+            if (right != e.right) {  // turning round costs another rest
+                e.right = right;
+                e.timer = static_cast<uint16_t>(k.param[kHopSit] + 1);
+                break;
+            }
+            e.stage = kCrouched;
+            e.timer = static_cast<uint16_t>(k.param[kHopCrouch] + 1);
+            set_pose(e, EnemyAction::kEffect);  // the crouching pose
+            break;
+        }
+        case kCrouched: {
+            if (--e.timer != 0) break;
+            const bool strong = e.pace != 0;
+            const int32_t vx = k.param[strong ? kHopStrongVx : kHopJumpVx];
+            e.vx = Fixed::from_raw(e.right ? vx : -vx);
+            e.vy = Fixed::from_raw(k.param[strong ? kHopStrongVy : kHopJumpVy]);
+            e.stage = kJumping;
+            break;
+        }
+        default: break;
+    }
+}
+
+void hit_hopper(Enemy& e, const EnemyKind& k) {
+    --e.hits;
+    if (e.stage == kDropping || e.stage == kJumping) {
+        // knocked out of the air: it dies or recovers where it lands
+        e.stage = kKnocked;
+        e.vx = Fixed{};
+        e.vy = Fixed::from_raw(k.param[kHopKnockDown]);
+        set_pose(e, EnemyAction::kHurt);
+    } else if (e.hits == 0) {
+        die(e, k);
+    } else {
+        e.stage = kHurtSitting;
+        e.timer = k.hurt_ticks;
+        set_pose(e, EnemyAction::kHurt);
+    }
+}
+
 void hit(Enemy& e, const EnemyKind& k) {
-    if (--e.hits > 0) {
+    if (k.style == EnemyStyle::kHopper) {
+        hit_hopper(e, k);
+    } else if (--e.hits > 0) {
         e.state = Enemy::State::kStunned;
         e.timer = k.hurt_ticks;
         if ((k.flags & kStopsWhenHit) != 0) e.stopped = true;
@@ -142,13 +279,15 @@ void touch(World& w, const Level& level, Enemy& e, const EnemyKind& k, Fixed pre
     const int right = left + k.box_w;
     if (!overlaps(w, level, left, top, k.box_w, k.box_h)) return;
 
-    if (!w.on_ground && w.vy > Fixed{}) {
+    // Only a falling player can stomp; faces are judged by the velocity relative to the enemy.
+    const int32_t rel_x = w.vx.raw - e.vx.raw, rel_y = w.vy.raw - e.vy.raw;
+    if (!w.on_ground && w.vy > Fixed{} && rel_y > 0 && !(e.stage == kKnocked && k.style == EnemyStyle::kHopper)) {
         // The overlap was entered through the top face if undoing it vertically takes less time than
         // undoing it horizontally.
         const int64_t depth_y = py - top;
-        const int64_t depth_x = w.vx.raw <= 0 ? right - (px - half) : (px + half) - left;
-        const int64_t vx = w.vx.raw < 0 ? -int64_t{w.vx.raw} : w.vx.raw;
-        if (vx == 0 || depth_y * vx < depth_x * w.vy.raw) {
+        const int64_t depth_x = rel_x <= 0 ? right - (px - half) : (px + half) - left;
+        const int64_t vx = rel_x < 0 ? -int64_t{rel_x} : rel_x;
+        if (vx == 0 || depth_y * vx < depth_x * rel_y) {
             w.x = prev_x - w.vx;
             w.y = prev_y;
             w.vx += Fixed::from_raw(w.vx.raw >> 1);
@@ -177,6 +316,7 @@ void enemies_init(World& w, const Level& level) {
             e.hits = static_cast<uint16_t>(s.extra_hits + 1);
             e.pace = s.pace;
             e.turn_timer = k.turn_first;
+            if (k.style == EnemyStyle::kHopper) e.state = Enemy::State::kAsleep;
             e.attack_timer = k.attack_first;
             w.enemies.push_back(e);
             break;
@@ -188,8 +328,22 @@ void enemies_step(World& w, const Level& level, Fixed prev_x, Fixed prev_y) {
     if (w.hurt_timer != 0) --w.hurt_timer;
     for (Enemy& e : w.enemies) {
         const EnemyKind& k = level.enemy_kinds[e.kind];
+        if (e.pose_age < 0xFFFF) ++e.pose_age;
         switch (e.state) {
+            case Enemy::State::kAsleep: {
+                const int dx = w.x.to_int() - e.x.to_int(), dy = w.y.to_int() - e.y.to_int();
+                if (dx < -k.param[kHopWakeX] || dx > k.param[kHopWakeX] || dy < 0 || dy > k.param[kHopWakeY]) break;
+                e.state = Enemy::State::kWalking;
+                e.stage = kDropping;
+                e.pose_age = 0;
+                e.vy = Fixed::from_raw(k.param[kHopDropSpeed]);
+                break;
+            }
             case Enemy::State::kWalking:
+                if (k.style == EnemyStyle::kHopper) {
+                    hop(w, e, level, k);
+                    break;
+                }
                 // Due while in the air, the attack is skipped.
                 if (k.attack_ticks != 0 && --e.attack_timer == 0) {
                     e.attack_timer = k.attack_period;

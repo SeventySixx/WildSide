@@ -522,3 +522,12 @@ falling; otherwise the player just gets `0x28`).
   off screen (`0x3B730`). Head cycle 232 frames, 116 with 4+ hit points.
 Simplifications: slopes block these walkers like walls (original handling not analysed); the 5-frame stagger after a hit
 is our reading of `0x3B4B2`.
+
+**Enemy type 28** (code `0x3E9C8`), a hopper, read from disassembly:
+- not present until the player is within 80 px sideways and 0..160 px below its spawn point; then falls at 2.5 px/frame,
+  accelerating by `0x1200`;
+- after landing: rests 21 frames, turns towards the player (turning costs another rest), crouches 11 frames, jumps with
+  vy -3.5, vx 1.5 (-4.5 and 1.75 when the spawn word is not 0); walls mirror it, ceilings throw it down;
+- hit points = word + 1; stomped in the air it drops straight (2.53 px/frame) and dies or recovers on landing.
+Terrain codes written by the object movement routine (`0x16F0`): 4/8 right/left wall, `0xC` floor, `0x10` ceiling,
+`0x14`/`0x18` slopes. Simplifications: slopes are plain floors for it; no culling when many enemies are active.
