@@ -56,7 +56,7 @@ inline constexpr size_t kMaxShots = 64;
 
 // Something a helmet power sends out. It hurts enemies, never the player. Boxes are already turned the right way.
 struct Attack {
-    enum class Kind : uint8_t { kBolt };
+    enum class Kind : uint8_t { kBolt, kStrike };
     Kind kind = Kind::kBolt;
     bool mirrored = false;
     int16_t box_x = 0, box_y = 0, box_w = 0, box_h = 0;  // from the position

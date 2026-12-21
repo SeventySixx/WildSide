@@ -1127,6 +1127,52 @@ void test_power_bolt() {
     }
 }
 
+// Helmet 3: a short strike in front of the player, after a wind-up.
+void test_power_strike() {
+    const std::vector<std::string> arena = {"....................", "....................", "....................",
+                                            "....................", "....................", "....................",
+                                            "....................", "####################"};
+    for (const int enemy_x : {190, 230, 130}) {
+        ws::Level level = make_level(arena, 160, 111);
+        ws::EnemyKind k;
+        k.kind = 0;
+        k.speed = 0;
+        k.fast_speed = 0;
+        k.turn_first = 0;
+        k.flags = ws::kStompImmune;
+        k.box_x = -8;
+        k.box_y = -16;
+        k.box_w = 16;
+        k.box_h = 16;
+        k.die_ticks = 50;
+        level.enemy_kinds.push_back(k);
+        ws::Spawn sp;
+        sp.kind = 0;
+        sp.x = static_cast<int16_t>(enemy_x);
+        sp.y = 111;
+        level.spawns.push_back(sp);
+        level.health = 9;
+        ws::World w;
+        w.helmet = 3;
+        ws::level_world_init(w, level);
+        run(w, level, 0, 10);
+        run(w, level, ws::kBtnSpecial, 1);
+        CHECK(w.pose != 0);
+        run(w, level, 0, 7);
+        CHECK(w.attacks.empty());  // wind-up
+        run(w, level, 0, 1);
+        CHECK(w.attacks.size() == 1 && w.attacks[0].kind == ws::Attack::Kind::kStrike);
+        // 28 pixels ahead of the player, facing right
+        CHECK(w.attacks[0].x.to_int() == w.x.to_int() + 28);
+        run(w, level, 0, 5);
+        CHECK(w.attacks.empty());
+        const bool hit = w.enemies[0].state != ws::Enemy::State::kWalking;
+        CHECK(hit == (enemy_x == 190));  // 130 is behind the player, 230 is out of reach
+        CHECK(w.pose == 0);              // 12 frames after the press
+        CHECK(w.health == 9);
+    }
+}
+
 int main() {
     test_fixed();
     test_rng();
@@ -1156,6 +1202,7 @@ int main() {
     test_enemy_bat();
     test_enemy_stomp_immune();
     test_power_bolt();
+    test_power_strike();
     if (g_failures) {
         std::printf("%d check(s) FAILED\n", g_failures);
         return 1;

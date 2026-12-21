@@ -44,6 +44,7 @@ def physics(rom):
 # address giving one frame id per simulation frame. Helmets without an entry use their idle frame for every slot.
 POWER_ANIMATIONS = {
     8: {0: 0x8B4E, 1: 0x8B86},  # pose of the thrown bolt, the bolt
+    3: {2: 0x8B3C},             # pose of the strike
 }
 POWER_ACTIONS = 7
 HELMETS = tuple(sorted(POWER_ANIMATIONS))

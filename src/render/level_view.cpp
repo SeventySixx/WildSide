@@ -251,6 +251,7 @@ void draw_shots(Framebuffer& fb, const World& world, const EnemyArt& art, int ca
 // What the helmet powers send out: the art of the player's helmet file when it has some, else the box.
 void draw_attacks(Framebuffer& fb, const World& world, const SpriteSet* sprites, int cam_x, int cam_y) {
     for (const Attack& a : world.attacks) {
+        if (a.kind == Attack::Kind::kStrike) continue;  // only a box that hurts, nothing to see
         const int x = a.x.to_int() - cam_x, y = a.y.to_int() - cam_y;
         const size_t slot = size_t{kActions} + static_cast<size_t>(PowerAction::kBolt);
         if (sprites == nullptr || sprites->actions.size() <= slot) {

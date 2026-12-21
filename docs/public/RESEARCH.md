@@ -737,3 +737,7 @@ a set of small branches, not one routine.
   12 frames, ends on a solid cell, outside the window (16 px margin) or on the first enemy it can hurt (box 4x14). The death
   puff `0x8BDE` is not drawn (its frames are not in the streamed format). A hit calls the enemy's stomp reaction, but kinds that
   cannot be stomped die of it (UNVERIFIED: the original chooses by the class table `0x1EBE`).
+- **Helmet 3 as built:** pose 12 frames (walking is not stopped), after 8 of them an invisible box 12x16 appears 28 px in front of
+  the player and 10 above the feet for 4 frames; the first enemy it overlaps takes the hit and ends it. NOT done (UNVERIFIED
+  what it means): while `0xFA6F` is set the movement code at `0xB00A` looks at the cell under the feet and, if its word has bit
+  15, breaks it through `0xDEEA` with a bounce of -3.5 px/frame (the same block-type table as helmet 6's landing).
