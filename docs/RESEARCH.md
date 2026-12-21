@@ -603,3 +603,17 @@ Random numbers of the original come from the world's generator here (not the ori
 Not reproduced: slope behaviour (velocity rotation) and the sparks left on slopes; the death puff (its graphics are in
 another set: the ball just disappears after 8 frames); the frame is chosen by the direction of travel in the original, here
 the 18 frames cycle every 5 ticks.
+
+**Flight-path engine shared by types 12, 15 and 24 (UNVERIFIED reading, not implemented yet):**
+- routines `0x35326` (choose), `0x35444` (load a pattern), `0x35008` (accelerate), `0x35056` (contact dispatch), with the
+  object's own steering (`0x34E10`: some types double the speeds);
+- a pattern is four longs: target vx, target vy, acceleration x, acceleration y (0 = default 0.047 px/frame^2 towards
+  the target); one of 16 patterns is picked from the random number xor the position, and runs 60 frames, then the
+  next is picked. Contact codes 4/8 reverse vx, 0xC/0x10 reverse vy, slopes swap them, 0x1C kills, 0x20..0x28 hurt;
+- type 15 (`0x34D54`): a flyer with a second part 4 px behind and 11 px above; it chases the player sideways when the
+  player is below within 48 px; when the player is within 2 px under it, or at random (about 1 in 50 per check),
+  it stops and drops bombs (four, 5 frames apart; each falls 3 px/frame and hurts). `0xFFFFFA27` is only a "one attacker
+  at a time" flag inside enemy code (no player code reads it). Its death scatters pieces (stream at `0x351EE`).
+- type 24 is the same engine with a platform's contact handlers (`0x35956`...): it sets the player's velocity.
+Plan: decode the pattern table once (as parameters in the generated ENMY data, not in git), build one `kPathFlyer`
+style, then 15 (bombs), 12 (dives) and, once approved, 24.
