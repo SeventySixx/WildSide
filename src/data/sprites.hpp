@@ -13,6 +13,9 @@ namespace ws {
 
 enum class Action : uint8_t { kIdle, kWalk, kSkid, kJump, kFall, kCrouch };
 inline constexpr int kActions = 6;
+// Enemy sprite files hold these actions instead, one frame index per simulation frame.
+enum class EnemyAction : uint8_t { kWalk, kWalkFast, kDie };
+inline constexpr int kEnemyActions = 3;
 inline constexpr int kSpriteColours = 16;
 
 struct Frame {
@@ -24,10 +27,11 @@ struct Frame {
 struct SpriteSet {
     std::array<LevelColour, kSpriteColours> palette{};
     std::vector<Frame> frames;
-    std::array<std::vector<uint16_t>, kActions> actions;  // frame indices, never empty
+    std::vector<std::vector<uint16_t>> actions;  // frame indices, never empty
 };
 
-// Parses a whole .wss file. On failure returns false and describes the problem in `error`.
-bool load_sprites(const uint8_t* bytes, size_t size, SpriteSet& out, std::string& error);
+// Parses a whole .wss file with `actions` animations. On failure returns false and describes the problem.
+bool load_sprites(const uint8_t* bytes, size_t size, SpriteSet& out, std::string& error,
+                  int actions = kActions);
 
 }  // namespace ws

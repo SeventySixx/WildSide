@@ -6,7 +6,7 @@
 
 namespace ws {
 
-bool load_sprites(const uint8_t* bytes, size_t size, SpriteSet& out, std::string& error) {
+bool load_sprites(const uint8_t* bytes, size_t size, SpriteSet& out, std::string& error, int actions) {
     out = SpriteSet{};
     Reader r{bytes, size};
     const auto fail = [&error](const char* why) {
@@ -40,10 +40,11 @@ bool load_sprites(const uint8_t* bytes, size_t size, SpriteSet& out, std::string
         for (uint8_t v : f.pixels)
             if (v >= kSpriteColours) return fail("pixel out of range");
     }
+    out.actions.resize(static_cast<size_t>(actions));
     for (auto& action : out.actions) {
         if (!r.has(2)) return fail("truncated");
         const unsigned n = r.u16();
-        if (n < 1 || n > 64 || !r.has(size_t{n} * 2)) return fail("bad animation");
+        if (n < 1 || n > 1024 || !r.has(size_t{n} * 2)) return fail("bad animation");
         action.resize(n);
         for (uint16_t& frame : action) {
             frame = r.u16();

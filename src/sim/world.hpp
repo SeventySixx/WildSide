@@ -3,6 +3,7 @@
 #pragma once
 
 #include <cstdint>
+#include <vector>
 
 #include "core/fixed.hpp"
 #include "core/rng.hpp"
@@ -11,6 +12,19 @@
 namespace ws {
 
 inline constexpr int kSimHz = 60;  // fixed timestep rate
+
+struct Enemy {
+    enum class State : uint8_t { kWalking, kStunned, kDying, kGone };
+    State state = State::kWalking;
+    uint8_t kind = 0;  // index into Level::enemy_kinds
+    bool right = false, falling = false, fast = false, second_leg = false;
+    uint16_t hits = 1;
+    uint16_t turn_timer = 1;
+    uint16_t timer = 0;  // of the stunned and dying states
+    uint32_t age = 0;    // frames walked, for the animation
+    Fixed x{}, y{};      // bottom centre
+    Fixed vy{};
+};
 
 struct World {
     uint32_t frame = 0;
@@ -28,6 +42,10 @@ struct World {
     uint16_t to_level = 0;
     bool to_point = false;    // arrive at (to_x, to_y) instead of the level's start
     int16_t to_x = 0, to_y = 0;
+    std::vector<Enemy> enemies;
+    int health = 0;
+    int hurt_timer = 0;  // frames of invulnerability left
+    bool dead = false;
     uint32_t changes = 0;     // running hash of the blocks changed in the level
     bool prev_jump = false;
     Fixed camera_x{};

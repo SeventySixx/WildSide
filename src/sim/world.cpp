@@ -82,6 +82,21 @@ uint64_t world_hash(const World& w) {
     }
     if (w.exit_timer != 0) h.add_u32(w.exit_timer);
     if (w.changes != 0) h.add_u32(w.changes);
+    for (const Enemy& e : w.enemies) {
+        h.add_u32(static_cast<uint32_t>(e.state) | (e.right ? 8u : 0u) | (e.falling ? 16u : 0u) |
+                  (e.second_leg ? 32u : 0u));
+        h.add_u32(e.hits);
+        h.add_u32(e.turn_timer);
+        h.add_u32(e.timer);
+        h.add_u32(static_cast<uint32_t>(e.x.raw));
+        h.add_u32(static_cast<uint32_t>(e.y.raw));
+        h.add_u32(static_cast<uint32_t>(e.vy.raw));
+    }
+    if (!w.enemies.empty()) {
+        h.add_u32(static_cast<uint32_t>(w.health));
+        h.add_u32(static_cast<uint32_t>(w.hurt_timer));
+        h.add_u32(w.dead ? 1u : 0u);
+    }
     if (w.facing_left || w.action != 0 || w.anim_phase != 0) {
         h.add_u32(w.facing_left ? 1u : 0u);
         h.add_u32(w.action);

@@ -12,7 +12,10 @@ constexpr uint8_t kPlayerEye = 66;
 constexpr uint8_t kSpawnMarker = 67;
 constexpr uint8_t kFlagPole = 68;
 constexpr uint8_t kFlagCloth = 69;
+constexpr uint8_t kHealth = 70;
 constexpr int kSpriteBase = 80;  // palette entries of the player sprite
+constexpr int kEnemyBase = 96;   // then 16 per enemy kind
+constexpr size_t kEnemyPalettes = 10;
 
 void draw_cell(Framebuffer& fb, const Level& level, uint16_t cell, int x, int y) {
     const auto& tile = level.tiles[cell & 0x7FFu];
@@ -46,13 +49,13 @@ void draw_cells(Framebuffer& fb, const Level& level, int cam_x, int cam_y, bool 
     }
 }
 
-void draw_sprite(Framebuffer& fb, const Frame& f, int x, int y, bool mirrored) {
+void draw_sprite(Framebuffer& fb, const Frame& f, int x, int y, bool mirrored, int base) {
     // Mirroring is about the actor position: the right edge becomes x - left.
     const int left = mirrored ? x - f.left - f.width : x + f.left;
     for (int r = 0; r < f.height; ++r) {
         for (int c = 0; c < f.width; ++c) {
             const uint8_t v = f.pixels[static_cast<size_t>(r * f.width + (mirrored ? f.width - 1 - c : c))];
-            if (v != 0) fb.set_pixel(left + c, y + f.top + r, static_cast<uint8_t>(kSpriteBase + v));
+            if (v != 0) fb.set_pixel(left + c, y + f.top + r, static_cast<uint8_t>(base + v));
         }
     }
 }
@@ -67,9 +70,37 @@ void draw_box(Framebuffer& fb, const Level& level, const World& world, int px, i
     fb.fill_rect(x + half + 1, y + 5, 3, 3, kPlayerEye);
 }
 
+void set_colours(Palette& pal, int base, const SpriteSet& sprites) {
+    for (size_t i = 0; i < sprites.palette.size(); ++i)
+        pal.colors[static_cast<size_t>(base) + i] = Rgb{sprites.palette[i].r, sprites.palette[i].g, sprites.palette[i].b};
+}
+
+void draw_enemies(Framebuffer& fb, const Level& level, const World& world, const EnemyArt& art, int cam_x, int cam_y) {
+    for (const Enemy& e : world.enemies) {
+        if (e.state == Enemy::State::kGone) continue;
+        const EnemyKind& k = level.enemy_kinds[e.kind];
+        const int x = e.x.to_int() - cam_x, y = e.y.to_int() - cam_y;
+        const SpriteSet* set = e.kind < art.size() && e.kind < kEnemyPalettes ? art[e.kind] : nullptr;
+        if (set == nullptr) {
+            fb.fill_rect(x + k.box_x, y + k.box_y, k.box_w, k.box_h, kSpawnMarker);
+            continue;
+        }
+        EnemyAction action = e.fast ? EnemyAction::kWalkFast : EnemyAction::kWalk;
+        size_t tick = e.age;
+        if (e.state != Enemy::State::kWalking) {
+            action = EnemyAction::kDie;
+            tick = e.state == Enemy::State::kDying ? size_t{k.die_ticks} - e.timer : 0;
+        }
+        const auto& frames = set->actions[static_cast<size_t>(action)];
+        const size_t at = action == EnemyAction::kDie ? std::min(tick, frames.size() - 1) : tick % frames.size();
+        // Enemy art faces left.
+        draw_sprite(fb, set->frames[frames[at]], x, y, e.right, kEnemyBase + 16 * e.kind);
+    }
+}
+
 }  // namespace
 
-Palette level_palette(const Level& level, const SpriteSet* sprites) {
+Palette level_palette(const Level& level, const SpriteSet* sprites, const EnemyArt& enemies) {
     Palette pal;
     for (size_t i = 0; i < level.palette.size(); ++i)
         pal.colors[i] = Rgb{level.palette[i].r, level.palette[i].g, level.palette[i].b};
@@ -79,20 +110,27 @@ Palette level_palette(const Level& level, const SpriteSet* sprites) {
     pal.colors[kSpawnMarker] = Rgb{255, 0, 255};
     pal.colors[kFlagPole] = Rgb{230, 230, 230};
     pal.colors[kFlagCloth] = Rgb{220, 40, 40};
-    if (sprites != nullptr)
-        for (size_t i = 0; i < sprites->palette.size(); ++i)
-            pal.colors[kSpriteBase + i] = Rgb{sprites->palette[i].r, sprites->palette[i].g, sprites->palette[i].b};
+    pal.colors[kHealth] = Rgb{240, 60, 60};
+    if (sprites != nullptr) set_colours(pal, kSpriteBase, *sprites);
+    for (size_t i = 0; i < enemies.size() && i < kEnemyPalettes; ++i)
+        if (enemies[i] != nullptr) set_colours(pal, kEnemyBase + 16 * static_cast<int>(i), *enemies[i]);
     return pal;
 }
 
-void render_level(Framebuffer& fb, const Level& level, const World& world, const SpriteSet* sprites) {
+void render_level(Framebuffer& fb, const Level& level, const World& world, const SpriteSet* sprites,
+                  const EnemyArt& enemies) {
     const int cam_x = world.camera_x.to_int();
     const int cam_y = world.camera_y.to_int();
     fb.clear(0);
     draw_cells(fb, level, cam_x, cam_y, false);
 
-    // Enemies are not simulated yet: show where they would appear.
-    for (const Spawn& s : level.spawns) fb.fill_rect(s.x - cam_x - 4, s.y - cam_y - 8, 8, 8, kSpawnMarker);
+    // Kinds without behaviour yet: show where they would appear.
+    for (const Spawn& s : level.spawns) {
+        bool known = false;
+        for (const EnemyKind& k : level.enemy_kinds) known = known || k.kind == s.kind;
+        if (!known) fb.fill_rect(s.x - cam_x - 4, s.y - cam_y - 8, 8, 8, kSpawnMarker);
+    }
+    draw_enemies(fb, level, world, enemies, cam_x, cam_y);
 
     if (level.next_level >= 0) {
         const int gx = level.goal_x - cam_x, gy = level.goal_y - cam_y;
@@ -102,14 +140,21 @@ void render_level(Framebuffer& fb, const Level& level, const World& world, const
 
     const int px = world.x.to_int() - cam_x;
     const int py = world.y.to_int() - cam_y;
-    if (sprites != nullptr) {
+    const bool blink = (world.hurt_timer & 4) != 0;
+    if (blink) {
+        // not drawn this frame
+    } else if (sprites != nullptr) {
         const auto& cycle = sprites->actions[world.action % kActions];
-        draw_sprite(fb, sprites->frames[cycle[(world.anim_phase >> 8) % cycle.size()]], px, py, world.facing_left);
+        draw_sprite(fb, sprites->frames[cycle[(world.anim_phase >> 8) % cycle.size()]], px, py, world.facing_left,
+                    kSpriteBase);
     } else {
         draw_box(fb, level, world, px, py);
     }
 
     draw_cells(fb, level, cam_x, cam_y, true);
+
+    if (!world.enemies.empty())
+        for (int i = 0; i < world.health; ++i) fb.fill_rect(4 + 8 * i, 4, 6, 6, kHealth);
 }
 
 }  // namespace ws

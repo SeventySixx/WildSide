@@ -486,3 +486,24 @@ VERIFIED by reading the code, not compared with the running original.
   unknown).
 - **Class 7** cells are solid and harmful (`0x914A` sets the hit code `0x28` at object `+0x38`); damage is not implemented,
   they are plain solids for now. (An earlier note called them teleporters: wrong.)
+
+## Enemy behaviour and contact (2026-12-21)
+
+Read from disassembly; none of it compared with the running original yet.
+
+**Enemy type 13** (code `0x3CD46`, behaviour `0x3DEA0`; a small dragon, VERIFIED visually):
+- hit points = spawn record word + 1; with 3 it walks at 1.5 px/frame, otherwise 0.5 (`0x3CDEC`/`0x3CDFC`);
+- walks towards where the player is at start; turns at walls, and by itself after 300 and then 50 frames, alternating
+  (`0x3CE18`); walks off ledges; falls with gravity `0x4000`, capped at 24 px/frame (`0x3E6AE`);
+- every 300 frames (then 500) it also attacks with a short-range object (`0x3CF6E` -> `0x3D02A`): **not implemented**;
+- art faces left; `+0x16` set means facing right (mirrored).
+
+**Contact** (`0x1B76`..`0x1D58`): boxes come from the table at `0x30BF4`, indexed by frame id (4 words: x, width, y,
+height; mirrored with the sprite). The relative velocity decides which face was entered. Result codes go to `+0x38` of
+both objects: `0x20`/`0x24` sides, `0x28` enemy above, `0x2C` player lands on the enemy (only while in movement state 3,
+falling; otherwise the player just gets `0x28`).
+- Player (`0xB610`): sides and `0x28` hurt; `0x2C` bounces (vy -4 px/frame, x velocity x1.5, `0xB6A8`) without damage.
+- Hurt (`0xB6F6`): hit points `0xFC40`, maximum per helmet in a table at `0xBDB6` (2 without helmet); then 11 blinks of
+  6 frames of invulnerability (`0xBC40`).
+- Player projectiles give enemies code `0x1C` (`0x1D76`): not implemented (no weapons yet).
+- Unknown: the role of `0xFA6E`/`0xFA6A` in contacts; enemy culling when more than 10 are active (`0x3E8BA`).

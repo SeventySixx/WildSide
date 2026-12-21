@@ -3,6 +3,7 @@
 #include <algorithm>
 
 #include "data/sprites.hpp"
+#include "sim/enemies.hpp"
 
 
 namespace ws {
@@ -394,14 +395,17 @@ void respawn(World& w, const Level& level) {
 void level_world_init(World& w, const Level& level) {
     w = World{};
     respawn(w, level);
+    enemies_init(w, level);
     follow_camera(w, level);
 }
 
 void level_world_step(World& w, Input in, Level& level) {
+    const Fixed prev_x = w.x, prev_y = w.y;
     control(w, in, level);
     move_horizontally(w, level);
     move_vertically(w, level);
     if (w.y.to_int() > level.height * kBlockSize + 4 * kBlockSize) respawn(w, level);
+    enemies_step(w, level, prev_x, prev_y);
     check_goal(w, level);
     check_exit(w, level);
     animate(w, in);

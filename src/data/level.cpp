@@ -13,8 +13,8 @@ constexpr unsigned kMaxTiles = 2048;
 
 enum ChunkBit : unsigned {
     kInfo = 1, kPalt = 2, kTile = 4, kBlck = 8, kMapb = 16, kColl = 32, kSpwn = 64, kRequired = 127,
-    kPhys = 128,  // optional, as are the three below
-    kTrig = 256, kNext = 512, kExit = 1024,
+    kPhys = 128,  // optional, as are the four below
+    kTrig = 256, kNext = 512, kExit = 1024, kEnmy = 2048,
 };
 
 // Parses one known chunk. INFO must precede MAPB and COLL.
@@ -81,7 +81,7 @@ bool parse_chunk(unsigned bit, Reader r, Level& out) {
             out.spawns.resize(n);
             for (Spawn& s : out.spawns) {
                 s.kind = r.u8();
-                r.u8();
+                s.extra_hits = r.u8();
                 s.x = r.i16();
                 s.y = r.i16();
             }
@@ -144,14 +144,47 @@ bool parse_chunk(unsigned bit, Reader r, Level& out) {
             }
             return true;
         }
+        case kEnmy: {
+            if (!r.has(10)) return false;
+            out.health = r.u16();
+            out.invulnerable_ticks = r.u16();
+            out.stomp_speed = static_cast<int32_t>(r.u32());
+            const unsigned n = r.u16();
+            if (out.health < 1 || out.health > 99 || out.stomp_speed < 0 || out.stomp_speed > (32 << 16) || n > 64 ||
+                r.left != size_t{n} * 30)
+                return false;
+            out.enemy_kinds.resize(n);
+            for (EnemyKind& k : out.enemy_kinds) {
+                k.kind = r.u8();
+                k.variant = r.u8();
+                k.speed = static_cast<int32_t>(r.u32());
+                k.fast_speed = static_cast<int32_t>(r.u32());
+                k.half = r.u16();
+                k.height = r.u16();
+                k.box_x = r.i16();
+                k.box_y = r.i16();
+                k.box_w = r.i16();
+                k.box_h = r.i16();
+                k.turn_first = r.u16();
+                k.turn_second = r.u16();
+                k.hurt_ticks = r.u16();
+                k.die_ticks = r.u16();
+                const auto speed_ok = [](int32_t v) { return v >= 0 && v <= (16 << 16); };
+                if (!speed_ok(k.speed) || !speed_ok(k.fast_speed) || k.half < 1 || k.half > 64 || k.height < 1 ||
+                    k.height > 128 || k.box_w < 1 || k.box_h < 1 || k.turn_first < 1 || k.turn_second < 1 ||
+                    k.hurt_ticks < 1 || k.die_ticks < 1)
+                    return false;
+            }
+            return true;
+        }
         default:
             return false;
     }
 }
 
 unsigned chunk_bit(const uint8_t* id) {
-    static constexpr const char* kIds[] = {"INFO", "PALT", "TILE", "BLCK", "MAPB", "COLL", "SPWN", "PHYS", "TRIG", "NEXT", "EXIT"};
-    for (unsigned i = 0; i < 11; ++i)
+    static constexpr const char* kIds[] = {"INFO", "PALT", "TILE", "BLCK", "MAPB", "COLL", "SPWN", "PHYS", "TRIG", "NEXT", "EXIT", "ENMY"};
+    for (unsigned i = 0; i < 12; ++i)
         if (std::memcmp(id, kIds[i], 4) == 0) return 1u << i;
     return 0;
 }

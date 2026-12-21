@@ -129,3 +129,5 @@ Headless: set `SDL_VIDEODRIVER=dummy`, add `--replay --frames N --dump out.ppm`.
 
 `tools/ghidra_scripts/Range.java <from> <to>` disassembles a whole range, forcing code Ghidra's analysis never reached.
 Pipe long listings to `scratch/` and read them in pieces.
+- `Grep.java` through `ghidra_run.ps1`: a pattern with `[..]` character classes reaches the script mangled
+  (`NumberFormatException`, the second argument takes its place). Use `.` instead, or search a saved listing in `scratch/`.

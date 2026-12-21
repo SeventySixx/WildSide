@@ -49,7 +49,22 @@ struct Exit {
 
 struct Spawn {
     uint8_t kind = 0;
+    uint8_t extra_hits = 0;  // hits needed beyond the first
     int16_t x = 0, y = 0;
+};
+
+// How one kind of enemy behaves in this level. Spawns of kinds not listed stay inert.
+struct EnemyKind {
+    uint8_t kind = 0;
+    uint8_t variant = 0;                    // colour variant: picks the sprite file
+    int32_t speed = 1 << 15;                // 16.16 pixels per frame
+    int32_t fast_speed = 3 << 15;           // tougher individuals (3 hits)
+    uint16_t half = 8, height = 16;         // body against the terrain
+    int16_t box_x = -8, box_y = -16;        // contact box from the position (bottom centre)
+    int16_t box_w = 16, box_h = 16;
+    uint16_t turn_first = 240, turn_second = 60;  // frames before turning round, alternating
+    uint16_t hurt_ticks = 30;               // standstill after a hit that did not kill
+    uint16_t die_ticks = 60;
 };
 
 // Player movement parameters. Speeds and accelerations are 16.16 pixels per frame (per frame). The
@@ -97,6 +112,10 @@ struct Level {
     Physics physics;
     std::vector<Trigger> triggers;  // sorted by cell
     std::vector<Exit> exits;
+    std::vector<EnemyKind> enemy_kinds;
+    int health = 2;               // hits the player takes before dying
+    int invulnerable_ticks = 60;  // after being hurt
+    int32_t stomp_speed = 4 << 16;  // upward speed after landing on an enemy
     uint16_t used_block = 0;        // what a spent prize looks like
     int next_level = -1;            // level entered at the goal; -1 = no goal
 

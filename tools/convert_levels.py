@@ -14,7 +14,7 @@ sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 from extract_levels import (LEVEL_COUNT, block_map, load_vram, map_words, palettes, parse_header,  # noqa: E402
                             u16, u32)
 from extract_sprites import load_streamed_frames, set_palette  # noqa: E402
-from md_entities import enemies  # noqa: E402
+from md_entities import enemies, enemy_graphics, static_frame, variant_of  # noqa: E402
 
 # Original collision class -> engine shape. Classes 1 and 3 are not understood and become empty; 7 is
 # treated as solid, 2 as hidden.
@@ -62,6 +62,56 @@ def player_sprites(rom):
     data += struct.pack("<H", len(ids))
     for fid in ids:
         f = by_record[ptrs[fid // 4]]
+        data += struct.pack("<hhHH", -f["x_off"], f["y_off"] - f["height"], f["w"], f["h"]) + bytes(f["img"])
+    for a in actions:
+        data += struct.pack(f"<{len(a) + 1}H", len(a), *[ids.index(fid) for fid in a])
+    return data
+
+
+def animation(rom, at):
+    """An animation stream (docs/RESEARCH.md) as one frame id per tick, up to its end or loop."""
+    ticks = []
+    while rom[at] == 1 and len(ticks) < 1024:
+        ticks += [u16(rom, at + 2)] * rom[at + 1]
+        at += 4
+    return ticks
+
+
+# Enemy types with behaviour in the engine: the walker (13). Values are read from its code (docs/RESEARCH.md).
+WALKER = 13
+
+
+def walker_animations(rom):
+    return [animation(rom, u32(rom, at)) for at in (0x3CE4A, 0x3CE36)] + [animation(rom, u32(rom, 0x3CEFE))]
+
+
+def frame_box(rom, frame_id):
+    """First contact box of a sprite frame: (x, y, width, height) from the actor position."""
+    dx, w, dy, h = struct.unpack_from(">4h", rom, 0x30BF4 + struct.unpack_from(">h", rom, 0x30BF4 + frame_id // 4 * 2)[0])
+    return dx, dy, w, h
+
+
+def enemy_kinds(rom, variant):
+    """The ENMY payload of a level whose walkers use this colour variant."""
+    walk, _, die = walker_animations(rom)
+    slow = u32(rom, 0x3CDFE)
+    turns = u32(rom, 0x3CE1A)
+    entry = struct.pack("<BBiiHHhhhhHHHH", WALKER, variant, slow, u32(rom, 0x3CDEE) + slow,
+                        u16(rom, 0x3CE14), u16(rom, 0x3CE0E), *frame_box(rom, walk[0]),
+                        turns & 0xFFFF, turns >> 16, len(animation(rom, 0x3CCE6)), len(die))
+    # player hits without helmet, invulnerability (11 blinks of 6 frames), bounce after a stomp
+    return struct.pack("<HHIH", rom[0xBDB6], 66, (1 << 32) - u32(rom, 0xB6CC), 1) + entry
+
+
+def walker_sprites(rom, variant):
+    tiles, pal = enemy_graphics(rom, WALKER, variant)
+    actions = walker_animations(rom)
+    ids = sorted({fid for a in actions for fid in a})
+    data = b"WSLS" + struct.pack("<HH", 1, 0)
+    data += bytes(c for colour in pal for c in colour[:3])
+    data += struct.pack("<H", len(ids))
+    for fid in ids:
+        f = static_frame(rom, tiles, fid)
         data += struct.pack("<hhHH", -f["x_off"], f["y_off"] - f["height"], f["w"], f["h"]) + bytes(f["img"])
     for a in actions:
         data += struct.pack(f"<{len(a) + 1}H", len(a), *[ids.index(fid) for fid in a])
@@ -152,7 +202,7 @@ def convert(rom, level):
         raise ValueError(f"{len(tiles)} tiles do not fit the format")
 
     colours = palettes(rom, h)
-    _, spawns = enemies(rom, h)
+    slots, spawns = enemies(rom, h)
     n = len(words)
     start = [v - 0x10000 if v > 0x7FFF else v for v in h["start"] + h["flag"]]
     data = b"WSLV" + struct.pack("<HH", 1, 0)
@@ -163,7 +213,10 @@ def convert(rom, level):
     data += chunk(b"MAPB", struct.pack(f"<{n}H", *level_map))
     data += chunk(b"COLL", bytes(SHAPES[(w >> 12) & 7] for w in words))
     data += chunk(b"SPWN", struct.pack("<H", len(spawns))
-                  + b"".join(struct.pack("<BBhh", s["type"], 0, s["x"], s["y"]) for s in spawns))
+                  + b"".join(struct.pack("<BBhh", s["type"], s["word"] & 0xFF if s["type"] == WALKER else 0, s["x"], s["y"])
+                             for s in spawns))
+    if any(s["type"] == WALKER for s in spawns):
+        data += chunk(b"ENMY", enemy_kinds(rom, variant_of(rom, slots, WALKER)))
     data += chunk(b"PHYS", physics(rom))
     data += chunk(b"TRIG", struct.pack("<HH", used_block, len(triggers)) + b"".join(triggers))
     # Some levels have no flag (its position is outside the map): they are left through teleporters.
@@ -186,6 +239,9 @@ def main():
     os.makedirs(a.out, exist_ok=True)
     with open(os.path.join(a.out, "player.wss"), "wb") as f:
         f.write(player_sprites(rom))
+    for variant in range(3):
+        with open(os.path.join(a.out, f"enemy_{WALKER:02x}_{variant:x}.wss"), "wb") as f:
+            f.write(walker_sprites(rom, variant))
 
     done, failed, unknown = 0, 0, 0
     for level in a.level or range(LEVEL_COUNT):

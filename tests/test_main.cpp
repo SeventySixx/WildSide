@@ -440,6 +440,61 @@ void test_exit() {
     CHECK(w.finished && w.to_level == 7 && w.to_point && w.to_x == 100 && w.to_y == 16);
 }
 
+ws::Level make_arena(int enemy_x, uint8_t extra_hits) {
+    ws::Level level = make_level({"....................", "....................", "....................",
+                                  "####################"}, 40, 47);
+    ws::EnemyKind k;
+    k.kind = 5;
+    k.turn_first = 1000;
+    level.enemy_kinds.push_back(k);
+    ws::Spawn s;
+    s.kind = 5;
+    s.extra_hits = extra_hits;
+    s.x = static_cast<int16_t>(enemy_x);
+    s.y = 47;
+    level.spawns.push_back(s);
+    level.health = 2;
+    level.invulnerable_ticks = 20;
+    return level;
+}
+
+void test_enemy_walk() {
+    ws::Level level = make_arena(200, 0);
+    ws::World w;
+    ws::level_world_init(w, level);
+    CHECK(w.enemies.size() == 1 && !w.enemies[0].right);  // faces the player
+    run(w, level, 0, 60);
+    CHECK(w.enemies[0].x.to_int() == 170);  // half a pixel per frame
+    CHECK(w.enemies[0].y.to_int() == 47 && !w.enemies[0].falling);
+}
+
+void test_enemy_contact() {
+    ws::Level level = make_arena(70, 0);
+    ws::World w;
+    ws::level_world_init(w, level);
+    run(w, level, 0, 40);  // it walks into the player
+    CHECK(w.health == 1 && w.hurt_timer > 0 && !w.dead);
+    run(w, level, 0, 40);
+    CHECK(w.dead);
+}
+
+void test_enemy_stomp() {
+    ws::Level level = make_arena(40, 0);
+    ws::World w;
+    ws::level_world_init(w, level);
+    w.y = ws::Fixed::from_int(4);  // above it
+    bool bounced = false;
+    for (int i = 0; i < 30 && !bounced; ++i) {
+        run(w, level, 0, 1);
+        bounced = w.vy < ws::Fixed{};
+    }
+    CHECK(bounced);
+    CHECK(w.health == 2);
+    CHECK(w.enemies[0].state == ws::Enemy::State::kDying);
+    run(w, level, 0, level.enemy_kinds[0].die_ticks);
+    CHECK(w.enemies[0].state == ws::Enemy::State::kGone);
+}
+
 }  // namespace
 
 int main() {
@@ -453,6 +508,9 @@ int main() {
     test_sprites();
     test_blocks();
     test_exit();
+    test_enemy_walk();
+    test_enemy_contact();
+    test_enemy_stomp();
     if (g_failures) {
         std::printf("%d check(s) FAILED\n", g_failures);
         return 1;

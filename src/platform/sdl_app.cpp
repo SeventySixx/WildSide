@@ -88,17 +88,30 @@ std::string level_file(const std::string& folder, int number) {
     return folder + name;
 }
 
-// The player's sprites sit next to the level file. They are optional.
-bool read_sprites(const std::string& level_path, SpriteSet& sprites) {
-    const std::string path = folder_of(level_path) + "player.wss";
+// A sprite file sitting next to the level file. They are optional.
+bool read_sprites(const std::string& level_path, const std::string& name, SpriteSet& sprites, int actions) {
+    const std::string path = folder_of(level_path) + name;
     size_t size = 0;
     void* bytes = SDL_LoadFile(path.c_str(), &size);
     if (!bytes) return false;
     std::string error;
-    const bool ok = load_sprites(static_cast<const uint8_t*>(bytes), size, sprites, error);
+    const bool ok = load_sprites(static_cast<const uint8_t*>(bytes), size, sprites, error, actions);
     SDL_free(bytes);
     if (!ok) std::fprintf(stderr, "Ignoring %s: %s\n", path.c_str(), error.c_str());
     return ok;
+}
+
+// The graphics of the level's enemy kinds; `sets` owns them.
+EnemyArt read_enemy_art(const std::string& level_path, const Level& level, std::vector<SpriteSet>& sets) {
+    sets.assign(level.enemy_kinds.size(), SpriteSet{});
+    EnemyArt art(level.enemy_kinds.size(), nullptr);
+    for (size_t i = 0; i < sets.size(); ++i) {
+        char name[32];
+        std::snprintf(name, sizeof name, "enemy_%02x_%x.wss", static_cast<unsigned>(level.enemy_kinds[i].kind),
+                      static_cast<unsigned>(level.enemy_kinds[i].variant));
+        if (read_sprites(level_path, name, sets[i], kEnemyActions)) art[i] = &sets[i];
+    }
+    return art;
 }
 
 }  // namespace
@@ -118,8 +131,11 @@ int run_app(const AppOptions& opts) {
         return 1;
     }
     SpriteSet sprite_set;
-    const SpriteSet* sprites = playing_level && read_sprites(opts.level_path, sprite_set) ? &sprite_set : nullptr;
-    Palette palette = playing_level ? level_palette(level, sprites) : assets.palette;
+    const SpriteSet* sprites = playing_level && read_sprites(opts.level_path, "player.wss", sprite_set, kActions) ? &sprite_set : nullptr;
+    std::vector<SpriteSet> enemy_sets;
+    EnemyArt enemy_art;
+    if (playing_level) enemy_art = read_enemy_art(opts.level_path, level, enemy_sets);
+    Palette palette = playing_level ? level_palette(level, sprites, enemy_art) : assets.palette;
     std::string level_path = opts.level_path;
     World world;
     if (playing_level) {
@@ -180,7 +196,16 @@ int run_app(const AppOptions& opts) {
             }
             if (playing_level) {
                 level_world_step(world, in, level);
-                if (world.finished) {
+                if (world.dead) {
+                    // No lives yet: the level starts over.
+                    Level loaded;
+                    if (read_level(level_path, loaded)) {
+                        loaded.start_x = level.start_x;
+                        loaded.start_y = level.start_y;
+                        level = std::move(loaded);
+                    }
+                    level_world_init(world, level);
+                } else if (world.finished) {
                     // On to the destination; if its file is missing, this level starts over.
                     const std::string next = level_file(folder_of(level_path), world.to_level);
                     Level loaded;
@@ -194,7 +219,8 @@ int run_app(const AppOptions& opts) {
                         loaded = level;
                     }
                     level = std::move(loaded);
-                    palette = level_palette(level, sprites);
+                    enemy_art = read_enemy_art(level_path, level, enemy_sets);
+                    palette = level_palette(level, sprites, enemy_art);
                     level_world_init(world, level);
                 }
             } else {
@@ -205,7 +231,7 @@ int run_app(const AppOptions& opts) {
         }
 
         if (playing_level) {
-            render_level(fb, level, world, sprites);
+            render_level(fb, level, world, sprites, enemy_art);
         } else {
             render_scene(fb, assets, world);
         }
