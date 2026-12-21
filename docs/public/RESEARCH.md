@@ -689,3 +689,36 @@ Velocities are 16.16 longs; the code writes only the high word, so "5" means 5 p
   facing in `0xFABE`, pose animation `0x8B36` (10 ticks, frame `0x360`), sound `0x3B`. C alone sets `0xFAB8 = 1`. `0xE790` counts
   `0xFAB8` up to 3: the effect itself is not read yet.
 - Not read yet: helmets 1, 2, 6, 7, 9 (movement-code abilities) and the effect of `0xFAB8`.
+
+### Helmets 4 (effect), 1, 2, 6, 7, 9: what the movement code does (2026-12-22)
+Read from the disassembly, nothing run. What a helmet "is" is named only by behaviour; which game name belongs to which number
+is UNVERIFIED. The helmet number is the word at `0xFC46`; compares against it are spread over the movement code (count of
+`cmpi.w #n,(0xFC46)` sites in the ROM: helmet 1 13, 2 2, 3 8, 4 9, 5 21, 6 4, 7 1 (enemy side), 8 6, 9 17), so each helmet is
+a set of small branches, not one routine.
+- **Helmet 4 effect** (`0xE49A` and following, state word `0xFAB8`, facing `0xFABE`): C alone sets `0xFAB8 = 1`; A+C needs 2 hit
+  points and sets bit 15 as well. Each frame `0xFAB8` counts up (`0xE79C`); from the 3rd step on, one more block of a horizontal
+  row in front of the player is processed per frame by `0xE446`: a cell whose type bits are `0x2000` is removed (the cell is
+  rewritten and the tile redrawn). So it digs a row of type-2 blocks. Bit 15 (A+C): creates object `0xEADE` (three stacked
+  sprites drawn in front of the player at 16 or 24 px) and subtracts 2 from the hit points `0xFC42`. UNVERIFIED: which block
+  type 2 is in our `BlockKind` (prize and breakable boxes are the candidates).
+- **Helmet 1** (walk code at `0x9A20`, taken only while `0xFA65` is clear): different ground speed rules: acceleration `0x2000`
+  per frame up to `0x20000` (2 px/frame), or `0x4000` up to `0x40000` (4 px/frame) when the direction flag `0xF814` is held;
+  above 2 px/frame without it, it slows by `0x2000` back to 2. UNVERIFIED which input `0xF814` is. Jump start (`0xAD00`):
+  when `0xFA6A` is set it probes the cell 33 px above (`0xB43A`); else sets `0xFA69`. `0xFA6A` is read in six places: probably a
+  ceiling or wall state (UNVERIFIED).
+- **Helmet 2** (`0xACBA`, `0xB18A`): the jump start sets `0xFA68`. While it is set the player sprite is picked by a rotation
+  counter (`0xFA76`, frames from `0x398` in steps of 4, wrapped at `0x300 >> 8` entries): a spinning jump (`0xB2A4..0xB2D8`).
+  Enemy code reads the same flag (`0x35986`, and type 24's push, see "To verify later"). So `0xFA68` is "spinning".
+- **Helmet 6**: (a) landing check `0xAF7A`: when falling at 4.5 px/frame or more (`D6 >= 0x48000`) or `0xFA6B` is set, it probes
+  the block below (`0xBBE2`) and, for block types 0..5, calls one of five handlers (`0xAFF0`, `0xDEFA`, `0xDEF6`, `0xDF02`; two
+  types do nothing); then the player bounces with vy = -0x8000. A ground-pound that breaks blocks (UNVERIFIED which). Sound `0x4C`
+  at `0xA96E`. (b) C near a wall (`0x7678`): probes the column `FA78+1` px ahead with `0x922C` (type `0x6000` = solid, `0x7000`
+  = harmful, sets `0x28`); if solid, `0xA276` starts a state with `0xFA62` set, vy = -0.25 px/frame and `0xFA56 = 4`: climbing a
+  wall (UNVERIFIED).
+- **Helmet 9**: no crawling and a short body: `0x922C` probes only 15 px instead of 31 for helmets 5 and 9 (and for state
+  `0xFA56 = 1`). In the air (`0xA9E8`) it plays sound `0x22` and, if not rising, sets vy = 0, `0xFA66` and animation `0x8B6A`;
+  `0xA5EA` then runs a state where `0xFA98` grows by `0x800` per frame: a glide or flutter (UNVERIFIED).
+- **Helmet 7**: no player-side branch at all. Its only test is in the code of enemy type 17 (`0x3D8A8`): if the player's frame id
+  is `0x228` or lower the enemy takes contact code `0x2C` (as if hit). The "fast run" animation table `0x9688` belongs to it
+  (MISTAKES.md). Type 17 also tests helmets 3 and 8 at `0x3D6E4`, `0x3D76C`, `0x3D77C`, `0x3D7C2`: it reacts to helmets.
+- Helmets 5 and 9 are short: their player frames and boxes differ (UNVERIFIED sizes).
