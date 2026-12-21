@@ -34,7 +34,9 @@ enum ThrowStage : uint8_t { kPatrol, kTurningHead, kThrowing, kFlinching, kTrans
 
 void walk(Enemy& e, const Level& level, const EnemyKind& k) {
     const bool fleeing = k.style == EnemyStyle::kThrower && e.stage == kFleeing;
+    const bool rushing = k.style == EnemyStyle::kCharger && e.stage == 1;
     const int32_t speed = fleeing ? k.param[kThrowFleeSpeed]
+                          : rushing ? k.param[static_cast<size_t>(kChargeSpeed) + e.pace]
                           : e.stopped ? 0
                           : e.pace == 2 ? k.fastest_speed : e.pace == 1 ? k.fast_speed : k.speed;
     const Fixed next = e.x + Fixed::from_raw(e.right ? speed : -speed);
@@ -221,7 +223,18 @@ void set_stage(Enemy& e, ThrowStage stage, uint16_t timer, EnemyAction pose) {
 }
 
 void hit(Enemy& e, const EnemyKind& k) {
-    if (k.style == EnemyStyle::kBouncer) {
+    if (k.style == EnemyStyle::kCharger) {
+        if (e.stage == 1) return;  // rushing: the stomp bounces off
+        if (--e.hits > 0) {
+            e.state = Enemy::State::kStunned;
+            e.timer = k.hurt_ticks;
+            e.attack_timer = static_cast<uint16_t>(k.param[kChargeCooldown]);
+            e.pose = static_cast<uint8_t>(EnemyAction::kHurt);
+            e.pose_age = 0;
+        } else {
+            die(e, k);
+        }
+    } else if (k.style == EnemyStyle::kBouncer) {
         die(e, k);
     } else if (k.style == EnemyStyle::kTurret) {
         if (--e.hits == 0) {
@@ -718,6 +731,29 @@ void enemies_step(World& w, const Level& level, Fixed prev_x, Fixed prev_y) {
             case Enemy::State::kWalking:
                 if (k.style == EnemyStyle::kBouncer) {
                     bounce(e, level, k);
+                    break;
+                }
+                if (k.style == EnemyStyle::kCharger) {
+                    const int dx = w.x.to_int() - e.x.to_int();
+                    if (e.stage == 0) {
+                        if (e.attack_timer != 0) {
+                            --e.attack_timer;
+                        } else if (dx >= -k.param[kChargeNear] && dx <= k.param[kChargeNear]) {
+                            e.right = dx > 0;
+                            e.stage = 1;
+                        }
+                    } else if (dx > k.param[kChargeKeep] || dx < -k.param[kChargeKeep]) {
+                        e.stage = 0;
+                        e.attack_timer = static_cast<uint16_t>(k.param[kChargeCooldown]);
+                    }
+                    const bool was_right = e.right;
+                    walk(e, level, k);
+                    if (e.stage == 1 && e.right != was_right) {  // a wall ends the rush
+                        e.stage = 0;
+                        e.attack_timer = static_cast<uint16_t>(k.param[kChargeCooldown]);
+                    }
+                    set_pose(e, e.stage == 1 ? (e.pace == 2 ? EnemyAction::kHeadFast : EnemyAction::kAttack)
+                                             : e.pace == 0 ? EnemyAction::kWalk : EnemyAction::kWalkFast);
                     break;
                 }
                 if (k.style == EnemyStyle::kTurret) {

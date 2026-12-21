@@ -66,6 +66,7 @@ enum class EnemyStyle : uint8_t {
     kNest = 4,     // drips from the ceiling; the puddle hatches creatures that crawl along any surface
     kTurret = 5,   // comes out of hiding, takes aim, shoots and hides again
     kBouncer = 6,  // a ball: rolls sideways, falls and bounces for ever; any hit destroys it
+    kCharger = 7,  // patrols; rushes at a player who comes near, and cannot be hurt while rushing
 };
 inline constexpr int kEnemyParams = 20;
 // Meaning of EnemyKind::param for a hopper (distances in pixels, speeds 16.16, times in frames).
@@ -119,6 +120,14 @@ enum TurretParam {
     kTurretHidden,
     kTurretPeek,  // shown facing the other way, without shooting
     kTurretShotPose,
+};
+
+// Meaning of EnemyKind::param for a charger. Speeds are for pace 0, 1 and 2.
+enum ChargerParam {
+    kChargeSpeed,  // three values
+    kChargeNear = 3,  // starts when the player is this near sideways
+    kChargeKeep,      // stops when the player gets further than this
+    kChargeCooldown,  // frames before the next rush, after a rush or a hit
 };
 
 // How one kind of enemy behaves in this level. Spawns of kinds not listed stay inert.

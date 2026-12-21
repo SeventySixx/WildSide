@@ -780,6 +780,45 @@ void test_enemy_bouncer() {
     CHECK(w.enemies[0].x.to_int() > 100);
 }
 
+void test_enemy_charger() {
+    ws::Level level = make_level({"....................", "....................", "....................",
+                                  "####################"}, 40, 47);
+    ws::EnemyKind k;
+    k.kind = 5;
+    k.style = ws::EnemyStyle::kCharger;
+    k.speed = 1 << 14;
+    k.fast_speed = 1 << 15;
+    k.fastest_speed = 1 << 16;
+    k.half = 6;
+    k.height = 16;
+    k.box_x = -6;
+    k.box_y = -16;
+    k.box_w = 12;
+    k.box_h = 16;
+    k.hurt_ticks = 5;
+    k.die_ticks = 3;
+    k.param[ws::kChargeSpeed] = 3 << 16;
+    k.param[ws::kChargeNear] = 40;
+    k.param[ws::kChargeKeep] = 60;
+    k.param[ws::kChargeCooldown] = 20;
+    level.enemy_kinds.push_back(k);
+    ws::Spawn s;
+    s.kind = 5;
+    s.x = 200;
+    s.y = 47;
+    level.spawns.push_back(s);
+    level.health = 9;
+    ws::World w;
+    ws::level_world_init(w, level);
+    run(w, level, 0, 10);
+    CHECK(w.enemies[0].stage == 0);  // the player is far away
+    w.x = ws::Fixed::from_int(180);
+    run(w, level, 0, 1);
+    CHECK(w.enemies[0].stage == 1 && !w.enemies[0].right);
+    run(w, level, 0, 30);
+    CHECK(w.health < 9);
+}
+
 }  // namespace
 
 int main() {
@@ -804,6 +843,7 @@ int main() {
     test_enemy_nest();
     test_enemy_turret();
     test_enemy_bouncer();
+    test_enemy_charger();
     if (g_failures) {
         std::printf("%d check(s) FAILED\n", g_failures);
         return 1;

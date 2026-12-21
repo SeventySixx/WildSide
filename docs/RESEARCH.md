@@ -572,3 +572,11 @@ The debris thrown by the projectile and on death (harmless in the original) is n
 **Not done, found while reading:** type 24 (`0x35898`) is a moving platform that carries the player along a path
 (needs player-riding physics, so an architecture decision first); type 12 (`0x34664`) is driven by script and path tables
 (dives at the player when below it) and needs a careful table decode.
+
+**Enemy type 4** (code `0x3C6DC`, walker shared with the dragon, `0x3E392`), a charger, read from disassembly:
+- patrols like the dragon (turns every 300 / 50 frames, and at walls; falls off ledges) at 0.5, 1.5 or 2.5 px/frame
+  (spawn word 0, 1, 2+); hit points = word + 1;
+- when the player is within 96 px sideways it turns to them and rushes at 3 px/frame (4 for word 2+); the rush ends
+  when the player is further than 112 px or at a wall, followed by 120 frames without rushing;
+- while rushing it cannot be hurt (a stomp only bounces the player); a hit staggers it 20 frames and resets the pause.
+Not reproduced: knocked away by a helmeted player's side hit.

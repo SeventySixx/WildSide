@@ -79,8 +79,8 @@ def animation(rom, at):
 
 # Enemy types with behaviour in the engine: the dragon (13) and the two-piece walkers (10 bites, 11 spits).
 # Values are read from their code (docs/RESEARCH.md).
-DRAGON, BITER, SPITTER, HOPPER, FLYER, THROWER, NEST, TURRET, BALL = 13, 10, 11, 28, 14, 3, 22, 5, 6
-ENEMIES = (BITER, SPITTER, DRAGON, HOPPER, FLYER, THROWER, NEST, TURRET, BALL)
+DRAGON, BITER, SPITTER, HOPPER, FLYER, THROWER, NEST, TURRET, BALL, CHARGER = 13, 10, 11, 28, 14, 3, 22, 5, 6, 4
+ENEMIES = (BITER, SPITTER, DRAGON, HOPPER, FLYER, THROWER, NEST, TURRET, BALL, CHARGER)
 PARAMS = 20  # style specific values per ENMY entry
 
 
@@ -90,6 +90,10 @@ def params(*values):
 
 def animations(rom, kind):
     """One frame list per ws::EnemyAction."""
+    if kind == CHARGER:  # walk, walk (pace 1, 2), die, rush, effect, head, rush (pace 2), hurt
+        walk, quick, rush, quick_rush, die, hurt = (animation(rom, at) for at in
+                                                    (0x3C632, 0x3C64C, 0x3C666, 0x3C680, 0x3C69A, 0x3C6D0))
+        return [walk, quick, die, rush, walk, walk, quick_rush, hurt]
     if kind == BALL:
         roll, die = animation(rom, 0x36174), animation(rom, 0x36182)
         return [roll, roll, die, roll, roll, roll, roll, roll]
@@ -139,6 +143,8 @@ def enemy_hits_and_pace(kind, word):
     hits = min(hits, 64)
     if kind == FLYER:
         return 1, min(word, 2)
+    if kind == CHARGER:
+        return min(word + 1, 64), min(word, 2)
     if kind == BALL:
         return 1, 0
     if kind == TURRET:
@@ -240,6 +246,22 @@ def ball_kind(rom, variant):
     return entry + params()
 
 
+def charger_kind(rom, variant):
+    sets = animations(rom, CHARGER)
+    s0 = u32(rom, 0x3C76E)
+    speeds = [s0, s0 + u32(rom, 0x3C758), s0 + u32(rom, 0x3C758) + u32(rom, 0x3C748)]
+    rush = u16(rom, 0x3C768)
+    turns = u32(rom, 0x3C78A)
+    entry = struct.pack("<BBiiHHhhhhHHHH", CHARGER, variant, speeds[0], speeds[1], u16(rom, 0x3C784),
+                        u16(rom, 0x3C77E), *frame_box(rom, 0x61C), turns & 0xFFFF, turns >> 16,
+                        len(animation(rom, 0x3C6D0)), len(sets[2]))
+    entry += struct.pack("<HHHhhhhh", 0, 0, 0, 0, 0, 0, 0, 0)
+    entry += struct.pack("<BBiiih", 0, 7, speeds[2], u32(rom, 0x3C24C), u32(rom, 0x3C252), 0)
+    entry += struct.pack("<HHHihhhhhh", 0, 0, 0, 0, 0, 0, 0, 0, 0, 0)
+    # rushes at 3, 3 and 4 px/frame; starts within 96 px, ends beyond 112; 120 frames between rushes
+    return entry + params(rush << 16, rush << 16, (rush + 1) << 16, 0x60, 0x70, 0x78)
+
+
 def enemy_kind(rom, kind, variant):
     """One ENMY entry."""
     if kind == HOPPER:
@@ -254,6 +276,8 @@ def enemy_kind(rom, kind, variant):
         return turret_kind(rom, variant)
     if kind == BALL:
         return ball_kind(rom, variant)
+    if kind == CHARGER:
+        return charger_kind(rom, variant)
     sets = animations(rom, kind)
     none = (0, 0, 0, 0)
     if kind == DRAGON:
