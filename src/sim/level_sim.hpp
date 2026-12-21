@@ -8,6 +8,8 @@
 
 namespace ws {
 
+inline constexpr int kExitFrames = 90;  // time on an exit before it is taken
+
 // Places the player at the level start.
 void level_world_init(World& w, const Level& level);
 // Hitting blocks changes `level`: play on a copy if the original is needed again.

@@ -478,5 +478,11 @@ VERIFIED by reading the code, not compared with the running original.
 - Hidden cells are revealed while moving up into them (`0xDFB0`). The exact trigger rows are not reproduced.
 - Level order: byte list `[0x4033E]` maps position to header; the converter's file numbers are positions. Finishing a level adds
   1 (`0xD806`), except at position `0x33` (special sequence, not studied).
-- 48 of 106 levels have no flag (header position outside the map): they are left through teleporters (cells of class 7,
-  destination list at `0xFFFFF8E0`, lookup at `0xBC80`), not reimplemented.
+- 48 of 106 levels have no flag (header position outside the map): they are left through exit blocks.
+- **Exit blocks** are object type 4 (two cells, type-4 special words). Standing on one for 90 ground frames (`0xB43A`,
+  counter `0xFA70`) leads away (`0xBC80`). Fields: destination header id (high byte of the first), arrival row (low byte) and
+  column (second); packing confirmed in the unpacker (`0x1342E`). Data check: all 334 cells lead to an arrival inside the
+  destination map, and 103 of 106 levels are reachable from the first (not `0x38`, `0x47`, `0x69`; how those are entered is
+  unknown).
+- **Class 7** cells are solid and harmful (`0x914A` sets the hit code `0x28` at object `+0x38`); damage is not implemented,
+  they are plain solids for now. (An earlier note called them teleporters: wrong.)

@@ -8,7 +8,7 @@ file  = "WSLV" u16 version (= 1) u16 reserved (= 0) chunk*
 chunk = 4 char id, u32 payload size, payload
 ```
 
-Unknown chunk ids are skipped. Every chunk below appears once and is required, except `PHYS`, `TRIG` and `NEXT`.
+Unknown chunk ids are skipped. Every chunk below appears once and is required, except `PHYS`, `TRIG`, `NEXT` and `EXIT`.
 
 | Id | Payload |
 |---|---|
@@ -22,6 +22,7 @@ Unknown chunk ids are skipped. Every chunk below appears once and is required, e
 | `PHYS` | optional, 24 x u32: walk max, walk accel, walk decel, turn decel rightwards, turn decel, run max, run accel, air accel, air max, air friction, air overspeed decel, gravity, gravity while rising with jump held, max fall, jump unit (all 16.16 per frame; take-off speed = unit x (256 + |vx| x 16)), half width, height (pixels), then crouch half width, crouch height, crawl max, crawl accel, crawl overspeed decel, crawl friction, crawl turn decel. Without it the engine uses its own defaults |
 | `TRIG` | optional: u16 used block, u16 count; count x 12 bytes: u32 cell (map index, strictly increasing), u8 kind (0 plain, 1 breakable, 2 prize, 3 rubber), u8 0, u16 revealed block, u16 block left when broken, u8 its collision shape, u8 0. A hidden cell (shape 4) shows the revealed block once hit from below |
 | `NEXT` | optional: u16 number of the next level (file `level_%02x.wsl` in the same folder). Without it there is no goal |
+| `EXIT` | optional: u16 count; count x 10 bytes: u32 cell (map index), u16 destination level, i16 x, i16 y (arrival, pixels). Standing on such a solid cell for 90 frames leaves the level |
 
 **Cell:** bits 0-10 tile index, bit 11 horizontal flip, bit 12 vertical flip, bits 13-14 palette line, bit 15 priority (drawn
 in front of actors). A pixel's colour is `line * 16 + value`.

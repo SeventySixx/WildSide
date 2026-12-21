@@ -79,12 +79,37 @@ def behaviour(word):
     return 0
 
 
+def level_order(rom):
+    """Header ids in playing order: a file number is a position in this list."""
+    at, order = u32(rom, 0x4033E), []
+    while rom[at] != 0xFF:
+        order.append(rom[at])
+        at += 1
+    return order
+
+
+def exits(rom, objects, width, height):
+    """The exit blocks (object type 4, two cells each) as EXIT records."""
+    order, out = level_order(rom), []
+    for o in objects:
+        if o["type"] != 4:
+            continue
+        where, column = o["fields"]
+        target, row = where >> 8, where & 0xFF
+        if target not in order:
+            continue
+        for x in (o["x"], o["x"] + 1):
+            if 0 <= x < width and 0 <= o["y"] < height:
+                out.append(struct.pack("<IHhh", o["y"] * width + x, order.index(target), column * 16, row * 16))
+    return out
+
+
 def convert(rom, level):
     """Returns (file bytes, number of cells whose collision class is not understood)."""
     h = parse_header(rom, level)
     blocks, _ = block_map(rom, h)
     revealed = {}
-    words, _ = map_words(rom, h, blocks, revealed)
+    words, objects = map_words(rom, h, blocks, revealed)
     attributes = u32(rom, u32(rom, 0x7B030) + 4 * h["kind"])
     vram = load_vram(rom, h)
     table = u32(rom, u32(rom, 0x7B020) + 4 * h["kind"])
@@ -143,6 +168,8 @@ def convert(rom, level):
     data += chunk(b"TRIG", struct.pack("<HH", used_block, len(triggers)) + b"".join(triggers))
     # Some levels have no flag (its position is outside the map): they are left through teleporters.
     gx, gy = start[2], start[3]
+    out = exits(rom, objects, h["width"], h["height"])
+    data += chunk(b"EXIT", struct.pack("<H", len(out)) + b"".join(out))
     if level + 1 < LEVEL_COUNT and 0 <= gx < h["width"] * 16 and 0 <= gy < h["height"] * 16:
         data += chunk(b"NEXT", struct.pack("<H", level + 1))
     return data, sum((w >> 12) & 7 in (1, 3) for w in words)

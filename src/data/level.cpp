@@ -13,8 +13,8 @@ constexpr unsigned kMaxTiles = 2048;
 
 enum ChunkBit : unsigned {
     kInfo = 1, kPalt = 2, kTile = 4, kBlck = 8, kMapb = 16, kColl = 32, kSpwn = 64, kRequired = 127,
-    kPhys = 128,  // optional, as are the two below
-    kTrig = 256, kNext = 512,
+    kPhys = 128,  // optional, as are the three below
+    kTrig = 256, kNext = 512, kExit = 1024,
 };
 
 // Parses one known chunk. INFO must precede MAPB and COLL.
@@ -131,14 +131,27 @@ bool parse_chunk(unsigned bit, Reader r, Level& out) {
             if (r.left != 2) return false;
             out.next_level = r.u16();
             return true;
+        case kExit: {
+            if (!r.has(2)) return false;
+            const unsigned n = r.u16();
+            if (r.left != size_t{n} * 10) return false;
+            out.exits.resize(n);
+            for (Exit& e : out.exits) {
+                e.cell = r.u32();
+                e.level = r.u16();
+                e.x = r.i16();
+                e.y = r.i16();
+            }
+            return true;
+        }
         default:
             return false;
     }
 }
 
 unsigned chunk_bit(const uint8_t* id) {
-    static constexpr const char* kIds[] = {"INFO", "PALT", "TILE", "BLCK", "MAPB", "COLL", "SPWN", "PHYS", "TRIG", "NEXT"};
-    for (unsigned i = 0; i < 10; ++i)
+    static constexpr const char* kIds[] = {"INFO", "PALT", "TILE", "BLCK", "MAPB", "COLL", "SPWN", "PHYS", "TRIG", "NEXT", "EXIT"};
+    for (unsigned i = 0; i < 11; ++i)
         if (std::memcmp(id, kIds[i], 4) == 0) return 1u << i;
     return 0;
 }
@@ -202,6 +215,11 @@ bool load_level(const uint8_t* bytes, size_t size, Level& out, std::string& erro
     for (const Trigger& t : out.triggers)
         if (t.cell >= out.map.size() || t.revealed >= out.blocks.size() || t.under >= out.blocks.size()) {
             error = "trigger out of range";
+            return false;
+        }
+    for (const Exit& e : out.exits)
+        if (e.cell >= out.map.size()) {
+            error = "exit out of range";
             return false;
         }
     return true;

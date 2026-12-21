@@ -23,7 +23,11 @@ struct World {
     bool facing_left = false;
     uint8_t action = 0;       // ws::Action
     uint16_t anim_phase = 0;  // 8.8 frame counter of the current walk/crawl cycle
-    bool finished = false;    // the goal has been reached
+    bool finished = false;    // the level has been left: go to `to_level`
+    uint8_t exit_timer = 0;   // frames spent standing on an exit
+    uint16_t to_level = 0;
+    bool to_point = false;    // arrive at (to_x, to_y) instead of the level's start
+    int16_t to_x = 0, to_y = 0;
     uint32_t changes = 0;     // running hash of the blocks changed in the level
     bool prev_jump = false;
     Fixed camera_x{};

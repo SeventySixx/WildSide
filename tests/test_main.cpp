@@ -420,6 +420,26 @@ void test_blocks() {
     CHECK(w.finished);
 }
 
+void test_exit() {
+    ws::Level level = make_level({"..........", "..........", "##########"}, 40, 32);
+    ws::Exit e;
+    e.cell = static_cast<uint32_t>(level.index(2, 2));
+    e.level = 7;
+    e.x = 100;
+    e.y = 16;
+    level.exits.push_back(e);
+    ws::World w;
+    ws::level_world_init(w, level);
+    run(w, level, 0, ws::kExitFrames - 5);
+    CHECK(!w.finished);
+    run(w, level, ws::kBtnJump, 1);  // leaving the block restarts the count
+    CHECK(w.exit_timer == 0);
+    run(w, level, 0, 60);
+    CHECK(!w.finished);
+    run(w, level, 0, ws::kExitFrames);
+    CHECK(w.finished && w.to_level == 7 && w.to_point && w.to_x == 100 && w.to_y == 16);
+}
+
 }  // namespace
 
 int main() {
@@ -432,6 +452,7 @@ int main() {
     test_level_play();
     test_sprites();
     test_blocks();
+    test_exit();
     if (g_failures) {
         std::printf("%d check(s) FAILED\n", g_failures);
         return 1;

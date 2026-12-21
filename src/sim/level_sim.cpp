@@ -242,7 +242,35 @@ void check_goal(World& w, const Level& level) {
     const int feet = w.y.to_int();
     const int reach = body_of(w, level.physics).half + 8;
     if (dx > -reach && dx < reach && feet > level.goal_y - kBlockSize && feet - level.physics.height < level.goal_y + kBlockSize)
+    {
         w.finished = true;
+        w.to_level = static_cast<uint16_t>(level.next_level);
+        w.to_point = false;
+    }
+}
+
+const Exit* exit_under(const World& w, const Level& level) {
+    const int half = body_of(w, level.physics).half;
+    const int x = w.x.to_int();
+    const int row = floor_block(w.y.to_int());
+    for (const int side : {x - half, x, x + half}) {
+        const int bx = floor_block(side);
+        if (level.shape_at(bx, row) != Shape::kSolid) continue;
+        for (const Exit& e : level.exits)
+            if (e.cell == level.index(bx, row)) return &e;
+    }
+    return nullptr;
+}
+
+void check_exit(World& w, const Level& level) {
+    const Exit* e = w.on_ground ? exit_under(w, level) : nullptr;
+    w.exit_timer = static_cast<uint8_t>(e != nullptr ? std::min(w.exit_timer + 1, kExitFrames) : 0);
+    if (e == nullptr || w.exit_timer < kExitFrames) return;
+    w.finished = true;
+    w.to_level = e->level;
+    w.to_point = true;
+    w.to_x = e->x;
+    w.to_y = e->y;
 }
 
 void move_horizontally(World& w, Level& level) {
@@ -375,6 +403,7 @@ void level_world_step(World& w, Input in, Level& level) {
     move_vertically(w, level);
     if (w.y.to_int() > level.height * kBlockSize + 4 * kBlockSize) respawn(w, level);
     check_goal(w, level);
+    check_exit(w, level);
     animate(w, in);
     follow_camera(w, level);
     w.rng.next();

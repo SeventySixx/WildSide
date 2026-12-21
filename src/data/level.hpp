@@ -40,6 +40,13 @@ struct Trigger {
     uint16_t under = 0;     // block left when the cell breaks
 };
 
+// Standing on this cell long enough leads to another level.
+struct Exit {
+    uint32_t cell = 0;  // map index
+    uint16_t level = 0;
+    int16_t x = 0, y = 0;  // arrival point (pixels)
+};
+
 struct Spawn {
     uint8_t kind = 0;
     int16_t x = 0, y = 0;
@@ -89,6 +96,7 @@ struct Level {
     std::vector<Spawn> spawns;
     Physics physics;
     std::vector<Trigger> triggers;  // sorted by cell
+    std::vector<Exit> exits;
     uint16_t used_block = 0;        // what a spent prize looks like
     int next_level = -1;            // level entered at the goal; -1 = no goal
 

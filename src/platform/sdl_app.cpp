@@ -181,11 +181,18 @@ int run_app(const AppOptions& opts) {
             if (playing_level) {
                 level_world_step(world, in, level);
                 if (world.finished) {
-                    // On to the next level; if its file is missing, this one starts over.
-                    const std::string next = level_file(folder_of(level_path), level.next_level);
+                    // On to the destination; if its file is missing, this level starts over.
+                    const std::string next = level_file(folder_of(level_path), world.to_level);
                     Level loaded;
-                    if (read_level(next, loaded)) level_path = next;
-                    else if (!read_level(level_path, loaded)) loaded = level;
+                    if (read_level(next, loaded)) {
+                        level_path = next;
+                        if (world.to_point) {
+                            loaded.start_x = world.to_x;
+                            loaded.start_y = world.to_y;
+                        }
+                    } else if (!read_level(level_path, loaded)) {
+                        loaded = level;
+                    }
                     level = std::move(loaded);
                     palette = level_palette(level, sprites);
                     level_world_init(world, level);
