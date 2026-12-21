@@ -11,6 +11,15 @@ constexpr int kViewWidth = 320;
 constexpr int kViewHeight = 224;
 constexpr int kNoSurface = -1;
 
+struct Body {
+    int half;
+    int height;
+};
+
+Body body_of(const World& w, const Physics& p) {
+    return w.crouching ? Body{p.crouch_half_width, p.crouch_height} : Body{p.half_width, p.height};
+}
+
 int floor_block(int px) { return px >= 0 ? px / kBlockSize : -((-px + kBlockSize - 1) / kBlockSize); }
 
 // Topmost walkable surface in column x with from <= surface <= to, or kNoSurface.
@@ -36,9 +45,9 @@ bool solid_at(const Level& level, int x, int y) {
 
 // Ground under the body: the centre follows slopes and steps; the two sides only rest on solid
 // blocks that are no higher than `support`.
-int ground_in(const Level& level, int x, int from, int to, int support) {
+int ground_in(const Level& level, int x, int half, int from, int to, int support) {
     int best = surface_in(level, x, from, to);
-    for (const int side : {x - level.physics.half_width, x + level.physics.half_width}) {
+    for (const int side : {x - half, x + half}) {
         for (int by = floor_block(support); by <= floor_block(to); ++by) {
             const int top = by * kBlockSize;
             if (top < support || top > to || !solid_at(level, side, top) || solid_at(level, side, top - 1)) continue;
@@ -54,6 +63,67 @@ int ground_in(const Level& level, int x, int from, int to, int support) {
 int step_up(const Physics& p) { return p.half_width + (std::max(p.run_max, p.air_max) >> 16) + 3; }
 
 int approach_zero(int v, int by) { return v > 0 ? std::max(0, v - by) : std::min(0, v + by); }
+
+// Is there a wall in the column x between the head and (feet - skip)?
+bool wall_at(const Level& level, int x, int feet, int height, int skip) {
+    const int top = feet - height + 1;
+    const int bottom = feet - 1 - skip;
+    for (int y = top; y < bottom; y += kBlockSize)
+        if (solid_at(level, x, y)) return true;
+    return solid_at(level, x, bottom);
+}
+
+// Room for a body of this size standing on `feet` with its centre at x?
+bool fits(const Level& level, int x, int feet, Body body) {
+    return !wall_at(level, x - body.half, feet, body.height, 0) && !wall_at(level, x, feet, body.height, 0) &&
+           !wall_at(level, x + body.half, feet, body.height, 0);
+}
+
+void place(World& w, int x) {
+    if (x != w.x.to_int()) w.x = Fixed::from_int(x);
+}
+
+// Crouching needs room at the sides; a wall on one side pushes the player away from it.
+void try_crouch(World& w, const Level& level) {
+    const Body body{level.physics.crouch_half_width, level.physics.crouch_height};
+    const int feet = w.y.to_int();
+    int x = w.x.to_int();
+    if (wall_at(level, x - body.half, feet, body.height, 0)) {
+        x = (floor_block(x - body.half) + 1) * kBlockSize + body.half;
+    } else if (wall_at(level, x + body.half, feet, body.height, 0)) {
+        x = floor_block(x + body.half) * kBlockSize - body.half - 1;
+    }
+    if (!fits(level, x, feet, body)) return;
+    place(w, x);
+    w.crouching = true;
+}
+
+// Standing needs head room. As in the original, the player may slide sideways out from under an edge.
+void try_stand(World& w, const Level& level) {
+    const Physics& p = level.physics;
+    const Body body{p.half_width, p.height};
+    const int feet = w.y.to_int();
+    int x = w.x.to_int();
+    if (!fits(level, x, feet, body)) {
+        const int head = feet - body.height + 1;
+        const int left = x - p.crouch_half_width, right = x + p.crouch_half_width;
+        if (!solid_at(level, left, head)) {
+            x = floor_block(left) * kBlockSize + kBlockSize - 1 - body.half;
+        } else if (!solid_at(level, right, head)) {
+            x = floor_block(right) * kBlockSize + body.half;
+        }
+        if (!fits(level, x, feet, body)) return;
+    }
+    place(w, x);
+    w.crouching = false;
+}
+
+int crawl_speed(const Physics& p, int v) {
+    if (v < 0) return v + p.crawl_turn_decel;
+    v = std::min(v, p.run_max);
+    if (v < p.crawl_max) return std::min(v + p.crawl_accel, p.crawl_max);
+    return std::max(v - p.crawl_overspeed_decel, p.crawl_max);
+}
 
 // Ground speed for one frame, `v` measured towards the held direction.
 int ground_speed(const Physics& p, int v, bool run, int turn) {
@@ -73,12 +143,28 @@ int air_speed(const Physics& p, int v, bool run) {
     return v > p.air_max ? v - p.air_overspeed_decel : p.air_max;
 }
 
-void control(World& w, Input in, const Physics& p) {
+void control(World& w, Input in, const Level& level) {
+    const Physics& p = level.physics;
     const bool jump = in.pressed(kBtnJump);
     const bool new_press = jump && !w.prev_jump;
     w.prev_jump = jump;
     const bool run = in.pressed(kBtnAction);
     const int dir = static_cast<int>(in.pressed(kBtnRight)) - static_cast<int>(in.pressed(kBtnLeft));
+
+    if (w.on_ground) {
+        const bool down = in.pressed(kBtnDown);
+        if (w.crouching && !down) {
+            try_stand(w, level);
+            if (!w.crouching) return;  // standing up takes this frame
+        } else if (!w.crouching && down && !new_press) {
+            try_crouch(w, level);
+        }
+    }
+    if (w.crouching) {
+        w.vx = dir == 0 ? Fixed::from_raw(approach_zero(w.vx.raw, p.crawl_friction))
+                        : Fixed::from_raw(crawl_speed(p, w.vx.raw * dir) * dir);
+        return;
+    }
 
     if (w.on_ground && new_press) {
         const int speed = w.vx.raw < 0 ? -w.vx.raw : w.vx.raw;
@@ -101,22 +187,18 @@ void control(World& w, Input in, const Physics& p) {
     }
 }
 
-// Is there a wall in the column x between the head and (feet - skip)?
-bool wall_at(const Level& level, int x, int feet, int skip) {
-    const int top = feet - level.physics.height + 1;
-    const int bottom = feet - 1 - skip;
-    for (int y = top; y < bottom; y += kBlockSize)
-        if (solid_at(level, x, y)) return true;
-    return solid_at(level, x, bottom);
-}
-
 void move_horizontally(World& w, const Level& level) {
-    const int half = level.physics.half_width;
+    const Body body = body_of(w, level.physics);
+    const int half = body.half;
     const Fixed next = w.x + w.vx;
     const int dir = w.vx > Fixed{} ? 1 : -1;
     const int edge = next.to_int() + dir * half;
     // While grounded the lowest pixels are ignored so that the top of a slope is not a wall.
-    if (w.vx != Fixed{} && wall_at(level, edge, w.y.to_int(), w.on_ground ? step_up(level.physics) : 0)) {
+    // A crouching player cannot climb a slope.
+    const Shape rising = dir > 0 ? Shape::kSlopeUpRight : Shape::kSlopeUpLeft;
+    const bool climb = w.crouching && level.shape_at(floor_block(edge), floor_block(w.y.to_int() - 1)) == rising;
+    const int skip = w.on_ground && !w.crouching ? step_up(level.physics) : 0;
+    if (w.vx != Fixed{} && (climb || wall_at(level, edge, w.y.to_int(), body.height, skip))) {
         const int bx = floor_block(edge);
         const int stop = dir > 0 ? bx * kBlockSize - half - 1 : (bx + 1) * kBlockSize + half;
         w.x = Fixed::from_int(stop);
@@ -131,9 +213,15 @@ void move_vertically(World& w, const Level& level) {
     const int x = w.x.to_int();
     const int before = w.y.to_int();
     if (w.on_ground) {
-        const int top = ground_in(level, x, before - step_up(level.physics), before + step_up(level.physics), before);
+        const int top = ground_in(level, x, body_of(w, level.physics).half, before - step_up(level.physics),
+                                  before + step_up(level.physics), before);
         if (top == kNoSurface) {
             w.on_ground = false;
+            if (w.crouching) {  // falling stands the player up, keeping the head where it was
+                w.crouching = false;
+                const int feet = before + level.physics.height - level.physics.crouch_height;
+                if (fits(level, x, feet, body_of(w, level.physics))) w.y = Fixed::from_int(feet);
+            }
         } else {
             w.y = Fixed::from_int(top);
         }
@@ -151,7 +239,7 @@ void move_vertically(World& w, const Level& level) {
         return;
     }
     // A few pixels of tolerance above the old position catch a rising slope entered sideways.
-    const int top = ground_in(level, x, before - 4, after, before);
+    const int top = ground_in(level, x, level.physics.half_width, before - 4, after, before);
     if (top != kNoSurface) {
         w.y = Fixed::from_int(top);
         w.vy = Fixed{};
@@ -172,6 +260,7 @@ void respawn(World& w, const Level& level) {
     w.vx = Fixed{};
     w.vy = Fixed{};
     w.on_ground = false;
+    w.crouching = false;
 }
 
 }  // namespace
@@ -183,7 +272,7 @@ void level_world_init(World& w, const Level& level) {
 }
 
 void level_world_step(World& w, Input in, const Level& level) {
-    control(w, in, level.physics);
+    control(w, in, level);
     move_horizontally(w, level);
     move_vertically(w, level);
     if (w.y.to_int() > level.height * kBlockSize + 4 * kBlockSize) respawn(w, level);

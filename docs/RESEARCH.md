@@ -449,4 +449,7 @@ VERIFIED (read from the disassembly; not yet compared against the running origin
 - Air (`0xB084`): accel `0xA4B2`, max `0xA4C6` (per helmet), x1.5 with A; above the max, speed decays slowly; separate friction.
 - Body: half width = byte table `0xB408`; height two blocks (head probe at `0x908C`), one block for helmets 5, 9 and when
   crawling (down held).
-- Not reimplemented: crawling, helmet 1 (own routine `0x9A20`), special abilities (C), slopes' exact shape, ice, conveyors.
+- Crawling (`0x8218`, down held on the ground): half width 14 (set at `0x8228`), one block tall, no jumping. Entry needs room
+  at the sides (`0x7A10`); standing needs head room, with a sideways nudge (`0x81B4`); cannot climb slopes (`0x83E6`); falling
+  stands the player up. Speeds: per-surface pointers at `0x84FA` to 5 longs (max, accel, overspeed decel, friction, turn).
+- Not reimplemented: helmet 1 (own routine `0x9A20`), special abilities (C), slopes' exact shape, ice, conveyors.

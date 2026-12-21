@@ -30,9 +30,13 @@ def physics(rom):
     jump_unit = u16(rom, 0xA49E) * 16
     half_width = rom[0xB408]
     height = 32  # two blocks: the head probe of the vertical movement
-    return struct.pack("<17I", walk_max, walk_accel, walk_decel, turn_right, turn, run_max, run_accel, air_accel,
+    crawl = u32(rom, 0x84FA)  # pointer to the normal-surface crawling table
+    crawl_max, crawl_accel, crawl_over, crawl_friction, crawl_turn = (u32(rom, crawl + 4 * i) for i in range(5))
+    crouch_half_width, crouch_height = 14, 16  # immediates at 0x8228 and in the head probe
+    return struct.pack("<24I", walk_max, walk_accel, walk_decel, turn_right, turn, run_max, run_accel, air_accel,
                        air_max, air_friction, overspeed, gravity, gravity_held, max_fall, jump_unit, half_width,
-                       height)
+                       height, crouch_half_width, crouch_height, crawl_max, crawl_accel, crawl_over, crawl_friction,
+                       crawl_turn)
 
 
 def chunk(name, payload):

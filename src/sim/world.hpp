@@ -19,6 +19,7 @@ struct World {
     Fixed vx{};
     Fixed vy{};
     bool on_ground = false;
+    bool crouching = false;  // level play only
     bool prev_jump = false;
     Fixed camera_x{};
     Fixed camera_y{};  // only moves in level play

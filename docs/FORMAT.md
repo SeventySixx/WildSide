@@ -19,7 +19,7 @@ Unknown chunk ids are skipped. Every chunk below appears once and is required, e
 | `MAPB` | width x height u16 block indices, row-major |
 | `COLL` | width x height u8 collision shapes, row-major |
 | `SPWN` | u16 count; count x (u8 kind, u8 reserved, i16 x, i16 y): enemy spawn points (pixels) |
-| `PHYS` | optional, 17 x u32: walk max, walk accel, walk decel, turn decel rightwards, turn decel, run max, run accel, air accel, air max, air friction, air overspeed decel, gravity, gravity while rising with jump held, max fall, jump unit (all 16.16 per frame; take-off speed = unit x (256 + |vx| x 16)), half width, height (pixels). Without it the engine uses its own defaults |
+| `PHYS` | optional, 24 x u32: walk max, walk accel, walk decel, turn decel rightwards, turn decel, run max, run accel, air accel, air max, air friction, air overspeed decel, gravity, gravity while rising with jump held, max fall, jump unit (all 16.16 per frame; take-off speed = unit x (256 + |vx| x 16)), half width, height (pixels), then crouch half width, crouch height, crawl max, crawl accel, crawl overspeed decel, crawl friction, crawl turn decel. Without it the engine uses its own defaults |
 
 **Cell:** bits 0-10 tile index, bit 11 horizontal flip, bit 12 vertical flip, bits 13-14 palette line, bit 15 priority (drawn
 in front of actors). A pixel's colour is `line * 16 + value`.

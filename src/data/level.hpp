@@ -49,8 +49,16 @@ struct Physics {
     int32_t jump_unit = 1184;             // take-off speed = unit * (256 + |vx| * 16)
     int32_t half_width = 7;               // pixels
     int32_t height = 24;
+    // Crouching (down held): no jumping, its own body and speeds.
+    int32_t crouch_half_width = 7;
+    int32_t crouch_height = 16;
+    int32_t crawl_max = 1 << 16;
+    int32_t crawl_accel = 3 << 12;
+    int32_t crawl_overspeed_decel = 1 << 12;
+    int32_t crawl_friction = 2 << 12;
+    int32_t crawl_turn_decel = 4 << 12;
 };
-inline constexpr int kPhysicsFields = 17;
+inline constexpr int kPhysicsFields = 24;
 
 struct Level {
     int width = 0;  // in blocks

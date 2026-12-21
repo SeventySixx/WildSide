@@ -280,6 +280,25 @@ void test_level_play() {
     file[file.size() - 1] = 0x7F;  // absurd height
     CHECK(!ws::load_level(file.data(), file.size(), custom, error));
 
+    // Crouching fits under a one-block gap, cannot jump, and cannot stand up inside it.
+    const ws::Level tunnel = make_level({"..........", "....###...", "..........", "##########"}, 24, 40);
+    ws::level_world_init(w, tunnel);
+    run(w, tunnel, 0, 30);
+    CHECK(w.y.to_int() == 48);
+    run(w, tunnel, ws::kBtnRight, 60);
+    CHECK(w.x.to_int() < 64);  // standing, the player stops at the low ceiling
+    run(w, tunnel, ws::kBtnDown, 1);
+    CHECK(w.crouching);
+    for (int i = 0; i < 200 && w.x.to_int() < 88; ++i) run(w, tunnel, ws::kBtnDown | ws::kBtnRight, 1);
+    CHECK(w.x.to_int() >= 88);
+    run(w, tunnel, 0, 30);
+    CHECK(w.crouching);  // no head room
+    run(w, tunnel, ws::kBtnJump, 2);
+    CHECK(w.y.to_int() == 48);
+    run(w, tunnel, ws::kBtnRight, 120);
+    CHECK(!w.crouching);  // stood up once out
+    CHECK(w.x.to_int() > 112);
+
     ws::Framebuffer fb;
     ws::level_world_init(w, level);
     run(w, level, 0, 60);

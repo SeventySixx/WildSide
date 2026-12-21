@@ -65,7 +65,8 @@ void render_level(Framebuffer& fb, const Level& level, const World& world) {
     // Enemies are not simulated yet: show where they would appear.
     for (const Spawn& s : level.spawns) fb.fill_rect(s.x - cam_x - 4, s.y - cam_y - 8, 8, 8, kSpawnMarker);
 
-    const int half = level.physics.half_width, height = level.physics.height;
+    const int half = world.crouching ? level.physics.crouch_half_width : level.physics.half_width;
+    const int height = world.crouching ? level.physics.crouch_height : level.physics.height;
     const int x = world.x.to_int() - cam_x - half;
     const int y = world.y.to_int() - cam_y - height;
     fb.fill_rect(x, y, 2 * half + 1, height, kPlayerOutline);

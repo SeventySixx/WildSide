@@ -113,14 +113,16 @@ bool parse_chunk(unsigned bit, Reader r, Level& out) {
             for (int32_t* field : {&p.walk_max, &p.walk_accel, &p.walk_decel, &p.turn_decel_right, &p.turn_decel,
                                    &p.run_max, &p.run_accel, &p.air_accel, &p.air_max, &p.air_friction,
                                    &p.air_overspeed_decel, &p.gravity, &p.gravity_jump_held, &p.max_fall,
-                                   &p.jump_unit, &p.half_width, &p.height}) {
+                                   &p.jump_unit, &p.half_width, &p.height, &p.crouch_half_width, &p.crouch_height, &p.crawl_max,
+                                   &p.crawl_accel, &p.crawl_overspeed_decel, &p.crawl_friction, &p.crawl_turn_decel}) {
                 const uint32_t v = r.u32();
                 // Keeps the simulation's 16.16 arithmetic far from overflow.
                 if (v > (64u << 16)) return false;
                 *field = static_cast<int32_t>(v);
             }
             return p.jump_unit <= (1 << 14) && p.half_width >= 1 && p.half_width <= 32 && p.height >= 8 &&
-                   p.height <= 64;
+                   p.height <= 64 && p.crouch_half_width >= 1 && p.crouch_half_width <= 32 && p.crouch_height >= 8 &&
+                   p.crouch_height <= p.height;
         }
         default:
             return false;
