@@ -29,6 +29,9 @@ struct Enemy {
     uint8_t pose = 0;  // ws::EnemyAction
     uint16_t pose_age = 0;
     Fixed vx{};
+    Fixed goal_x{}, goal_y{}, anchor_y{};  // path flyers: speeds being approached; bats: home height
+    int32_t acc_x = 0, acc_y = 0;          // size of the steps towards them
+    uint8_t step = 0;                       // position in a list of headings, a script or the swoop
     uint16_t hits = 1;
     uint16_t turn_timer = 1;
     uint16_t timer = 0;  // of the stunned, dying and attacking states

@@ -154,7 +154,7 @@ bool parse_chunk(unsigned bit, Reader r, Level& out) {
             out.stomp_speed = static_cast<int32_t>(r.u32());
             const unsigned n = r.u16();
             if (out.health < 1 || out.health > 99 || out.stomp_speed < 0 || out.stomp_speed > (32 << 16) || n > 64 ||
-                r.left != size_t{n} * 164)
+                r.left != size_t{n} * 980)
                 return false;
             out.enemy_kinds.resize(n);
             for (EnemyKind& k : out.enemy_kinds) {
@@ -182,7 +182,7 @@ bool parse_chunk(unsigned bit, Reader r, Level& out) {
                 k.attack_h = r.i16();
                 k.flags = r.u8();
                 const uint8_t style = r.u8();
-                if (style > static_cast<uint8_t>(EnemyStyle::kSpikeBall)) return false;
+                if (style > static_cast<uint8_t>(EnemyStyle::kBat)) return false;
                 k.style = static_cast<EnemyStyle>(style);
                 k.fastest_speed = static_cast<int32_t>(r.u32());
                 k.fall_accel = static_cast<int32_t>(r.u32());
@@ -199,6 +199,10 @@ bool parse_chunk(unsigned bit, Reader r, Level& out) {
                 k.shot_w = r.i16();
                 k.shot_h = r.i16();
                 for (int32_t& v : k.param) {
+                    v = static_cast<int32_t>(r.u32());
+                    if (v < -(1 << 22) || v > (1 << 22)) return false;
+                }
+                for (int32_t& v : k.path) {
                     v = static_cast<int32_t>(r.u32());
                     if (v < -(1 << 22) || v > (1 << 22)) return false;
                 }

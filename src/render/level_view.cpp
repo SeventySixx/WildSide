@@ -109,6 +109,21 @@ void draw_enemies(Framebuffer& fb, const Level& level, const World& world, const
             draw_sprite(fb, set->frames[list[step]], x, y, false, kEnemyBase + 16 * e.kind);
             continue;
         }
+        if (k.style == EnemyStyle::kPathFlyer || k.style == EnemyStyle::kBat) {
+            const int palette = kEnemyBase + 16 * e.kind;
+            const auto& list = set->actions[e.pose % set->actions.size()];
+            size_t step = e.age % list.size();
+            if (e.pose == static_cast<uint8_t>(EnemyAction::kDie)) step = std::min<size_t>(e.pose_age, list.size() - 1);
+            if (e.pose == static_cast<uint8_t>(EnemyAction::kAttack)) step = std::min<size_t>(e.side, list.size() - 1);
+            draw_sprite(fb, set->frames[list[step]], x, y, e.right, palette);
+            if (k.style == EnemyStyle::kPathFlyer && e.stage == 1 && e.state != Enemy::State::kDying) {
+                const auto& rider = set->actions[static_cast<size_t>(EnemyAction::kHead)];
+                draw_sprite(fb, set->frames[rider[e.age % rider.size()]],
+                            x + (e.right ? k.param[kPfRiderDx] : -k.param[kPfRiderDx]), y + k.param[kPfRiderDy],
+                            e.right, palette);
+            }
+            continue;
+        }
         if (k.style == EnemyStyle::kPouncer && e.pose == static_cast<uint8_t>(EnemyAction::kWalk)) {
             const auto& list = set->actions[static_cast<size_t>(EnemyAction::kWalk)];
             draw_sprite(fb, set->frames[list[(e.age + e.pose_age) % list.size()]], x, y, e.right,

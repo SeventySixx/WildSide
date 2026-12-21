@@ -604,16 +604,34 @@ Not reproduced: slope behaviour (velocity rotation) and the sparks left on slope
 another set: the ball just disappears after 8 frames); the frame is chosen by the direction of travel in the original, here
 the 18 frames cycle every 5 ticks.
 
-**Flight-path engine shared by types 12, 15 and 24 (UNVERIFIED reading, not implemented yet):**
-- routines `0x35326` (choose), `0x35444` (load a pattern), `0x35008` (accelerate), `0x35056` (contact dispatch), with the
-  object's own steering (`0x34E10`: some types double the speeds);
-- a pattern is four longs: target vx, target vy, acceleration x, acceleration y (0 = default 0.047 px/frame^2 towards
-  the target); one of 16 patterns is picked from the random number xor the position, and runs 60 frames, then the
-  next is picked. Contact codes 4/8 reverse vx, 0xC/0x10 reverse vy, slopes swap them, 0x1C kills, 0x20..0x28 hurt;
-- type 15 (`0x34D54`): a flyer with a second part 4 px behind and 11 px above; it chases the player sideways when the
-  player is below within 48 px; when the player is within 2 px under it, or at random (about 1 in 50 per check),
-  it stops and drops bombs (four, 5 frames apart; each falls 3 px/frame and hurts). `0xFFFFFA27` is only a "one attacker
-  at a time" flag inside enemy code (no player code reads it). Its death scatters pieces (stream at `0x351EE`).
-- type 24 is the same engine with a platform's contact handlers (`0x35956`...): it sets the player's velocity.
-Plan: decode the pattern table once (as parameters in the generated ENMY data, not in git), build one `kPathFlyer`
-style, then 15 (bombs), 12 (dives) and, once approved, 24.
+**Types 15 and 24: heading engine** (code `0x34D54` and `0x35898`; routines `0x35326` pick, `0x35444` load, `0x35008`
+accelerate, `0x35056` contact dispatch), read from disassembly (VERIFIED (disassembly), nothing played):
+- a heading is four longs: target vx, target vy, acceleration x, acceleration y (0 = 0.047 px/frame^2); the acceleration
+  always works towards the target. 16 headings sit at `0x35344` (the compass: speeds 0, 1, 1.5, 2 px/frame); one is
+  taken from the random number xor the x position, and lasts a period, then the next is taken. Walls reverse vx and floors
+  and ceilings vy, each with the target set to 0. Objects only run while near the view (window `0x320E2`: -0x1A4..0x2E4 by
+  -0x1A4..0x284 from the camera); outside it the original deletes them, the port freezes them.
+- the spawn word picks a variant: flags "doubled accelerations" (word 1, 2) and "doubled target speeds" (word 2).
+- type 15, a flying machine, HP 2 (first hit breaks its cover and knocks it down 4 px/frame, showing a rider drawn 4 px
+  ahead and 11 above; the second kills it, falling at 3 px/frame). Period 60 frames. Word 1 and 2 chase: when the player
+  is below and within 48 px sideways it holds its height and accelerates towards it (2 px/frame, 0.0625 acceleration).
+  When the player is below and within 2 px sideways, and no other one is bombing, it stops and drops bombs: three, 5 frames
+  apart (4 countdowns, the last one only ends it), 4 px ahead and 10 below, falling 3 px/frame until they meet terrain
+  (box 6x8); it then waits 50 frames. UNVERIFIED that a bomb hurts the player: it has a contact box. Flag `0xFFFFFA27` is
+  only the "one attacker at a time" flag, no player code reads it. A random start of bombing exists in the code (5/256 per
+  frame) but is switched off for every variant.
+- type 24 is not a platform: it is the same flyer (a whirlwind), HP 1, period 60 / 40 / 30 frames by variant; after the
+  first random heading it takes the 16 headings at `0x35A0C` in turn (diagonals at 1.5 px/frame). Its contact handler
+  pushes the player sideways only when player flag `0xFFFFFA68` is set (a power the port does not have: UNVERIFIED what
+  sets it, written at `0xA838` and `0x8190`), so here it hurts like any enemy.
+
+**Type 12, a swooping bat** (code `0x34664`), VERIFIED (disassembly): a script per variant (`0x346EE` table, words of
+(frames, command)): 0 wait, 1 fly sideways (0.5 px/frame, +0.0078 per frame up to 1.5, turns at walls), 2 turn round,
+3 face the player, 4 swoop, 5 fly sideways while looking for a dive, 6 climb back to its home height (+0.0156 acceleration,
+a glitch resets it from -0.94 to -0.5), 255 restart. A dive starts when the player is below and on the line
+`y = bat y + 3 * dx` (bat facing left, dx = bat x - player x) or `+ -2 * dx` (facing right), within 8 px. The swoop is a
+list of (vx, vy, frame, frames) at `0x34554` (pixels per frame; mirrored when facing right) with a turn round and an egg
+(drops with the bat's speed, 3 px/frame down, box 16x8) in the middle; the table has a second list that nothing uses.
+Touching terrain in a swoop bounces it off (2 px/frame wall, 3 up from a floor, 3 down from a ceiling, slowing) and it
+then climbs home. Not reproduced: its death puff (graphics in another set: a flying frame is shown for 8 frames), the
+splash of an egg, the sounds, the debris of type 15, the random bombing.

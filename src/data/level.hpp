@@ -69,8 +69,11 @@ enum class EnemyStyle : uint8_t {
     kCharger = 7,  // patrols; rushes at a player who comes near, and cannot be hurt while rushing
     kPouncer = 8,  // patrols a floor, leaps at a player above it and latches on until shaken off
     kSpikeBall = 9,  // bounces unevenly, leaving embers on the floor
+    kPathFlyer = 10,  // drifts along randomly chosen headings; may chase the player and drop bombs
+    kBat = 11,        // follows a script of waiting and flying, and swoops at a player below it
 };
-inline constexpr int kEnemyParams = 20;
+inline constexpr int kEnemyParams = 32;
+inline constexpr int kPathWords = 192;  // EnemyKind::path
 // Meaning of EnemyKind::param for a hopper (distances in pixels, speeds 16.16, times in frames).
 enum HopperParam {
     kHopWakeX, kHopWakeY,            // wakes when the player is this near sideways and no further below
@@ -150,6 +153,46 @@ enum SpikeBallParam {
     kSpikeEmberBox = 4,  // x, y, w, h of an ember, facing left
 };
 
+// Meaning of EnemyKind::param for a path flyer. Values marked [3] are indexed by pace. EnemyKind::path holds
+// 16 headings to pick from at random (target vx, target vy, acceleration x, acceleration y, 16.16) and,
+// from word 64, 16 more to take in turn.
+enum PathFlyerParam {
+    kPfPeriod,           // [3] frames a heading lasts
+    kPfDoubleAccel = 3,  // [3] 1: accelerations are doubled
+    kPfDoubleTarget = 6, // [3] 1: target speeds are doubled
+    kPfChase = 9,        // [3] 1: homes in sideways on a player below
+    kPfBombs = 12,       // 0: no bombs; else drops this many, one after the other
+    kPfBombGap,          // frames between bombs
+    kPfBombHold,         // frames it hovers after the first bomb
+    kPfBombSpeed,
+    kPfBombBox,          // x, y, w, h of a bomb (4 values)
+    kPfBombDx = 20,      // where the bomb starts, ahead of the facing, and below the position
+    kPfBombDy,
+    kPfSequence,         // 1: after the first heading, take the second list in turn
+    kPfChaseRange,       // chases a player this near sideways
+    kPfChaseSpeed,
+    kPfChaseAccel,
+    kPfBombAlign,        // drops bombs when this near sideways
+    kPfKnock,            // speed it is pushed down at after the first hit; 0 = a single hit kills
+    kPfRiderDx,          // the rider shown after the first hit, ahead of the facing and above the position
+    kPfRiderDy,
+    kPfDeathFall,        // how fast it falls while it dies
+};
+
+// Meaning of EnemyKind::param for a bat. EnemyKind::path holds, from word 0, three scripts of eight words
+// each: (frames, command) pairs ending with command 255; from word 48 the swoop, as entries of four
+// words: (0, vx, vy, frame << 16 | frames), (1) turn round, (2) drop an egg, (3) end.
+enum BatCommand { kBatWait, kBatMove, kBatTurn, kBatFace, kBatSwoop, kBatMoveWatch, kBatRise, kBatEnd = 255 };
+enum BatParam {
+    kBatDiveFront,   // the player is this many times further down than aside, in front of a bat facing left
+    kBatDiveBehind,  // the same for a bat facing right
+    kBatEggDx,       // where the egg appears
+    kBatEggDy,
+    kBatEggSpeed,
+    kBatEggBox,      // x, y, w, h (4 values)
+};
+inline constexpr int kBatScript = 0, kBatSwoopAt = 48;
+
 // How one kind of enemy behaves in this level. Spawns of kinds not listed stay inert.
 struct EnemyKind {
     uint8_t kind = 0;
@@ -179,6 +222,7 @@ struct EnemyKind {
     int16_t shot_x = 0, shot_y = 0, shot_w = 0, shot_h = 0;  // hurting box (facing left)
     EnemyStyle style = EnemyStyle::kWalker;
     std::array<int32_t, kEnemyParams> param{};  // style specific
+    std::array<int32_t, kPathWords> path{};     // style specific tables
 };
 
 // Player movement parameters. Speeds and accelerations are 16.16 pixels per frame (per frame). The

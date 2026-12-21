@@ -100,6 +100,14 @@ uint64_t world_hash(const World& w) {
         h.add_u32(static_cast<uint32_t>(e.x.raw));
         h.add_u32(static_cast<uint32_t>(e.y.raw));
         h.add_u32(static_cast<uint32_t>(e.vy.raw));
+        if (e.goal_x != Fixed{} || e.goal_y != Fixed{} || e.acc_x != 0 || e.acc_y != 0 || e.step != 0 ||
+            e.anchor_y != Fixed{}) {
+            h.add_u32(static_cast<uint32_t>(e.goal_x.raw));
+            h.add_u32(static_cast<uint32_t>(e.goal_y.raw));
+            h.add_u32(static_cast<uint32_t>(e.acc_x));
+            h.add_u32(static_cast<uint32_t>(e.acc_y));
+            h.add_u32(static_cast<uint32_t>(e.anchor_y.raw) ^ e.step);
+        }
     }
     for (const Shot& s : w.shots) {
         h.add_u32(static_cast<uint32_t>(s.x.raw));

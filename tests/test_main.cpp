@@ -910,6 +910,99 @@ void test_enemy_spike_ball() {
     CHECK(most >= 1 && most <= 2);  // it leaves embers, never more than allowed
 }
 
+void test_enemy_path_flyer() {
+    ws::Level level = make_level({"....................", "....................", "....................",
+                                  "....................", "....................", "....................",
+                                  "....................", "####################"}, 40, 111);
+    ws::EnemyKind k;
+    k.kind = 6;
+    k.style = ws::EnemyStyle::kPathFlyer;
+    k.box_x = -8;
+    k.box_y = -12;
+    k.box_w = 16;
+    k.box_h = 12;
+    k.die_ticks = 2;
+    k.param[ws::kPfPeriod] = k.param[ws::kPfPeriod + 1] = k.param[ws::kPfPeriod + 2] = 60;
+    k.param[ws::kPfBombs] = 3;
+    k.param[ws::kPfBombGap] = 5;
+    k.param[ws::kPfBombHold] = 50;
+    k.param[ws::kPfBombSpeed] = 3 << 16;
+    k.param[ws::kPfBombBox] = -3;
+    k.param[ws::kPfBombBox + 1] = -8;
+    k.param[ws::kPfBombBox + 2] = 6;
+    k.param[ws::kPfBombBox + 3] = 8;
+    k.param[ws::kPfBombDx] = 4;
+    k.param[ws::kPfBombDy] = 10;
+    k.param[ws::kPfBombAlign] = 2;
+    // every heading is "stay put"; one flies left at a speed that the first test does not use
+    level.enemy_kinds.push_back(k);
+    ws::Spawn s;
+    s.kind = 6;
+    s.x = 40;
+    s.y = 20;
+    level.spawns.push_back(s);
+    level.health = 9;
+    ws::World w;
+    ws::level_world_init(w, level);
+    size_t most = 0, bombs = 0, before = 0;
+    for (int i = 0; i < 19; ++i) {  // one round of bombing
+        run(w, level, 0, 1);
+        if (w.shots.size() > before) bombs += w.shots.size() - before;
+        before = w.shots.size();
+        most = std::max(most, w.shots.size());
+    }
+    CHECK(bombs == 3);  // three bombs, five frames apart
+    CHECK(most >= 1);
+    run(w, level, 0, 60);
+    CHECK(w.health < 9);  // they fall on the player below
+}
+
+void test_enemy_bat() {
+    ws::Level level = make_level({"....................", "....................", "....................",
+                                  "####################"}, 40, 47);
+    ws::EnemyKind k;
+    k.kind = 12;
+    k.style = ws::EnemyStyle::kBat;
+    k.box_x = -8;
+    k.box_y = -8;
+    k.box_w = 16;
+    k.box_h = 16;
+    k.die_ticks = 2;
+    k.param[ws::kBatEggDx] = 10;
+    k.param[ws::kBatEggDy] = 10;
+    k.param[ws::kBatEggSpeed] = 3 << 16;
+    k.param[ws::kBatEggBox] = -8;
+    k.param[ws::kBatEggBox + 1] = -4;
+    k.param[ws::kBatEggBox + 2] = 16;
+    k.param[ws::kBatEggBox + 3] = 8;
+    // script: wait 6 frames, swoop, climb back, then wait for good
+    const int32_t script[] = {5, ws::kBatWait, 0, ws::kBatSwoop, 0, ws::kBatRise, 255, ws::kBatWait, 0, ws::kBatEnd};
+    std::copy(std::begin(script), std::end(script), k.path.begin());
+    // swoop: ten frames left and down, an egg, end
+    const int32_t swoop[] = {0, -1, 1, 10, 2, 0, 0, 0, 3, 0, 0, 0};
+    std::copy(std::begin(swoop), std::end(swoop), k.path.begin() + ws::kBatSwoopAt);
+    level.enemy_kinds.push_back(k);
+    ws::Spawn s;
+    s.kind = 12;
+    s.x = 200;
+    s.y = 20;
+    level.spawns.push_back(s);
+    level.health = 9;
+    ws::World w;
+    ws::level_world_init(w, level);
+    bool egg = false;
+    int lowest = 0;
+    for (int i = 0; i < 160; ++i) {
+        run(w, level, 0, 1);
+        egg = egg || !w.shots.empty();
+        lowest = std::max(lowest, w.enemies[0].y.to_int());
+    }
+    CHECK(egg);
+    CHECK(lowest == 30);                               // it dived ten pixels
+    CHECK(w.enemies[0].x.to_int() == 190);             // ten pixels to the left
+    CHECK(w.enemies[0].y.to_int() <= 20 && w.enemies[0].y.to_int() >= 18);  // and climbed back
+}
+
 }  // namespace
 
 int main() {
@@ -937,6 +1030,8 @@ int main() {
     test_enemy_charger();
     test_enemy_pouncer();
     test_enemy_spike_ball();
+    test_enemy_path_flyer();
+    test_enemy_bat();
     if (g_failures) {
         std::printf("%d check(s) FAILED\n", g_failures);
         return 1;

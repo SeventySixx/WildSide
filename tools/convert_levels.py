@@ -80,8 +80,11 @@ def animation(rom, at):
 # Enemy types with behaviour in the engine: the dragon (13) and the two-piece walkers (10 bites, 11 spits).
 # Values are read from their code (docs/RESEARCH.md).
 DRAGON, BITER, SPITTER, HOPPER, FLYER, THROWER, NEST, TURRET, BALL, CHARGER, POUNCER, SPIKE = 13, 10, 11, 28, 14, 3, 22, 5, 6, 4, 23, 25
-ENEMIES = (BITER, SPITTER, DRAGON, HOPPER, FLYER, THROWER, NEST, TURRET, BALL, CHARGER, POUNCER, SPIKE)
-PARAMS = 20  # style specific values per ENMY entry
+BAT, AIRSHIP, DRIFTER = 12, 15, 24
+ENEMIES = (BITER, SPITTER, DRAGON, HOPPER, FLYER, THROWER, NEST, TURRET, BALL, CHARGER, POUNCER, SPIKE, BAT,
+           AIRSHIP, DRIFTER)
+PARAMS = 32  # style specific values per ENMY entry
+PATH_WORDS = 192  # and style specific tables
 
 
 def params(*values):
@@ -90,6 +93,18 @@ def params(*values):
 
 def animations(rom, kind):
     """One frame list per ws::EnemyAction."""
+    if kind == AIRSHIP:  # walk = covered, walk fast = rider showing, head = rider, effect = bomb
+        cover, open_, die, rider = (animation(rom, at) for at in (0x34C7E, 0x34C92, 0x34CA0, 0x34D02))
+        return [cover, open_, die, [0xDA4], [0xDA4], rider, cover, cover]
+    if kind == DRIFTER:
+        body, die = animation(rom, 0x35B10), animation(rom, 0x35B1E)
+        return [body, body, die, body, body, body, body, body]
+    if kind == BAT:  # walk = flying, walk fast = after a bounce, attack = swoop poses, effect = egg
+        fly, quick = (animation(rom, at) for at in (0x34600, 0x34652))
+        die = [0x594] * 8  # the original's puff lives in another graphics set
+        swoop = [u16(rom, 0x345F6 + 2 * i) for i in range(5)]
+        egg = [0x57C] * 7 + [0x580] * 60
+        return [fly, quick, die, swoop, egg, fly, fly, fly]
     if kind == SPIKE:  # walk = spinning, die = puff, attack = embers
         spin = [u16(rom, 0x33026 + 2 * i) for i in range(18) for _ in range(5)]
         puff, ember = [0x7A8] * 8, animation(rom, 0x330A8)  # the original's puff lives in another graphics set
@@ -150,8 +165,10 @@ def enemy_hits_and_pace(kind, word):
     hits = min(hits, 64)
     if kind == FLYER:
         return 1, min(word, 2)
-    if kind == SPIKE:
+    if kind == SPIKE or kind == BAT or kind == DRIFTER:
         return 1, min(word, 2)
+    if kind == AIRSHIP:
+        return 2, min(word, 2)
     if kind == POUNCER:
         return 1, min(word, 2)
     if kind == CHARGER:
@@ -298,6 +315,67 @@ def spike_kind(rom, variant):
     return entry + params(rows[0][1], 150, 5, 1, *frame_box(rom, 0x7B0))
 
 
+def path_kind(rom, kind, variant, box_frame, die_ticks, hurt_ticks, params_, path):
+    sets = animations(rom, kind)
+    entry = struct.pack("<BBiiHHhhhhHHHH", kind, variant, 0, 0, 14, 20, *frame_box(rom, box_frame), 0, 0, hurt_ticks,
+                        die_ticks)
+    entry += struct.pack("<HHHhhhhh", 0, 0, 0, 0, 0, 0, 0, 0)
+    entry += struct.pack("<BBiiih", 0, 10 if kind != BAT else 11, 0, 1 << 14, 8 << 16, 0)
+    entry += struct.pack("<HHHihhhhhh", 0, 0, 0, 0, 0, 0, 0, 0, 0, 0)
+    entry += params(*params_)
+    return entry + struct.pack(f"<{PATH_WORDS}i", *path, *[0] * (PATH_WORDS - len(path)))
+
+
+def headings(rom, at):
+    """Target vx, target vy, acceleration x, acceleration y of 16 headings."""
+    return [s32(rom, at + 4 * i) for i in range(64)]
+
+
+def airship_kind(rom, variant):
+    sets = animations(rom, AIRSHIP)
+    p = [60] * 3 + [0, 1, 1] + [0, 0, 1] + [0, 1, 1]  # period; doubled accelerations; doubled targets; chases
+    p += [3, 5, 50, 3 << 16, *frame_box(rom, 0xDA4), 4, 10, 0, 0x30, 2 << 16, 0x1000, 2, 4 << 16, 4, -11, 3 << 16]
+    return path_kind(rom, AIRSHIP, variant, 0xDE0, len(sets[2]), 30, p, headings(rom, 0x35344))
+
+
+def drifter_kind(rom, variant):
+    sets = animations(rom, DRIFTER)
+    p = [60, 40, 30] + [0, 1, 1] + [0, 0, 1] + [0, 0, 0] + [0] * 8 + [0, 0, 1]
+    return path_kind(rom, DRIFTER, variant, 0x708, len(sets[2]), 30, p, headings(rom, 0x35344) + headings(rom, 0x35A0C))
+
+
+def bat_kind(rom, variant):
+    sets = animations(rom, BAT)
+    path = []
+    for v in range(3):
+        at, words = u32(rom, 0x346EE + 4 * v), []
+        while u16(rom, at) < 0x8000 and len(words) < 7:
+            word = u16(rom, at)
+            words += [word >> 8, (word & 0xFF) // 4]
+            at += 2
+        words += [0, 255]
+        path += words + [0] * (16 - len(words))
+    at = 0x34554
+    while True:  # the swoop: moves, turn round, egg, end
+        word = u16(rom, at)
+        if word == 0xD8F1:
+            path += [3, 0, 0, 0]
+            break
+        if word == 0xDD48:
+            path += [1, 0, 0, 0]
+        elif word == 0xE19F:
+            path += [2, 0, 0, 0]
+        else:
+            second = u16(rom, at + 2)
+            path += [0, struct.unpack(">b", bytes([word >> 8]))[0], struct.unpack(">b", bytes([word & 0xFF]))[0],
+                     (second >> 8) // 2 << 16 | second & 0xFF]
+            at += 2
+        at += 2
+    ex, ey, ew, eh = frame_box(rom, 0x57C)
+    p = [3, -2, 10, 10, 3 << 16, ex, ey, ew, eh]
+    return path_kind(rom, BAT, variant, 0x58C, len(sets[2]), 30, p, path)
+
+
 def enemy_kind(rom, kind, variant):
     """One ENMY entry."""
     if kind == HOPPER:
@@ -318,6 +396,12 @@ def enemy_kind(rom, kind, variant):
         return pouncer_kind(rom, variant)
     if kind == SPIKE:
         return spike_kind(rom, variant)
+    if kind == BAT:
+        return bat_kind(rom, variant)
+    if kind == AIRSHIP:
+        return airship_kind(rom, variant)
+    if kind == DRIFTER:
+        return drifter_kind(rom, variant)
     sets = animations(rom, kind)
     none = (0, 0, 0, 0)
     if kind == DRAGON:
@@ -362,7 +446,9 @@ def enemy_chunk(rom, slots, spawns):
         return None
     # player hits without helmet, invulnerability (11 blinks of 6 frames), bounce after a stomp
     head = struct.pack("<HHIH", rom[0xBDB6], 66, (1 << 32) - u32(rom, 0xB6CC), len(kinds))
-    return head + b"".join(enemy_kind(rom, k, variant_of(rom, slots, k)) for k in kinds)
+    entries = [enemy_kind(rom, k, variant_of(rom, slots, k)) for k in kinds]
+    # kinds without tables of their own still take the room for them
+    return head + b"".join(e + bytes(4 * PATH_WORDS) if len(e) == 84 + 4 * PARAMS else e for e in entries)
 
 
 def spawn_record(s):

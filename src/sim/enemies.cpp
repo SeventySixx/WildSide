@@ -263,6 +263,18 @@ void hit(Enemy& e, const EnemyKind& k) {
         }
     } else if (k.style == EnemyStyle::kHopper) {
         hit_hopper(e, k);
+    } else if (k.style == EnemyStyle::kBat) {
+        die(e, k);
+    } else if (k.style == EnemyStyle::kPathFlyer) {
+        if (--e.hits == 0) {
+            die(e, k);
+        } else {  // the first hit breaks its cover and knocks it down
+            e.stage = 1;
+            set_pose(e, EnemyAction::kWalkFast);
+            e.vy = Fixed::from_raw(k.param[kPfKnock]);
+            e.goal_y = Fixed{};
+            e.acc_y = 0xC00;
+        }
     } else if (k.style == EnemyStyle::kFlyer) {
         if (--e.hits == 0) die(e, k);
     } else if (--e.hits > 0) {
@@ -782,6 +794,288 @@ EnemyKind turned(const EnemyKind& k, uint8_t side) {
     return t;
 }
 
+
+// Path flyers and bats only move while they are near the view, as the original keeps its objects alive only there.
+bool in_play(const World& w, const Enemy& e) {
+    const int dx = e.x.to_int() - w.camera_x.to_int(), dy = e.y.to_int() - w.camera_y.to_int();
+    return dx >= -0x1A4 && dx <= 0x2E4 && dy >= -0x1A4 && dy <= 0x284;
+}
+
+enum Edge { kLeftEdge, kRightEdge, kTopEdge, kBottomEdge };
+
+// Is the contact box, with the enemy at (x, y), against the terrain along one of its edges?
+bool edge_blocked(const Level& level, const EnemyKind& k, int x, int y, Edge edge) {
+    const int l = x + k.box_x, r = l + k.box_w - 1, t = y + k.box_y, b = t + k.box_h - 1;
+    if (edge == kLeftEdge || edge == kRightEdge) {
+        const int c = edge == kLeftEdge ? l : r;
+        if (c < 0 || c >= level.width * kBlockSize) return true;
+        return ground_at(level, c, t) || ground_at(level, c, (t + b) / 2) || ground_at(level, c, b);
+    }
+    const int row = edge == kTopEdge ? t : b;
+    return ground_at(level, l, row) || ground_at(level, (l + r) / 2, row) || ground_at(level, r, row);
+}
+
+void approach(Fixed& v, Fixed goal, int32_t step) {
+    if (v < goal) v = Fixed::from_raw(std::min(v.raw + step, goal.raw));
+    else if (v > goal) v = Fixed::from_raw(std::max(v.raw - step, goal.raw));
+}
+
+int32_t abs32(int32_t v) { return v < 0 ? -v : v; }
+
+// Takes heading number `index` of the kind's list: speeds to reach and how fast.
+void take_heading(Enemy& e, const EnemyKind& k, size_t index) {
+    const int32_t* p = &k.path[index * 4];
+    const size_t pace = std::min<size_t>(e.pace, 2);
+    int32_t tx = p[0], ty = p[1];
+    int32_t ax = p[2] == 0 ? 0xC00 : abs32(p[2]), ay = p[3] == 0 ? 0xC00 : abs32(p[3]);
+    if (k.param[kPfDoubleAccel + pace] != 0) {
+        ax *= 2;
+        ay *= 2;
+    }
+    if (k.param[kPfDoubleTarget + pace] != 0) {
+        tx *= 2;
+        ty *= 2;
+    }
+    e.goal_x = Fixed::from_raw(tx);
+    e.goal_y = Fixed::from_raw(ty);
+    e.acc_x = ax;
+    e.acc_y = ay;
+    e.right = tx >= 0;
+}
+
+// Only one flyer at a time is dropping bombs.
+bool bombing_elsewhere(const World& w, const Enemy& e, const Level& level) {
+    for (const Enemy& o : w.enemies)
+        if (&o != &e && o.side != 0 && o.state == Enemy::State::kWalking &&
+            level.enemy_kinds[o.kind].style == EnemyStyle::kPathFlyer)
+            return true;
+    return false;
+}
+
+void path_fly(World& w, Enemy& e, const Level& level, const EnemyKind& k) {
+    if (!in_play(w, e)) return;
+    ++e.age;
+    const size_t pace = std::min<size_t>(e.pace, 2);
+    if (e.timer == 0) {
+        size_t index = (w.rng.next() ^ static_cast<uint32_t>(e.x.to_int())) & 15;
+        if (k.param[kPfSequence] != 0) {
+            if (e.step != 0) index = 16 + ((e.step - 1u) & 15u);
+            e.step = static_cast<uint8_t>(1 + e.step % 32);
+        }
+        take_heading(e, k, index);
+        e.timer = static_cast<uint16_t>(std::max(k.param[kPfPeriod + pace], 1));
+    }
+    approach(e.vx, e.goal_x, e.acc_x);
+    approach(e.vy, e.goal_y, e.acc_y);
+
+    const int dx = e.x.to_int() - w.x.to_int();
+    const bool below = w.y.to_int() > e.y.to_int();
+    const bool busy = e.side != 0 || bombing_elsewhere(w, e, level);
+    if (k.param[kPfChase + pace] != 0 && !busy && below && dx >= -k.param[kPfChaseRange] &&
+        dx <= k.param[kPfChaseRange]) {
+        // Homes in sideways, and holds its height.
+        const bool left = dx >= 0;
+        int32_t speed = k.param[kPfChaseSpeed], accel = k.param[kPfChaseAccel];
+        if (k.param[kPfDoubleAccel + pace] != 0) accel *= 2;
+        if (k.param[kPfDoubleTarget + pace] != 0) speed *= 2;
+        e.vy = Fixed{};
+        e.goal_y = Fixed{};
+        e.acc_y = 0;
+        e.goal_x = Fixed::from_raw(left ? -speed : speed);
+        e.acc_x = accel;
+        e.right = !left;
+    }
+    if (k.param[kPfBombs] != 0 && e.side == 0 && !bombing_elsewhere(w, e, level) && below &&
+        dx >= -k.param[kPfBombAlign] && dx <= k.param[kPfBombAlign]) {
+        e.side = static_cast<uint8_t>(k.param[kPfBombs] + 1);
+        e.attack_timer = static_cast<uint16_t>(k.param[kPfBombGap]);
+        e.vx = e.vy = e.goal_x = e.goal_y = Fixed{};
+        e.acc_x = e.acc_y = 0;
+        e.timer = static_cast<uint16_t>(k.param[kPfBombHold]);
+    }
+    if (e.side != 0 && --e.attack_timer == 0) {
+        e.attack_timer = static_cast<uint16_t>(k.param[kPfBombGap]);
+        if (--e.side != 0)
+            shoot(w, e.kind, static_cast<uint8_t>(EnemyAction::kEffect), false, false,
+                  e.x.to_int() + (e.right ? k.param[kPfBombDx] : -k.param[kPfBombDx]),
+                  e.y.to_int() + k.param[kPfBombDy], 0, k.param[kPfBombSpeed], k.param[kPfBombBox],
+                  k.param[kPfBombBox + 1], k.param[kPfBombBox + 2], k.param[kPfBombBox + 3]);
+    }
+
+    // Terrain turns it round and lets it settle.
+    e.x += e.vx;
+    if (e.vx != Fixed{} &&
+        edge_blocked(level, k, e.x.to_int(), e.y.to_int(), e.vx > Fixed{} ? kRightEdge : kLeftEdge)) {
+        e.x -= e.vx;
+        e.vx = -e.vx;
+        e.goal_x = Fixed{};
+    }
+    e.y += e.vy;
+    if (e.vy != Fixed{} &&
+        edge_blocked(level, k, e.x.to_int(), e.y.to_int(), e.vy > Fixed{} ? kBottomEdge : kTopEdge)) {
+        e.y -= e.vy;
+        e.vy = -e.vy;
+        e.goal_y = Fixed{};
+    }
+    if (e.timer != 0) --e.timer;
+}
+
+enum BatStage : uint8_t { kBatFlying, kBatSwooping, kBatRecoil, kBatRising };
+enum BatMode : uint8_t { kModeWait, kModeMove, kModeWatch };
+
+// The player lies on the line the swoop follows: further down than aside, by the kind's ratio.
+bool dive_wanted(const World& w, const Enemy& e, const EnemyKind& k) {
+    const int ey = e.y.to_int(), py = w.y.to_int();
+    if (py < ey) return false;
+    int d = (e.right ? k.param[kBatDiveBehind] : k.param[kBatDiveFront]) * (e.x.to_int() - w.x.to_int()) + ey;
+    if (py > d) return false;
+    d -= 8;
+    return py >= d;
+}
+
+void begin_swoop(Enemy& e) {
+    e.stage = kBatSwooping;
+    e.turn_timer = 0;
+    e.attack_timer = 0;
+    e.vx = e.vy = Fixed{};
+}
+
+void recoil(Enemy& e, Edge edge) {
+    e.stage = kBatRecoil;
+    e.vx = e.vy = Fixed{};
+    e.acc_x = e.acc_y = 0;
+    switch (edge) {
+        case kLeftEdge: e.vx = Fixed::from_int(2); e.acc_x = 0x1000; break;
+        case kRightEdge: e.vx = Fixed::from_int(-2); e.acc_x = 0x1000; break;
+        case kTopEdge: e.vy = Fixed::from_int(3); e.acc_y = 0x2000; break;
+        case kBottomEdge: e.vy = Fixed::from_int(-3); e.acc_y = 0x5000; break;
+    }
+}
+
+void bat(World& w, Enemy& e, const Level& level, const EnemyKind& k) {
+    if (!in_play(w, e)) return;
+    ++e.age;
+    switch (e.stage) {
+        case kBatFlying: {
+            for (int guard = 0; guard < 8 && e.timer == 0 && e.stage == kBatFlying; ++guard) {
+                const int32_t* word = &k.path[kBatScript + std::min<size_t>(e.pace, 2) * 16 + e.step * 2u];
+                const int32_t count = word[0], command = word[1];
+                if (command == kBatEnd || e.step >= 7) {
+                    e.step = 0;
+                    continue;
+                }
+                ++e.step;
+                e.vx = Fixed{};
+                switch (command) {
+                    case kBatWait: e.timer = static_cast<uint16_t>(count + 1); e.side = kModeWait; break;
+                    case kBatMove:
+                    case kBatMoveWatch:
+                        e.timer = static_cast<uint16_t>(count + 1);
+                        e.side = command == kBatMove ? kModeMove : kModeWatch;
+                        e.vx = Fixed::from_raw(e.right ? 0x800 : -0x800);
+                        break;
+                    case kBatTurn: e.right = !e.right; break;
+                    case kBatFace: e.right = e.x < w.x; break;
+                    case kBatSwoop: begin_swoop(e); break;
+                    case kBatRise: e.stage = kBatRising; break;
+                    default: break;
+                }
+            }
+            if (e.stage != kBatFlying || e.timer == 0) break;
+            if (e.side != kModeWait) {
+                e.x += e.vx;
+                if (edge_blocked(level, k, e.x.to_int(), e.y.to_int(), e.vx > Fixed{} ? kRightEdge : kLeftEdge)) {
+                    e.x -= e.vx;
+                    e.right = !e.right;
+                    e.vx = -e.vx;
+                }
+                const int32_t v = e.vx.raw;
+                e.vx = Fixed::from_raw(v >= 0 ? std::min(v + 0x200, 0x18000) : std::max(v - 0x200, -0x18000));
+                if (e.side == kModeWatch && dive_wanted(w, e, k)) begin_swoop(e);
+            }
+            if (e.stage == kBatFlying) --e.timer;
+            set_pose(e, EnemyAction::kWalk);
+            break;
+        }
+        case kBatSwooping: {
+            while (e.attack_timer == 0 && e.stage == kBatSwooping) {
+                static constexpr int32_t kEnd[4] = {3, 0, 0, 0};
+                const int32_t* entry = e.turn_timer < 36 ? &k.path[kBatSwoopAt + e.turn_timer * 4u] : kEnd;
+                ++e.turn_timer;
+                switch (entry[0]) {
+                    case 0:
+                        e.vx = Fixed::from_int(e.right ? -entry[1] : entry[1]);
+                        e.vy = Fixed::from_int(entry[2]);
+                        e.side = static_cast<uint8_t>(entry[3] >> 16);
+                        e.attack_timer = static_cast<uint16_t>(entry[3] & 0xFFFF);
+                        break;
+                    case 1: e.right = !e.right; break;
+                    case 2:
+                        shoot(w, e.kind, static_cast<uint8_t>(EnemyAction::kEffect), false, false,
+                              e.x.to_int() + (e.right ? k.param[kBatEggDx] : -k.param[kBatEggDx]),
+                              e.y.to_int() + k.param[kBatEggDy], -e.vx.raw, k.param[kBatEggSpeed],
+                              k.param[kBatEggBox], k.param[kBatEggBox + 1], k.param[kBatEggBox + 2],
+                              k.param[kBatEggBox + 3]);
+                        break;
+                    default:
+                        e.stage = kBatFlying;
+                        e.timer = 0;
+                        e.vx = e.vy = Fixed{};
+                        break;
+                }
+            }
+            if (e.stage != kBatSwooping) break;
+            --e.attack_timer;
+            set_pose(e, EnemyAction::kAttack);
+            e.x += e.vx;
+            if (e.vx != Fixed{} &&
+                edge_blocked(level, k, e.x.to_int(), e.y.to_int(), e.vx > Fixed{} ? kRightEdge : kLeftEdge)) {
+                const bool moving_right = e.vx > Fixed{};
+                e.x -= e.vx;
+                recoil(e, moving_right ? kRightEdge : kLeftEdge);
+                break;
+            }
+            e.y += e.vy;
+            if (e.vy != Fixed{} &&
+                edge_blocked(level, k, e.x.to_int(), e.y.to_int(), e.vy > Fixed{} ? kBottomEdge : kTopEdge)) {
+                const bool moving_down = e.vy > Fixed{};
+                e.y -= e.vy;
+                recoil(e, moving_down ? kBottomEdge : kTopEdge);
+            }
+            break;
+        }
+        case kBatRecoil:
+            set_pose(e, EnemyAction::kWalkFast);
+            approach(e.vx, Fixed{}, e.acc_x);
+            approach(e.vy, Fixed{}, e.acc_y);
+            e.x += e.vx;
+            e.y += e.vy;
+            if (e.vx == Fixed{} && e.vy == Fixed{}) e.stage = kBatRising;
+            break;
+        case kBatRising: {
+            set_pose(e, EnemyAction::kWalk);
+            e.vx = Fixed{};
+            if (e.y <= e.anchor_y) {
+                e.stage = kBatFlying;
+                e.timer = 0;
+                e.vy = Fixed{};
+                break;
+            }
+            int32_t v = e.vy.raw - 0x400;
+            if (v < -0xF000) v = -0x8000;
+            e.vy = Fixed::from_raw(v);
+            e.y += e.vy;
+            if (edge_blocked(level, k, e.x.to_int(), e.y.to_int(), kTopEdge)) {
+                e.y -= e.vy;
+                e.stage = kBatFlying;
+                e.timer = 0;
+                e.vy = Fixed{};
+            }
+            break;
+        }
+    }
+}
+
 // Boxes overlap: landing on the enemy's top hits it and bounces, anything else hurts the player.
 void touch(World& w, const Level& level, Enemy& e, const EnemyKind& k, Fixed prev_x, Fixed prev_y) {
     const Physics& p = level.physics;
@@ -839,6 +1133,8 @@ void enemies_init(World& w, const Level& level) {
             e.head_right = e.right;
             if (k.style == EnemyStyle::kHopper) e.state = Enemy::State::kAsleep;
             if (k.style == EnemyStyle::kFlyer) e.right = false;  // always sets off leftwards
+            if (k.style == EnemyStyle::kPathFlyer || k.style == EnemyStyle::kBat) e.right = false;
+            if (k.style == EnemyStyle::kBat) e.anchor_y = e.y;
             if (k.style == EnemyStyle::kNest) {
                 // It floats up to the ceiling.
                 int y = s.y;
@@ -947,6 +1243,14 @@ void enemies_step(World& w, const Level& level, Fixed prev_x, Fixed prev_y) {
                     cruise(w, e, level, k);
                     break;
                 }
+                if (k.style == EnemyStyle::kPathFlyer) {
+                    path_fly(w, e, level, k);
+                    break;
+                }
+                if (k.style == EnemyStyle::kBat) {
+                    bat(w, e, level, k);
+                    break;
+                }
                 if (k.style == EnemyStyle::kThrower) {
                     patrol_and_throw(w, e, level, k);
                     break;
@@ -978,6 +1282,9 @@ void enemies_step(World& w, const Level& level, Fixed prev_x, Fixed prev_y) {
                 }
                 break;
             case Enemy::State::kDying:
+                if (k.style == EnemyStyle::kPathFlyer && k.param[kPfDeathFall] != 0 &&
+                    !edge_blocked(level, k, e.x.to_int(), e.y.to_int() + 1, kBottomEdge))
+                    e.y += Fixed::from_raw(k.param[kPfDeathFall]);
                 if (--e.timer == 0) e.state = Enemy::State::kGone;
                 break;
             case Enemy::State::kGone: break;
