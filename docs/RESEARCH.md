@@ -683,7 +683,7 @@ Velocities are 16.16 longs; the code writes only the high word, so "5" means 5 p
   with animation `0x8BA2` (11 ticks, same 46x15 box: a sweep around the player, tested by `0x1D84`). On the 3rd frame it spawns a
   child task (`0x87B0`): a bouncing throwable (animation `0x8B98`, box 6x7) placed 26 px in front of the player at Y-8, vx +-4,
   gravity +0x1000 (1/16 px/frame^2) on vy, at most 4 bounces: on a wall vx is reversed and decays by 1, on the floor vy is
-  reversed and scaled by 3/8 (`-(v/2 + v/4)`... exact: `-(v>>1) + (-(v>>1)>>1)`), dies on 0 bounces, off-window or hit. Death
+  reversed and scaled by 3/4 (`v' = -v/2 - v/4`), dies on 0 bounces, off-window or hit. Death
   puff `0x8BDE`, sound `0x24`.
 - **Helmet 4**: A+C together (`0xF812` bits 6 and 7) with at least 2 hit points (`0xFC42`): sets `0xFAB8 = 0x8001`, remembers the
   facing in `0xFABE`, pose animation `0x8B36` (10 ticks, frame `0x360`), sound `0x3B`. C alone sets `0xFAB8 = 1`. `0xE790` counts
