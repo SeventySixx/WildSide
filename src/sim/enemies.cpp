@@ -221,7 +221,17 @@ void set_stage(Enemy& e, ThrowStage stage, uint16_t timer, EnemyAction pose) {
 }
 
 void hit(Enemy& e, const EnemyKind& k) {
-    if (k.style == EnemyStyle::kNest) {
+    if (k.style == EnemyStyle::kTurret) {
+        if (--e.hits == 0) {
+            die(e, k);
+        } else {
+            e.state = Enemy::State::kStunned;
+            e.timer = k.hurt_ticks;
+            e.side = 0;
+            e.pose = static_cast<uint8_t>(EnemyAction::kHurt);
+            e.pose_age = 0;
+        }
+    } else if (k.style == EnemyStyle::kNest) {
         die(e, k);
     } else if (k.style == EnemyStyle::kThrower) {
         if (--e.hits > 0) {
@@ -466,6 +476,61 @@ bool drip(const World& w, Enemy& e, const Level& level, const EnemyKind& k) {
     return false;
 }
 
+// The turret's cycle. The lamp is kept in Enemy::side.
+enum TurretStep : uint8_t {
+    kRise, kGlow1, kGlow2, kGlow3, kGlow4, kGlow5, kFire, kCool, kSink, kRest, kRiseTurned, kPeeking, kSinkAgain,
+    kRestAgain, kTurretSteps
+};
+
+void begin_step(Enemy& e, const EnemyKind& k, uint8_t step) {
+    e.stage = step;
+    int ticks = k.param[kTurretRise];
+    EnemyAction pose = EnemyAction::kWalk;
+    switch (step) {
+        case kRiseTurned: e.right = !e.right; [[fallthrough]];
+        case kRise: pose = EnemyAction::kWalkFast; break;
+        case kSink:
+        case kSinkAgain: pose = EnemyAction::kHeadFast; break;
+        case kGlow1:
+        case kGlow2:
+        case kGlow3:
+        case kGlow4:
+        case kGlow5: ticks = k.param[static_cast<size_t>(kTurretGlow) + (step - kGlow1)]; break;
+        case kFire:
+            ticks = k.param[kTurretShotPose];
+            pose = EnemyAction::kAttack;
+            break;
+        case kCool: ticks = k.param[kTurretAfterShot]; break;
+        case kPeeking: ticks = k.param[kTurretPeek]; break;
+        default:  // hidden: the last frame of sinking
+            ticks = k.param[kTurretHidden];
+            pose = EnemyAction::kHeadFast;
+            break;
+    }
+    e.side = step == kGlow1 || step == kGlow3 || step == kGlow5 || step == kFire ? 1 : 0;
+    e.timer = static_cast<uint16_t>(std::max(ticks, 1));
+    e.pose = static_cast<uint8_t>(pose);
+    e.pose_age = step == kRest || step == kRestAgain ? e.timer : 0;
+}
+
+// Only while fully out can it be hit, or touched.
+bool out_of_hiding(const Enemy& e) { return e.stage >= kGlow1 && e.stage <= kCool ? true : e.stage == kPeeking; }
+
+void turret(World& w, Enemy& e, const EnemyKind& k) {
+    if (e.stage == kFire && k.param[kTurretShotPose] - e.timer == k.shot_delay)
+        shoot(w, e.kind, static_cast<uint8_t>(EnemyAction::kEffect), e.right, e.right,
+              e.x.to_int() + (e.right ? k.shot_dx : -k.shot_dx), e.y.to_int() + k.shot_dy, k.shot_speed, 0, k.shot_x,
+              k.shot_y, k.shot_w, k.shot_h);
+    if (--e.timer == 0) begin_step(e, k, static_cast<uint8_t>((e.stage + 1) % kTurretSteps));
+}
+
+// The box of a kind that faces the other way.
+EnemyKind mirrored_box(const EnemyKind& k, bool right) {
+    EnemyKind t = k;
+    if (right) t.box_x = static_cast<int16_t>(-k.box_x - k.box_w);
+    return t;
+}
+
 // Surfaces in quarter turns: the direction away from them.
 constexpr int kOutX[4] = {0, -1, 0, 1};  // floor, right wall, ceiling, left wall
 constexpr int kOutY[4] = {-1, 0, 1, 0};
@@ -592,6 +657,10 @@ void enemies_init(World& w, const Level& level) {
                 e.timer = static_cast<uint16_t>((w.enemies.size() * 23 & 0x3F) + 1);
             }
             e.attack_timer = k.attack_first;
+            if (k.style == EnemyStyle::kTurret) {
+                e.right = false;
+                begin_step(e, k, kRise);
+            }
             w.enemies.push_back(e);
             break;
         }
@@ -618,6 +687,10 @@ void enemies_step(World& w, const Level& level, Fixed prev_x, Fixed prev_y) {
                 break;
             }
             case Enemy::State::kWalking:
+                if (k.style == EnemyStyle::kTurret) {
+                    turret(w, e, k);
+                    break;
+                }
                 if (k.style == EnemyStyle::kNest) {
                     if (e.crawler) {
                         crawl(w, e, level, k);
@@ -670,7 +743,12 @@ void enemies_step(World& w, const Level& level, Fixed prev_x, Fixed prev_y) {
             case Enemy::State::kStunned:
                 spit(w, e, k);
                 ++e.age;
-                if (--e.timer == 0) e.state = Enemy::State::kWalking;
+                if (--e.timer == 0) {
+                    e.state = Enemy::State::kWalking;
+                    // The interrupted pause is not finished.
+                    if (k.style == EnemyStyle::kTurret)
+                        begin_step(e, k, static_cast<uint8_t>((e.stage + 1) % kTurretSteps));
+                }
                 break;
             case Enemy::State::kDying:
                 if (--e.timer == 0) e.state = Enemy::State::kGone;
@@ -678,7 +756,9 @@ void enemies_step(World& w, const Level& level, Fixed prev_x, Fixed prev_y) {
             case Enemy::State::kGone: break;
         }
         const bool alive = e.state == Enemy::State::kWalking || e.state == Enemy::State::kAttacking;
-        if (k.style == EnemyStyle::kNest) {
+        if (k.style == EnemyStyle::kTurret) {
+            if (alive && !w.dead && out_of_hiding(e)) touch(w, level, e, mirrored_box(k, e.right), prev_x, prev_y);
+        } else if (k.style == EnemyStyle::kNest) {
             // The nest itself cannot be touched.
             if (alive && e.crawler && !w.dead) touch(w, level, e, turned(k, e.side), prev_x, prev_y);
         } else if (alive && !w.dead && !harmless(e, k)) {

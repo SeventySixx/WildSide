@@ -101,6 +101,16 @@ void draw_enemies(Framebuffer& fb, const Level& level, const World& world, const
             fb.fill_rect(x + k.box_x, y + k.box_y, k.box_w, k.box_h, kSpawnMarker);
             continue;
         }
+        if (k.style == EnemyStyle::kTurret) {
+            const auto& list = set->actions[e.pose % set->actions.size()];
+            const int palette = kEnemyBase + 16 * e.kind;
+            draw_sprite(fb, set->frames[list[std::min<size_t>(e.pose_age, list.size() - 1)]], x, y, e.right, palette);
+            if (e.side != 0) {
+                const auto& lamp = set->actions[static_cast<size_t>(EnemyAction::kHead)];
+                draw_sprite(fb, set->frames[lamp[0]], x, y, e.right, palette);
+            }
+            continue;
+        }
         if (k.style == EnemyStyle::kNest) {
             const auto frame = [&](EnemyAction action, size_t tick) -> const Frame& {
                 const auto& list = set->actions[static_cast<size_t>(action)];

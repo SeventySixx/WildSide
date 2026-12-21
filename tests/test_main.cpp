@@ -706,6 +706,48 @@ void test_enemy_nest() {
     CHECK(w.health < 9);
 }
 
+void test_enemy_turret() {
+    ws::Level level = make_level({"....................", "....................", "....................",
+                                  "####################"}, 120, 47);
+    ws::EnemyKind k;
+    k.kind = 5;
+    k.style = ws::EnemyStyle::kTurret;
+    k.turn_first = 0;
+    k.box_x = -8;
+    k.box_y = -20;
+    k.box_w = 16;
+    k.box_h = 20;
+    k.shot_delay = 2;
+    k.shot_speed = 4 << 16;
+    k.shot_dx = 12;
+    k.shot_dy = -10;
+    k.shot_x = -4;
+    k.shot_y = -4;
+    k.shot_w = 8;
+    k.shot_h = 8;
+    k.param[ws::kTurretRise] = 4;
+    for (int i = 0; i < 5; ++i) k.param[static_cast<size_t>(ws::kTurretGlow + i)] = 2;
+    k.param[ws::kTurretShotPose] = 6;
+    k.param[ws::kTurretAfterShot] = 4;
+    k.param[ws::kTurretHidden] = 4;
+    k.param[ws::kTurretPeek] = 4;
+    level.enemy_kinds.push_back(k);
+    ws::Spawn s;
+    s.kind = 5;
+    s.x = 200;
+    s.y = 47;
+    level.spawns.push_back(s);
+    level.health = 9;
+    ws::World w;
+    ws::level_world_init(w, level);
+    run(w, level, 0, 14);
+    CHECK(w.shots.empty());
+    run(w, level, 0, 6);
+    CHECK(!w.shots.empty() && w.shots[0].vx < ws::Fixed{});
+    run(w, level, 0, 40);
+    CHECK(w.health < 9);
+}
+
 }  // namespace
 
 int main() {
@@ -728,6 +770,7 @@ int main() {
     test_enemy_flyer();
     test_enemy_thrower();
     test_enemy_nest();
+    test_enemy_turret();
     if (g_failures) {
         std::printf("%d check(s) FAILED\n", g_failures);
         return 1;

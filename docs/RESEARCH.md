@@ -557,3 +557,9 @@ UNVERIFIED); no random turns while running away; the runner is removed when it l
 Port choices: no random part in the wait; creatures head towards the player when hatching; corners are followed pixel
 by pixel on block solidity (slopes count as blocks); on walls and ceilings the crawling frames are rotated (which art
 the original uses there is UNVERIFIED).
+
+**Enemy type 5** (code `0x321C0`, script at `0x32264`), a turret, read from disassembly:
+- cycle: comes out (28 frames), changes its lamp at pauses of 90, 5, 10, 7, 50 frames, shoots (projectile 9 frames
+  into a 27 frame pose, 4 px/frame), waits 30, hides 70, comes out turned round for 20, hides 70;
+- can be hit only while fully out; hit points 2, 4 or 6 by spawn word; a hit interrupts the current pause.
+The debris thrown by the projectile and on death (harmless in the original) is not reproduced.

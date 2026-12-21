@@ -79,8 +79,8 @@ def animation(rom, at):
 
 # Enemy types with behaviour in the engine: the dragon (13) and the two-piece walkers (10 bites, 11 spits).
 # Values are read from their code (docs/RESEARCH.md).
-DRAGON, BITER, SPITTER, HOPPER, FLYER, THROWER, NEST = 13, 10, 11, 28, 14, 3, 22
-ENEMIES = (BITER, SPITTER, DRAGON, HOPPER, FLYER, THROWER, NEST)
+DRAGON, BITER, SPITTER, HOPPER, FLYER, THROWER, NEST, TURRET = 13, 10, 11, 28, 14, 3, 22, 5
+ENEMIES = (BITER, SPITTER, DRAGON, HOPPER, FLYER, THROWER, NEST, TURRET)
 PARAMS = 20  # style specific values per ENMY entry
 
 
@@ -90,6 +90,10 @@ def params(*values):
 
 def animations(rom, kind):
     """One frame list per ws::EnemyAction."""
+    if kind == TURRET:  # walk = out, walk fast = rising, attack = shooting, head = lamp, head fast = sinking
+        hurt, die, rise, sink = (animation(rom, at) for at in (0x326EE, 0x32700, 0x3272E, 0x3274C))
+        shoot = [0x6C4] * 9 + [0x6C8] * 9 + [0x6C4] * 9 + [0x6C0]
+        return [[0x6C0], rise, die, shoot, [0x6E4], [0x6E8], sink, hurt]
     if kind == NEST:  # crawl, hatch, die, drip, falling drop, splash, puddle sizes, (unused)
         crawl, hatch, die, drip = (animation(rom, at) for at in (0x33F14, 0x33FA6, 0x33F06, 0x33F90))
         return [crawl, hatch, die, drip, [0x8A4], [0x8DC],
@@ -132,6 +136,8 @@ def enemy_hits_and_pace(kind, word):
     hits = min(hits, 64)
     if kind == FLYER:
         return 1, min(word, 2)
+    if kind == TURRET:
+        return 2 * (min(word, 2) + 1), 0  # table at 0x321BC: 2, 4, 6
     if kind == NEST:
         return 1, min(word, 2)
     if kind == THROWER:
@@ -205,6 +211,21 @@ def nest_kind(rom, variant):
     return entry + params(speed, len(sets[3]), u32(rom, 0x33466), 1, 2, len(sets[1]), u16(rom, 0x334CE))
 
 
+def turret_kind(rom, variant):
+    sets = animations(rom, TURRET)
+
+    def wait(index):  # a pause in the turret's script: the count is the high byte of the word
+        return rom[0x32264 + 2 * index]
+
+    entry = struct.pack("<BBiiHHhhhhHHHH", TURRET, variant, 0, 0, 12, 29, *frame_box(rom, 0x6C0), 0, 0,
+                        len(animation(rom, 0x326EE)), len(sets[2]))
+    entry += struct.pack("<HHHhhhhh", 0, 0, 0, 0, 0, 0, 0, 0)
+    entry += struct.pack("<BBiiihHHHihhhhhh", 0, 5, 0, 1, 1, 0, 0, 0, 9, -s16(rom, 0x324D2) << 16,
+                         -u16(rom, 0x324A2), -u16(rom, 0x3249E), *frame_box(rom, 0x6E4))
+    pauses = [wait(i) for i in (2, 4, 6, 8, 10)]
+    return entry + params(len(sets[1]), *pauses, wait(13), wait(15), wait(18), 27)
+
+
 def enemy_kind(rom, kind, variant):
     """One ENMY entry."""
     if kind == HOPPER:
@@ -215,6 +236,8 @@ def enemy_kind(rom, kind, variant):
         return thrower_kind(rom, variant)
     if kind == NEST:
         return nest_kind(rom, variant)
+    if kind == TURRET:
+        return turret_kind(rom, variant)
     sets = animations(rom, kind)
     none = (0, 0, 0, 0)
     if kind == DRAGON:

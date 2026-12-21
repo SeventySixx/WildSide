@@ -64,6 +64,7 @@ enum class EnemyStyle : uint8_t {
     kFlyer = 2,   // flies to and fro and shoots sideways, down or diagonally at the player
     kThrower = 3,  // two-piece walker that stops to throw, and runs away harmlessly when beaten
     kNest = 4,     // drips from the ceiling; the puddle hatches creatures that crawl along any surface
+    kTurret = 5,   // comes out of hiding, takes aim, shoots and hides again
 };
 inline constexpr int kEnemyParams = 20;
 // Meaning of EnemyKind::param for a hopper (distances in pixels, speeds 16.16, times in frames).
@@ -106,6 +107,17 @@ enum NestParam {
     kNestPuddleSteps,  // drops that grow the puddle before one hatches
     kNestHatchTicks,
     kNestMaxAlive,  // creatures alive at once, over all nests
+};
+
+// Meaning of EnemyKind::param for a turret (all frames). It also uses the shot_* fields; shot_delay is the
+// time from the start of the shooting pose to the projectile.
+enum TurretParam {
+    kTurretRise,  // coming out and going back
+    kTurretGlow,  // the five pauses between the lamp changing, before the shot
+    kTurretAfterShot = kTurretGlow + 5,
+    kTurretHidden,
+    kTurretPeek,  // shown facing the other way, without shooting
+    kTurretShotPose,
 };
 
 // How one kind of enemy behaves in this level. Spawns of kinds not listed stay inert.
