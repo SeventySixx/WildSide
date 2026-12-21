@@ -663,3 +663,29 @@ points per helmet are the bytes at `0xBDB6` (2, 3, 3, 3, 3, 3, 5, 3, 3, 3 for he
 - Down held crawls (`0x8C7A`), except in helmets 5 and 9: that is not an attack.
 Plan for the work (agreed with the user, who asked for all the helmets): (1) read each power's object code and sprites,
 (2) add `World::helmet` and attacker objects with boxes to the simulation, (3) one helmet at a time, (4) pick-ups from prize blocks.
+
+### Helmet powers 8, 3, 5 and 4: the objects read (2026-12-21)
+VERIFIED from the disassembly (nothing run). Task helpers: `0x248` = wait N frames (word argument), `0x24C` = wait one frame,
+`0x23C` = create a task (resume address into `+4` of the new node), `0x258` = end the task, `0x260` = create an object node.
+Velocities are 16.16 longs; the code writes only the high word, so "5" means 5 px per frame. Frame boxes: table `0x30BF4`.
+- **Helmet 8** (task `0x89D2`, started at `0x8CD2` on C when flag `0xFA65` is clear; the player's vx is zeroed, pose animation
+  `0x8B4E`, 17 ticks, frames `0xDC..0xE8`). The task waits 6 frames, then spawns a small object (animation `0x8B86`, 4 frames x 2
+  ticks, box 4x14) at the player's X and Y-16, moving horizontally at 5 px/frame plus the player's vx, facing the player's way;
+  every 12 frames the sprite is mirrored (spinning look). It flies until: the block at its position has type `0x6000` (wall), it
+  leaves the window (camera X-16 .. +0x160, camera Y-16 .. +0x100), or contact code `+0x38` is set (it hit an enemy). On wall hit
+  it stops and plays the puff `0x8BDE` (4 x 2 ticks). UNVERIFIED: where `0xFA65` is cleared (no direct write exists; probably a
+  block clear or an indexed store).
+- **Helmet 3** (task `0x868E`, C when `0xFA6F` is clear; pose animation `0x8B3C`, 12 ticks, frames `0x2C4..0x2D0`). The task waits
+  8 frames, then makes an invisible-looking hit box (frame `0x1134`, box 12x16 at (-6,-8)) 28 px in front of the player at Y-10 for
+  4 frames; on contact (`+0x38`) it plays sound `0x5A`. `0xFA6F` is also read by the movement code at `0xB00A`.
+- **Helmet 5** (task `0x86FA`, C, only while the player's animation-enable `+0x15` is clear = on the ground, and fewer than 8 live
+  throwables `0xFB70`). The player shows pose `0x8BD8` (11 ticks, box 46x15 at (-23,-15)); an attacker object follows the player
+  with animation `0x8BA2` (11 ticks, same 46x15 box: a sweep around the player, tested by `0x1D84`). On the 3rd frame it spawns a
+  child task (`0x87B0`): a bouncing throwable (animation `0x8B98`, box 6x7) placed 26 px in front of the player at Y-8, vx +-4,
+  gravity +0x1000 (1/16 px/frame^2) on vy, at most 4 bounces: on a wall vx is reversed and decays by 1, on the floor vy is
+  reversed and scaled by 3/8 (`-(v/2 + v/4)`... exact: `-(v>>1) + (-(v>>1)>>1)`), dies on 0 bounces, off-window or hit. Death
+  puff `0x8BDE`, sound `0x24`.
+- **Helmet 4**: A+C together (`0xF812` bits 6 and 7) with at least 2 hit points (`0xFC42`): sets `0xFAB8 = 0x8001`, remembers the
+  facing in `0xFABE`, pose animation `0x8B36` (10 ticks, frame `0x360`), sound `0x3B`. C alone sets `0xFAB8 = 1`. `0xE790` counts
+  `0xFAB8` up to 3: the effect itself is not read yet.
+- Not read yet: helmets 1, 2, 6, 7, 9 (movement-code abilities) and the effect of `0xFAB8`.
