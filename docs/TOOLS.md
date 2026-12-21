@@ -131,3 +131,20 @@ Headless: set `SDL_VIDEODRIVER=dummy`, add `--replay --frames N --dump out.ppm`.
 Pipe long listings to `scratch/` and read them in pieces.
 - `Grep.java` through `ghidra_run.ps1`: a pattern with `[..]` character classes reaches the script mangled
   (`NumberFormatException`, the second argument takes its place). Use `.` instead, or search a saved listing in `scratch/`.
+
+## Dev loop for enemies (added 2026-12-21)
+Run from the repo root, after `python -I -B tools/convert_levels.py "<rom>"` and a build.
+- `python -I -B tools/find_spawns.py TYPE` : levels that contain enemy type TYPE (level number is hex), with positions.
+- `python -I -u -B tools/view_enemy.py 0x06 12 -60 -50 20 80 140` : patches level 0x06's start next to its first type-12 spawn
+  (offset dx dy; env `I=n` picks the n-th spawn), renders the listed frame counts headless and writes `scratch/view.png`
+  (frames side by side; read it with the Read tool). If the picture does not change between calls the level failed to load:
+  run `SDL_VIDEODRIVER=dummy build/local-win/wildside.exe --level scratch/foe/level_06.wsl --frames 20 --dump scratch/foe/v.ppm`
+  and read the error ("bad chunk ENMY" = an ENMY entry has the wrong size or an invalid field; entries are 980 bytes).
+- `python -I -u -B tools/run_all_levels.py` : all 106 levels, 240 frames each, headless; prints failures. Run it in the
+  background (`run_in_background`), it takes several minutes.
+- Disassembling: `powershell -NoProfile -File tools\ghidra_run.ps1 -Script Range.java -ScriptArgs "<from> <to>"` (hex, no 0x), pipe to
+  `scratch\x.txt`. The enemy type table is at ROM `0x36EC2` (8 bytes per type: palette id, graphics id, long code address); frame
+  boxes come from `0x30BF4` (`frame_box()` in convert_levels.py); animation streams are `01 ticks frame16 ...` (`animation()`).
+- Python from PowerShell may not exist: use the Bash tool for `python -I -B`. Scratch scripts that patch several source files at
+  once were written to `scratch/*.py` (git-ignored); they are throwaways, do not rely on them.
+
