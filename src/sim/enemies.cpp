@@ -30,8 +30,13 @@ bool blocked(const Level& level, const EnemyKind& k, int x, int feet, bool right
     return ground_at(level, edge, feet);
 }
 
+enum ThrowStage : uint8_t { kPatrol, kTurningHead, kThrowing, kFlinching, kTransforming, kFleeing };
+
 void walk(Enemy& e, const Level& level, const EnemyKind& k) {
-    const int32_t speed = e.stopped ? 0 : e.pace == 2 ? k.fastest_speed : e.pace == 1 ? k.fast_speed : k.speed;
+    const bool fleeing = k.style == EnemyStyle::kThrower && e.stage == kFleeing;
+    const int32_t speed = fleeing ? k.param[kThrowFleeSpeed]
+                          : e.stopped ? 0
+                          : e.pace == 2 ? k.fastest_speed : e.pace == 1 ? k.fast_speed : k.speed;
     const Fixed next = e.x + Fixed::from_raw(e.right ? speed : -speed);
     const int feet = e.y.to_int();
 
@@ -203,8 +208,26 @@ void hit_hopper(Enemy& e, const EnemyKind& k) {
     }
 }
 
+// Flinching and beaten throwers can be neither hit nor hurt anyone.
+bool harmless(const Enemy& e, const EnemyKind& k) {
+    return k.style == EnemyStyle::kThrower && e.stage >= kFlinching;
+}
+
+void set_stage(Enemy& e, ThrowStage stage, uint16_t timer, EnemyAction pose) {
+    e.stage = stage;
+    e.timer = timer;
+    e.pose = static_cast<uint8_t>(pose);
+    e.pose_age = 0;
+}
+
 void hit(Enemy& e, const EnemyKind& k) {
-    if (k.style == EnemyStyle::kHopper) {
+    if (k.style == EnemyStyle::kThrower) {
+        if (--e.hits > 0) {
+            set_stage(e, kFlinching, k.hurt_ticks, EnemyAction::kHurt);
+        } else {
+            set_stage(e, kTransforming, k.die_ticks, EnemyAction::kDie);
+        }
+    } else if (k.style == EnemyStyle::kHopper) {
         hit_hopper(e, k);
     } else if (k.style == EnemyStyle::kFlyer) {
         if (--e.hits == 0) die(e, k);
@@ -270,6 +293,58 @@ void spit(World& w, const Enemy& e, const EnemyKind& k) {
     shoot(w, e.kind, static_cast<uint8_t>(EnemyAction::kEffect), e.right, e.right,
           e.x.to_int() + (e.right ? k.shot_dx : -k.shot_dx), e.y.to_int() + k.shot_dy, k.shot_speed, 0, k.shot_x,
           k.shot_y, k.shot_w, k.shot_h);
+}
+
+void throw_projectile(World& w, const Enemy& e, const EnemyKind& k) {
+    shoot(w, e.kind, static_cast<uint8_t>(EnemyAction::kEffect), e.head_right, e.head_right,
+          e.x.to_int() + (e.head_right ? k.shot_dx : -k.shot_dx), e.y.to_int() + k.shot_dy, k.shot_speed, 0, k.shot_x,
+          k.shot_y, k.shot_w, k.shot_h);
+}
+
+void patrol_and_throw(World& w, Enemy& e, const Level& level, const EnemyKind& k) {
+    const int turn = k.param[kThrowTurnStep];
+    switch (e.stage) {
+        case kPatrol: {
+            walk(e, level, k);
+            if (e.pace == 0) e.head_right = e.right;
+            const uint32_t age = ++e.age;
+            if (k.shot_period == 0 || e.falling || age % k.shot_period != k.shot_delay) break;
+            const uint32_t every = static_cast<uint32_t>(std::max(k.param[kThrowEvery], 1));
+            if (e.pace < 2 && (age / k.shot_period) % every != 0) break;
+            const bool player_right = w.x > e.x;
+            if (e.pace == 0 || player_right == e.head_right) {
+                set_stage(e, kThrowing, static_cast<uint16_t>(k.param[kThrowPose]), EnemyAction::kAttack);
+                e.pose_age = static_cast<uint16_t>(3 * turn);  // already looking: straight to the throw
+            } else {
+                set_stage(e, kTurningHead, static_cast<uint16_t>(3 * turn), EnemyAction::kAttack);
+            }
+            break;
+        }
+        case kTurningHead:
+            if (e.timer == turn) e.head_right = !e.head_right;
+            if (--e.timer == 0) {
+                e.stage = kThrowing;
+                e.timer = static_cast<uint16_t>(k.param[kThrowPose]);
+            }
+            break;
+        case kThrowing:
+            if (k.param[kThrowPose] - e.timer == k.param[kThrowRelease]) throw_projectile(w, e, k);
+            if (--e.timer == 0) set_stage(e, kPatrol, 0, EnemyAction::kWalk);
+            break;
+        case kFlinching:
+            if (--e.timer == 0) set_stage(e, kPatrol, 0, EnemyAction::kWalk);
+            break;
+        case kTransforming:
+            if (--e.timer == 0) set_stage(e, kFleeing, 0, EnemyAction::kWalkFast);
+            break;
+        case kFleeing: {
+            walk(e, level, k);
+            const int seen_x = e.x.to_int() - w.camera_x.to_int(), seen_y = e.y.to_int() - w.camera_y.to_int();
+            if (seen_x < -128 || seen_x > 448 || seen_y < -128 || seen_y > 352) e.state = Enemy::State::kGone;
+            break;
+        }
+        default: break;
+    }
 }
 
 // Projectiles fly straight until they meet a wall or the player, or are well out of view.
@@ -385,6 +460,7 @@ void enemies_init(World& w, const Level& level) {
             e.hits = static_cast<uint16_t>(s.extra_hits + 1);
             e.pace = s.pace;
             e.turn_timer = k.turn_first;
+            e.head_right = e.right;
             if (k.style == EnemyStyle::kHopper) e.state = Enemy::State::kAsleep;
             if (k.style == EnemyStyle::kFlyer) e.right = false;  // always sets off leftwards
             e.attack_timer = k.attack_first;
@@ -418,6 +494,10 @@ void enemies_step(World& w, const Level& level, Fixed prev_x, Fixed prev_y) {
                     cruise(w, e, level, k);
                     break;
                 }
+                if (k.style == EnemyStyle::kThrower) {
+                    patrol_and_throw(w, e, level, k);
+                    break;
+                }
                 // Due while in the air, the attack is skipped.
                 if (k.attack_ticks != 0 && --e.attack_timer == 0) {
                     e.attack_timer = k.attack_period;
@@ -445,7 +525,7 @@ void enemies_step(World& w, const Level& level, Fixed prev_x, Fixed prev_y) {
             case Enemy::State::kGone: break;
         }
         const bool alive = e.state == Enemy::State::kWalking || e.state == Enemy::State::kAttacking;
-        if (alive && !w.dead) touch(w, level, e, k, prev_x, prev_y);
+        if (alive && !w.dead && !harmless(e, k)) touch(w, level, e, k, prev_x, prev_y);
         // A stomp ends the attack with it.
         if (e.state == Enemy::State::kAttacking && !w.dead) touch_attack(w, level, e, k);
     }

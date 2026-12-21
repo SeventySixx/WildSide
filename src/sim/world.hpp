@@ -20,6 +20,7 @@ struct Enemy {
     bool right = false, falling = false, second_leg = false;
     bool stopped = false;  // hit once, stays where it is
     uint8_t pace = 0;
+    bool head_right = false;  // throwers turn their head on its own
     // Styles other than the walker drive their own animation and phases.
     uint8_t stage = 0;
     uint8_t pose = 0;  // ws::EnemyAction

@@ -538,3 +538,13 @@ Terrain codes written by the object movement routine (`0x16F0`): 4/8 right/left 
   up, then shoots one bolt sideways, down or diagonally (6 px/frame, 3+3 when diagonal) until it hits something.
 UNVERIFIED: where the bolt tiles (frames `0x720/0x724/0x728`, tile base `0x409`) are loaded from. The port draws a
 plain rectangle of the original hit box instead.
+
+**Enemy type 3** (code `0x3A770`, walker `0x3C026`, attack check `0x3C538`), a two-piece walker, read from disassembly:
+- walks at 0.5 px/frame (1 when the spawn word is not 0), turning at walls and ledges; hit points = word + 2;
+- the head turns on its own. In the fourth step of its animation it may throw: word 0 throws where it looks; word 1 and 2
+  first turn the head towards the player if needed (3 steps of 9 frames). The projectile leaves 10 frames into the
+  throwing pose at 5 px/frame;
+- word 0 and 1 throw only when a random test passes; word 2 always;
+- a hit staggers it for 9 frames; the last hit turns it into a harmless runner (2.5 px/frame).
+Port choices: the random test (`0x228`) is replaced by "every third head cycle" (probability of the original
+UNVERIFIED); no random turns while running away; the runner is removed when it leaves the view.

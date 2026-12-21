@@ -86,6 +86,34 @@ void draw_enemies(Framebuffer& fb, const Level& level, const World& world, const
             fb.fill_rect(x + k.box_x, y + k.box_y, k.box_w, k.box_h, kSpawnMarker);
             continue;
         }
+        if (k.style == EnemyStyle::kThrower) {
+            // Legs and head; the pose says what the head, or the whole body, is doing.
+            const auto frame = [&](EnemyAction action, size_t tick) -> const Frame& {
+                const auto& list = set->actions[static_cast<size_t>(action)];
+                return set->frames[list[tick % list.size()]];
+            };
+            const EnemyAction pose = static_cast<EnemyAction>(e.pose);
+            const int palette = kEnemyBase + 16 * e.kind;
+            if (pose == EnemyAction::kDie) {
+                draw_sprite(fb, frame(pose, e.pose_age), x, y, e.right, palette);
+                continue;
+            }
+            const bool fleeing = pose == EnemyAction::kWalkFast;
+            draw_sprite(fb, frame(fleeing ? pose : EnemyAction::kWalk, pose == EnemyAction::kAttack ? 0 : e.age + (fleeing ? e.pose_age : 0u)),
+                        x, y, e.right, palette);
+            const Frame* head = nullptr;
+            if (pose == EnemyAction::kAttack) {
+                const auto& list = set->actions[static_cast<size_t>(pose)];
+                head = &set->frames[list[std::min<size_t>(e.pose_age, list.size() - 1)]];
+            } else if (pose == EnemyAction::kHurt) {
+                head = &frame(pose, 0);
+            } else {
+                head = &frame(fleeing ? EnemyAction::kHeadFast : EnemyAction::kHead, fleeing ? e.pose_age : e.age);
+            }
+            draw_sprite(fb, *head, x, y - k.head_lift + (pose == EnemyAction::kHurt ? 4 : 0),
+                        fleeing ? e.right : e.head_right, palette);
+            continue;
+        }
         if (k.style != EnemyStyle::kWalker) {
             const auto& list = set->actions[e.pose % set->actions.size()];
             const bool once = e.pose == static_cast<uint8_t>(EnemyAction::kDie) ||

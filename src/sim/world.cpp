@@ -90,6 +90,7 @@ uint64_t world_hash(const World& w) {
         h.add_u32(static_cast<uint32_t>(e.stage) | (static_cast<uint32_t>(e.pose) << 8) |
                   (static_cast<uint32_t>(e.pose_age) << 16));
         h.add_u32(static_cast<uint32_t>(e.vx.raw));
+        h.add_u32(e.head_right ? 1u : 0u);
         h.add_u32(e.hits);
         h.add_u32(e.turn_timer);
         h.add_u32(e.timer);

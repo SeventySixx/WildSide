@@ -62,6 +62,7 @@ enum class EnemyStyle : uint8_t {
     kWalker = 0,
     kHopper = 1,  // hidden until the player passes below, then drops and hops towards them
     kFlyer = 2,   // flies to and fro and shoots sideways, down or diagonally at the player
+    kThrower = 3,  // two-piece walker that stops to throw, and runs away harmlessly when beaten
 };
 inline constexpr int kEnemyParams = 20;
 // Meaning of EnemyKind::param for a hopper (distances in pixels, speeds 16.16, times in frames).
@@ -83,6 +84,16 @@ enum FlyerParam {
     kFlyLevelBand,  // shoots sideways when the player is this near in height
     kFlyAimBand,    // tolerance of the downward and diagonal shots
     kFlySideBox = 7, kFlyDownBox = 11, kFlyDiagonalBox = 15,
+};
+
+// Meaning of EnemyKind::param for a thrower. It also uses shot_period (head cycle), shot_delay (tick of
+// the cycle at which it may throw) and the other shot_* fields.
+enum ThrowerParam {
+    kThrowTurnStep,  // frames per step of turning the head towards the player
+    kThrowRelease,   // frames from the throwing pose to the projectile
+    kThrowPose,      // length of the throwing pose
+    kThrowEvery,     // below pace 2, only every n-th head cycle
+    kThrowFleeSpeed,
 };
 
 // How one kind of enemy behaves in this level. Spawns of kinds not listed stay inert.

@@ -626,6 +626,50 @@ void test_enemy_flyer() {
     CHECK(w.health < 9);
 }
 
+void test_enemy_thrower() {
+    ws::Level level = make_level({"....................", "....................", "....................",
+                                  "####################"}, 40, 47);
+    ws::EnemyKind k;
+    k.kind = 5;
+    k.style = ws::EnemyStyle::kThrower;
+    k.turn_first = 0;
+    k.half = 8;
+    k.height = 16;
+    k.box_x = -8;
+    k.box_y = -16;
+    k.box_w = 16;
+    k.box_h = 16;
+    k.head_lift = 8;
+    k.shot_period = 20;
+    k.shot_delay = 10;
+    k.shot_speed = 4 << 16;
+    k.shot_dx = 12;
+    k.shot_dy = -10;
+    k.shot_x = -2;
+    k.shot_y = -3;
+    k.shot_w = 4;
+    k.shot_h = 6;
+    k.param[ws::kThrowTurnStep] = 3;
+    k.param[ws::kThrowRelease] = 4;
+    k.param[ws::kThrowPose] = 8;
+    k.param[ws::kThrowEvery] = 1;
+    level.enemy_kinds.push_back(k);
+    ws::Spawn s;
+    s.kind = 5;
+    s.x = 200;
+    s.y = 47;
+    level.spawns.push_back(s);
+    level.health = 9;
+    ws::World w;
+    ws::level_world_init(w, level);
+    run(w, level, 0, 12);
+    CHECK(w.shots.empty());
+    run(w, level, 0, 5);
+    CHECK(!w.shots.empty() && w.shots[0].vx < ws::Fixed{});
+    run(w, level, 0, 60);
+    CHECK(w.health < 9);
+}
+
 }  // namespace
 
 int main() {
@@ -646,6 +690,7 @@ int main() {
     test_enemy_ledge_and_shot();
     test_enemy_hopper();
     test_enemy_flyer();
+    test_enemy_thrower();
     if (g_failures) {
         std::printf("%d check(s) FAILED\n", g_failures);
         return 1;

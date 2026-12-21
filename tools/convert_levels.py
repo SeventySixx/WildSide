@@ -79,8 +79,8 @@ def animation(rom, at):
 
 # Enemy types with behaviour in the engine: the dragon (13) and the two-piece walkers (10 bites, 11 spits).
 # Values are read from their code (docs/RESEARCH.md).
-DRAGON, BITER, SPITTER, HOPPER, FLYER = 13, 10, 11, 28, 14
-ENEMIES = (BITER, SPITTER, DRAGON, HOPPER, FLYER)
+DRAGON, BITER, SPITTER, HOPPER, FLYER, THROWER = 13, 10, 11, 28, 14, 3
+ENEMIES = (BITER, SPITTER, DRAGON, HOPPER, FLYER, THROWER)
 PARAMS = 20  # style specific values per ENMY entry
 
 
@@ -90,6 +90,11 @@ def params(*values):
 
 def animations(rom, kind):
     """One frame list per ws::EnemyAction."""
+    if kind == THROWER:  # die = transforming, attack = head turning and throwing, effect = projectile
+        body, run, head, run_head, spin, shot = (animation(rom, at) for at in
+                                                 (0x3A6E2, 0x3A6FC, 0x3A716, 0x3A730, 0x3A74A, 0x3A754))
+        turning = [f for f in (u16(rom, 0x3C59E), u16(rom, 0x3C5F8), u16(rom, 0x3C5FA)) for _ in range(9)]
+        return [body, run, spin, turning + [u16(rom, 0x3AA3A)], shot, head, run_head, [0xD4C]]
     if kind == FLYER:  # attack = winding up; its bolts have no sprite of their own
         flap, die, charge = (animation(rom, at) for at in (0x35EA0, 0x35EBA, 0x35EC8))
         return [flap, flap, die, charge, flap, flap, flap, flap]
@@ -123,6 +128,8 @@ def enemy_hits_and_pace(kind, word):
     hits = min(hits, 64)
     if kind == FLYER:
         return 1, min(word, 2)
+    if kind == THROWER:
+        return min(word + 2, 64), min(word, 2)
     if kind == HOPPER:
         hits = min((word & 0xFF) + 1, 64)
         return hits, 1 if word else 0
@@ -164,12 +171,31 @@ def flyer_kind(rom, variant):
                           *bolt(0x720, True), *bolt(0x724, False), *bolt(0x728, True))
 
 
+def thrower_kind(rom, variant):
+    sets = animations(rom, THROWER)
+    step = u32(rom, 0x3A7F0)
+    lift = u16(rom, 0x3A856)
+    # contact box: the head's and the legs' together
+    hx, hy, hw, hh = frame_box(rom, sets[5][0])
+    entry = struct.pack("<BBiiHHhhhhHHHH", THROWER, variant, step, 2 * step, u16(rom, 0x3A7D0), u16(rom, 0x3A7CA),
+                        hx, hy - lift, hw, lift - hy, 0, 0, len(animation(rom, 0x3A744)), len(sets[2]))
+    entry += struct.pack("<HHHhhhhh", 0, 0, 0, 0, 0, 0, 0, 0)
+    # turns at ledges; the head cycle is 6 frames of 9 ticks, a throw is considered in the fourth
+    entry += struct.pack("<BBiiih", 1, 3, 2 * step, u32(rom, 0x3C24C), u32(rom, 0x3C252), lift)
+    entry += struct.pack("<HHHihhhhhh", len(sets[5]), 4 * 9, 0, -s16(rom, 0x3ABFA) << 16, -s16(rom, 0x3ABFE),
+                         -(lift - 2), *frame_box(rom, sets[4][0]))
+    # head turns 9 frames a step, throws 10 frames into a 25 frame pose, every third cycle below pace 2
+    return entry + params(9, 10, 25, 3, u32(rom, 0x3A9A8))
+
+
 def enemy_kind(rom, kind, variant):
     """One ENMY entry."""
     if kind == HOPPER:
         return hopper_kind(rom, variant)
     if kind == FLYER:
         return flyer_kind(rom, variant)
+    if kind == THROWER:
+        return thrower_kind(rom, variant)
     sets = animations(rom, kind)
     none = (0, 0, 0, 0)
     if kind == DRAGON:
