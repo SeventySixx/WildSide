@@ -42,7 +42,7 @@ python -I -B tools/convert_levels.py "<your rom>"
 wildside --level assets_generated/wsl/level_00.wsl
 ```
 
-Only the level layout, graphics and collision are used so far: three kinds of enemy, no items, background layer or sound, and the
+Only the level layout, graphics and collision are used so far: eight kinds of enemy, no items, background layer or sound, and the
 player has its sprites (helmet-less only). Movement follows the original for the helmet-less kid; Keys: arrows, Z or Space jump, X run, down crouch.
 
 ## Run
