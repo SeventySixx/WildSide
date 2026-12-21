@@ -20,6 +20,21 @@ from md_entities import enemies  # noqa: E402
 SHAPES = {0: 0, 1: 0, 2: 4, 3: 0, 4: 2, 5: 3, 6: 1, 7: 1}
 
 
+def physics(rom):
+    """Movement values of the player without a helmet, read from the user's ROM (docs/RESEARCH.md)."""
+    walk_max, walk_accel, walk_decel, turn_right, run_max, run_accel, turn = (u32(rom, 0x9C0A + 4 * i) for i in range(7))
+    air_accel = u16(rom, 0xA4B2)
+    air_max = u32(rom, 0xA4C6)
+    air_friction, overspeed = u32(rom, 0xB104), u32(rom, 0xB0DC)  # immediate operands
+    gravity, gravity_held, max_fall = u32(rom, 0xB1E2), u32(rom, 0xB1EA), u32(rom, 0xB1F0)
+    jump_unit = u16(rom, 0xA49E) * 16
+    half_width = rom[0xB408]
+    height = 32  # two blocks: the head probe of the vertical movement
+    return struct.pack("<17I", walk_max, walk_accel, walk_decel, turn_right, turn, run_max, run_accel, air_accel,
+                       air_max, air_friction, overspeed, gravity, gravity_held, max_fall, jump_unit, half_width,
+                       height)
+
+
 def chunk(name, payload):
     return name + struct.pack("<I", len(payload)) + payload
 
@@ -70,6 +85,7 @@ def convert(rom, level):
     data += chunk(b"COLL", bytes(SHAPES[(w >> 12) & 7] for w in words))
     data += chunk(b"SPWN", struct.pack("<H", len(spawns))
                   + b"".join(struct.pack("<BBhh", s["type"], 0, s["x"], s["y"]) for s in spawns))
+    data += chunk(b"PHYS", physics(rom))
     return data, sum((w >> 12) & 7 in (1, 3) for w in words)
 
 

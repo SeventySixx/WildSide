@@ -126,3 +126,6 @@ To find code Ghidra has not disassembled that calls a routine, search the ROM by
 ## Playing converted levels
 `python -I -B tools/convert_levels.py "<rom>"` then `build\local-win\wildside.exe --level assets_generated\wsl\level_00.wsl`.
 Headless: set `SDL_VIDEODRIVER=dummy`, add `--replay --frames N --dump out.ppm`.
+
+`tools/ghidra_scripts/Range.java <from> <to>` disassembles a whole range, forcing code Ghidra's analysis never reached.
+Pipe long listings to `scratch/` and read them in pieces.

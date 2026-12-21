@@ -33,7 +33,8 @@ struct Reader {
 };
 
 enum ChunkBit : unsigned {
-    kInfo = 1, kPalt = 2, kTile = 4, kBlck = 8, kMapb = 16, kColl = 32, kSpwn = 64, kAll = 127,
+    kInfo = 1, kPalt = 2, kTile = 4, kBlck = 8, kMapb = 16, kColl = 32, kSpwn = 64, kRequired = 127,
+    kPhys = 128,  // optional
 };
 
 // Parses one known chunk. INFO must precede MAPB and COLL.
@@ -106,14 +107,29 @@ bool parse_chunk(unsigned bit, Reader r, Level& out) {
             }
             return true;
         }
+        case kPhys: {
+            if (r.left != size_t{kPhysicsFields} * 4) return false;
+            Physics& p = out.physics;
+            for (int32_t* field : {&p.walk_max, &p.walk_accel, &p.walk_decel, &p.turn_decel_right, &p.turn_decel,
+                                   &p.run_max, &p.run_accel, &p.air_accel, &p.air_max, &p.air_friction,
+                                   &p.air_overspeed_decel, &p.gravity, &p.gravity_jump_held, &p.max_fall,
+                                   &p.jump_unit, &p.half_width, &p.height}) {
+                const uint32_t v = r.u32();
+                // Keeps the simulation's 16.16 arithmetic far from overflow.
+                if (v > (64u << 16)) return false;
+                *field = static_cast<int32_t>(v);
+            }
+            return p.jump_unit <= (1 << 14) && p.half_width >= 1 && p.half_width <= 32 && p.height >= 8 &&
+                   p.height <= 64;
+        }
         default:
             return false;
     }
 }
 
 unsigned chunk_bit(const uint8_t* id) {
-    static constexpr const char* kIds[] = {"INFO", "PALT", "TILE", "BLCK", "MAPB", "COLL", "SPWN"};
-    for (unsigned i = 0; i < 7; ++i)
+    static constexpr const char* kIds[] = {"INFO", "PALT", "TILE", "BLCK", "MAPB", "COLL", "SPWN", "PHYS"};
+    for (unsigned i = 0; i < 8; ++i)
         if (std::memcmp(id, kIds[i], 4) == 0) return 1u << i;
     return 0;
 }
@@ -154,7 +170,7 @@ bool load_level(const uint8_t* bytes, size_t size, Level& out, std::string& erro
         }
         seen |= bit;
     }
-    if (seen != kAll) {
+    if ((seen & kRequired) != kRequired) {
         error = "missing chunk";
         return false;
     }

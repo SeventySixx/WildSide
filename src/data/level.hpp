@@ -29,6 +29,29 @@ struct Spawn {
     int16_t x = 0, y = 0;
 };
 
+// Player movement parameters. Speeds and accelerations are 16.16 pixels per frame (per frame). The
+// defaults are the engine's own; a level file may override them (PHYS chunk).
+struct Physics {
+    int32_t walk_max = 3 << 16;
+    int32_t walk_accel = 3 << 12;
+    int32_t walk_decel = 2 << 12;        // also friction with no direction held
+    int32_t turn_decel_right = 4 << 12;  // walking right while still moving left
+    int32_t turn_decel = 4 << 12;        // every other reversal
+    int32_t run_max = 3 << 16;           // run button held
+    int32_t run_accel = 3 << 12;
+    int32_t air_accel = 3 << 12;         // x1.5 with the run button held
+    int32_t air_max = 3 << 16;
+    int32_t air_friction = 2 << 12;
+    int32_t air_overspeed_decel = 1 << 10;
+    int32_t gravity = 3 << 12;
+    int32_t gravity_jump_held = 3 << 12;  // while rising with jump held
+    int32_t max_fall = 6 << 16;
+    int32_t jump_unit = 1184;             // take-off speed = unit * (256 + |vx| * 16)
+    int32_t half_width = 7;               // pixels
+    int32_t height = 24;
+};
+inline constexpr int kPhysicsFields = 17;
+
 struct Level {
     int width = 0;  // in blocks
     int height = 0;
@@ -40,6 +63,7 @@ struct Level {
     std::vector<uint16_t> map;                    // width * height block indices
     std::vector<Shape> shapes;                    // width * height
     std::vector<Spawn> spawns;
+    Physics physics;
 
     size_t index(int bx, int by) const {
         return static_cast<size_t>(by) * static_cast<size_t>(width) + static_cast<size_t>(bx);

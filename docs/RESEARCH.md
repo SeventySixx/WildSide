@@ -431,3 +431,22 @@ per step to the palette entry. Frames of a type are static records relative to t
 
 **Background (header +20, partly understood):** `0x1280A` reads chunk placements (chunk id, x, y) ending with a negative
 word (`0x8000` prefix = with an origin); themes with `0xFB48` set store a byte array instead.
+
+## Player movement
+
+VERIFIED (read from the disassembly; not yet compared against the running original) unless noted. Values stay in the ROM;
+`tools/convert_levels.py` reads them at the addresses given.
+
+- Pad: `0xF80C` current, `0xF812`/`0xF813` held/latched presses (bit 4 = B, 5 = C, 6 = A). `0x7464` splits the held byte into
+  one flag per button at `0xF814`.. (A, C, B, right, left, down, up).
+- `0xFC46` = helmet, 0 = none. Object: `+0x1A` x, `+0x1E` y (16.16, y = bottom pixel), `+0x26` vx, `+0x2A` vy, `+0x16` faces left.
+- B jumps (`0xA426`): vy = -(strength[helmet] x (0x100 + floor(|vx| x 16)) x 16), strengths at `0xA49E`; vx becomes 3/4.
+  No gravity on the take-off frame.
+- Gravity (`0xB168`): one value while falling, a smaller one while rising with B held; vy clamped both ways.
+- Ground (`0x9ADC` on): table `0x9C0A` (7 longs: walk max, accel, decel, turn decel, run max, run accel, turn decel); variants
+  for helmets 5 and 9 and surface types `0xFA0A` = 1, 2 (ice and another, UNVERIFIED which). A = run. Walking rightwards uses
+  its own, smaller turn deceleration.
+- Air (`0xB084`): accel `0xA4B2`, max `0xA4C6` (per helmet), x1.5 with A; above the max, speed decays slowly; separate friction.
+- Body: half width = byte table `0xB408`; height two blocks (head probe at `0x908C`), one block for helmets 5, 9 and when
+  crawling (down held).
+- Not reimplemented: crawling, helmet 1 (own routine `0x9A20`), special abilities (C), slopes' exact shape, ice, conveyors.

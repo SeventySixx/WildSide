@@ -43,7 +43,7 @@ wildside --level assets_generated/wsl/level_00.wsl
 ```
 
 Only the level layout, graphics and collision are used so far: no enemies, items, background layer or sound, and the
-player uses placeholder physics.
+player is a rectangle. Movement follows the original for the helmet-less kid (no crawling yet). B/run = X key.
 
 ## Run
 

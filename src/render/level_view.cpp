@@ -2,8 +2,6 @@
 
 #include <algorithm>
 
-#include "sim/level_sim.hpp"
-
 namespace ws {
 
 namespace {
@@ -67,11 +65,12 @@ void render_level(Framebuffer& fb, const Level& level, const World& world) {
     // Enemies are not simulated yet: show where they would appear.
     for (const Spawn& s : level.spawns) fb.fill_rect(s.x - cam_x - 4, s.y - cam_y - 8, 8, 8, kSpawnMarker);
 
-    const int x = world.x.to_int() - cam_x - kPlayerHalfWidth;
-    const int y = world.y.to_int() - cam_y - kPlayerHeight;
-    fb.fill_rect(x, y, 2 * kPlayerHalfWidth, kPlayerHeight, kPlayerOutline);
-    fb.fill_rect(x + 1, y + 1, 2 * kPlayerHalfWidth - 2, kPlayerHeight - 2, kPlayerBody);
-    fb.fill_rect(x + 8, y + 5, 4, 4, kPlayerEye);
+    const int half = level.physics.half_width, height = level.physics.height;
+    const int x = world.x.to_int() - cam_x - half;
+    const int y = world.y.to_int() - cam_y - height;
+    fb.fill_rect(x, y, 2 * half + 1, height, kPlayerOutline);
+    fb.fill_rect(x + 1, y + 1, 2 * half - 1, height - 2, kPlayerBody);
+    fb.fill_rect(x + half + 1, y + 5, 3, 3, kPlayerEye);
 
     draw_cells(fb, level, cam_x, cam_y, true);
 }

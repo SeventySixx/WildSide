@@ -2,7 +2,6 @@
 
 #include <algorithm>
 
-#include "sim/movement.hpp"
 
 namespace ws {
 
@@ -10,9 +9,6 @@ namespace {
 
 constexpr int kViewWidth = 320;
 constexpr int kViewHeight = 224;
-// How far the feet follow a surface in one frame. On a 45-degree slope the leading edge is up to
-// half a width plus one frame of walking (7 + 3 px) above the feet, so this must exceed that.
-constexpr int kStepUp = 12;
 constexpr int kNoSurface = -1;
 
 int floor_block(int px) { return px >= 0 ? px / kBlockSize : -((-px + kBlockSize - 1) / kBlockSize); }
@@ -38,9 +34,76 @@ bool solid_at(const Level& level, int x, int y) {
     return level.shape_at(floor_block(x), floor_block(y)) == Shape::kSolid;
 }
 
+// Ground under the body: the centre follows slopes and steps; the two sides only rest on solid
+// blocks that are no higher than `support`.
+int ground_in(const Level& level, int x, int from, int to, int support) {
+    int best = surface_in(level, x, from, to);
+    for (const int side : {x - level.physics.half_width, x + level.physics.half_width}) {
+        for (int by = floor_block(support); by <= floor_block(to); ++by) {
+            const int top = by * kBlockSize;
+            if (top < support || top > to || !solid_at(level, side, top) || solid_at(level, side, top - 1)) continue;
+            if (best == kNoSurface || top < best) best = top;
+            break;
+        }
+    }
+    return best;
+}
+
+// How far the feet follow a surface in one frame. On a 45-degree slope the leading edge is up to
+// half a width plus one frame of movement above the feet, so this must exceed that.
+int step_up(const Physics& p) { return p.half_width + (std::max(p.run_max, p.air_max) >> 16) + 3; }
+
+int approach_zero(int v, int by) { return v > 0 ? std::max(0, v - by) : std::min(0, v + by); }
+
+// Ground speed for one frame, `v` measured towards the held direction.
+int ground_speed(const Physics& p, int v, bool run, int turn) {
+    if (run) return v < 0 ? v + p.turn_decel : std::min(v + p.run_accel, p.run_max);
+    if (v < 0) return v + turn;
+    if (v > p.run_max) return p.run_max;
+    if (v > p.walk_max) return v - p.walk_decel;
+    return std::min(v + p.walk_accel, p.walk_max);
+}
+
+// Air speed for one frame, `v` measured towards the held direction.
+int air_speed(const Physics& p, int v, bool run) {
+    const int accel = run ? p.air_accel + p.air_accel / 2 : p.air_accel;
+    const int next = v + accel;
+    if (next < 0 || next <= p.air_max) return next;
+    // Already too fast (a running jump): lose it slowly; never gain past the limit.
+    return v > p.air_max ? v - p.air_overspeed_decel : p.air_max;
+}
+
+void control(World& w, Input in, const Physics& p) {
+    const bool jump = in.pressed(kBtnJump);
+    const bool new_press = jump && !w.prev_jump;
+    w.prev_jump = jump;
+    const bool run = in.pressed(kBtnAction);
+    const int dir = static_cast<int>(in.pressed(kBtnRight)) - static_cast<int>(in.pressed(kBtnLeft));
+
+    if (w.on_ground && new_press) {
+        const int speed = w.vx.raw < 0 ? -w.vx.raw : w.vx.raw;
+        w.vy = Fixed::from_raw(-p.jump_unit * (256 + (speed >> 12)));
+        w.vx = Fixed::from_raw((w.vx.raw >> 1) + (w.vx.raw >> 2));
+        w.on_ground = false;
+        return;  // gravity starts on the next frame
+    }
+    if (dir == 0) {
+        w.vx = Fixed::from_raw(approach_zero(w.vx.raw, w.on_ground ? p.walk_decel : p.air_friction));
+    } else {
+        const int v = w.vx.raw * dir;
+        const int next = w.on_ground ? ground_speed(p, v, run, dir > 0 ? p.turn_decel_right : p.turn_decel)
+                                     : air_speed(p, v, run);
+        w.vx = Fixed::from_raw(next * dir);
+    }
+    if (!w.on_ground) {
+        const int gravity = w.vy.raw < 0 && jump ? p.gravity_jump_held : p.gravity;
+        w.vy = Fixed::from_raw(std::clamp(w.vy.raw + gravity, -p.max_fall, p.max_fall));
+    }
+}
+
 // Is there a wall in the column x between the head and (feet - skip)?
 bool wall_at(const Level& level, int x, int feet, int skip) {
-    const int top = feet - kPlayerHeight + 1;
+    const int top = feet - level.physics.height + 1;
     const int bottom = feet - 1 - skip;
     for (int y = top; y < bottom; y += kBlockSize)
         if (solid_at(level, x, y)) return true;
@@ -48,28 +111,27 @@ bool wall_at(const Level& level, int x, int feet, int skip) {
 }
 
 void move_horizontally(World& w, const Level& level) {
+    const int half = level.physics.half_width;
     const Fixed next = w.x + w.vx;
     const int dir = w.vx > Fixed{} ? 1 : -1;
-    const int edge = next.to_int() + dir * kPlayerHalfWidth;
+    const int edge = next.to_int() + dir * half;
     // While grounded the lowest pixels are ignored so that the top of a slope is not a wall.
-    if (w.vx != Fixed{} && wall_at(level, edge, w.y.to_int(), w.on_ground ? kStepUp : 0)) {
+    if (w.vx != Fixed{} && wall_at(level, edge, w.y.to_int(), w.on_ground ? step_up(level.physics) : 0)) {
         const int bx = floor_block(edge);
-        const int stop = dir > 0 ? bx * kBlockSize - kPlayerHalfWidth - 1
-                                 : (bx + 1) * kBlockSize + kPlayerHalfWidth;
+        const int stop = dir > 0 ? bx * kBlockSize - half - 1 : (bx + 1) * kBlockSize + half;
         w.x = Fixed::from_int(stop);
         w.vx = Fixed{};
     } else {
         w.x = next;
     }
-    w.x = fx_clamp(w.x, Fixed::from_int(kPlayerHalfWidth),
-                   Fixed::from_int(level.width * kBlockSize - kPlayerHalfWidth - 1));
+    w.x = fx_clamp(w.x, Fixed::from_int(half), Fixed::from_int(level.width * kBlockSize - half - 1));
 }
 
 void move_vertically(World& w, const Level& level) {
     const int x = w.x.to_int();
     const int before = w.y.to_int();
     if (w.on_ground) {
-        const int top = surface_in(level, x, before - kStepUp, before + kStepUp);
+        const int top = ground_in(level, x, before - step_up(level.physics), before + step_up(level.physics), before);
         if (top == kNoSurface) {
             w.on_ground = false;
         } else {
@@ -80,16 +142,16 @@ void move_vertically(World& w, const Level& level) {
     w.y += w.vy;
     const int after = w.y.to_int();
     if (w.vy < Fixed{}) {
-        const int head = after - kPlayerHeight;
-        const int reach = kPlayerHalfWidth - 1;
+        const int head = after - level.physics.height;
+        const int reach = level.physics.half_width - 1;
         if (solid_at(level, x - reach, head) || solid_at(level, x, head) || solid_at(level, x + reach, head)) {
-            w.y = Fixed::from_int((floor_block(head) + 1) * kBlockSize + kPlayerHeight);
+            w.y = Fixed::from_int((floor_block(head) + 1) * kBlockSize + level.physics.height);
             w.vy = Fixed{};
         }
         return;
     }
     // A few pixels of tolerance above the old position catch a rising slope entered sideways.
-    const int top = surface_in(level, x, before - 4, after);
+    const int top = ground_in(level, x, before - 4, after, before);
     if (top != kNoSurface) {
         w.y = Fixed::from_int(top);
         w.vy = Fixed{};
@@ -101,7 +163,7 @@ void follow_camera(World& w, const Level& level) {
     const int max_x = std::max(0, level.width * kBlockSize - kViewWidth);
     const int max_y = std::max(0, level.height * kBlockSize - kViewHeight);
     w.camera_x = Fixed::from_int(std::clamp(w.x.to_int() - kViewWidth / 2, 0, max_x));
-    w.camera_y = Fixed::from_int(std::clamp(w.y.to_int() - kPlayerHeight - kViewHeight / 2, 0, max_y));
+    w.camera_y = Fixed::from_int(std::clamp(w.y.to_int() - level.physics.height - kViewHeight / 2, 0, max_y));
 }
 
 void respawn(World& w, const Level& level) {
@@ -121,7 +183,7 @@ void level_world_init(World& w, const Level& level) {
 }
 
 void level_world_step(World& w, Input in, const Level& level) {
-    apply_controls(w, in);
+    control(w, in, level.physics);
     move_horizontally(w, level);
     move_vertically(w, level);
     if (w.y.to_int() > level.height * kBlockSize + 4 * kBlockSize) respawn(w, level);

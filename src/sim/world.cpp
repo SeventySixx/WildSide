@@ -1,7 +1,6 @@
 #include "sim/world.hpp"
 
 #include "core/hash.hpp"
-#include "sim/movement.hpp"
 
 namespace ws {
 
@@ -21,7 +20,7 @@ void world_init(World& w) {
     w.on_ground = true;
 }
 
-void apply_controls(World& w, Input in) {
+static void apply_controls(World& w, Input in) {
     const bool left = in.pressed(kBtnLeft);
     const bool right = in.pressed(kBtnRight);
     if (left != right) {

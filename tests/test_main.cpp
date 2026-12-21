@@ -225,10 +225,10 @@ void test_level_play() {
 
     run(w, level, ws::kBtnRight, 120);  // down the other side, then stopped by the wall
     CHECK(w.on_ground);
-    CHECK(w.x.to_int() == 12 * 16 - ws::kPlayerHalfWidth - 1);
+    CHECK(w.x.to_int() == 12 * 16 - level.physics.half_width - 1);
 
     run(w, level, ws::kBtnLeft, 300);  // back over the hill to the left border
-    CHECK(w.x.to_int() == ws::kPlayerHalfWidth);
+    CHECK(w.x.to_int() == level.physics.half_width);
     CHECK(w.y.to_int() == 112);
 
     const ws::Level pit = make_level({"....", "....", "#h.."}, 24, 8);
@@ -247,6 +247,38 @@ void test_level_play() {
         ws::level_world_step(b, in, level);
     }
     CHECK(ws::world_hash(a) == ws::world_hash(b));
+
+    // Holding jump goes higher only when the level's physics gives a lighter rising gravity.
+    ws::Level floaty = level;
+    floaty.physics.gravity_jump_held = floaty.physics.gravity / 2;
+    const auto peak = [&floaty](int held_frames) {
+        ws::World p;
+        ws::level_world_init(p, floaty);
+        run(p, floaty, 0, 60);
+        int top = p.y.to_int();
+        for (int i = 0; i < 60; ++i) {
+            run(p, floaty, i < held_frames ? ws::kBtnJump : 0, 1);
+            top = p.y.to_int() < top ? p.y.to_int() : top;
+        }
+        return 112 - top;
+    };
+    CHECK(peak(1) > 16);
+    CHECK(peak(60) > peak(1) + 16);
+
+    // PHYS is optional and validated.
+    std::vector<uint8_t> file = make_level_file({"....", "####"}, 8, 0);
+    std::vector<uint8_t> phys;
+    for (int i = 0; i < ws::kPhysicsFields; ++i) {
+        put16(phys, 16);
+        put16(phys, 0);
+    }
+    put_chunk(file, "PHYS", phys);
+    ws::Level custom;
+    std::string error;
+    CHECK(ws::load_level(file.data(), file.size(), custom, error));
+    CHECK(custom.physics.height == 16 && custom.physics.gravity == 16);
+    file[file.size() - 1] = 0x7F;  // absurd height
+    CHECK(!ws::load_level(file.data(), file.size(), custom, error));
 
     ws::Framebuffer fb;
     ws::level_world_init(w, level);
