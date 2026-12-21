@@ -593,3 +593,13 @@ Not reproduced: knocked away by a helmeted player's side hit.
   (`0xA458`), and two button actions are skipped (`0x7778`, `0x8C80`, `0xAB82`: the helmet power, and one action of
   the plain form). Only the weaker jump exists in the port, the others do not exist yet.
 Random numbers of the original come from the world's generator here (not the original's sequence).
+
+**Enemy type 25** (code `0x32BBE`), a bouncing fireball, read from disassembly:
+- gravity 0.0625 / 0.125 / 0.1875 px/frame^2 and sideways speed 1.5 / 2 / 2.5 px/frame (spawn word 0, 1, 2), going left
+  first; walls turn it round; floors and ceilings reverse the vertical speed plus a random amount of up to 0.25 px, and a
+  rising bounce is capped at 3 / 4 / 5 px/frame; any stomp or shot destroys it;
+- a floor bounce leaves an ember on the floor (two ahead of the ball, only on flat floor, at most 5 alive, 150 frames);
+  UNVERIFIED that embers hurt: inferred from them having contact boxes and not the "no collision" flag.
+Not reproduced: slope behaviour (velocity rotation) and the sparks left on slopes; the death puff (its graphics are in
+another set: the ball just disappears after 8 frames); the frame is chosen by the direction of travel in the original, here
+the 18 frames cycle every 5 ticks.

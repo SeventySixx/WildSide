@@ -68,6 +68,7 @@ enum class EnemyStyle : uint8_t {
     kBouncer = 6,  // a ball: rolls sideways, falls and bounces for ever; any hit destroys it
     kCharger = 7,  // patrols; rushes at a player who comes near, and cannot be hurt while rushing
     kPouncer = 8,  // patrols a floor, leaps at a player above it and latches on until shaken off
+    kSpikeBall = 9,  // bounces unevenly, leaving embers on the floor
 };
 inline constexpr int kEnemyParams = 20;
 // Meaning of EnemyKind::param for a hopper (distances in pixels, speeds 16.16, times in frames).
@@ -138,6 +139,15 @@ enum PouncerParam {
     kPounceShakes = 6,    // turns of the player needed to shake it off
     kPounceRideDx,        // where it sits on the player, in front of the facing
     kPounceRideDy,
+};
+
+// Meaning of EnemyKind::param for a spike ball. Gravity is fall_accel, the sideways speed is `speed`.
+enum SpikeBallParam {
+    kSpikeBounceCap,  // fastest upward speed after a bounce (negative)
+    kSpikeEmberLife,  // frames an ember stays
+    kSpikeEmberMax,   // embers alive at once
+    kSpikeEmberLook,  // 1: floor embers exist
+    kSpikeEmberBox = 4,  // x, y, w, h of an ember, facing left
 };
 
 // How one kind of enemy behaves in this level. Spawns of kinds not listed stay inert.

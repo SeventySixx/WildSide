@@ -79,8 +79,8 @@ def animation(rom, at):
 
 # Enemy types with behaviour in the engine: the dragon (13) and the two-piece walkers (10 bites, 11 spits).
 # Values are read from their code (docs/RESEARCH.md).
-DRAGON, BITER, SPITTER, HOPPER, FLYER, THROWER, NEST, TURRET, BALL, CHARGER, POUNCER = 13, 10, 11, 28, 14, 3, 22, 5, 6, 4, 23
-ENEMIES = (BITER, SPITTER, DRAGON, HOPPER, FLYER, THROWER, NEST, TURRET, BALL, CHARGER, POUNCER)
+DRAGON, BITER, SPITTER, HOPPER, FLYER, THROWER, NEST, TURRET, BALL, CHARGER, POUNCER, SPIKE = 13, 10, 11, 28, 14, 3, 22, 5, 6, 4, 23, 25
+ENEMIES = (BITER, SPITTER, DRAGON, HOPPER, FLYER, THROWER, NEST, TURRET, BALL, CHARGER, POUNCER, SPIKE)
 PARAMS = 20  # style specific values per ENMY entry
 
 
@@ -90,6 +90,10 @@ def params(*values):
 
 def animations(rom, kind):
     """One frame list per ws::EnemyAction."""
+    if kind == SPIKE:  # walk = spinning, die = puff, attack = embers
+        spin = [u16(rom, 0x33026 + 2 * i) for i in range(18) for _ in range(5)]
+        puff, ember = [0x7A8] * 8, animation(rom, 0x330A8)  # the original's puff lives in another graphics set
+        return [spin, spin, puff, ember, spin, spin, spin, spin]
     if kind == POUNCER:  # walk, walk, die, leap, effect, head, head, latched
         walk, leap, die = animation(rom, 0x32B6A), animation(rom, 0x32B56), animation(rom, 0x32B78)
         return [walk, walk, die, leap, walk, walk, walk, [0x7F4]]
@@ -145,6 +149,8 @@ def enemy_hits_and_pace(kind, word):
     hits = (word & 0xFF) + (1 if kind == DRAGON else 2)
     hits = min(hits, 64)
     if kind == FLYER:
+        return 1, min(word, 2)
+    if kind == SPIKE:
         return 1, min(word, 2)
     if kind == POUNCER:
         return 1, min(word, 2)
@@ -279,6 +285,19 @@ def pouncer_kind(rom, variant):
     return entry + params(*[r[0] for r in rows], *[r[1] for r in rows], 10, 2, -4)
 
 
+def spike_kind(rom, variant):
+    sets = animations(rom, SPIKE)
+    rows = [(s32(rom, 0x32BA6 + 8 * i), s32(rom, 0x32BAA + 8 * i)) for i in range(3)]
+    sides = [-(r[1] // 2) for r in rows]  # the cap is negative; the sideways speed is half of it
+    entry = struct.pack("<BBiiHHhhhhHHHH", SPIKE, variant, sides[0], sides[1], 4, 8, *frame_box(rom, 0x77C), 0, 0, 1,
+                        len(sets[2]))
+    entry += struct.pack("<HHHhhhhh", 0, 0, 0, 0, 0, 0, 0, 0)
+    entry += struct.pack("<BBiiih", 0, 9, sides[2], rows[0][0], 8 << 16, 0)
+    entry += struct.pack("<HHHihhhhhh", 0, 0, 0, 0, 0, 0, 0, 0, 0, 0)
+    # the bounce cap, embers last 150 frames, five at most, box of an ember (facing left)
+    return entry + params(rows[0][1], 150, 5, 1, *frame_box(rom, 0x7B0))
+
+
 def enemy_kind(rom, kind, variant):
     """One ENMY entry."""
     if kind == HOPPER:
@@ -297,6 +316,8 @@ def enemy_kind(rom, kind, variant):
         return charger_kind(rom, variant)
     if kind == POUNCER:
         return pouncer_kind(rom, variant)
+    if kind == SPIKE:
+        return spike_kind(rom, variant)
     sets = animations(rom, kind)
     none = (0, 0, 0, 0)
     if kind == DRAGON:

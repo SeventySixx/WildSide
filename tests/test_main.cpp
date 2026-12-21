@@ -868,6 +868,48 @@ void test_enemy_pouncer() {
     CHECK(latched);
 }
 
+void test_enemy_spike_ball() {
+    ws::Level level = make_level({"....................", "....................", "....................",
+                                  "####################"}, 40, 47);
+    ws::EnemyKind k;
+    k.kind = 5;
+    k.style = ws::EnemyStyle::kSpikeBall;
+    k.turn_first = 0;
+    k.half = 4;
+    k.height = 8;
+    k.box_x = -4;
+    k.box_y = -4;
+    k.box_w = 8;
+    k.box_h = 8;
+    k.speed = 1 << 16;
+    k.fall_accel = 1 << 12;
+    k.die_ticks = 2;
+    k.param[ws::kSpikeBounceCap] = -(3 << 16);
+    k.param[ws::kSpikeEmberLife] = 20;
+    k.param[ws::kSpikeEmberMax] = 2;
+    k.param[ws::kSpikeEmberLook] = 1;
+    k.param[ws::kSpikeEmberBox] = -6;
+    k.param[ws::kSpikeEmberBox + 1] = -4;
+    k.param[ws::kSpikeEmberBox + 2] = 12;
+    k.param[ws::kSpikeEmberBox + 3] = 4;
+    level.enemy_kinds.push_back(k);
+    ws::Spawn s;
+    s.kind = 5;
+    s.x = 200;
+    s.y = 20;
+    level.spawns.push_back(s);
+    level.health = 9;
+    ws::World w;
+    ws::level_world_init(w, level);
+    size_t most = 0;
+    for (int i = 0; i < 400; ++i) {
+        run(w, level, 0, 1);
+        CHECK(w.enemies[0].y.to_int() <= 48 - 4);
+        most = std::max(most, w.shots.size());
+    }
+    CHECK(most >= 1 && most <= 2);  // it leaves embers, never more than allowed
+}
+
 }  // namespace
 
 int main() {
@@ -894,6 +936,7 @@ int main() {
     test_enemy_bouncer();
     test_enemy_charger();
     test_enemy_pouncer();
+    test_enemy_spike_ball();
     if (g_failures) {
         std::printf("%d check(s) FAILED\n", g_failures);
         return 1;

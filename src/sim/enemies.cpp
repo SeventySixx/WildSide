@@ -30,6 +30,8 @@ bool blocked(const Level& level, const EnemyKind& k, int x, int feet, bool right
     return ground_at(level, edge, feet);
 }
 
+void ember(World& w, const Level& level, const EnemyKind& k, uint8_t kind, int x, int floor_y);
+
 enum PounceStage : uint8_t { kPatrolling, kLeaping, kLatched };
 enum ThrowStage : uint8_t { kPatrol, kTurningHead, kThrowing, kFlinching, kTransforming, kFleeing };
 
@@ -224,7 +226,9 @@ void set_stage(Enemy& e, ThrowStage stage, uint16_t timer, EnemyAction pose) {
 }
 
 void hit(Enemy& e, const EnemyKind& k) {
-    if (k.style == EnemyStyle::kPouncer) {
+    if (k.style == EnemyStyle::kSpikeBall) {
+        die(e, k);
+    } else if (k.style == EnemyStyle::kPouncer) {
         if (e.stage == kPatrolling) die(e, k);  // in the air the stomp only bounces
     } else if (k.style == EnemyStyle::kCharger) {
         if (e.stage == 1) return;  // rushing: the stomp bounces off
@@ -377,9 +381,31 @@ void patrol_and_throw(World& w, Enemy& e, const Level& level, const EnemyKind& k
     }
 }
 
+// Leaves an ember on the floor under the ball, if that is flat and there are not too many.
+void ember(World& w, const Level& level, const EnemyKind& k, uint8_t kind, int x, int floor_y) {
+    size_t alive = 0;
+    for (const Shot& s : w.shots) alive += s.life != 0 ? 1u : 0u;
+    if (k.param[kSpikeEmberLook] == 0 || alive >= static_cast<size_t>(k.param[kSpikeEmberMax]) ||
+        w.shots.size() >= kMaxShots)
+        return;
+    for (const int dx : {-8, 0, 8})
+        if (!ground_at(level, x + dx, floor_y)) return;
+    shoot(w, kind, static_cast<uint8_t>(EnemyAction::kAttack), false, false, x, floor_y - 1, 0, 0,
+          k.param[kSpikeEmberBox], k.param[kSpikeEmberBox + 1], k.param[kSpikeEmberBox + 2],
+          k.param[kSpikeEmberBox + 3]);
+    w.shots.back().life = static_cast<uint16_t>(k.param[kSpikeEmberLife]);
+}
+
 // Projectiles fly straight until they meet a wall or the player, or are well out of view.
 void fly_shots(World& w, const Level& level) {
     for (Shot& s : w.shots) {
+        if (s.life != 0) {  // an ember: stays put, hurts, and burns out
+            ++s.age;
+            if (!w.dead && overlaps(w, level, s.x.to_int() + s.box_x, s.y.to_int() + s.box_y, s.box_w, s.box_h))
+                hurt_player(w, level);
+            if (s.age >= s.life) s.box_w = 0;
+            continue;
+        }
         s.x += s.vx;
         s.y += s.vy;
         ++s.age;
@@ -657,6 +683,39 @@ void pounce(World& w, Enemy& e, const Level& level, const EnemyKind& k) {
     }
 }
 
+// Bounces with a little randomness; a floor bounce lets it rise at most `cap` fast and leaves an ember.
+void spike_ball(World& w, Enemy& e, const Level& level, const EnemyKind& k) {
+    const Fixed next = e.x + e.vx;
+    const int edge = next.to_int() + (e.vx > Fixed{} ? k.half - 1 : -k.half);
+    if (edge < 0 || edge >= level.width * kBlockSize || ground_at(level, edge, e.y.to_int())) {
+        e.vx = Fixed::from_raw(-e.vx.raw);
+    } else {
+        e.x = next;
+    }
+    e.vy += Fixed::from_raw(k.fall_accel);
+    const int before = e.y.to_int();
+    e.y += e.vy;
+    const int after = e.y.to_int(), x = e.x.to_int();
+    // The same rule serves floors and ceilings: reverse, plus a little noise.
+    const auto rebound = [&] {
+        const int noise = static_cast<int8_t>((w.rng.next() ^ static_cast<uint32_t>(w.camera_x.to_int())) & 0xFF) * 128;
+        int32_t v = -(e.vy.raw + noise);
+        if (v < 0) v = std::max(v, k.param[kSpikeBounceCap]);
+        e.vy = Fixed::from_raw(v);
+    };
+    if (e.vy > Fixed{}) {
+        const int top = surface_between(level, x, before + k.half, after + k.half);
+        if (top >= 0) {
+            e.y = Fixed::from_int(top - k.half);
+            rebound();
+            ember(w, level, k, e.kind, x + 2 * (e.vx.raw >> 16), top);
+        }
+    } else if (e.vy < Fixed{} && ground_at(level, x, after - k.half)) {
+        rebound();
+    }
+    if (after > level.height * kBlockSize + 64) e.state = Enemy::State::kGone;
+}
+
 // Surfaces in quarter turns: the direction away from them.
 constexpr int kOutX[4] = {0, -1, 0, 1};  // floor, right wall, ceiling, left wall
 constexpr int kOutY[4] = {-1, 0, 1, 0};
@@ -789,6 +848,7 @@ void enemies_init(World& w, const Level& level) {
             }
             e.attack_timer = k.attack_first;
             if (k.style == EnemyStyle::kBouncer) e.vx = Fixed::from_raw(k.speed);
+            if (k.style == EnemyStyle::kSpikeBall) e.vx = Fixed::from_raw(-k.speed);
             if (k.style == EnemyStyle::kTurret) {
                 e.right = false;
                 begin_step(e, k, kRise);
@@ -821,6 +881,10 @@ void enemies_step(World& w, const Level& level, Fixed prev_x, Fixed prev_y) {
             case Enemy::State::kWalking:
                 if (k.style == EnemyStyle::kBouncer) {
                     bounce(e, level, k);
+                    break;
+                }
+                if (k.style == EnemyStyle::kSpikeBall) {
+                    spike_ball(w, e, level, k);
                     break;
                 }
                 if (k.style == EnemyStyle::kPouncer) {

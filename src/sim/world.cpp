@@ -106,6 +106,7 @@ uint64_t world_hash(const World& w) {
         h.add_u32(static_cast<uint32_t>(s.y.raw));
         h.add_u32(static_cast<uint32_t>(s.vx.raw));
         h.add_u32(static_cast<uint32_t>(s.vy.raw));
+        h.add_u32(static_cast<uint32_t>(s.age) | (static_cast<uint32_t>(s.life) << 16));
     }
     if (!w.enemies.empty()) {
         h.add_u32(static_cast<uint32_t>(w.health));
