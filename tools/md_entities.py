@@ -90,6 +90,8 @@ def enemies(rom, h):
             if rom[a] >= ENEMY_TYPE_COUNT or not enemy_type(rom, rom[a])[2]:
                 continue  # empty record
             x, y = struct.unpack_from(">hh", rom, a + 4)
+            if rom[a] == 0 and x == 0 and y == 0:
+                continue  # an all-zero record is padding, not a type 0 enemy
             spawns.append(dict(type=rom[a], byte1=rom[a + 1], word=u16(rom, a + 2), x=x, y=y))
     return slots, spawns
 

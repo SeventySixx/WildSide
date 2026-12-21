@@ -226,6 +226,7 @@ void set_stage(Enemy& e, ThrowStage stage, uint16_t timer, EnemyAction pose) {
 }
 
 void hit(Enemy& e, const EnemyKind& k) {
+    if ((k.flags & kStompImmune) != 0) return;
     if (k.style == EnemyStyle::kSpikeBall) {
         die(e, k);
     } else if (k.style == EnemyStyle::kPouncer) {

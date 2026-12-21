@@ -80,8 +80,8 @@ def animation(rom, at):
 # Enemy types with behaviour in the engine: the dragon (13) and the two-piece walkers (10 bites, 11 spits).
 # Values are read from their code (docs/RESEARCH.md).
 DRAGON, BITER, SPITTER, HOPPER, FLYER, THROWER, NEST, TURRET, BALL, CHARGER, POUNCER, SPIKE = 13, 10, 11, 28, 14, 3, 22, 5, 6, 4, 23, 25
-BAT, AIRSHIP, DRIFTER = 12, 15, 24
-ENEMIES = (BITER, SPITTER, DRAGON, HOPPER, FLYER, THROWER, NEST, TURRET, BALL, CHARGER, POUNCER, SPIKE, BAT,
+BAT, AIRSHIP, DRIFTER, STALKER = 12, 15, 24, 0
+ENEMIES = (STALKER, BITER, SPITTER, DRAGON, HOPPER, FLYER, THROWER, NEST, TURRET, BALL, CHARGER, POUNCER, SPIKE, BAT,
            AIRSHIP, DRIFTER)
 PARAMS = 32  # style specific values per ENMY entry
 PATH_WORDS = 192  # and style specific tables
@@ -93,6 +93,9 @@ def params(*values):
 
 def animations(rom, kind):
     """One frame list per ws::EnemyAction."""
+    if kind == STALKER:  # walk, walk fast, die, ..., hurt
+        walk, quick, die, hurt = (animation(rom, at) for at in (0x3A31A, 0x3A334, 0x3A378, 0x3A34E))
+        return [walk, quick, die, walk, walk, walk, walk, hurt]
     if kind == AIRSHIP:  # walk = covered, walk fast = rider showing, head = rider, effect = bomb
         cover, open_, die, rider = (animation(rom, at) for at in (0x34C7E, 0x34C92, 0x34CA0, 0x34D02))
         return [cover, open_, die, [0xDA4], [0xDA4], rider, cover, cover]
@@ -165,6 +168,8 @@ def enemy_hits_and_pace(kind, word):
     hits = min(hits, 64)
     if kind == FLYER:
         return 1, min(word, 2)
+    if kind == STALKER:  # hits 3, 4, 5; speed 0.5, 1, 1.5 px/frame
+        return min(word, 2) + 3, min(word, 2)
     if kind == SPIKE or kind == BAT or kind == DRIFTER:
         return 1, min(word, 2)
     if kind == AIRSHIP:
@@ -376,6 +381,17 @@ def bat_kind(rom, variant):
     return path_kind(rom, BAT, variant, 0x58C, len(sets[2]), 30, p, path)
 
 
+def stalker_kind(rom, variant):
+    sets = animations(rom, STALKER)
+    entry = struct.pack("<BBiiHHhhhhHHHH", STALKER, variant, 0x8000, 0x10000, 11, 32, *frame_box(rom, 0x658), 0, 0,
+                        len(sets[7]), len(sets[2]))
+    entry += struct.pack("<HHHhhhhh", 0, 0, 0, 0, 0, 0, 0, 0)
+    # turns at ledges, cannot be stomped; no timed turns
+    entry += struct.pack("<BBiiih", 1 | 4, 0, 0x18000, u32(rom, 0x3C24C), u32(rom, 0x3C252), 0)
+    entry += struct.pack("<HHHihhhhhh", 0, 0, 0, 0, 0, 0, 0, 0, 0, 0)
+    return entry + params()
+
+
 def enemy_kind(rom, kind, variant):
     """One ENMY entry."""
     if kind == HOPPER:
@@ -396,6 +412,8 @@ def enemy_kind(rom, kind, variant):
         return pouncer_kind(rom, variant)
     if kind == SPIKE:
         return spike_kind(rom, variant)
+    if kind == STALKER:
+        return stalker_kind(rom, variant)
     if kind == BAT:
         return bat_kind(rom, variant)
     if kind == AIRSHIP:

@@ -957,6 +957,31 @@ void test_enemy_path_flyer() {
     CHECK(w.health < 9);  // they fall on the player below
 }
 
+void test_enemy_stomp_immune() {
+    for (const bool immune : {false, true}) {
+        ws::Level level = make_level({"....................", "....................", "....................",
+                                      "....................", "....................", "....................",
+                                      "....................", "####################"}, 40, 40);
+        ws::EnemyKind k;
+        k.kind = 0;
+        k.speed = 0;
+        k.fast_speed = 0;
+        k.turn_first = 0;
+        k.flags = immune ? ws::kStompImmune : 0;
+        level.enemy_kinds.push_back(k);
+        ws::Spawn s;
+        s.kind = 0;
+        s.x = 40;
+        s.y = 111;
+        level.spawns.push_back(s);
+        level.health = 9;
+        ws::World w;
+        ws::level_world_init(w, level);
+        run(w, level, 0, 40);
+        CHECK((w.enemies[0].state == ws::Enemy::State::kWalking) == immune);  // landed on it
+    }
+}
+
 void test_enemy_bat() {
     ws::Level level = make_level({"....................", "....................", "....................",
                                   "####################"}, 40, 47);
@@ -1032,6 +1057,7 @@ int main() {
     test_enemy_spike_ball();
     test_enemy_path_flyer();
     test_enemy_bat();
+    test_enemy_stomp_immune();
     if (g_failures) {
         std::printf("%d check(s) FAILED\n", g_failures);
         return 1;

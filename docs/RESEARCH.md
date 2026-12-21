@@ -635,3 +635,11 @@ list of (vx, vy, frame, frames) at `0x34554` (pixels per frame; mirrored when fa
 Touching terrain in a swoop bounces it off (2 px/frame wall, 3 up from a floor, 3 down from a ceiling, slowing) and it
 then climbs home. Not reproduced: its death puff (graphics in another set: a flying frame is shown for 8 frames), the
 splash of an egg, the sounds, the debris of type 15, the random bombing.
+
+**Enemy type 0** (code `0x3A392`, walker `0x3C026`/`0x3C0D2`), VERIFIED (disassembly): a 14x30 creature, hits = spawn word + 3
+(3, 4, 5), speed 0.5 / 1 / 1.5 px/frame by the word, body half-width 11 and height 32; no timed turns. Only the player's
+helmet attack (contact code `0x1C`) hurts it; a stomp (not handled by it) leaves it untouched, and contact from the side
+hurts the player. The first record of a level's object list is often an all-zero record that reads as type 0 at (0, 0): it
+is padding and is skipped by the converter. Not reproduced: its dropped objects (`0x3A63C`, up to 7 alive, spawned in one
+walk frame), the palette cycling object (`0x3A48E`), and the player's attack, so it cannot be killed in the port yet.
+Whether the player bounces off it when landing is UNVERIFIED (the port bounces).
