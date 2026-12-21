@@ -643,3 +643,23 @@ hurts the player. The first record of a level's object list is often an all-zero
 is padding and is skipped by the converter. Not reproduced: its dropped objects (`0x3A63C`, up to 7 alive, spawned in one
 walk frame), the palette cycling object (`0x3A48E`), and the player's attack, so it cannot be killed in the port yet.
 Whether the player bounces off it when landing is UNVERIFIED (the port bounces).
+
+## Helmet attacks (reconnaissance for the plan, 2026-12-21)
+
+VERIFIED (read from disassembly, nothing run) unless noted. Helmets are numbered 1..9 in `0xFC46` (0 = none); the maximum hit
+points per helmet are the bytes at `0xBDB6` (2, 3, 3, 3, 3, 3, 5, 3, 3, 3 for helmets 0..9).
+- Attacks are separate objects, not a hit box on the player. One routine (`0x1D84`, called for two attacker lists, `0xF862` and
+  `0xF5A0`) tests each attacker's frame boxes (table `0x30BF4`, facing taken into account) against every object of the target
+  list at `0xF866` (objects with `+0x3D` set are skipped). On overlap the target gets contact code `0x1C` or `0x2C`, chosen by
+  a table of words at `0x1EBE` indexed by the target's class byte `+0x3A` (`0x1C` for classes 0, 1, 4-7, 12, 14, 15, 21-25, 27,
+  29-31; `0x2C` for 3, 8-11, 13, 16-20, 26, 28; class 2 gets 0), and the attacker gets code 4 (it is consumed). Attacks that
+  show a frame between `0x1160` and `0x1180` take another branch. This is how the type 0 walker gets hurt.
+- The special button (C, `0xF813` bit 5, tested at `0x8CB6`) starts the power of: helmet 8 (object `0x89D2`, one at a time by
+  flag `0xFA65`, the player stops), helmet 3 (object `0x868E`, one at a time by `0xFA6F`), helmet 5 (object `0x86FA`, only
+  on the ground, at most 7 alive by counter `0xFB70`). Helmet 4 works on A and C together while it has at least 2 hit points
+  (`0x8C2A`, flags `0xFAB8`, animation `0x8B36`; object `0x86FA` is created at `0x7730`). Helmets 1, 2, 6, 7 and 9 have no
+  C-button handler: their abilities are in movement code (`0x9A20` for helmet 1, `0xAF7A`/`0xA96E` for 6, `0xA72C`.. for 9).
+  UNVERIFIED which game name belongs to which number; the objects' own code is not read yet.
+- Down held crawls (`0x8C7A`), except in helmets 5 and 9: that is not an attack.
+Plan for the work (agreed with the user, who asked for all the helmets): (1) read each power's object code and sprites,
+(2) add `World::helmet` and attacker objects with boxes to the simulation, (3) one helmet at a time, (4) pick-ups from prize blocks.
