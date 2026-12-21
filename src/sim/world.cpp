@@ -123,7 +123,8 @@ uint64_t world_hash(const World& w) {
             h.add_u32(static_cast<uint32_t>(a.x.raw));
             h.add_u32(static_cast<uint32_t>(a.y.raw));
             h.add_u32(static_cast<uint32_t>(a.vx.raw));
-            h.add_u32(static_cast<uint32_t>(a.age) | (a.mirrored ? 0x10000u : 0u));
+            h.add_u32(static_cast<uint32_t>(a.age) | (a.mirrored ? 0x10000u : 0u) |
+                      (static_cast<uint32_t>(a.bounces) << 24));
         }
     }
     if (!w.enemies.empty()) {

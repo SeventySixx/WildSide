@@ -741,3 +741,10 @@ a set of small branches, not one routine.
   the player and 10 above the feet for 4 frames; the first enemy it overlaps takes the hit and ends it. NOT done (UNVERIFIED
   what it means): while `0xFA6F` is set the movement code at `0xB00A` looks at the cell under the feet and, if its word has bit
   15, breaks it through `0xDEEA` with a bounce of -3.5 px/frame (the same block-type table as helmet 6's landing).
+- **Helmet 5 as built:** pose 11 frames (a single frame held), on the ground only and with fewer than 8 tosses flying. A box
+  46x15 around the player (the sweep, drawn with its own animation) hurts the first overlapping enemy on each of 11 frames. On
+  the 3rd frame the toss starts (26 ahead, 8 above the feet, 4 px/frame): gravity 1/16 px/frame^2, four bounces in all (wall:
+  reversed and one pixel slower, at least 1; floor or ceiling: vy becomes -3/4 vy), ends on the 4th, on an enemy or outside the
+  window. Probes are the original's (the cell at the toss's position, looked at when a step crosses a block edge; the downward
+  probe is made every frame because the original's comparison there is always true). The toss art is not in the streamed
+  format: it is drawn as its box. UNVERIFIED: whether the sweep hits one enemy per frame or all of them; the engine hits one.

@@ -1173,6 +1173,102 @@ void test_power_strike() {
     }
 }
 
+// Helmet 5: a sweep around the player and a toss that falls and bounces.
+void test_power_sweep() {
+    const std::vector<std::string> arena = {"....................", "....................", "....................",
+                                            "....................", "....................", "....................",
+                                            "....................", "####################"};
+    // The sweep reaches 23 pixels to each side (the enemy's own box adds 8); the toss flies ahead.
+    for (const int enemy_x : {185, 125}) {
+        ws::Level level = make_level(arena, 160, 111);
+        ws::EnemyKind k;
+        k.kind = 0;
+        k.speed = 0;
+        k.fast_speed = 0;
+        k.turn_first = 0;
+        k.flags = ws::kStompImmune;
+        k.box_x = -8;
+        k.box_y = -16;
+        k.box_w = 16;
+        k.box_h = 16;
+        k.die_ticks = 50;
+        level.enemy_kinds.push_back(k);
+        ws::Spawn sp;
+        sp.kind = 0;
+        sp.x = static_cast<int16_t>(enemy_x);
+        sp.y = 111;
+        level.spawns.push_back(sp);
+        level.health = 9;
+        ws::World w;
+        w.helmet = 5;
+        ws::level_world_init(w, level);
+        run(w, level, 0, 10);
+        run(w, level, ws::kBtnSpecial, 1);
+        CHECK(w.pose != 0 && w.attacks.size() == 1 && w.attacks[0].kind == ws::Attack::Kind::kSweep);
+        run(w, level, 0, 2);
+        CHECK(w.attacks.size() == 1);
+        run(w, level, 0, 1);  // the 3rd frame: the toss
+        CHECK(w.attacks.size() == 2);
+        run(w, level, 0, 12);
+        const bool hit = w.enemies[0].state != ws::Enemy::State::kWalking;
+        CHECK(hit == (enemy_x == 185));
+        CHECK(w.pose == 0);
+    }
+    // Not in the air.
+    {
+        ws::Level level = make_level(arena, 160, 40);
+        ws::World w;
+        w.helmet = 5;
+        ws::level_world_init(w, level);
+        run(w, level, ws::kBtnSpecial, 1);
+        CHECK(!w.on_ground && w.pose == 0 && w.attacks.empty());
+    }
+    // The toss: 26 pixels ahead and 8 above the feet, 4 pixels per frame, then it falls and bounces to its end.
+    {
+        ws::Level level = make_level(arena, 40, 111);
+        ws::World w;
+        w.helmet = 5;
+        ws::level_world_init(w, level);
+        run(w, level, 0, 10);
+        run(w, level, ws::kBtnSpecial, 1);
+        run(w, level, 0, 3);
+        CHECK(w.attacks.size() == 2);
+        const ws::Attack& t = w.attacks[1];
+        CHECK(t.kind == ws::Attack::Kind::kToss && t.x.to_int() == w.x.to_int() + 26 && t.y.to_int() == w.y.to_int() - 8);
+        const int x0 = t.x.to_int();
+        run(w, level, 0, 1);
+        CHECK(w.attacks.back().x.to_int() == x0 + 4);
+        int floor_hits = 0;
+        bool was_falling = true;
+        for (int i = 0; i < 400 && w.attacks.size() > 0; ++i) {
+            run(w, level, 0, 1);
+            if (w.attacks.empty() || w.attacks.back().kind != ws::Attack::Kind::kToss) continue;
+            const bool falling = w.attacks.back().vy >= ws::Fixed{};
+            if (was_falling && !falling) ++floor_hits;
+            was_falling = falling;
+        }
+        CHECK(w.attacks.empty());
+        CHECK(floor_hits >= 1 && floor_hits <= 3);  // four bounces end it; the fourth is not seen
+    }
+    // A wall turns it round and slows it by a pixel.
+    {
+        std::vector<std::string> walled = arena;
+        walled[5][14] = '#';
+        walled[6][14] = '#';
+        ws::Level level = make_level(walled, 160, 111);
+        ws::World w;
+        w.helmet = 5;
+        ws::level_world_init(w, level);
+        run(w, level, 0, 10);
+        run(w, level, ws::kBtnSpecial, 1);
+        run(w, level, 0, 3);
+        CHECK(w.attacks.back().vx.to_int() == 4);
+        for (int i = 0; i < 20 && w.attacks.back().vx.to_int() > 0; ++i) run(w, level, 0, 1);
+        CHECK(w.attacks.back().vx.to_int() == -3 && w.attacks.back().bounces == 3);
+        CHECK(w.attacks.back().x.to_int() == 14 * 16 - 1);
+    }
+}
+
 int main() {
     test_fixed();
     test_rng();
@@ -1203,6 +1299,7 @@ int main() {
     test_enemy_stomp_immune();
     test_power_bolt();
     test_power_strike();
+    test_power_sweep();
     if (g_failures) {
         std::printf("%d check(s) FAILED\n", g_failures);
         return 1;

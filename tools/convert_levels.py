@@ -45,6 +45,7 @@ def physics(rom):
 POWER_ANIMATIONS = {
     8: {0: 0x8B4E, 1: 0x8B86},  # pose of the thrown bolt, the bolt
     3: {2: 0x8B3C},             # pose of the strike
+    5: {3: 0x8BD8, 4: 0x8BA2},  # pose of the sweep, the sweep
 }
 POWER_ACTIONS = 7
 HELMETS = tuple(sorted(POWER_ANIMATIONS))

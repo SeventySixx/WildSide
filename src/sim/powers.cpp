@@ -22,6 +22,17 @@ constexpr int kBoltBoxX = -2, kBoltBoxY = -7, kBoltBoxW = 4, kBoltBoxH = 14;
 constexpr int kStrikeReach = 28, kStrikeHeight = 10;
 constexpr int kStrikeBoxX = -6, kStrikeBoxY = -8, kStrikeBoxW = 12, kStrikeBoxH = 16;
 constexpr uint16_t kStrikeFrames = 4;
+// Helmet 5 (on the ground only): a pose of 11 frames; a box 46x15 around the player hurts for as long, and on the 3rd frame
+// a toss starts 26 pixels ahead, 8 above the feet, at 4 pixels per frame. It falls (1/16 pixel per frame squared) and bounces
+// four times in all, off walls (losing a pixel of speed) and floors or ceilings (keeping 3/4 of the speed), and ends on the
+// fourth, on an enemy or outside the window. At most 8 tosses fly at once.
+constexpr int kSweepBoxX = -23, kSweepBoxY = -15, kSweepBoxW = 46, kSweepBoxH = 15;
+constexpr uint16_t kSweepFrames = 11;
+constexpr int kTossReach = 26, kTossHeight = 8, kTossSpeed = 4;
+constexpr int kTossBoxX = -3, kTossBoxY = -5, kTossBoxW = 6, kTossBoxH = 7;
+constexpr uint8_t kTossBounces = 4;
+constexpr int32_t kTossGravity = 0x1000;
+constexpr size_t kMaxTosses = 8;
 
 // One power: the helmet, the pose it shows, how long it lasts, when it fires (frames after the press), whether it keeps the
 // player still on the ground.
@@ -35,6 +46,7 @@ struct Power {
 constexpr Power kPowers[] = {
     {8, PowerAction::kPoseBolt, 17, 6, true},
     {3, PowerAction::kPoseStrike, 12, 8, false},
+    {5, PowerAction::kPoseSweep, 11, 3, false},
 };
 
 uint8_t pose_of(PowerAction a) { return static_cast<uint8_t>(static_cast<uint8_t>(a) + 1); }
@@ -74,6 +86,42 @@ void strike(World& w) {
     w.attacks.push_back(a);
 }
 
+void sweep(World& w) {
+    if (w.attacks.size() >= kMaxAttacks) return;
+    Attack a;
+    a.kind = Attack::Kind::kSweep;
+    a.mirrored = w.facing_left;
+    a.box_x = kSweepBoxX;
+    a.box_y = kSweepBoxY;
+    a.box_w = kSweepBoxW;
+    a.box_h = kSweepBoxH;
+    a.x = w.x;
+    a.y = w.y;
+    w.attacks.push_back(a);
+}
+
+size_t tosses_flying(const World& w) {
+    size_t flying = 0;
+    for (const Attack& t : w.attacks) flying += t.kind == Attack::Kind::kToss ? 1u : 0u;
+    return flying;
+}
+
+void toss(World& w) {
+    if (tosses_flying(w) >= kMaxTosses || w.attacks.size() >= kMaxAttacks) return;
+    Attack a;
+    a.kind = Attack::Kind::kToss;
+    a.mirrored = w.facing_left;
+    a.box_x = kTossBoxX;
+    a.box_y = kTossBoxY;
+    a.box_w = kTossBoxW;
+    a.box_h = kTossBoxH;
+    a.bounces = kTossBounces;
+    a.x = w.x + Fixed::from_int(w.facing_left ? -kTossReach : kTossReach);
+    a.y = w.y - Fixed::from_int(kTossHeight);
+    a.vx = Fixed::from_int(w.facing_left ? -kTossSpeed : kTossSpeed);
+    w.attacks.push_back(a);
+}
+
 const Power* power_of_pose(uint8_t pose) {
     for (const Power& p : kPowers)
         if (pose_of(p.pose) == pose) return &p;
@@ -90,6 +138,7 @@ void fire(World& w, const Power& p) {
     switch (p.pose) {
         case PowerAction::kPoseBolt: throw_bolt(w); break;
         case PowerAction::kPoseStrike: strike(w); break;
+        case PowerAction::kPoseSweep: toss(w); break;
         default: break;
     }
 }
@@ -100,9 +149,80 @@ bool outside_view(const World& w, int x, int y) {
     return x < cx - 16 || x > cx - 16 + kViewWidth + 32 || y < cy - 16 || y > cy - 16 + kViewHeight + 32;
 }
 
+// One bounce used up; false when none is left.
+bool bounce_left(Attack& a) { return --a.bounces != 0; }
+
+// A toss: gravity, and bounces off whatever solid it runs into (the probes are those of the original: the cell at the
+// object's position, looked at when the step crosses a block edge).
+bool step_toss(World& w, const Level& level, Attack& a) {
+    if (outside_view(w, a.x.to_int(), a.y.to_int())) return false;
+    if (enemies_strike(w, level, a.x.to_int() + a.box_x, a.y.to_int() + a.box_y, a.box_w, a.box_h)) return false;
+    a.vy += Fixed::from_raw(kTossGravity);
+
+    int x = a.x.to_int();
+    const int y = a.y.to_int();
+    int vx = a.vx.to_int();
+    if (vx >= 0) {
+        const int edge = (-(x + 1)) & 0xF;  // pixels to the next block edge on the right
+        x += vx;
+        if (vx > edge && solid_at(level, x, y)) {
+            x = (x & ~0xF) - 1;
+            if (!bounce_left(a)) return false;
+            if (vx != 1) --vx;
+            vx = -vx;
+            a.mirrored = !a.mirrored;
+        }
+    } else {
+        const int edge = x & 0xF;
+        x += vx;
+        if (-vx > edge && solid_at(level, x, y)) {
+            x = (x & ~0xF) + kBlockSize;
+            if (!bounce_left(a)) return false;
+            if (vx != -1) ++vx;
+            vx = -vx;
+            a.mirrored = !a.mirrored;
+        }
+    }
+    a.x = Fixed::from_int(x);
+    a.vx = Fixed::from_int(vx);
+
+    const int top = a.y.to_int();
+    if (a.vy >= Fixed{}) {
+        a.y += a.vy;
+        if (solid_at(level, a.x.to_int(), a.y.to_int())) {
+            a.y = Fixed::from_int((a.y.to_int() & ~0xF) - 1);
+            if (!bounce_left(a)) return false;
+            int32_t v = -a.vy.raw;
+            v >>= 1;
+            v += v >> 1;
+            a.vy = Fixed::from_raw(v);
+        }
+    } else {
+        a.y += a.vy;
+        const int moved = top - a.y.to_int();
+        if (moved > (top & 0xF) && solid_at(level, a.x.to_int(), a.y.to_int())) {
+            a.y = Fixed::from_int((a.y.to_int() & ~0xF) + kBlockSize);
+            if (!bounce_left(a)) return false;
+            int32_t v = -a.vy.raw;
+            v >>= 1;
+            v += v >> 1;
+            a.vy = Fixed::from_raw(v);
+        }
+    }
+    return true;
+}
+
 // Moves one attack. Returns false when it is used up.
 bool step_attack(World& w, const Level& level, Attack& a) {
     ++a.age;
+    if (a.kind == Attack::Kind::kToss) return step_toss(w, level, a);
+    if (a.kind == Attack::Kind::kSweep) {
+        a.x = w.x;  // it goes with the player
+        a.y = w.y;
+        a.mirrored = w.facing_left;
+        enemies_strike(w, level, a.x.to_int() + a.box_x, a.y.to_int() + a.box_y, a.box_w, a.box_h);
+        return a.age <= kSweepFrames;
+    }
     if (a.kind == Attack::Kind::kStrike) {
         if (enemies_strike(w, level, a.x.to_int() + a.box_x, a.y.to_int() + a.box_y, a.box_w, a.box_h)) return false;
         return a.age < kStrikeFrames;
@@ -150,9 +270,11 @@ void powers_step(World& w, Input in, const Level& level) {
             w.pose_age = 0;
         }
     } else if (const Power* start = pressed && !w.crouching ? power_of_helmet(w.helmet) : nullptr) {
+        if (start->pose == PowerAction::kPoseSweep && (!w.on_ground || tosses_flying(w) >= kMaxTosses)) return;
         w.pose = pose_of(start->pose);
         w.pose_age = 0;
         if (start->holds && w.on_ground) w.vx = Fixed{};
+        if (start->pose == PowerAction::kPoseSweep) sweep(w);
     }
 }
 

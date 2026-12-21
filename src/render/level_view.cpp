@@ -253,13 +253,16 @@ void draw_attacks(Framebuffer& fb, const World& world, const SpriteSet* sprites,
     for (const Attack& a : world.attacks) {
         if (a.kind == Attack::Kind::kStrike) continue;  // only a box that hurts, nothing to see
         const int x = a.x.to_int() - cam_x, y = a.y.to_int() - cam_y;
-        const size_t slot = size_t{kActions} + static_cast<size_t>(PowerAction::kBolt);
-        if (sprites == nullptr || sprites->actions.size() <= slot) {
-            fb.fill_rect(x + a.box_x, y + a.box_y, a.box_w, a.box_h, kBolt);
+        // The art of a toss is not known: it is drawn as its box.
+        const PowerAction look = a.kind == Attack::Kind::kSweep ? PowerAction::kSweep : PowerAction::kBolt;
+        const size_t slot = size_t{kActions} + static_cast<size_t>(look);
+        if (sprites == nullptr || sprites->actions.size() <= slot || a.kind == Attack::Kind::kToss) {
+            if (a.kind != Attack::Kind::kSweep) fb.fill_rect(x + a.box_x, y + a.box_y, a.box_w, a.box_h, kBolt);
             continue;
         }
         const auto& list = sprites->actions[slot];
-        draw_sprite(fb, sprites->frames[list[a.age % list.size()]], x, y, a.mirrored, kSpriteBase);
+        const size_t at = a.kind == Attack::Kind::kSweep ? std::min<size_t>(a.age, list.size() - 1) : a.age % list.size();
+        draw_sprite(fb, sprites->frames[list[at]], x, y, a.mirrored, kSpriteBase);
     }
 }
 
