@@ -120,8 +120,10 @@ SHY = 9  # walks up behind the player's back
 SPLITTER = 20  # a pair that comes apart at the first blow
 HURLER = 18  # a big walker that throws a homing orb
 ARCHER = 7  # a fixed archer with turning arrows
+DROPPER = 27  # a stone head that appears over the player and falls
+BOUNDER = 29  # an armoured hopper
 BAT, AIRSHIP, DRIFTER, STALKER, GEM = 12, 15, 24, 0, 1
-ENEMIES = (ARCHER, HURLER, SPLITTER, SHY, DRILLER, PURSUER, LEAPER, STALWART, STALKER, GEM, BITER, SPITTER, DRAGON, HOPPER, FLYER, THROWER, NEST, TURRET, BALL, CHARGER, POUNCER, SPIKE, BAT,
+ENEMIES = (DROPPER, BOUNDER, ARCHER, HURLER, SPLITTER, SHY, DRILLER, PURSUER, LEAPER, STALWART, STALKER, GEM, BITER, SPITTER, DRAGON, HOPPER, FLYER, THROWER, NEST, TURRET, BALL, CHARGER, POUNCER, SPIKE, BAT,
            AIRSHIP, DRIFTER)
 PARAMS = 32  # style specific values per ENMY entry
 PATH_WORDS = 192  # and style specific tables
@@ -185,6 +187,12 @@ def animations(rom, kind):
         walk, quick, throw, orb, hurt, die = (animation(rom, at) for at in
                                               (0x3DEDA, 0x3DEF4, 0x3DF0E, 0x3DF34, 0x3DF42, 0x3DF48))
         return [walk, quick, die, throw, orb, walk, walk, hurt]
+    if kind == DROPPER:  # walk = falling, attack = appearing, effect = lying, head = fading
+        appear, lie, fade, die = (animation(rom, at) for at in (0x3647E, 0x363FE, 0x36456, 0x36468))
+        return [[0xB10], [0xB10], die, appear, lie, fade, fade, lie]
+    if kind == BOUNDER:  # walk = in the air, walk fast = resting, attack = getting ready, hurt = recoil
+        land, rise, hop, hurt, die = (animation(rom, at) for at in (0x367AE, 0x367B4, 0x367BE, 0x367CC, 0x367FA))
+        return [hop, land + rise, die, rise, rise, rise, rise, hurt]
     if kind == ARCHER:  # walk = aiming level, walk fast = aiming up, die, -, arrows by heading
         level, up = [0xC90, 0xC94, 0xC98, 0xC9C], [0xC80, 0xC84, 0xC88, 0xC8C]
         die = animation(rom, 0x33FC2)
@@ -250,6 +258,10 @@ def enemy_hits_and_pace(kind, word):
         return 1, min(word, 2)
     if kind == CHARGER:
         return min(word + 1, 64), min(word, 2)
+    if kind == DROPPER:  # one blow; the spawn word sets how high it appears and how fast it falls
+        return 1, min(word, 2)
+    if kind == BOUNDER:  # hits 2, 3, 4
+        return min(word + 2, 4), 0
     if kind == ARCHER:  # one blow; the spawn word sets how fast its arrows turn
         return 1, min(word, 2)
     if kind == HURLER:  # hits 6, 7, 8 and up; word 2 walks faster
@@ -473,6 +485,34 @@ def hurler_kind(rom, variant):
                           16, 16, *frame_box(rom, 0xA6C))
 
 
+def dropper_kind(rom, variant):
+    """Type 27 (code 0x361AE): waits 60 frames plus a random part, appears over the player (height and gravity by spawn
+    word, table 0x361A2), falls at up to 6 px/frame,
+    lies there and fades. One blow while it lies there destroys it."""
+    sets = animations(rom, DROPPER)
+    table = [struct.unpack_from(">HH", rom, 0x361A2 + 4 * i) for i in range(3)]
+    entry = struct.pack("<BBiiHHhhhhHHHH", DROPPER, variant, 0, 0, 14, 28, *frame_box(rom, 0xB10), 0, 0, 1,
+                        len(sets[2]))
+    entry += struct.pack("<HHHhhhhh", 0, 0, 0, 0, 0, 0, 0, 0)
+    entry += struct.pack("<BBiiih", 0, 17, 0, 2 * table[0][1], 6 << 16, 0)
+    entry += struct.pack("<HHHihhhhhh", 0, 0, 0, 0, 0, 0, 0, 0, 0, 0)
+    return entry + params(*(h for h, _ in table), *(2 * g for _, g in table), 60, 128,
+                          len(sets[3]), len(sets[4]), len(sets[5]))
+
+
+def bounder_kind(rom, variant):
+    """Type 29 (code 0x364A0): hops at 1 px/frame (vy -2, gravity 0xFA0), rests on the ground and can only be hurt then;
+    a hit throws the player up at 3 px/frame."""
+    sets = animations(rom, BOUNDER)
+    land, rise = animation(rom, 0x367AE), animation(rom, 0x367B4)
+    entry = struct.pack("<BBiiHHhhhhHHHH", BOUNDER, variant, 0x10000, 0x10000, 10, 25, *frame_box(rom, 0xB60), 0, 0, 1,
+                        len(sets[2]))
+    entry += struct.pack("<HHHhhhhh", 0, 0, 0, 0, 0, 0, 0, 0)
+    entry += struct.pack("<BBiiih", 0, 18, 0x10000, 0xFA0, 6 << 16, 0)
+    entry += struct.pack("<HHHihhhhhh", 0, 0, 0, 0, 0, 0, 0, 0, 0, 0)
+    return entry + params(2 << 16, len(land) + len(rise), len(rise), len(sets[7]), 3 << 16, 64)
+
+
 def archer_kind(rom, variant):
     """Type 7 (code 0x33FDA): fixed, one blow kills. Two scripts (level 0x340DC, upwards 0x34102) of heading of the
     arrow facing left and right, then (frames, frame, x, y) three times and the shot. A arrow flies at 2 px/frame on
@@ -642,6 +682,10 @@ def enemy_kind(rom, kind, variant):
         return hurler_kind(rom, variant)
     if kind == ARCHER:
         return archer_kind(rom, variant)
+    if kind == DROPPER:
+        return dropper_kind(rom, variant)
+    if kind == BOUNDER:
+        return bounder_kind(rom, variant)
     if kind == SPIKE:
         return spike_kind(rom, variant)
     if kind == STALKER:

@@ -717,6 +717,28 @@ is padding and is skipped by the converter. Not reproduced: its dropped objects 
 walk frame) and the palette cycling object (`0x3A48E`). In the port only the helmet powers can kill it.
 Whether the player bounces off it when landing is UNVERIFIED (the port bounces).
 
+**Enemy type 27** (code `0x361AE`), a stone head, read from disassembly:
+
+- waits 60 frames plus a random part, then, as soon as the 28 x 28 box above the player is free of solid cells and inside
+  the level, appears there (animation `0x3647E`, harmless): 80, 60 or 40 px above (spawn word 0, 1, 2; table `0x361A2`);
+- falls with gravity `0x4000`, `0x6000` or `0x8000`, at most 6 px/frame; blows are ignored while it falls;
+- on the ground it faces the player and plays `0x363FE` (148 frames); a stomp or an attack destroys it (`0x36468`);
+  otherwise it fades (`0x36456`, harmless) and starts waiting again.
+
+Port choices: a head starts its cycle only when the player is within 320 x 224 px of its spawn point (how the original
+activates it is not read); the random part of the wait is 0..127 (UNVERIFIED). Not reproduced: thrown away by a player
+with flag `0xFFFFFA6E` set.
+
+**Enemy type 29** (code `0x364A0`), an armoured hopper, read from disassembly:
+
+- hits 2, 3 or 4 (spawn word 0, 1, 2 and up); hops at 1 px/frame, vy -2, gravity `0xFA0`, turning at walls and 64 px from
+  the level's bounds (words `0xF93A`/`0xF93C`, taken as the level's sides: UNVERIFIED);
+- can be hurt only while it rests between hops (`0x367AE` 80 frames, then `0x367B4`); a hit throws the player up at
+  3 px/frame and leaves it out of reach while it plays `0x367CC`;
+- the last hit plays `0x367FA`.
+
+Not reproduced: its behaviour on slopes; falling while dying when the ground is gone.
+
 ## Helmet attacks (reconnaissance for the plan, 2026-12-21)
 
 VERIFIED (read from disassembly, nothing run) unless noted. Helmets are numbered 1..9 in `0xFC46` (0 = none); the maximum hit

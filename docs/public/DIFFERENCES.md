@@ -48,11 +48,11 @@ Kinds: **Simplified** (we know what the original does and did something easier),
 
 | Kind | Difference |
 |---|---|
-| Missing | Types 17, 27, 29 and the bosses 32-36. |
+| Missing | Type 17 and the bosses 32-36. |
 | Simplified | Slopes act as walls or floors for almost every enemy; the original has its own handling. |
 | Simplified | The original only runs objects near the view and limits how many are active. The engine freezes bats and path flyers outside the view and runs all others everywhere. |
 | Simplified | Random choices use the engine's generator or the spawn order, not the original's sequence. |
-| Missing | Being knocked away when the player has flag `0xFFFFFA6E` set (types 4, 8, 9, 16, 19, 20; meaning of the flag unknown). |
+| Missing | Being knocked away when the player has flag `0xFFFFFA6E` set (types 4, 8, 9, 16, 19, 20, 27; meaning of the flag unknown). |
 | Missing | Death puffs and debris whose graphics are in another set. |
 
 ## Enemies: by type
@@ -75,3 +75,5 @@ Kinds: **Simplified** (we know what the original does and did something easier),
 | 23 | Unverified | One plain-form action stays enabled while it clings (that action does not exist yet). |
 | 25 | Missing | Slope behaviour, sparks, death puff; frames cycle instead of following the direction. |
 | 26 | Unverified | That touching a drill hurts. |
+| 27 | Unverified | A head wakes when the player is within a screen of its spawn point; the random part of its wait. |
+| 29 | Simplified | No slope handling; it does not fall while dying; it turns 64 px from the level's sides (our reading). |

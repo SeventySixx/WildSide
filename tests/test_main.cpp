@@ -1294,6 +1294,96 @@ void test_enemy_hurler() {
     CHECK(w.health < 9);
 }
 
+// A stone head appears over the player, falls, and can be destroyed only while it lies there.
+void test_enemy_dropper() {
+    ws::Level level = make_level({"....................", "....................", "....................",
+                                  "....................", "....................", "####################"}, 40, 79);
+    ws::EnemyKind k;
+    k.kind = 5;
+    k.style = ws::EnemyStyle::kDropper;
+    k.turn_first = 0;
+    k.half = 7;
+    k.height = 14;
+    k.box_x = -7;
+    k.box_y = -14;
+    k.box_w = 14;
+    k.box_h = 14;
+    k.param[ws::kDropHeight] = 48;
+    k.param[ws::kDropGravity] = 1 << 15;
+    k.param[ws::kDropWait] = 4;
+    k.param[ws::kDropWaitSpread] = 1;
+    k.param[ws::kDropAppear] = 3;
+    k.param[ws::kDropLie] = 30;
+    k.param[ws::kDropFade] = 3;
+    level.enemy_kinds.push_back(k);
+    ws::Spawn s;
+    s.kind = 5;
+    s.x = 200;
+    s.y = 40;
+    level.spawns.push_back(s);
+    level.health = 9;
+    ws::World w;
+    ws::level_world_init(w, level);
+    w.x = ws::Fixed::from_int(100);
+    run(w, level, 0, 1 + 4);
+    CHECK(w.enemies[0].x.to_int() == 100);
+    CHECK(!ws::enemies_strike(w, level, 80, 0, 40, 80));  // still appearing
+    w.x = ws::Fixed::from_int(160);
+    run(w, level, 0, 3 + 2);
+    CHECK(w.enemies[0].x.to_int() == 100);  // it does not follow once it has appeared
+    CHECK(ws::enemies_strike(w, level, 80, 0, 40, 80) && w.enemies[0].state == ws::Enemy::State::kWalking);
+    run(w, level, 0, 20);
+    CHECK(w.enemies[0].y.to_int() == 80);
+    CHECK(ws::enemies_strike(w, level, 80, 60, 40, 20) && w.enemies[0].state != ws::Enemy::State::kWalking);
+}
+
+// An armoured hopper: blows bounce off it except while it rests.
+void test_enemy_bounder() {
+    ws::Level level = make_level({"....................", "....................", "....................",
+                                  "....................", "....................", "####################"}, 40, 79);
+    ws::EnemyKind k;
+    k.kind = 5;
+    k.style = ws::EnemyStyle::kBounder;
+    k.speed = 1 << 16;
+    k.fall_accel = 1 << 13;
+    k.turn_first = 0;
+    k.half = 8;
+    k.height = 20;
+    k.box_x = -8;
+    k.box_y = -20;
+    k.box_w = 16;
+    k.box_h = 20;
+    k.hurt_ticks = 4;
+    k.die_ticks = 4;
+    k.param[ws::kBoundVy] = 1 << 16;
+    k.param[ws::kBoundRest] = 20;
+    k.param[ws::kBoundRise] = 4;
+    k.param[ws::kBoundRecoil] = 10;
+    k.param[ws::kBoundMargin] = 40;
+    level.enemy_kinds.push_back(k);
+    ws::Spawn s;
+    s.kind = 5;
+    s.x = 200;
+    s.y = 80;
+    s.extra_hits = 1;
+    level.spawns.push_back(s);
+    level.health = 9;
+    ws::World w;
+    ws::level_world_init(w, level);
+    w.x = ws::Fixed::from_int(40);
+    run(w, level, 0, 25);  // it rests first
+    const ws::Enemy& e = w.enemies[0];
+    CHECK(e.y.to_int() < 80 && e.x.to_int() < 200);
+    CHECK(ws::enemies_strike(w, level, 0, 0, 320, 96) && e.hits == 2);  // in the air
+    run(w, level, 0, 30);
+    CHECK(e.y.to_int() == 80);
+    CHECK(ws::enemies_strike(w, level, 0, 0, 320, 96) && e.hits == 1);
+    CHECK(!ws::enemies_strike(w, level, 0, 0, 320, 96));  // out of reach while it recoils
+    const int x = e.x.to_int();
+    run(w, level, 0, 30);
+    CHECK(e.x.to_int() < x);  // it hops on
+}
+
 // A fixed archer whose arrow turns towards the player.
 void test_enemy_archer() {
     ws::Level level = make_level({"....................", "....................", "....................",
@@ -1920,6 +2010,8 @@ int main() {
     test_enemy_splitter();
     test_enemy_hurler();
     test_enemy_archer();
+    test_enemy_dropper();
+    test_enemy_bounder();
     test_enemy_pouncer();
     test_enemy_spike_ball();
     test_enemy_path_flyer();

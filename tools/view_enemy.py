@@ -21,6 +21,7 @@ env=dict(os.environ,SDL_VIDEODRIVER='dummy')
 shots=[]
 for n in frames:
     out=subprocess.run([os.path.abspath('build/local-win/wildside.exe'),'--level',name,'--frames',str(n),'--dump','scratch/foe/v.ppm'],env=env,capture_output=True,text=True,timeout=60)
+    if out.returncode: sys.exit(out.stderr.strip() or 'wildside failed')
     b=open('scratch/foe/v.ppm','rb').read().split(b'\n',3); w,h=map(int,b[1].split()); shots.append(b[3])
 rows=b''.join(b'\0'+b''.join(s[y*w*3:(y+1)*w*3]+b'\xff'*12 for s in shots) for y in range(h))
 def ch(t,b): return struct.pack('>I',len(b))+t+b+struct.pack('>I',zlib.crc32(t+b))

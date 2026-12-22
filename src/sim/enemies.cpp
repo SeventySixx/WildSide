@@ -35,6 +35,8 @@ void ember(World& w, const Level& level, const EnemyKind& k, uint8_t kind, int x
 
 enum ChargeStage : uint8_t { kProwling, kRushing, kCrouching, kLeapingUp, kLanded, kFallingDead };
 enum SplitStage : uint8_t { kWhole, kThrownOut, kOnFoot, kBurst };
+enum DropStage : uint8_t { kDormant, kAwaiting, kAppearing, kPlunging, kLying, kFading };
+enum BoundStage : uint8_t { kBounding, kResting, kRecoiling };
 enum PounceStage : uint8_t { kPatrolling, kLeaping, kLatched };
 enum ThrowStage : uint8_t { kPatrol, kTurningHead, kThrowing, kFlinching, kTransforming, kFleeing };
 
@@ -416,6 +418,8 @@ void hit_hopper(Enemy& e, const EnemyKind& k) {
 
 // Flinching and beaten throwers, and a charger shot down in mid leap, can be neither hit nor hurt anyone.
 bool harmless(const Enemy& e, const EnemyKind& k) {
+    if (k.style == EnemyStyle::kDropper) return e.stage != kPlunging && e.stage != kLying;
+    if (k.style == EnemyStyle::kBounder) return e.stage == kRecoiling;
     if (k.style == EnemyStyle::kSplitter && (e.stage == kThrownOut || e.stage == kBurst)) return true;
     if (k.style == EnemyStyle::kCharger && e.stage == kFallingDead) return true;
     return k.style == EnemyStyle::kThrower && e.stage >= kFlinching;
@@ -466,6 +470,21 @@ void sneak(const World& w, Enemy& e, const Level& level, const EnemyKind& k) {
 
 void hit(Enemy& e, const EnemyKind& k) {
     if ((k.flags & kStompImmune) != 0) return;
+    if (k.style == EnemyStyle::kDropper) {  // in the air the blow only bounces off
+        if (e.stage == kLying) die(e, k);
+        return;
+    }
+    if (k.style == EnemyStyle::kBounder) {
+        if (e.stage != kResting) return;
+        if (--e.hits == 0) {
+            die(e, k);
+        } else {
+            e.stage = kRecoiling;
+            e.timer = static_cast<uint16_t>(k.param[kBoundRecoil]);
+            set_pose(e, EnemyAction::kHurt);
+        }
+        return;
+    }
     if (k.style == EnemyStyle::kSpikeBall) {
         die(e, k);
     } else if (k.style == EnemyStyle::kPouncer) {
@@ -1529,6 +1548,130 @@ void bat(World& w, Enemy& e, const Level& level, const EnemyKind& k) {
     }
 }
 
+// Room for a dropper: inside the level and no solid block under its box.
+bool room_for(const Level& level, const EnemyKind& k, int x, int y) {
+    const int left = x + k.box_x, top = y + k.box_y;
+    const int right = left + k.box_w - 1, bottom = top + k.box_h - 1;
+    if (left < 0 || top < 0 || right >= level.width * kBlockSize || bottom >= level.height * kBlockSize) return false;
+    for (int by = block_of(top); by <= block_of(bottom); ++by)
+        for (int bx = block_of(left); bx <= block_of(right); ++bx)
+            if (level.shape_at(bx, by) == Shape::kSolid) return false;
+    return true;
+}
+
+void await_drop(World& w, Enemy& e, const EnemyKind& k) {
+    e.stage = kAwaiting;
+    const uint32_t spread = static_cast<uint32_t>(std::max(k.param[kDropWaitSpread], 1));
+    e.timer = static_cast<uint16_t>(k.param[kDropWait] + static_cast<int32_t>((w.rng.next() >> 8) % spread));
+}
+
+// A stone head: once woken it appears over the player's head again and again.
+void drop_on(World& w, Enemy& e, const Level& level, const EnemyKind& k) {
+    if (e.stage == kDormant) {  // only those near the player wake, or a whole level of them would pile up on him
+        const int dx = w.x.to_int() - e.x.to_int(), dy = w.y.to_int() - e.y.to_int();
+        if (dx >= -320 && dx <= 320 && dy >= -224 && dy <= 224) await_drop(w, e, k);
+        return;
+    }
+    if (e.stage == kAwaiting) {
+        if (e.timer > 0) --e.timer;
+        const int x = w.x.to_int(), y = w.y.to_int() - k.param[kDropHeight + e.pace];
+        if (e.timer != 0 || !room_for(level, k, x, y)) return;
+        e.x = Fixed::from_int(x);
+        e.y = Fixed::from_int(y);
+        e.vy = Fixed{};
+        e.stage = kAppearing;
+        e.timer = static_cast<uint16_t>(k.param[kDropAppear]);
+        set_pose(e, EnemyAction::kAttack);
+        return;
+    }
+    if (e.stage == kPlunging) {
+        e.vy += Fixed::from_raw(k.param[kDropGravity + e.pace]);
+        if (e.vy.raw > k.max_fall) e.vy = Fixed::from_raw(k.max_fall);
+        const int before = e.y.to_int();
+        e.y += e.vy;
+        const int floor = surface_between(level, e.x.to_int(), before, e.y.to_int());
+        if (floor >= 0) {
+            e.y = Fixed::from_int(floor);
+            e.vy = Fixed{};
+            e.right = w.x >= e.x;
+            e.stage = kLying;
+            e.timer = static_cast<uint16_t>(k.param[kDropLie]);
+            set_pose(e, EnemyAction::kEffect);
+        } else if (e.y.to_int() > level.height * kBlockSize + 64) {
+            await_drop(w, e, k);
+        }
+        return;
+    }
+    if (--e.timer != 0) return;
+    if (e.stage == kAppearing) {
+        e.stage = kPlunging;
+        set_pose(e, EnemyAction::kWalk);
+    } else if (e.stage == kLying) {
+        e.stage = kFading;
+        e.timer = static_cast<uint16_t>(k.param[kDropFade]);
+        set_pose(e, EnemyAction::kHead);
+    } else {
+        await_drop(w, e, k);
+    }
+}
+
+void hop_off(Enemy& e, const Level& level, const EnemyKind& k) {
+    e.stage = kBounding;
+    e.vy = Fixed::from_raw(-k.param[kBoundVy]);
+    set_pose(e, EnemyAction::kWalk);
+    const int x = e.x.to_int(), margin = k.param[kBoundMargin];
+    if (x <= margin) e.right = true;
+    if (x >= level.width * kBlockSize - margin) e.right = false;
+}
+
+// An armoured hopper: it can only be hurt in the moments between two hops.
+void bound(Enemy& e, const Level& level, const EnemyKind& k) {
+    const int x = e.x.to_int(), y = e.y.to_int();
+    if (e.stage == kBounding) {
+        e.vy += Fixed::from_raw(k.fall_accel);
+        if (e.vy.raw > k.max_fall) e.vy = Fixed::from_raw(k.max_fall);
+        const Fixed side = Fixed::from_raw(e.right ? k.speed : -k.speed);
+        const int lead = (e.x + side).to_int() + (e.right ? k.half : -k.half);
+        const bool wall = lead < 0 || lead >= level.width * kBlockSize ||
+                          level.shape_at(block_of(lead), block_of(y - k.height / 2)) == Shape::kSolid;
+        if (wall) {
+            e.right = !e.right;
+            e.vy = Fixed{};
+        } else {
+            e.x += side;
+        }
+        e.y += e.vy;
+        const int head = e.y.to_int() - k.height;
+        if (e.vy < Fixed{} && head >= 0 && level.shape_at(block_of(e.x.to_int()), block_of(head)) == Shape::kSolid)
+            e.vy = Fixed::from_raw(-e.vy.raw);
+        const int floor = e.vy > Fixed{} ? surface_between(level, e.x.to_int(), y, e.y.to_int()) : -1;
+        if (floor >= 0) {
+            e.y = Fixed::from_int(floor);
+            e.vy = Fixed{};
+            e.stage = kResting;
+            e.timer = static_cast<uint16_t>(k.param[kBoundRest]);
+            set_pose(e, EnemyAction::kWalkFast);
+        } else if (e.y.to_int() > level.height * kBlockSize + 64) {
+            e.state = Enemy::State::kGone;
+        }
+        return;
+    }
+    if (!ground_at(level, x, y + 1) && surface_between(level, x, y, y + 1) < 0) {
+        hop_off(e, level, k);  // the ground went from under it
+        return;
+    }
+    if (e.timer > 0) --e.timer;
+    if (e.stage == kRecoiling) {
+        if (e.timer == 0) {
+            e.stage = kResting;
+            e.timer = static_cast<uint16_t>(k.param[kBoundRise]);
+            set_pose(e, EnemyAction::kAttack);
+        }
+        return;
+    }
+    if (e.timer == 0) hop_off(e, level, k);
+}
+
 // Boxes overlap: landing on the enemy's top hits it and bounces, anything else hurts the player.
 void touch(World& w, const Level& level, Enemy& e, const EnemyKind& k, Fixed prev_x, Fixed prev_y) {
     const Physics& p = level.physics;
@@ -1552,7 +1695,8 @@ void touch(World& w, const Level& level, Enemy& e, const EnemyKind& k, Fixed pre
             w.x = prev_x - w.vx;
             w.y = prev_y;
             w.vx += Fixed::from_raw(w.vx.raw >> 1);
-            w.vy = Fixed::from_raw(-level.stomp_speed);
+            const bool armoured = k.style == EnemyStyle::kBounder && e.stage == kResting;
+            w.vy = Fixed::from_raw(armoured ? -k.param[kBoundBounce] : -level.stomp_speed);
             hit(e, k);
             return;
         }
@@ -1604,6 +1748,7 @@ void enemies_init(World& w, const Level& level) {
             if (k.style == EnemyStyle::kHurler) e.turn_timer = static_cast<uint16_t>(k.param[kHurlFirst]);
             e.head_right = e.right;
             if (k.style == EnemyStyle::kHopper) e.state = Enemy::State::kAsleep;
+            if (k.style == EnemyStyle::kBounder) e.pose = static_cast<uint8_t>(EnemyAction::kWalk);
             if (k.style == EnemyStyle::kFlyer) e.right = false;  // always sets off leftwards
             if (k.style == EnemyStyle::kPathFlyer || k.style == EnemyStyle::kBat) e.right = false;
             if (k.style == EnemyStyle::kBat) e.anchor_y = e.y;
@@ -1659,6 +1804,14 @@ void enemies_step(World& w, const Level& level, Fixed prev_x, Fixed prev_y) {
                 }
                 if (k.style == EnemyStyle::kPouncer) {
                     pounce(w, e, level, k);
+                    break;
+                }
+                if (k.style == EnemyStyle::kDropper) {
+                    drop_on(w, e, level, k);
+                    break;
+                }
+                if (k.style == EnemyStyle::kBounder) {
+                    bound(e, level, k);
                     break;
                 }
                 if (k.style == EnemyStyle::kArcher) {

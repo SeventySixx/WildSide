@@ -215,7 +215,7 @@ void draw_enemies(Framebuffer& fb, const Level& level, const World& world, const
             const int palette = kEnemyBase + 16 * e.kind;
             const auto& body = set->actions[static_cast<size_t>(e.side != 0 ? EnemyAction::kWalkFast : EnemyAction::kWalk)];
             int pose = 0, until = k.param[kArcherPose];
-            while (pose < 3 && e.timer > until) until += ++pose < 3 ? k.param[kArcherPose + pose] : 0;
+            while (pose < 3 && e.timer > until) until += ++pose < 3 ? k.param[static_cast<size_t>(kArcherPose) + static_cast<size_t>(pose)] : 0;
             draw_sprite(fb, set->frames[body[static_cast<size_t>(pose) % body.size()]], x, y, e.right, palette);
             if (pose < 3) {  // the loaded arrow
                 const size_t at = static_cast<size_t>(kArcherOffsets + 6 * e.side + 2 * pose);
@@ -227,6 +227,7 @@ void draw_enemies(Framebuffer& fb, const Level& level, const World& world, const
             }
             continue;
         }
+        if (k.style == EnemyStyle::kDropper && e.state == Enemy::State::kWalking && e.stage < 2) continue;  // not there
         if (k.style != EnemyStyle::kWalker) {
             const auto& list = set->actions[e.pose % set->actions.size()];
             const bool once = e.pose == static_cast<uint8_t>(EnemyAction::kDie) ||

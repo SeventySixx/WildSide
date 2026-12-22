@@ -81,6 +81,8 @@ enum class EnemyStyle : uint8_t {
     kSplitter = 14,   // stands still; one blow and two walkers jump out of it
     kHurler = 15,     // walks after the player and throws an orb that homes in on him
     kArcher = 16,   // a fixed archer whose arrows turn towards the player
+    kDropper = 17,  // appears above the player, falls, lies there for a while and fades away
+    kBounder = 18,  // hops to and fro; can only be hurt while it rests between two hops
 };
 inline constexpr int kEnemyParams = 32;
 inline constexpr int kPathWords = 192;  // EnemyKind::path
@@ -152,6 +154,27 @@ enum ChargerParam {
     kChargeLeapVy,     // upwards
     kChargeLeapGain,
     kChargeLeapGravity,
+};
+
+// Meaning of EnemyKind::param for a dropper (frames; max_fall caps the fall, the box gives the room it needs).
+enum DropperParam {
+    kDropHeight,  // three values by pace: appears this far above the player
+    kDropGravity = 3,  // three values by pace
+    kDropWait = 6,    // waits this long, plus a random part up to kDropWaitSpread
+    kDropWaitSpread,
+    kDropAppear,  // length of appearing, of lying on the ground and of fading
+    kDropLie,
+    kDropFade,
+};
+
+// Meaning of EnemyKind::param for a bounder. `speed` is its sideways speed, gravity is fall_accel.
+enum BounderParam {
+    kBoundVy,      // upwards speed of a hop, 16.16
+    kBoundRest,    // frames on the ground before the next hop
+    kBoundRise,    // ... the last of which show it getting ready
+    kBoundRecoil,  // frames it is out of reach after a hit
+    kBoundBounce,  // upwards speed of the player after hitting it, 16.16
+    kBoundMargin,  // turns this far from the sides of the level
 };
 
 // Meaning of EnemyKind::param for a walker (all 0: a plain one). The side boxes are a pair of parts, mirrored ahead and
