@@ -8,8 +8,6 @@ namespace ws {
 namespace {
 
 constexpr int32_t kGravity = 0x1388;  // per frame, 16.16 (read from the item code)
-constexpr uint16_t kLifeFrames = 500;
-constexpr uint16_t kHelmetLifeFrames = 800;
 constexpr int kHalf = 8;      // the item's box is 16x16 on its feet
 constexpr int kDiamondCap = 99;
 constexpr int kLifeCap = 99;
@@ -48,6 +46,17 @@ void set_helmet(World& w, const Level& level, uint8_t helmet) {
     w.health = max_health(helmet, level);
     w.pose = 0;
     w.spinning = false;
+}
+
+uint16_t item_life(uint8_t kind) {
+    // 500 frames for a diamond (0x10368), 800 for helmets (0x10CC2) and bonuses 11..13 (0x10C8A); kinds 1 and 14 are UNVERIFIED.
+    return kind == 0 || kind == 15 || kind == kContentScore || kind == kContentDiamonds ? 500 : 800;
+}
+
+bool item_blinks(const Item& item) {
+    // The picture flickers for the last 200 frames of a diamond (0x103A0) and the last 300 of the others (0x10726).
+    const uint16_t left = static_cast<uint16_t>(item_life(item.kind) - item.age);
+    return left <= (item.kind == 0 || item.kind == 15 ? 200 : 300) && (item.age & 2) != 0;
 }
 
 void add_score(World& w, uint32_t points) {
@@ -103,8 +112,7 @@ void items_step(World& w, const Level& level) {
                 it.vy = Fixed{};
             }
         }
-        const uint16_t life = is_helmet(it.kind) ? kHelmetLifeFrames : kLifeFrames;
-        const bool gone = it.age >= life || it.y.to_int() > level.height * kBlockSize + kBlockSize;
+        const bool gone = it.age >= item_life(it.kind) || it.y.to_int() > level.height * kBlockSize + kBlockSize;
         const bool touched = !w.dead && std::abs(it.x.to_int() - px) < half + kHalf && it.y.to_int() > py - height &&
                              it.y.to_int() - 2 * kHalf < py;
         if (touched) collect(w, level, it.kind);

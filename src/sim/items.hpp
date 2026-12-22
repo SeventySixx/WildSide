@@ -19,6 +19,10 @@ void items_spawn(World& w, uint8_t content, int bx, int by);
 // One frame: items fall, wait, are picked up by the player or expire.
 void items_step(World& w, const Level& level);
 
+// How many frames an item waits, and whether its picture is hidden this frame (the last frames flicker).
+uint16_t item_life(uint8_t kind);
+bool item_blinks(const Item& item);
+
 // Adds to the score; every 50000 points crossed give a life (cap 99).
 void add_score(World& w, uint32_t points);
 

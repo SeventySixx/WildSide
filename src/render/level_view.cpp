@@ -1,4 +1,5 @@
 #include "render/level_view.hpp"
+#include "sim/items.hpp"
 
 #include <algorithm>
 
@@ -275,7 +276,7 @@ void draw_attacks(Framebuffer& fb, const World& world, const SpriteSet* sprites,
 // The art of the pick-ups is not known: each is a box, coloured by what it is.
 void draw_items(Framebuffer& fb, const World& world, int cam_x, int cam_y) {
     for (const Item& it : world.items) {
-        if (it.age > 300 && (it.age & 4) != 0) continue;  // blinks before it goes (UNVERIFIED timing)
+        if (item_blinks(it)) continue;
         const uint8_t colour = it.kind == 0 || it.kind == 15 || it.kind == 14 ? kItemDiamond
                                : it.kind == 1                                  ? kItemScore
                                : it.kind >= 2 && it.kind <= 10                 ? kItemHelmet

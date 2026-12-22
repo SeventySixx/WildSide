@@ -780,7 +780,7 @@ Read from disassembly; nothing here has been compared with the running original.
 - **Item codes. VERIFIED (code):** each routine sets the item's contact code at `+0x3A`: kind 0 = `0x64`, kinds 2..10 = `0x6C, 0x70 ... 0x8C`
   (step 4), kind 11 = `0x90`, 12 = `0x94`, 13 = `0x98`; kinds 1 and 14 set it elsewhere. The hit routine (`0x1D5A..0x1D74`) gives any
   contact code `>= 0x64` to the player's object (`+0x3A`, with `+0x38 = 0x28`).
-- **Helmet items. UNVERIFIED mapping:** kinds 2..10 are nine routines that load a three-word descriptor from ROM and use codes
+- **Helmet items. VERIFIED mapping (2026-12-22, by colour):** kinds 2..10 are nine routines that load a three-word descriptor from ROM and use codes
   `0x6C..0x8C`; the helmet numbers 1..9 would follow in order. `0x10CEC` removes any other helmet item on screen first (codes `0x6C..0x8C`).
 - **Kind 0 (most likely a diamond). UNVERIFIED:** falls with gravity `0x1388` per frame, lives 500 frames; kind 1 (`0x10A90`) adds 10000 to
   the score at `0xFC4C` and gives a life (`0xFC3E`, capped at 99) each time the score crosses a multiple of 50000 (the divisor is
@@ -823,3 +823,15 @@ when the same box has already been emptied (a list of collected boxes per level;
   that the run button is the original's held flag is UNVERIFIED). Not built: helmet 9's short body and glide, helmet 7 (no
   player-side rule exists), helmet 6's wall climb, helmet 3's downward blow, helmet 4's dig, the spin's side effects, the
   helmet-change animation.
+
+### Pick-up checks (2026-12-22)
+- **Kinds 2..10 are helmets 1..9. VERIFIED by colour:** each routine loads three colours from a table (pointers at `0xA0A9A..0xA0EA6`,
+  colours at `0xA1CA2..0xA1EAC`). They match the palettes of the helmet files in order: kind 2 white and green = helmet 1 (green),
+  kind 3 reds and purples = helmet 2, kind 4 red, yellow, grey = helmet 3, kind 5 greens = helmet 4, kind 6 blues = helmet 5, kind 7
+  purples = helmet 6, kind 8 greys = helmet 7, kind 9 white = helmet 8, kind 10 blue, white, red = helmet 9.
+- **Lifetimes. VERIFIED (code):** kind 0 counts down 500 frames (`0x10368`) and changes picture at 200 left (`0x103A0`); helmets use 800
+  (`0x10CC2`), bonuses 11..13 use 800 (`0x10C8A`) and change picture at 300 left (`0x10726`). Kinds 1 and 14 are not checked.
+- **Pick-up art (not extracted):** kind 0 is a four-frame spinning diamond (frames `0x1064..0x1070`, tiles at VRAM `0xDE40`); kinds
+  11..13 are frames `0x1130`, `0x1124`, `0x1128` made of tiles `0x4620`, `0x46A0`, `0x4720` that the interrupt code refreshes every
+  frame from animation tables (`0x44D0` and the tables at `0x451C..0x45CE`): animated icons, not static tiles. The tiles of the
+  level's block art (`0x7B034` at `0x4400`) do not contain them. Their loader is not found yet.
