@@ -33,6 +33,7 @@ bool blocked(const Level& level, const EnemyKind& k, int x, int feet, bool right
 
 void ember(World& w, const Level& level, const EnemyKind& k, uint8_t kind, int x, int floor_y);
 
+enum ChargeStage : uint8_t { kProwling, kRushing, kCrouching, kLeapingUp, kLanded, kFallingDead };
 enum PounceStage : uint8_t { kPatrolling, kLeaping, kLatched };
 enum ThrowStage : uint8_t { kPatrol, kTurningHead, kThrowing, kFlinching, kTransforming, kFleeing };
 
@@ -200,6 +201,110 @@ void hop(const World& w, Enemy& e, const Level& level, const EnemyKind& k) {
     }
 }
 
+void end_rush(Enemy& e, const EnemyKind& k) {
+    e.stage = kProwling;
+    e.attack_timer = static_cast<uint16_t>(k.param[kChargeCooldown]);
+}
+
+// The crouch, flight and landing of a leaping charger.
+void leap(Enemy& e, const Level& level, const EnemyKind& k) {
+    if (e.stage == kCrouching) {
+        set_pose(e, EnemyAction::kEffect);
+        if (--e.timer != 0) return;
+        const int32_t vx = k.param[kChargeLeapVx];
+        e.vx = Fixed::from_raw(e.right ? vx : -vx);
+        e.vy = Fixed::from_raw(-k.param[kChargeLeapVy]);
+        e.stage = kLeapingUp;
+        return;
+    }
+    if (e.stage == kLanded) {
+        set_pose(e, EnemyAction::kWalkFast);
+        if (--e.timer == 0) e.stage = kProwling;
+        return;
+    }
+    set_pose(e, EnemyAction::kHead);
+    const int feet = e.y.to_int();
+    const Fixed next = e.x + e.vx;
+    if (e.vx != Fixed{}) {
+        if (blocked(level, k, next.to_int(), feet, e.vx > Fixed{})) {
+            e.vx = Fixed{};
+        } else {
+            e.x = next;
+            e.vx += Fixed::from_raw(e.vx > Fixed{} ? k.param[kChargeLeapGain] : -k.param[kChargeLeapGain]);
+        }
+    }
+    const Fixed moved = e.y + e.vy;
+    if (e.vy > Fixed{}) {
+        for (int row = block_of(feet + 1); row <= block_of(moved.to_int() + 1); ++row) {
+            const int top = row * kBlockSize;
+            if (top <= feet || !supported(level, k, e.x.to_int(), top - 1)) continue;
+            e.y = Fixed::from_int(top - 1);
+            e.vx = Fixed{};
+            e.vy = Fixed{};
+            if (e.stage == kFallingDead) {
+                e.stage = kProwling;
+                die(e, k);
+            } else {
+                e.stage = kLanded;
+                e.timer = static_cast<uint16_t>(k.param[kChargeLeapWait]);
+            }
+            return;
+        }
+        e.y = moved;
+    } else if (ground_at(level, e.x.to_int(), moved.to_int() - k.height + 1)) {
+        e.vy = Fixed::from_raw(3 << 15);
+        return;
+    } else {
+        e.y = moved;
+    }
+    e.vy = Fixed::from_raw(std::min(e.vy.raw + k.param[kChargeLeapGravity], k.max_fall));
+    if (e.y.to_int() > level.height * kBlockSize + 64) e.state = Enemy::State::kGone;
+}
+
+// Patrol and rush, with the leap some kinds have.
+void charge(const World& w, Enemy& e, const Level& level, const EnemyKind& k) {
+    if (e.stage >= kCrouching) {
+        leap(e, level, k);
+        return;
+    }
+    const int dx = w.x.to_int() - e.x.to_int();
+    const int distance = dx < 0 ? -dx : dx;
+    if (k.param[kChargeLeapEvery] != 0 && !e.falling) {
+        bool due = e.stage == kRushing;
+        if (!due && --e.turn_timer == 0) {  // such a kind has no timed turns: the counter is free
+            e.turn_timer = static_cast<uint16_t>(k.param[kChargeLeapEvery]);
+            due = true;
+        }
+        if (due && distance <= k.param[kChargeLeapNear]) {
+            if (e.stage == kRushing) end_rush(e, k);
+            e.right = dx > 0;
+            e.stage = kCrouching;
+            e.timer = static_cast<uint16_t>(k.param[kChargeLeapWait]);
+            set_pose(e, EnemyAction::kEffect);
+            return;
+        }
+    }
+    if (e.stage == kProwling) {
+        if (e.attack_timer != 0) {
+            --e.attack_timer;
+        } else if (distance <= k.param[kChargeNear]) {
+            e.right = dx > 0;
+            e.stage = kRushing;
+        }
+    } else if (distance > k.param[kChargeKeep]) {
+        end_rush(e, k);
+    }
+    const int follow = k.param[kChargeFollow];
+    if (e.stage == kProwling && follow != 0 && distance > follow) e.right = dx > 0;
+    const bool was_right = e.right;
+    const Fixed was_x = e.x;
+    walk(e, level, k);
+    const bool held = (k.flags & kHoldsAtWalls) != 0 && !e.falling && e.x == was_x;
+    if (e.stage == kRushing && (e.right != was_right || held)) end_rush(e, k);  // a wall ends the rush
+    set_pose(e, e.stage == kRushing ? (e.pace == 2 ? EnemyAction::kHeadFast : EnemyAction::kAttack)
+                                    : e.pace == 0 ? EnemyAction::kWalk : EnemyAction::kWalkFast);
+}
+
 void hit_hopper(Enemy& e, const EnemyKind& k) {
     --e.hits;
     if (e.stage == kDropping || e.stage == kJumping) {
@@ -217,8 +322,9 @@ void hit_hopper(Enemy& e, const EnemyKind& k) {
     }
 }
 
-// Flinching and beaten throwers can be neither hit nor hurt anyone.
+// Flinching and beaten throwers, and a charger shot down in mid leap, can be neither hit nor hurt anyone.
 bool harmless(const Enemy& e, const EnemyKind& k) {
+    if (k.style == EnemyStyle::kCharger && e.stage == kFallingDead) return true;
     return k.style == EnemyStyle::kThrower && e.stage >= kFlinching;
 }
 
@@ -236,8 +342,14 @@ void hit(Enemy& e, const EnemyKind& k) {
     } else if (k.style == EnemyStyle::kPouncer) {
         if (e.stage == kPatrolling) die(e, k);  // in the air the stomp only bounces
     } else if (k.style == EnemyStyle::kCharger) {
-        if (e.stage == 1 && k.param[kChargeArmoured] != 0) return;  // rushing: the stomp bounces off
+        if (e.stage == kRushing && k.param[kChargeArmoured] != 0) return;  // rushing: the stomp bounces off
+        if (e.stage == kLeapingUp) {  // knocked back down; a last hit drops it dead
+            if (--e.hits == 0) e.stage = kFallingDead;
+            e.vy = Fixed::from_raw(3 << 15);
+            return;
+        }
         if (--e.hits > 0) {
+            e.stage = kProwling;
             e.state = Enemy::State::kStunned;
             e.timer = k.hurt_ticks;
             e.attack_timer = static_cast<uint16_t>(k.param[kChargeCooldown]);
@@ -1144,6 +1256,8 @@ void enemies_init(World& w, const Level& level) {
             e.hits = static_cast<uint16_t>(s.extra_hits + 1);
             e.pace = s.pace;
             e.turn_timer = k.turn_first;
+            if (k.style == EnemyStyle::kCharger && k.param[kChargeLeapEvery] != 0)
+                e.turn_timer = static_cast<uint16_t>(k.param[kChargeLeapEvery]);
             e.head_right = e.right;
             if (k.style == EnemyStyle::kHopper) e.state = Enemy::State::kAsleep;
             if (k.style == EnemyStyle::kFlyer) e.right = false;  // always sets off leftwards
@@ -1202,30 +1316,7 @@ void enemies_step(World& w, const Level& level, Fixed prev_x, Fixed prev_y) {
                     break;
                 }
                 if (k.style == EnemyStyle::kCharger) {
-                    const int dx = w.x.to_int() - e.x.to_int();
-                    if (e.stage == 0) {
-                        if (e.attack_timer != 0) {
-                            --e.attack_timer;
-                        } else if (dx >= -k.param[kChargeNear] && dx <= k.param[kChargeNear]) {
-                            e.right = dx > 0;
-                            e.stage = 1;
-                        }
-                    } else if (dx > k.param[kChargeKeep] || dx < -k.param[kChargeKeep]) {
-                        e.stage = 0;
-                        e.attack_timer = static_cast<uint16_t>(k.param[kChargeCooldown]);
-                    }
-                    const int follow = k.param[kChargeFollow];
-                    if (e.stage == 0 && follow != 0 && (dx > follow || dx < -follow)) e.right = dx > 0;
-                    const bool was_right = e.right;
-                    const Fixed was_x = e.x;
-                    walk(e, level, k);
-                    const bool held = (k.flags & kHoldsAtWalls) != 0 && !e.falling && e.x == was_x;
-                    if (e.stage == 1 && (e.right != was_right || held)) {  // a wall ends the rush
-                        e.stage = 0;
-                        e.attack_timer = static_cast<uint16_t>(k.param[kChargeCooldown]);
-                    }
-                    set_pose(e, e.stage == 1 ? (e.pace == 2 ? EnemyAction::kHeadFast : EnemyAction::kAttack)
-                                             : e.pace == 0 ? EnemyAction::kWalk : EnemyAction::kWalkFast);
+                    charge(w, e, level, k);
                     break;
                 }
                 if (k.style == EnemyStyle::kTurret) {

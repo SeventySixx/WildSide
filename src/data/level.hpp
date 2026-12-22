@@ -139,6 +139,13 @@ enum ChargerParam {
     kChargeCooldown,  // frames before the next rush, after a rush or a hit
     kChargeArmoured,  // not 0: cannot be hurt while rushing
     kChargeFollow,    // not 0: while patrolling, turns to a player further away than this sideways
+    kChargeLeapEvery,  // not 0: every so many frames (at any time during a rush) it leaps at a player who is near
+    kChargeLeapNear,   // ... this near sideways
+    kChargeLeapWait,   // frames crouched before the leap, and again after landing
+    kChargeLeapVx,     // 16.16, speed, gain per frame and gravity of the leap
+    kChargeLeapVy,     // upwards
+    kChargeLeapGain,
+    kChargeLeapGravity,
 };
 
 // Meaning of EnemyKind::param for a pouncer. Values are indexed by pace (0..2), speeds are those of the kind.

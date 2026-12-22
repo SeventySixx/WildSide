@@ -590,6 +590,15 @@ VERIFIED (disassembly; not compared against the running original):
   turning (the walker probe `0x36972` reports walls only; with no floor under the body it falls, as type 4 does).
 Not reproduced: knocked away by a player with flag `0xFFFFFA6E` set.
 
+**Enemy type 8** (code `0x3D158`, per-frame `0x3D21E`/`0x3D2DE`, same walker), VERIFIED (disassembly):
+- 0.5 px/frame, rush 3 px/frame with the charger's distances; 4 hit points whatever the spawn word; half width 14,
+  height 27;
+- every 300 frames, and at any time while rushing, a player within 48 px sideways triggers a leap: 6 frames crouched,
+  then vx 3 px/frame gaining 1/128 per frame, vy -2.5, gravity 3/32; a wall stops the sideways motion; 6 frames after
+  landing it walks again;
+- a stomp or attack in the air knocks it down (vy 1.5); the last hit makes it drop and die where it lands.
+Not reproduced: the turn-back on slopes during the leap; the windup on slopes.
+
 **Enemy type 23** (code `0x32782`) and the player flag `0xFFFFFA28`, read from disassembly:
 - patrols a floor at 0.19 / 0.28 / 0.375 px/frame (spawn word 0, 1, 2), turning at ledges and walls; one stomp kills it;
   touching it from the side while it patrols hurts the player;

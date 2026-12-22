@@ -1026,6 +1026,45 @@ void test_enemy_stalwart() {
     CHECK(w.enemies[0].y.to_int() == 47);
 }
 
+// A charger that leaps at a player close by.
+void test_enemy_leaper() {
+    ws::Level level = make_level({"....................", "....................", "....................",
+                                  "####################"}, 40, 47);
+    ws::EnemyKind k;
+    k.kind = 5;
+    k.style = ws::EnemyStyle::kCharger;
+    k.speed = 1 << 14;
+    k.half = 6;
+    k.height = 16;
+    k.box_x = -6;
+    k.box_y = -16;
+    k.box_w = 12;
+    k.box_h = 16;
+    k.die_ticks = 3;
+    k.turn_first = 0;
+    k.param[ws::kChargeLeapEvery] = 10;
+    k.param[ws::kChargeLeapNear] = 48;
+    k.param[ws::kChargeLeapWait] = 3;
+    k.param[ws::kChargeLeapVx] = 2 << 16;
+    k.param[ws::kChargeLeapVy] = 2 << 16;
+    k.param[ws::kChargeLeapGravity] = 1 << 14;
+    level.enemy_kinds.push_back(k);
+    ws::Spawn s;
+    s.kind = 5;
+    s.x = 200;
+    s.y = 47;
+    level.spawns.push_back(s);
+    level.health = 9;
+    ws::World w;
+    ws::level_world_init(w, level);
+    w.x = ws::Fixed::from_int(160);
+    run(w, level, 0, 17);
+    CHECK(w.enemies[0].y.to_int() < 47 && !w.enemies[0].right);  // in the air, towards the player
+    run(w, level, 0, 20);
+    CHECK(w.enemies[0].y.to_int() == 47);  // landed
+    CHECK(w.health < 9);
+}
+
 void test_enemy_pouncer() {
     ws::Level level = make_level({"....................", "....................", "....................",
                                   "####################"}, 40, 47);
@@ -1598,6 +1637,7 @@ int main() {
     test_enemy_bouncer();
     test_enemy_charger();
     test_enemy_stalwart();
+    test_enemy_leaper();
     test_enemy_pouncer();
     test_enemy_spike_ball();
     test_enemy_path_flyer();
