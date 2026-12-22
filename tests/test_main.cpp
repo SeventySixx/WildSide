@@ -531,6 +531,60 @@ ws::Level make_arena(int enemy_x, uint8_t extra_hits) {
     return level;
 }
 
+void test_ground_pound() {
+    // Helmet 6 falls onto a breakable box and breaks it; without the helmet the box stays.
+    const std::vector<std::string> rows = {
+        "....................", "....................", "....................", "....................",
+        "....................", "....................", "....................", "....................",
+        "....................", "....................", "####################"};
+    for (const uint8_t helmet : {uint8_t{6}, uint8_t{0}}) {
+        ws::Level level = make_level(rows, 104, 20);
+        level.blocks.push_back(level.blocks[0]);
+        level.used_block = 1;
+        level.second_block = 1;
+        ws::Trigger t;
+        t.cell = static_cast<uint32_t>(level.index(6, 10));
+        t.kind = ws::Block::kBreakable;
+        t.revealed = 1;
+        level.triggers.push_back(t);
+        ws::World w;
+        w.helmet = helmet;
+        ws::level_world_init(w, level);
+        run(w, level, 0, 120);
+        CHECK((level.shape_at(6, 10) == ws::Shape::kEmpty) == (helmet == 6));
+    }
+}
+
+void test_helmet_speed() {
+    // Helmet 1 tops out at 2 pixels per frame walking and 4 running.
+    const std::vector<std::string> arena = {std::string(60, '.'), std::string(60, '.'), std::string(60, '#')};
+    for (const bool run_button : {false, true}) {
+        ws::Level level = make_level(arena, 40, 32);
+        ws::World w;
+        w.helmet = 1;
+        ws::level_world_init(w, level);
+        run(w, level, 0, 5);
+        run(w, level, ws::kBtnRight | (run_button ? ws::kBtnAction : 0), 40);
+        CHECK(w.vx.raw == (run_button ? 4 : 2) * 65536);
+    }
+}
+
+void test_helmet_health() {
+    // A helmet adds hit points and takes the blow that would have killed; the next one kills.
+    ws::Level level = make_arena(70, 0);
+    ws::World w;
+    w.helmet = 7;
+    ws::level_world_init(w, level);
+    CHECK(w.health == 5 && ws::max_health(0, level) == 2 && ws::max_health(3, level) == 3);
+    w.health = 1;
+    run(w, level, 0, 40);  // the enemy walks into the player
+    CHECK(w.helmet == 0 && w.health == 2 && !w.dead);
+    w.health = 1;
+    w.hurt_timer = 0;
+    run(w, level, 0, 60);
+    CHECK(w.dead);
+}
+
 void test_enemy_walk() {
     ws::Level level = make_arena(200, 0);
     ws::World w;
@@ -1195,7 +1249,7 @@ void test_power_bolt() {
         run(w3, l3, 0, 14);
         CHECK(w3.enemies[0].state == ws::Enemy::State::kDying || w3.enemies[0].state == ws::Enemy::State::kGone);
         CHECK(w3.attacks.empty());
-        CHECK(w3.health == 9);
+        CHECK(w3.health == ws::max_health(w3.helmet, l3));
     }
 }
 
@@ -1241,7 +1295,7 @@ void test_power_strike() {
         const bool hit = w.enemies[0].state != ws::Enemy::State::kWalking;
         CHECK(hit == (enemy_x == 190));  // 130 is behind the player, 230 is out of reach
         CHECK(w.pose == 0);              // 12 frames after the press
-        CHECK(w.health == 9);
+        CHECK(w.health == ws::max_health(w.helmet, level));
     }
 }
 
@@ -1446,6 +1500,9 @@ int main() {
     test_blocks();
     test_items();
     test_exit();
+    test_ground_pound();
+    test_helmet_speed();
+    test_helmet_health();
     test_enemy_walk();
     test_enemy_contact();
     test_enemy_stomp();

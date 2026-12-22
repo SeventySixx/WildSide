@@ -805,3 +805,21 @@ when the same box has already been emptied (a list of collected boxes per level;
   (UNVERIFIED mapping), 14 = 4 diamonds (UNVERIFIED), 11..13 = taken, no effect.
 - A death in the app (`level_player_died`) costs a life and the helmet; with no life left the counters start over (the original's game
   over screen is not built). Art of the items is not extracted: boxes. A tiny HUD shows diamonds, lives and the helmet number.
+
+### Hit points per helmet and helmet 6, 1 (2026-12-22)
+- **Hit points. VERIFIED (code `0xB700..0xB740`, table `0xBDB6`):** the maximum is a byte per helmet 0..9 = 2, 3, 3, 3, 3, 3, 3, 5, 3, 3
+  (plus a bonus word `0xFC4A`, always cleared in what was read). A hit clamps the current points (`0xFC40`) to 1..max, then
+  subtracts one. At zero, a player with a helmet loses the helmet (`0xB786`: `0xFBCF` set, target helmet `0xFBD0` cleared, which the
+  change routine `0x7C1C` applies and refills the points to the new maximum) and survives; without a helmet the death routine runs.
+  Taking a helmet refills the points the same way.
+- **Helmet 6 ground-pound. VERIFIED (code `0xAF7A..0xAFC8`):** landing with a vertical speed of `0x48000` (4.5 px/frame) or more probes
+  the block underneath (`0xBBE2`) and calls the same reaction routines as a hit from below (break, prize), with strength 0; the
+  player then bounces at -0x8000 (half a pixel per frame upwards). No reacting block, no bounce.
+- **Helmet 3 (`0xB000..0xB056`). UNVERIFIED reading:** when `0xFA6F` is set (only read here, written through a pointer) it probes
+  a cell in the player's direction (`0xB55C`), calls the block reaction of a special cell and bounces the player up at -3.5 px/frame.
+  Sounds like a downward sword blow; the state flag was not found, so it is not built.
+- **Engine, as built:** `max_health()` and `set_helmet()` in `items.cpp`; the hurt rule in `enemies.cpp`; helmet 6's pound in
+  `move_vertically`; helmet 1's slower ground speeds in `control()` (walk 0x2000 up to 2 px/frame, run button 0x4000 up to 4;
+  that the run button is the original's held flag is UNVERIFIED). Not built: helmet 9's short body and glide, helmet 7 (no
+  player-side rule exists), helmet 6's wall climb, helmet 3's downward blow, helmet 4's dig, the spin's side effects, the
+  helmet-change animation.

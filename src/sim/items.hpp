@@ -22,6 +22,13 @@ void items_step(World& w, const Level& level);
 // Adds to the score; every 50000 points crossed give a life (cap 99).
 void add_score(World& w, uint32_t points);
 
+// Hit points of a helmet: the level's base value plus what the helmet adds (table at 0xBDB6 of the original: 2 without a
+// helmet, 3 with most, 5 with helmet 7).
+int max_health(uint8_t helmet, const Level& level);
+
+// The player puts a helmet on (0 = none): the hit points are full again.
+void set_helmet(World& w, const Level& level, uint8_t helmet);
+
 // A lost life: the helmet is gone; with no lives left the counters start over.
 void lose_life(World& w);
 

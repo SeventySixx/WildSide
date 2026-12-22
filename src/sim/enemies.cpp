@@ -1,4 +1,5 @@
 #include "sim/enemies.hpp"
+#include "sim/items.hpp"
 
 #include <algorithm>
 
@@ -291,6 +292,12 @@ void hit(Enemy& e, const EnemyKind& k) {
 void hurt_player(World& w, const Level& level) {
     if (w.hurt_timer != 0) return;
     if (w.health <= 1) {
+        if (w.helmet != 0) {
+            // The helmet takes the blow and is lost (0xB786: the helmet is cleared instead of dying).
+            set_helmet(w, level, 0);
+            w.hurt_timer = level.invulnerable_ticks;
+            return;
+        }
         w.health = 0;
         w.dead = true;
         return;
@@ -1115,7 +1122,7 @@ void touch(World& w, const Level& level, Enemy& e, const EnemyKind& k, Fixed pre
 }  // namespace
 
 void enemies_init(World& w, const Level& level) {
-    w.health = level.health;
+    w.health = max_health(w.helmet, level);
     w.enemies.clear();
     w.shots.clear();
     w.latched = false;

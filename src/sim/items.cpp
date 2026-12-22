@@ -23,11 +23,9 @@ int floor_block(int px) { return px >= 0 ? px / kBlockSize : -((-px + kBlockSize
 bool is_helmet(uint8_t kind) { return kind >= kContentFirstHelmet && kind <= kContentLastHelmet; }
 
 // Kind 0 and 15 are diamonds; 11..13 are bonuses whose effect is not known: they are picked up and do nothing.
-void collect(World& w, uint8_t kind) {
+void collect(World& w, const Level& level, uint8_t kind) {
     if (is_helmet(kind)) {
-        w.helmet = static_cast<uint8_t>(kind - kContentFirstHelmet + 1);
-        w.pose = 0;
-        w.spinning = false;
+        set_helmet(w, level, static_cast<uint8_t>(kind - kContentFirstHelmet + 1));
     } else if (kind == kContentScore) {
         add_score(w, kScoreItem);
     } else if (kind == kContentDiamonds) {
@@ -38,6 +36,19 @@ void collect(World& w, uint8_t kind) {
 }
 
 }  // namespace
+
+int max_health(uint8_t helmet, const Level& level) {
+    // The original's table, minus its helmet-less entry (2).
+    static constexpr int kHelmetHealth[10] = {2, 3, 3, 3, 3, 3, 3, 5, 3, 3};
+    return level.health + kHelmetHealth[helmet % 10] - kHelmetHealth[0];
+}
+
+void set_helmet(World& w, const Level& level, uint8_t helmet) {
+    w.helmet = helmet;
+    w.health = max_health(helmet, level);
+    w.pose = 0;
+    w.spinning = false;
+}
 
 void add_score(World& w, uint32_t points) {
     const uint32_t before = w.score;
@@ -96,7 +107,7 @@ void items_step(World& w, const Level& level) {
         const bool gone = it.age >= life || it.y.to_int() > level.height * kBlockSize + kBlockSize;
         const bool touched = !w.dead && std::abs(it.x.to_int() - px) < half + kHalf && it.y.to_int() > py - height &&
                              it.y.to_int() - 2 * kHalf < py;
-        if (touched) collect(w, it.kind);
+        if (touched) collect(w, level, it.kind);
         if (touched || gone) {
             w.items.erase(w.items.begin() + static_cast<std::ptrdiff_t>(i));
         } else {

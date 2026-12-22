@@ -149,7 +149,15 @@ int air_speed(const Physics& p, int v, bool run) {
 }
 
 void control(World& w, Input in, const Level& level) {
-    const Physics& p = level.physics;
+    Physics p = level.physics;
+    if (w.helmet == 1) {
+        // Helmet 1 gathers speed slowly: 0x2000 per frame up to 2 pixels per frame, or 0x4000 up to 4 with the run
+        // button (0x9A20; that the held flag 0xF814 is the run button is UNVERIFIED).
+        p.walk_accel = 0x2000;
+        p.walk_max = 2 << 16;
+        p.run_accel = 0x4000;
+        p.run_max = 4 << 16;
+    }
     const bool jump = in.pressed(kBtnJump);
     const bool new_press = jump && !w.prev_jump;
     w.prev_jump = jump;
@@ -354,6 +362,17 @@ void move_vertically(World& w, Level& level) {
             if (block_kind(level, floor_block(side), row) != Block::kRubber) continue;
             w.vy = Fixed::from_raw(-w.vy.raw);  // bounce
             return;
+        }
+        // Helmet 6: landing at 4.5 pixels per frame or faster breaks the block underneath like a hit from below would
+        // (0xAF7A) and bounces the player half a pixel per frame up.
+        if (w.helmet == 6 && w.vy.raw >= 0x48000) {
+            const int bx = floor_block(x);
+            const Block kind = block_kind(level, bx, row);
+            if (kind == Block::kBreakable || kind == Block::kPrize) {
+                strike(w, level, bx, bx, row);
+                w.vy = Fixed::from_raw(-0x8000);
+                return;
+            }
         }
         w.vy = Fixed{};
         w.on_ground = true;
