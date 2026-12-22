@@ -18,7 +18,8 @@ tools/ (Python): user ROM ─► converters ─► assets_generated/*.wsl ─►
 | platform | `src/platform` | SDL3 window, texture upload, integer scaling, keyboard/gamepad, fixed-timestep loop | all, SDL3 |
 | apps/game | `apps/game` | CLI parsing, calls `run_app` | platform |
 
-Planned (not yet present): `audio`, `game` (states, save, entities), a debug viewer. See ROADMAP.
+Planned (not yet present): `audio` (today `platform` only synthesises beeps), `game` (states, save), a debug viewer.
+Enemies, items and helmet powers live in `sim`. See ROADMAP.
 
 The engine never reads the original ROM: it only knows its own formats. Everything about the original layout (addresses,
 compression) lives in `tools/`.

@@ -156,4 +156,4 @@ Run from the repo root, after `python -I -B tools/convert_levels.py "<rom>"` and
   and costs two diamonds.
 - `python -I -B tools/view_power.py LEVEL HELMET FRAME...` renders those frames side by side to `scratch/view.png` (read it with
   the Read tool). `python -I -B tools/view_wss.py FILE COUNT ACTION...` shows animation first frames of a `.wss` (`scratch/wss.png`).
-- There is no way yet to get a helmet in play (prize contents are not built): use `--helmet`.
+- In play a helmet comes out of prize boxes; `--helmet` gives one from the start for testing.

@@ -452,7 +452,8 @@ VERIFIED (read from the disassembly; not yet compared against the running origin
 - Crawling (`0x8218`, down held on the ground): half width 14 (set at `0x8228`), one block tall, no jumping. Entry needs room
   at the sides (`0x7A10`); standing needs head room, with a sideways nudge (`0x81B4`); cannot climb slopes (`0x83E6`); falling
   stands the player up. Speeds: per-surface pointers at `0x84FA` to 5 longs (max, accel, overspeed decel, friction, turn).
-- Not reimplemented: helmet 1 (own routine `0x9A20`), special abilities (C), slopes' exact shape, ice, conveyors.
+- Not covered here: helmets and their powers have their own sections below. Still missing: slopes' exact shape, ice,
+  conveyors (see DIFFERENCES.md).
 
 ## Player animation (helmet-less)
 
@@ -484,8 +485,8 @@ VERIFIED by reading the code, not compared with the running original.
   column (second); packing confirmed in the unpacker (`0x1342E`). Data check: all 334 cells lead to an arrival inside the
   destination map, and 103 of 106 levels are reachable from the first (not `0x38`, `0x47`, `0x69`; how those are entered is
   unknown).
-- **Class 7** cells are solid and harmful (`0x914A` sets the hit code `0x28` at object `+0x38`); damage is not implemented,
-  they are plain solids for now. (An earlier note called them teleporters: wrong.)
+- **Class 7** cells are solid and harmful (`0x914A` sets the hit code `0x28` at object `+0x38`); the engine treats them so
+  (`HURT` chunk). (An earlier note called them teleporters: wrong.)
 
 ## Enemy behaviour and contact (2026-12-21)
 
@@ -508,7 +509,7 @@ falling; otherwise the player just gets `0x28`).
 - Player (`0xB610`): sides and `0x28` hurt; `0x2C` bounces (vy -4 px/frame, x velocity x1.5, `0xB6A8`) without damage.
 - Hurt (`0xB6F6`): hit points `0xFC40`, maximum per helmet in a table at `0xBDB6` (2 without helmet); then 11 blinks of
   6 frames of invulnerability (`0xBC40`).
-- Player projectiles give enemies code `0x1C` (`0x1D76`): not implemented (no weapons yet).
+- Player projectiles give enemies code `0x1C` (`0x1D76`): the helmet powers of the engine use it.
 - Unknown: the role of `0xFA6E`/`0xFA6A` in contacts; enemy culling when more than 10 are active (`0x3E8BA`).
 
 **Enemy types 10 and 11** (code `0x3B2A8`/`0x3B530`, walker `0x3C026`..`0x3C34E`), read from disassembly:
@@ -569,9 +570,7 @@ The debris thrown by the projectile and on death (harmless in the original) is n
   speed, ceilings at half; any hit (player's stomp or shot) destroys it (30 frame explosion); touching it from the side
   hurts the player (player code); slopes swap or rotate its velocity in the original (not reproduced: slopes act as
   floors, UNVERIFIED how the original behaves exactly).
-**Not done, found while reading:** type 24 (`0x35898`) is a moving platform that carries the player along a path
-(needs player-riding physics, so an architecture decision first); type 12 (`0x34664`) is driven by script and path tables
-(dives at the player when below it) and needs a careful table decode.
+(An earlier note here took type 24 for a moving platform: it is a whirlwind, see below.)
 
 **Enemy type 4** (code `0x3C6DC`, walker shared with the dragon, `0x3E392`), a charger, read from disassembly:
 - patrols like the dragon (turns every 300 / 50 frames, and at walls; falls off ledges) at 0.5, 1.5 or 2.5 px/frame
@@ -715,7 +714,7 @@ splash of an egg, the sounds, the debris of type 15, the random bombing.
 helmet attack (contact code `0x1C`) hurts it; a stomp (not handled by it) leaves it untouched, and contact from the side
 hurts the player. The first record of a level's object list is often an all-zero record that reads as type 0 at (0, 0): it
 is padding and is skipped by the converter. Not reproduced: its dropped objects (`0x3A63C`, up to 7 alive, spawned in one
-walk frame), the palette cycling object (`0x3A48E`), and the player's attack, so it cannot be killed in the port yet.
+walk frame) and the palette cycling object (`0x3A48E`). In the port only the helmet powers can kill it.
 Whether the player bounces off it when landing is UNVERIFIED (the port bounces).
 
 ## Helmet attacks (reconnaissance for the plan, 2026-12-21)
@@ -877,8 +876,8 @@ when the same box has already been emptied (a list of collected boxes per level;
   (800 for helmets, UNVERIFIED lifetime; original is 300 + a blink phase). Only one helmet item lies around.
 - Pick-up by overlap of the player's box with a 16x16 box. Kind 0/15 = 1 diamond (cap 99), 1 = 10000 points, 2..10 = helmet 1..9
   (UNVERIFIED mapping), 14 = 4 diamonds (UNVERIFIED), 11..13 = taken, no effect.
-- A death in the app (`level_player_died`) costs a life and the helmet; with no life left the counters start over (the original's game
-  over screen is not built). Art of the items is not extracted: boxes. A tiny HUD shows diamonds, lives and the helmet number.
+- A death in the app (`level_player_died`) costs a life and the helmet; with no life left the counters start over (a game over screen
+  follows; it is the engine's own). Art of the items is not extracted: boxes. A tiny HUD shows diamonds, lives and the helmet number.
 
 ### Hit points per helmet and helmet 6, 1 (2026-12-22)
 - **Hit points. VERIFIED (code `0xB700..0xB740`, table `0xBDB6`):** the maximum is a byte per helmet 0..9 = 2, 3, 3, 3, 3, 3, 3, 5, 3, 3
@@ -921,8 +920,6 @@ when the same box has already been emptied (a list of collected boxes per level;
   so it is not built. Body half-width 10, height 32. It uses the stalker's walker engine (`0x3C026`/`0x3C0D2`) but its class byte
   is 1 (the stalker's is 0) and it does not set the ledge flag `0x15`: it walks off ledges. Like the stalker only the attack code
   `0x1C` hurts it (class 1 in the table at `0x1EBE`).
-- **Enemy type 16 (code `0x3C9F8`), partly read:** hits = word + 3 (3..5), class `0x10` (code `0x2C` in the attack table), speeds
-  `0x8000 + 0x8000 * (hits - 2)`-ish, runs on another engine (`0x3E546` facing right, `0x3E392` left, table `0x3CB14`, hurt code
-  `0x3CC18`, animations at `0x3C97C`, `0x3C996`, `0x3C9B0`, `0x3C9CA`); not built. Type 29 (`0x364A0`) is next to it.
+- Enemy type 16 was first noted here; it is built and described with the other enemies above.
 - **Lives. VERIFIED (code `0xB838`):** the death routine decrements `0xFC3E` and, when it reaches zero, leaves for the game over
   routine (`0xD052`). The engine does the same: three lives mean three deaths, then `game_over`.

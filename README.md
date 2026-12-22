@@ -15,9 +15,9 @@ It exists to preserve the game on modern PCs.
 
 ## Status
 
-Milestone 0 (foundations) is complete: fixed-timestep deterministic simulation, indexed-colour
-software renderer with parallax tile layers, SDL3 front-end with integer scaling, keyboard/gamepad
-input, headless regression tests. See `docs/public/ROADMAP.md`.
+The converted levels of the original can be played: movement, blocks, exits, most enemies, helmets and their powers
+(several only in part), pick-ups, lives and a game over screen, with synthesised beeps for sound. Much is still missing or
+approximate: see `docs/public/DIFFERENCES.md`.
 
 ## Requirements
 
@@ -42,8 +42,7 @@ python -I -B tools/convert_levels.py "<your rom>"
 wildside --level assets_generated/wsl/level_00.wsl
 ```
 
-Only the level layout, graphics and collision are used so far: most kinds of enemy, no items, background layer or sound, and the
-player has its sprites (helmet-less only). Movement follows the original for the helmet-less kid; Keys: arrows, Z or Space jump, X run, down crouch.
+Keys: arrows, Z or Space jump, X run, C helmet power, down crouch, Esc quit.
 
 ## Run
 
@@ -52,7 +51,7 @@ wildside [--level file.wsl] [--scale N] [--fullscreen]
          [--frames N] [--replay] [--dump out.ppm]   # automation: run N frames, print state hash
 ```
 
-Controls: arrows = move, Z/Space = jump, X = action, Esc = quit. Gamepad: D-pad/left stick, A = jump.
+Controls: arrows = move, Z/Space = jump, X = run, C = helmet power, Esc = quit. Gamepad: D-pad/left stick, A = jump.
 
 ## Documentation
 
