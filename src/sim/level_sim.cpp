@@ -231,6 +231,8 @@ bool reveal(World& w, Level& level, int first, int last, int by) {
     return found;
 }
 
+void react(World& w, Level& level, Trigger& t);
+
 // One block reacts per hit: the leftmost solid one, or the next when the player is mostly under it.
 // Returns true if the block throws the player back.
 bool strike(World& w, Level& level, int first, int last, int by) {
@@ -241,7 +243,13 @@ bool strike(World& w, Level& level, int first, int last, int by) {
     const Block kind = block_kind(level, bx, by);
     if (kind == Block::kPlain) return false;
     if (kind == Block::kRubber) return true;
-    Trigger& t = *level.trigger_at(bx, by);
+    react(w, level, *level.trigger_at(bx, by));
+    return false;
+}
+
+// What a breakable block or a prize box does when something runs into it.
+void react(World& w, Level& level, Trigger& t) {
+    const Block kind = t.kind;
     if (kind == Block::kPrize && t.two_hits) {
         // The first hit only changes the look of the box.
         level.map[t.cell] = level.second_block;
@@ -258,7 +266,6 @@ bool strike(World& w, Level& level, int first, int last, int by) {
     }
     note_change(w, t);
     w.events |= kEventBlock;
-    return false;
 }
 
 // Solid cells of class 7 hurt on contact from any side (0x914A and 0x922C set the hit code 0x28 for them): the body, one
@@ -469,6 +476,13 @@ void level_world_step(World& w, Input in, Level& level) {
     move_vertically(w, level);
     if (w.y.to_int() > level.height * kBlockSize + 4 * kBlockSize) respawn(w, level);
     enemies_step(w, level, prev_x, prev_y);
+    for (const uint32_t cell : w.drilled) {
+        const int bx = static_cast<int>(cell % static_cast<uint32_t>(level.width));
+        const int by = static_cast<int>(cell / static_cast<uint32_t>(level.width));
+        const Block kind = block_kind(level, bx, by);
+        if (kind == Block::kBreakable || kind == Block::kPrize) react(w, level, *level.trigger_at(bx, by));
+    }
+    w.drilled.clear();
     powers_step(w, in, level);
     items_step(w, level);
     check_hurting(w, level);

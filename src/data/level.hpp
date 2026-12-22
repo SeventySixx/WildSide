@@ -60,6 +60,7 @@ inline constexpr uint8_t kTurnsAtLedges = 1;  // otherwise walks off them
 inline constexpr uint8_t kStopsWhenHit = 2;   // a hit that does not kill leaves it standing for good
 inline constexpr uint8_t kStompImmune = 4;    // landing on it does nothing to it (it is still bounced off)
 inline constexpr uint8_t kHoldsAtWalls = 8;   // waits at a wall instead of turning round
+inline constexpr uint8_t kStrikeImmune = 16;  // the helmet attacks do nothing to it
 
 // The movement code of a kind.
 enum class EnemyStyle : uint8_t {
@@ -147,6 +148,17 @@ enum ChargerParam {
     kChargeLeapVy,     // upwards
     kChargeLeapGain,
     kChargeLeapGravity,
+};
+
+// Meaning of EnemyKind::param for a walker (all 0: a plain one). The side boxes are a pair of parts, mirrored ahead and
+// behind, that hurt to touch; they are drawn (action kAttack, kEffect when dying) kSideAt pixels out.
+enum WalkerParam {
+    kSideNear,  // the box starts this far from the middle
+    kSideWidth,
+    kSideY,
+    kSideHeight,
+    kSideAt,
+    kSideDrills,  // not 0: the part in front breaks the blocks it runs into
 };
 
 // Meaning of EnemyKind::param for a pursuer (distances in pixels).

@@ -224,6 +224,15 @@ void draw_enemies(Framebuffer& fb, const Level& level, const World& world, const
             action = EnemyAction::kDie;
             tick = e.state == Enemy::State::kDying ? size_t{k.die_ticks} - e.timer : 0;
         }
+        if (k.style == EnemyStyle::kWalker && k.param[kSideWidth] != 0) {
+            const bool dying = e.state == Enemy::State::kDying;
+            const auto& side = set->actions[static_cast<size_t>(dying ? EnemyAction::kEffect : EnemyAction::kAttack)];
+            const size_t step = dying ? std::min<size_t>(size_t{k.die_ticks} - e.timer, side.size() - 1)
+                                      : e.age % side.size();
+            const Frame& part = set->frames[side[step]];
+            draw_sprite(fb, part, x - k.param[kSideAt], y, false, kEnemyBase + 16 * e.kind);
+            draw_sprite(fb, part, x + k.param[kSideAt], y, true, kEnemyBase + 16 * e.kind);
+        }
         const auto& frames = set->actions[static_cast<size_t>(action)];
         const size_t at = action == EnemyAction::kDie ? std::min(tick, frames.size() - 1) : tick % frames.size();
         // Enemy art faces left.

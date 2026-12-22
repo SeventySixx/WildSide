@@ -1287,6 +1287,20 @@ void touch(World& w, const Level& level, Enemy& e, const EnemyKind& k, Fixed pre
     hurt_player(w, level);
 }
 
+// The two side parts of a walker: they hurt, and the one in front drills into blocks.
+void side_parts(World& w, const Level& level, const Enemy& e, const EnemyKind& k, bool may_hurt) {
+    const int near = k.param[kSideNear], width = k.param[kSideWidth];
+    const int x = e.x.to_int(), top = e.y.to_int() + k.param[kSideY], height = k.param[kSideHeight];
+    if (may_hurt && (overlaps(w, level, x + near, top, width, height) ||
+                     overlaps(w, level, x - near - width, top, width, height)))
+        hurt_player(w, level);
+    if (k.param[kSideDrills] == 0 || e.state != Enemy::State::kWalking) return;
+    const int tip = e.right ? x + near + width - 1 : x - near - width;
+    const int bx = block_of(tip), by = block_of(e.y.to_int() - k.height / 2);
+    if (tip >= 0 && bx < level.width && level.shape_at(bx, by) == Shape::kSolid)
+        w.drilled.push_back(static_cast<uint32_t>(level.index(bx, by)));
+}
+
 }  // namespace
 
 void hurt_player_from_terrain(World& w, const Level& level) { hurt_player(w, level); }
@@ -1455,6 +1469,9 @@ void enemies_step(World& w, const Level& level, Fixed prev_x, Fixed prev_y) {
             case Enemy::State::kGone: break;
         }
         const bool alive = e.state == Enemy::State::kWalking || e.state == Enemy::State::kAttacking;
+        if (k.style == EnemyStyle::kWalker && k.param[kSideWidth] != 0 &&
+            (e.state == Enemy::State::kWalking || e.state == Enemy::State::kStunned))
+            side_parts(w, level, e, k, !w.dead && w.vy.raw >= 0);  // not while bouncing off the body
         if (k.style == EnemyStyle::kTurret) {
             if (alive && !w.dead && out_of_hiding(e)) touch(w, level, e, mirrored_box(k, e.right), prev_x, prev_y);
         } else if (k.style == EnemyStyle::kNest) {
@@ -1497,6 +1514,7 @@ bool enemies_strike(World& w, const Level& level, int left, int top, int width, 
         const int sag = e.stopped && k->head_lift != 0 ? 2 : 0;
         const int bx = e.x.to_int() + k->box_x, by = e.y.to_int() + k->box_y + sag;
         if (bx >= left + width || bx + k->box_w <= left || by >= top + height || by + k->box_h <= top) continue;
+        if ((base.flags & kStrikeImmune) != 0) continue;
         // Unlike a stomp, a power also beats the kinds that cannot be stomped.
         if ((base.flags & kStompImmune) != 0) {
             die(e, base);

@@ -121,6 +121,7 @@ struct World {
     std::vector<Item> items;
     uint32_t events = 0;      // SoundEvent bits of the last level step
     uint32_t changes = 0;     // running hash of the blocks changed in the level
+    std::vector<uint32_t> drilled;  // cells the enemies broke into this frame; the level applies them
     bool prev_jump = false;
     Fixed camera_x{};
     Fixed camera_y{};  // only moves in level play

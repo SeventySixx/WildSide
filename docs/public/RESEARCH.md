@@ -608,6 +608,14 @@ Not reproduced: the turn-back on slopes during the leap; the windup on slopes.
 - UNVERIFIED: it also creates an invisible collision object (class `0x4013`, box of frame `0xA5C`, over its rear half),
   hidden while it stings. What it does (a surface to stand on, or a harmful part) is unknown; the port leaves it out.
 
+**Enemy type 26** (code `0x3BCF0`, per-frame `0x3BE78`, walker `0x3C026`), a driller, read from disassembly:
+- a small body (half width 12, height 16) with a drill object 24 px to each side; 0.5, 1 or 1.5 px/frame and 2, 3, 4+ hit
+  points (spawn word + 2);
+- only a stomp (code `0x2C`) hurts it; the attack code `0x1C` is ignored;
+- when the leading drill meets a wall it reads the map word there: a breakable block is broken (`0xDEEE`), a block of the
+  `0x200` kind is opened (`0xDEF6`).
+UNVERIFIED: that touching a drill hurts (the drills have contact boxes and no handler of their own for the player).
+
 **Enemy type 23** (code `0x32782`) and the player flag `0xFFFFFA28`, read from disassembly:
 - patrols a floor at 0.19 / 0.28 / 0.375 px/frame (spawn word 0, 1, 2), turning at ledges and walls; one stomp kills it;
   touching it from the side while it patrols hurts the player;
