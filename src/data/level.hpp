@@ -83,6 +83,7 @@ enum class EnemyStyle : uint8_t {
     kArcher = 16,   // a fixed archer whose arrows turn towards the player
     kDropper = 17,  // appears above the player, falls, lies there for a while and fades away
     kBounder = 18,  // hops to and fro; can only be hurt while it rests between two hops
+    kGuard = 19,    // walks, raises or lowers its shield against blows, and leaps forward now and then
 };
 inline constexpr int kEnemyParams = 32;
 inline constexpr int kPathWords = 192;  // EnemyKind::path
@@ -175,6 +176,23 @@ enum BounderParam {
     kBoundRecoil,  // frames it is out of reach after a hit
     kBoundBounce,  // upwards speed of the player after hitting it, 16.16
     kBoundMargin,  // turns this far from the sides of the level
+};
+
+// Meaning of EnemyKind::param for a guard (distances in pixels from its feet, speeds 16.16). It walks with the speeds and
+// flags of the kind.
+enum GuardParam {
+    kGuardWaitLong,  // frames between leaps, alternately
+    kGuardWaitShort,
+    kGuardFar,       // further than this sideways it turns to the player
+    kGuardAboveNear, kGuardAboveFar,  // the shield goes up for a player this high above ...
+    kGuardAboveWide,                  // ... and this near sideways
+    kGuardKeep,       // and stays up while the player is no higher than this
+    kGuardLowWide,    // the shield goes low for helmet 3 this near sideways, at about the height of the feet
+    kGuardLowDepth,   // ... no higher than this
+    kGuardBoltWide,   // ... and for a bolt this near sideways
+    kGuardLeapOn, kGuardLeapBack,  // sideways speed of a leap rightwards and leftwards
+    kGuardLeapVy, kGuardGravity,
+    kGuardKnock,      // downwards speed after a blow in the air
 };
 
 // Meaning of EnemyKind::param for a walker (all 0: a plain one). The side boxes are a pair of parts, mirrored ahead and

@@ -725,8 +725,8 @@ Whether the player bounces off it when landing is UNVERIFIED (the port bounces).
 - on the ground it faces the player and plays `0x363FE` (148 frames); a stomp or an attack destroys it (`0x36468`);
   otherwise it fades (`0x36456`, harmless) and starts waiting again.
 
-Port choices: a head starts its cycle only when the player is within 320 x 224 px of its spawn point (how the original
-activates it is not read); the random part of the wait is 0..127 (UNVERIFIED). Not reproduced: thrown away by a player
+Port choices: a head starts its cycle only when the player is within 320 x 224 px of its spawn point (close to the
+original's activation window, see "When objects run" below); the random part of the wait is 0..127 (UNVERIFIED). Not reproduced: thrown away by a player
 with flag `0xFFFFFA6E` set.
 
 **Enemy type 29** (code `0x364A0`), an armoured hopper, read from disassembly:
@@ -738,6 +738,25 @@ with flag `0xFFFFFA6E` set.
 - the last hit plays `0x367FA`.
 
 Not reproduced: its behaviour on slopes; falling while dying when the ground is gone.
+
+**Enemy type 17** (code `0x3D518`, per-frame `0x3D606`, walker `0x3E392`/`0x3E546`), a guard, read from disassembly:
+
+- hits = spawn word + 2; 0.5, 1 or 1.5 px/frame (the base speed 0.5 is inferred from type 16); further than 128 px sideways
+  it turns to the player;
+- shield up (frame `0xA04`) against a player 32..80 px above and within 16 px sideways, kept while above within 96 px, or
+  for helmet 3 while more than 4 px above; shield low (`0xA08`) for helmet 3 within 48 px at about its height, or for
+  helmet 8 with the first object of the list at `0xF866` within 90 px (read as the bolt: UNVERIFIED);
+- behind the shield it stands still and blows are ignored;
+- otherwise a blow takes a hit (hurt `0x3D504`, 20 frames; death `0x3D50A`);
+- leaps (vy -4.5, gravity `0x2800`, vx 1 px/frame rightwards or 1.5 leftwards) after 300 and 50 frames in turn; a blow on the
+  way knocks it down.
+
+Not reproduced: thrown away when flag `0xFFFFFA6E` is set (and the leap that flag triggers); helmet 7's low pose hurting it
+from the side in the air.
+
+**When objects run** (spawner, `0x36840`-`0x36970`, VERIFIED): a record of the level's object list (8 bytes: type, byte,
+word, x, y) becomes a task only when its position is within -128..448 px horizontally and -128..352 px vertically of the
+camera; the word is passed on unchanged (values such as 66 or 130 are really that large).
 
 ## Helmet attacks (reconnaissance for the plan, 2026-12-21)
 

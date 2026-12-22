@@ -1384,6 +1384,59 @@ void test_enemy_bounder() {
     CHECK(e.x.to_int() < x);  // it hops on
 }
 
+// A guard raises its shield against a player above, can be hurt otherwise, and leaps forward.
+void test_enemy_guard() {
+    ws::Level level = make_level({"....................", "....................", "....................",
+                                  "....................", "....................", "####################"}, 40, 79);
+    ws::EnemyKind k;
+    k.kind = 5;
+    k.style = ws::EnemyStyle::kGuard;
+    k.speed = 1 << 15;
+    k.flags = ws::kTurnsAtLedges;
+    k.turn_first = 0;
+    k.half = 8;
+    k.height = 20;
+    k.box_x = -8;
+    k.box_y = -20;
+    k.box_w = 16;
+    k.box_h = 20;
+    k.hurt_ticks = 4;
+    k.die_ticks = 4;
+    const int32_t values[] = {60, 20, 128, 32, 80, 16, 96, 48, 4, 90, 1 << 16, 1 << 16, 3 << 16, 1 << 14, 3 << 16};
+    for (size_t i = 0; i < 15; ++i) k.param[i] = values[i];
+    level.enemy_kinds.push_back(k);
+    ws::Spawn s;
+    s.kind = 5;
+    s.x = 200;
+    s.y = 79;
+    s.extra_hits = 1;
+    level.spawns.push_back(s);
+    level.health = 9;
+    ws::World w;
+    ws::level_world_init(w, level);
+    w.x = ws::Fixed::from_int(40);
+    run(w, level, 0, 4);
+    const ws::Enemy& e = w.enemies[0];
+    CHECK(e.x.to_int() < 200);
+    const int stood = e.x.to_int();
+    w.x = ws::Fixed::from_int(stood);
+    w.y = ws::Fixed::from_int(30);
+    w.vy = ws::Fixed{};
+    run(w, level, 0, 1);
+    CHECK(e.x.to_int() == stood);  // the shield is up, it does not move
+    CHECK(ws::enemies_strike(w, level, 0, 0, 320, 96) && e.hits == 2);
+    w.x = ws::Fixed::from_int(40);
+    w.y = ws::Fixed::from_int(79);
+    w.vy = ws::Fixed{};
+    run(w, level, 0, 1);
+    CHECK(ws::enemies_strike(w, level, 0, 0, 320, 96) && e.hits == 1);
+    run(w, level, 0, 70);
+    CHECK(e.y.to_int() < 79);  // leaping
+    CHECK(ws::enemies_strike(w, level, 0, 0, 320, 96));
+    run(w, level, 0, 80);
+    CHECK(e.state == ws::Enemy::State::kGone);
+}
+
 // A fixed archer whose arrow turns towards the player.
 void test_enemy_archer() {
     ws::Level level = make_level({"....................", "....................", "....................",
@@ -2010,6 +2063,7 @@ int main() {
     test_enemy_splitter();
     test_enemy_hurler();
     test_enemy_archer();
+    test_enemy_guard();
     test_enemy_dropper();
     test_enemy_bounder();
     test_enemy_pouncer();

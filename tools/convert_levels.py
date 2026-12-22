@@ -120,10 +120,11 @@ SHY = 9  # walks up behind the player's back
 SPLITTER = 20  # a pair that comes apart at the first blow
 HURLER = 18  # a big walker that throws a homing orb
 ARCHER = 7  # a fixed archer with turning arrows
+GUARD = 17  # a walker with a shield that leaps forward
 DROPPER = 27  # a stone head that appears over the player and falls
 BOUNDER = 29  # an armoured hopper
 BAT, AIRSHIP, DRIFTER, STALKER, GEM = 12, 15, 24, 0, 1
-ENEMIES = (DROPPER, BOUNDER, ARCHER, HURLER, SPLITTER, SHY, DRILLER, PURSUER, LEAPER, STALWART, STALKER, GEM, BITER, SPITTER, DRAGON, HOPPER, FLYER, THROWER, NEST, TURRET, BALL, CHARGER, POUNCER, SPIKE, BAT,
+ENEMIES = (GUARD, DROPPER, BOUNDER, ARCHER, HURLER, SPLITTER, SHY, DRILLER, PURSUER, LEAPER, STALWART, STALKER, GEM, BITER, SPITTER, DRAGON, HOPPER, FLYER, THROWER, NEST, TURRET, BALL, CHARGER, POUNCER, SPIKE, BAT,
            AIRSHIP, DRIFTER)
 PARAMS = 32  # style specific values per ENMY entry
 PATH_WORDS = 192  # and style specific tables
@@ -187,6 +188,9 @@ def animations(rom, kind):
         walk, quick, throw, orb, hurt, die = (animation(rom, at) for at in
                                               (0x3DEDA, 0x3DEF4, 0x3DF0E, 0x3DF34, 0x3DF42, 0x3DF48))
         return [walk, quick, die, throw, orb, walk, walk, hurt]
+    if kind == GUARD:  # walk, shield up, die, leap: rising, apex, falling, shield low, hurt
+        walk, hurt, die = (animation(rom, at) for at in (0x3D4EA, 0x3D504, 0x3D50A))
+        return [walk, [0xA04], die, [0x9F8], [0x9FC], [0xA00], [0xA08], hurt]
     if kind == DROPPER:  # walk = falling, attack = appearing, effect = lying, head = fading
         appear, lie, fade, die = (animation(rom, at) for at in (0x3647E, 0x363FE, 0x36456, 0x36468))
         return [[0xB10], [0xB10], die, appear, lie, fade, fade, lie]
@@ -258,6 +262,8 @@ def enemy_hits_and_pace(kind, word):
         return 1, min(word, 2)
     if kind == CHARGER:
         return min(word + 1, 64), min(word, 2)
+    if kind == GUARD:  # hits 2, 3, 4 and up
+        return min(word + 2, 64), min(word, 2)
     if kind == DROPPER:  # one blow; the spawn word sets how high it appears and how fast it falls
         return 1, min(word, 2)
     if kind == BOUNDER:  # hits 2, 3, 4
@@ -485,6 +491,20 @@ def hurler_kind(rom, variant):
                           16, 16, *frame_box(rom, 0xA6C))
 
 
+def guard_kind(rom, variant):
+    """Type 17 (code 0x3D518, per-frame 0x3D606, walker 0x3E392 as the charger): 0.5, 1 or 1.5 px/frame. Shield up
+    against a player above, low against helmet 3 and helmet 8's bolt; leaps (vy -4.5, gravity 0x2800) after 300 and 50
+    frames in turn."""
+    sets = animations(rom, GUARD)
+    entry = struct.pack("<BBiiHHhhhhHHHH", GUARD, variant, 0x8000, 0x10000, 11, 29, *frame_box(rom, 0xA0C), 0, 0,
+                        len(sets[7]), len(sets[2]))
+    entry += struct.pack("<HHHhhhhh", 0, 0, 0, 0, 0, 0, 0, 0)
+    entry += struct.pack("<BBiiih", 1, 19, 0x18000, u32(rom, 0x3C24C), u32(rom, 0x3C252), 0)
+    entry += struct.pack("<HHHihhhhhh", 0, 0, 0, 0, 0, 0, 0, 0, 0, 0)
+    return entry + params(300, 50, 0x80, 0x20, 0x50, 0x10, 0x60, 0x30, 4, 0x5A, 0x10000, 0x18000, 0x48000, 0x2800,
+                          0x38000)
+
+
 def dropper_kind(rom, variant):
     """Type 27 (code 0x361AE): waits 60 frames plus a random part, appears over the player (height and gravity by spawn
     word, table 0x361A2), falls at up to 6 px/frame,
@@ -682,6 +702,8 @@ def enemy_kind(rom, kind, variant):
         return hurler_kind(rom, variant)
     if kind == ARCHER:
         return archer_kind(rom, variant)
+    if kind == GUARD:
+        return guard_kind(rom, variant)
     if kind == DROPPER:
         return dropper_kind(rom, variant)
     if kind == BOUNDER:

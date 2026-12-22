@@ -37,6 +37,7 @@ enum ChargeStage : uint8_t { kProwling, kRushing, kCrouching, kLeapingUp, kLande
 enum SplitStage : uint8_t { kWhole, kThrownOut, kOnFoot, kBurst };
 enum DropStage : uint8_t { kDormant, kAwaiting, kAppearing, kPlunging, kLying, kFading };
 enum BoundStage : uint8_t { kBounding, kResting, kRecoiling };
+enum GuardStage : uint8_t { kMarching, kShieldUp, kShieldLow, kVaulting, kShotDown };
 enum PounceStage : uint8_t { kPatrolling, kLeaping, kLatched };
 enum ThrowStage : uint8_t { kPatrol, kTurningHead, kThrowing, kFlinching, kTransforming, kFleeing };
 
@@ -418,6 +419,7 @@ void hit_hopper(Enemy& e, const EnemyKind& k) {
 
 // Flinching and beaten throwers, and a charger shot down in mid leap, can be neither hit nor hurt anyone.
 bool harmless(const Enemy& e, const EnemyKind& k) {
+    if (k.style == EnemyStyle::kGuard) return e.stage == kShotDown;
     if (k.style == EnemyStyle::kDropper) return e.stage != kPlunging && e.stage != kLying;
     if (k.style == EnemyStyle::kBounder) return e.stage == kRecoiling;
     if (k.style == EnemyStyle::kSplitter && (e.stage == kThrownOut || e.stage == kBurst)) return true;
@@ -470,6 +472,22 @@ void sneak(const World& w, Enemy& e, const Level& level, const EnemyKind& k) {
 
 void hit(Enemy& e, const EnemyKind& k) {
     if ((k.flags & kStompImmune) != 0) return;
+    if (k.style == EnemyStyle::kGuard) {
+        if (e.stage == kShieldUp || e.stage == kShieldLow) return;  // the shield takes it
+        if (e.stage == kVaulting) {
+            if (--e.hits == 0) e.stage = kShotDown;
+            e.vy = Fixed::from_raw(k.param[kGuardKnock]);
+        } else if (--e.hits == 0) {
+            die(e, k);
+        } else if (e.falling) {
+            e.vy = Fixed::from_raw(k.param[kGuardKnock]);
+        } else {
+            e.state = Enemy::State::kStunned;
+            e.timer = k.hurt_ticks;
+            set_pose(e, EnemyAction::kHurt);
+        }
+        return;
+    }
     if (k.style == EnemyStyle::kDropper) {  // in the air the blow only bounces off
         if (e.stage == kLying) die(e, k);
         return;
@@ -1672,6 +1690,93 @@ void bound(Enemy& e, const Level& level, const EnemyKind& k) {
     if (e.timer == 0) hop_off(e, level, k);
 }
 
+// The leap of a guard, and its fall when it is shot down on the way.
+void vault(Enemy& e, const Level& level, const EnemyKind& k) {
+    e.vy += Fixed::from_raw(k.param[kGuardGravity]);
+    if (e.vy.raw > k.max_fall) e.vy = Fixed::from_raw(k.max_fall);
+    const int before = e.y.to_int();
+    const Fixed side = Fixed::from_raw(e.right ? k.param[kGuardLeapOn] : -k.param[kGuardLeapBack]);
+    if (blocked(level, k, (e.x + side).to_int(), before, e.right)) {
+        e.right = !e.right;
+    } else {
+        e.x += side;
+    }
+    e.y += e.vy;
+    const int head = e.y.to_int() - k.height;
+    if (e.vy < Fixed{} && head >= 0 && level.shape_at(block_of(e.x.to_int()), block_of(head)) == Shape::kSolid)
+        e.vy = Fixed::from_raw(-e.vy.raw);
+    const int floor = e.vy > Fixed{} ? surface_between(level, e.x.to_int(), before, e.y.to_int()) : -1;
+    if (floor >= 0) {
+        e.y = Fixed::from_int(floor);
+        e.vy = Fixed{};
+        if (e.stage == kShotDown) {
+            die(e, k);
+        } else {
+            e.stage = kMarching;
+            set_pose(e, EnemyAction::kWalk);
+        }
+    } else if (e.y.to_int() > level.height * kBlockSize + 64) {
+        e.state = Enemy::State::kGone;
+    } else if (e.stage != kShotDown) {
+        set_pose(e, e.vy.raw < -0x8000 ? EnemyAction::kAttack
+                    : e.vy.raw > 0x8000 ? EnemyAction::kHead
+                                        : EnemyAction::kEffect);
+    }
+}
+
+void guard(const World& w, Enemy& e, const Level& level, const EnemyKind& k) {
+    if (e.stage == kVaulting || e.stage == kShotDown) {
+        vault(e, level, k);
+        return;
+    }
+    const int dx = w.x.to_int() - e.x.to_int(), dy = w.y.to_int() - e.y.to_int();
+    const int aside = dx < 0 ? -dx : dx;
+    bool bolt = false;
+    if (w.helmet == 8)
+        for (const Attack& a : w.attacks) {
+            const int gap = a.x.to_int() - e.x.to_int();
+            bolt = bolt || (gap >= -k.param[kGuardBoltWide] && gap < k.param[kGuardBoltWide]);
+        }
+    const bool sword = w.helmet == 3 && aside <= k.param[kGuardLowWide];
+    const bool overhead = w.helmet == 3 && dy < -k.param[kGuardLowDepth];
+    uint8_t next = kMarching;
+    if (e.stage == kShieldUp) {
+        const bool still = dy >= -k.param[kGuardKeep] && dy < 0 && aside <= k.param[kGuardAboveWide];
+        if (overhead || still) next = kShieldUp;
+    } else if (e.stage == kShieldLow) {
+        if (overhead)
+            next = kShieldUp;
+        else if (!w.attacks.empty() || sword)
+            next = kShieldLow;
+    } else if (dy >= -k.param[kGuardAboveFar] && dy <= -k.param[kGuardAboveNear] && dx >= -k.param[kGuardAboveWide] &&
+               dx < k.param[kGuardAboveWide]) {
+        next = kShieldUp;
+    } else if ((sword && dy >= -k.param[kGuardLowDepth]) || bolt) {
+        next = kShieldLow;
+    }
+    e.stage = next;
+
+    if (e.attack_timer == 0 || --e.attack_timer == 0) {
+        e.second_leg = !e.second_leg;
+        e.attack_timer = static_cast<uint16_t>(k.param[e.second_leg ? kGuardWaitShort : kGuardWaitLong]);
+        if (next == kMarching && !e.falling) {
+            e.stage = kVaulting;
+            e.vy = Fixed::from_raw(-k.param[kGuardLeapVy]);
+            set_pose(e, EnemyAction::kAttack);
+            return;
+        }
+    }
+    if (next != kMarching) {
+        e.right = dx > 0;
+        set_pose(e, next == kShieldUp ? EnemyAction::kWalkFast : EnemyAction::kHeadFast);
+        if (!e.falling) return;  // it stands its ground
+    } else {
+        set_pose(e, EnemyAction::kWalk);
+        if (aside > k.param[kGuardFar]) e.right = dx > 0;
+    }
+    walk(e, level, k);
+}
+
 // Boxes overlap: landing on the enemy's top hits it and bounces, anything else hurts the player.
 void touch(World& w, const Level& level, Enemy& e, const EnemyKind& k, Fixed prev_x, Fixed prev_y) {
     const Physics& p = level.physics;
@@ -1760,6 +1865,7 @@ void enemies_init(World& w, const Level& level) {
                 e.timer = static_cast<uint16_t>((w.enemies.size() * 23 & 0x3F) + 1);
             }
             e.attack_timer = k.attack_first;
+            if (k.style == EnemyStyle::kGuard) e.attack_timer = static_cast<uint16_t>(k.param[kGuardWaitLong]);
             if (k.style == EnemyStyle::kArcher)  // they do not all start together
                 e.attack_timer = static_cast<uint16_t>((w.enemies.size() * 37 + 13) & 0xFF);
             if (k.style == EnemyStyle::kBouncer) e.vx = Fixed::from_raw(k.speed);
@@ -1804,6 +1910,10 @@ void enemies_step(World& w, const Level& level, Fixed prev_x, Fixed prev_y) {
                 }
                 if (k.style == EnemyStyle::kPouncer) {
                     pounce(w, e, level, k);
+                    break;
+                }
+                if (k.style == EnemyStyle::kGuard) {
+                    guard(w, e, level, k);
                     break;
                 }
                 if (k.style == EnemyStyle::kDropper) {

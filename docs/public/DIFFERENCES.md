@@ -48,12 +48,13 @@ Kinds: **Simplified** (we know what the original does and did something easier),
 
 | Kind | Difference |
 |---|---|
-| Missing | Type 17 and the bosses 32-36. |
+| Missing | The bosses 32-36. |
 | Simplified | Slopes act as walls or floors for almost every enemy; the original has its own handling. |
-| Simplified | The original only runs objects near the view and limits how many are active. The engine freezes bats and path flyers outside the view and runs all others everywhere. |
+| Simplified | The original creates an object only when the camera is near (-128..448 by -128..352 px) and limits how many are active. The engine freezes bats and path flyers outside the view and runs all others everywhere. |
 | Simplified | Random choices use the engine's generator or the spawn order, not the original's sequence. |
-| Missing | Being knocked away when the player has flag `0xFFFFFA6E` set (types 4, 8, 9, 16, 19, 20, 27; meaning of the flag unknown). |
+| Missing | Being knocked away when the player has flag `0xFFFFFA6E` set (types 4, 8, 9, 16, 17, 19, 20, 27; meaning of the flag unknown). |
 | Missing | Death puffs and debris whose graphics are in another set. |
+| Simplified | Hit points are capped at 64; a few spawns ask for 68 or more. |
 
 ## Enemies: by type
 
@@ -68,6 +69,7 @@ Kinds: **Simplified** (we know what the original does and did something easier),
 | 12 | Missing | Splash of the egg; its death puff. |
 | 14 | Missing | Bolt graphics not located: drawn as a box. |
 | 15, 24 | Unverified | Bombs assumed harmful; no debris; the whirlwind does not push the player. |
+| 17 | Missing | Helmet 7 hurting it from the side; the low shield against helmet 8 is our reading; ledge behaviour before its first guard. |
 | 18 | Simplified | On slopes the orb bounces as on a block; the original swaps its two velocities. |
 | 19 | Missing | An invisible collision object over its rear half, of unknown purpose. |
 | 20 | Missing | The rising effect at the split; the pace of the circling piece is our choice. |
@@ -75,5 +77,5 @@ Kinds: **Simplified** (we know what the original does and did something easier),
 | 23 | Unverified | One plain-form action stays enabled while it clings (that action does not exist yet). |
 | 25 | Missing | Slope behaviour, sparks, death puff; frames cycle instead of following the direction. |
 | 26 | Unverified | That touching a drill hurts. |
-| 27 | Unverified | A head wakes when the player is within a screen of its spawn point; the random part of its wait. |
+| 27 | Unverified | The wake distance only approximates the original's window; the random part of its wait. |
 | 29 | Simplified | No slope handling; it does not fall while dying; it turns 64 px from the level's sides (our reading). |
