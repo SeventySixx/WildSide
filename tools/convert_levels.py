@@ -774,7 +774,9 @@ def spawn_record(s):
     if s["type"] in ENEMIES:
         hits, pace = enemy_hits_and_pace(s["type"], s["word"])
         packed = (hits - 1) | pace << 6
-    return struct.pack("<BBhh", s["type"], packed, s["x"], s["y"])
+    # byte 1 of the record: 0 comes back after a while, 1..4 a generator, anything else (0xFF) once only
+    mode = 1 + s["byte1"] if s["byte1"] <= 4 else 0
+    return struct.pack("<BBhhB", s["type"], packed, s["x"], s["y"], mode)
 
 
 def enemy_sprites(rom, kind, variant):

@@ -475,6 +475,7 @@ void level_world_step(World& w, Input in, Level& level) {
     move_horizontally(w, level);
     move_vertically(w, level);
     if (w.y.to_int() > level.height * kBlockSize + 4 * kBlockSize) respawn(w, level);
+    follow_camera(w, level);  // enemies are created and removed by what the camera sees
     enemies_step(w, level, prev_x, prev_y);
     for (const uint32_t cell : w.drilled) {
         const int bx = static_cast<int>(cell % static_cast<uint32_t>(level.width));

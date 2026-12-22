@@ -97,6 +97,7 @@ uint64_t world_hash(const World& w) {
         h.add_u32(e.turn_timer);
         h.add_u32(e.timer);
         h.add_u32(e.attack_timer);
+        h.add_u32(e.wait);
         h.add_u32(static_cast<uint32_t>(e.x.raw));
         h.add_u32(static_cast<uint32_t>(e.y.raw));
         h.add_u32(static_cast<uint32_t>(e.vy.raw));

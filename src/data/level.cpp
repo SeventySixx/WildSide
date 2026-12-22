@@ -78,7 +78,7 @@ bool parse_chunk(unsigned bit, Reader r, Level& out) {
         case kSpwn: {
             if (!r.has(2)) return false;
             const unsigned n = r.u16();
-            if (r.left != size_t{n} * 6) return false;
+            if (r.left != size_t{n} * 7) return false;
             out.spawns.resize(n);
             for (Spawn& s : out.spawns) {
                 s.kind = r.u8();
@@ -87,6 +87,8 @@ bool parse_chunk(unsigned bit, Reader r, Level& out) {
                 s.pace = static_cast<uint8_t>(std::min(packed >> 6, 2));
                 s.x = r.i16();
                 s.y = r.i16();
+                s.mode = r.u8();
+                if (s.mode >= kSpawnModes) return false;
             }
             return true;
         }

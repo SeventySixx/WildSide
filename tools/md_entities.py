@@ -81,13 +81,13 @@ def apply_blocks(rom, h, layout, words, revealed=None, contents=None):
 def enemies(rom, h):
     """Returns (the 3 graphics slots as (type, colour variant) or None, list of spawns). Spawn x, y are pixels."""
     p = u32(rom, h["header"] + 24)
-    slots = [u16(rom, p + 6 + 2 * k) for k in range(3)]
+    slots = [u16(rom, p + 8 + 2 * k) for k in range(3)]  # p + 6 is the left bound of the list
     slots = [None if s == 0xFFFF else (s & 0x0FFF, min(s >> 14, 2)) for s in slots]
     table = u32(rom, p)
     count = u16(rom, table)
     spawns = []
     if count != 0xFFFF:
-        for i in range((count & 0xFF) + 1):
+        for i in range(count & 0xFF):
             a = table + 2 + 8 * i
             if rom[a] >= ENEMY_TYPE_COUNT or not enemy_type(rom, rom[a])[2]:
                 continue  # empty record

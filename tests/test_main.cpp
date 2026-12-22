@@ -1236,6 +1236,7 @@ void test_enemy_splitter() {
     ws::World w;
     ws::level_world_init(w, level);
     w.x = ws::Fixed::from_int(16);
+    run(w, level, 0, 1);  // it is created by the first step
     CHECK(ws::enemies_strike(w, level, 150, 35, 20, 10));
     run(w, level, 0, 1);
     CHECK(w.enemies.size() == 3 && w.enemies[0].state == ws::Enemy::State::kGone);
@@ -1382,6 +1383,56 @@ void test_enemy_bounder() {
     const int x = e.x.to_int();
     run(w, level, 0, 30);
     CHECK(e.x.to_int() < x);  // it hops on
+}
+
+// Enemies are created near the camera, removed far from it, and come back as their spawn says.
+void test_enemy_spawning() {
+    const std::string floor(200, '#'), air(200, '.');
+    ws::Level level = make_level({air.c_str(), air.c_str(), air.c_str(), floor.c_str()}, 40, 47);
+    ws::EnemyKind k;
+    k.kind = 5;
+    k.style = ws::EnemyStyle::kWalker;
+    k.speed = 0;
+    k.turn_first = 0;
+    k.half = 6;
+    k.height = 16;
+    k.box_x = -6;
+    k.box_y = -16;
+    k.box_w = 12;
+    k.box_h = 16;
+    k.die_ticks = 2;
+    level.enemy_kinds.push_back(k);
+    for (const uint8_t mode : {ws::kSpawnOnce, ws::kSpawnAgain, uint8_t{2}}) {
+        ws::Spawn s;
+        s.kind = 5;
+        s.x = static_cast<int16_t>(mode == 2 ? 2500 : 1000 + 20 * mode);
+        s.y = 47;
+        s.mode = mode;
+        level.spawns.push_back(s);
+    }
+    level.health = 9;
+    ws::World w;
+    ws::level_world_init(w, level);
+    CHECK(w.enemies.size() == 5);
+    run(w, level, 0, 2);
+    using State = ws::Enemy::State;
+    CHECK(w.enemies[0].state == State::kAbsent);  // too far
+    w.x = ws::Fixed::from_int(740);
+    run(w, level, 0, 1);
+    CHECK(w.enemies[0].state == State::kWalking && w.enemies[1].state == State::kWalking);
+    CHECK(ws::enemies_strike(w, level, 990, 30, 40, 17));
+    CHECK(ws::enemies_strike(w, level, 1010, 30, 20, 17));
+    w.x = ws::Fixed::from_int(40);
+    run(w, level, 0, 10);
+    CHECK(w.enemies[0].state == State::kGone && w.enemies[1].state == State::kAbsent);
+    w.x = ws::Fixed::from_int(740);
+    run(w, level, 0, ws::kSpawnDelay);
+    CHECK(w.enemies[0].state == State::kGone && w.enemies[1].state == State::kWalking);
+    w.x = ws::Fixed::from_int(2300);
+    run(w, level, 0, 4 * ws::kGeneratorPeriod);
+    int made = 0;
+    for (size_t i = 2; i < 5; ++i) made += w.enemies[i].state == State::kWalking ? 1 : 0;
+    CHECK(made == ws::kGeneratorAlive);
 }
 
 // A guard raises its shield against a player above, can be hurt otherwise, and leaps forward.
@@ -2064,6 +2115,7 @@ int main() {
     test_enemy_hurler();
     test_enemy_archer();
     test_enemy_guard();
+    test_enemy_spawning();
     test_enemy_dropper();
     test_enemy_bounder();
     test_enemy_pouncer();

@@ -54,7 +54,17 @@ struct Spawn {
     uint8_t extra_hits = 0;  // hits needed beyond the first
     uint8_t pace = 0;        // 0 slow, 1 fast, 2 fastest
     int16_t x = 0, y = 0;
+    uint8_t mode = 0;        // kSpawnOnce
 };
+
+// What Spawn::mode says about an enemy that has been removed (killed, or left far behind).
+inline constexpr uint8_t kSpawnOnce = 0;   // gone for good
+inline constexpr uint8_t kSpawnAgain = 1;  // comes back after a while
+// 2..5: a generator, which makes one every (mode - 1) periods and keeps up to kGeneratorAlive of them.
+inline constexpr uint8_t kSpawnModes = 6;
+inline constexpr int kGeneratorAlive = 3;
+inline constexpr int kGeneratorPeriod = 240;  // frames
+inline constexpr int kSpawnDelay = 360;       // frames before an enemy comes back
 
 inline constexpr uint8_t kTurnsAtLedges = 1;  // otherwise walks off them
 inline constexpr uint8_t kStopsWhenHit = 2;   // a hit that does not kill leaves it standing for good

@@ -725,8 +725,7 @@ Whether the player bounces off it when landing is UNVERIFIED (the port bounces).
 - on the ground it faces the player and plays `0x363FE` (148 frames); a stomp or an attack destroys it (`0x36468`);
   otherwise it fades (`0x36456`, harmless) and starts waiting again.
 
-Port choices: a head starts its cycle only when the player is within 320 x 224 px of its spawn point (close to the
-original's activation window, see "When objects run" below); the random part of the wait is 0..127 (UNVERIFIED). Not reproduced: thrown away by a player
+Port choice: the random part of the wait is 0..127 (UNVERIFIED). Not reproduced: thrown away by a player
 with flag `0xFFFFFA6E` set.
 
 **Enemy type 29** (code `0x364A0`), an armoured hopper, read from disassembly:
@@ -754,9 +753,20 @@ Not reproduced: its behaviour on slopes; falling while dying when the ground is 
 Not reproduced: thrown away when flag `0xFFFFFA6E` is set (and the leap that flag triggers); helmet 7's low pose hurting it
 from the side in the air.
 
-**When objects run** (spawner, `0x36840`-`0x36970`, VERIFIED): a record of the level's object list (8 bytes: type, byte,
-word, x, y) becomes a task only when its position is within -128..448 px horizontally and -128..352 px vertically of the
-camera; the word is passed on unchanged (values such as 66 or 130 are really that large).
+**When objects run**, VERIFIED (disassembly):
+
+- the level's object block gives the record list (`0xF8F6`) and its sections (`0xF8F2`): each section has a left bound and
+  three graphics slots, the next section's bound follows; every level has a single section (bounds 0 and 32000). The list is
+  a count word (the low byte is the number of records) and records of 8 bytes: type, mode, spawn word, x, y;
+- the spawner (`0x36814`, every frame) creates a record's object when its position is within -128..448 px horizontally
+  and -128..352 px vertically of the camera. After the first pass it never creates one inside -32..352 x -32..256;
+- a table of one word per record (`0xF8FE`, set up at `0x31F8E`) follows its state, from the record's mode byte:
+  0: after its removal it comes back after 360 frames; `0xFF`: never again; n = 1..4: a generator, which makes one every
+  n x 240 frames and has at most 3 alive;
+- removal for being far (`0x32054`): outside -420..740 x -420..644 of the camera, or -260..580 x -260..484 with more than
+  20 objects active. The second walker engine (`0x3E8BA`) keeps its objects while 10 or fewer are active, unless they
+  leave the level. Removal and death treat the record alike;
+- the spawn word is passed on unchanged (values such as 66 or 130 are really that large).
 
 ## Helmet attacks (reconnaissance for the plan, 2026-12-21)
 

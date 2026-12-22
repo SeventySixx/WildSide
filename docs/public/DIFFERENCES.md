@@ -50,7 +50,7 @@ Kinds: **Simplified** (we know what the original does and did something easier),
 |---|---|
 | Missing | The bosses 32-36. |
 | Simplified | Slopes act as walls or floors for almost every enemy; the original has its own handling. |
-| Simplified | The original creates an object only when the camera is near (-128..448 by -128..352 px) and limits how many are active. The engine freezes bats and path flyers outside the view and runs all others everywhere. |
+| Simplified | Creation and removal of enemies follow the original, but the camera is our own and "objects active" counts live enemies only (the original also counts shots and effects). |
 | Simplified | Random choices use the engine's generator or the spawn order, not the original's sequence. |
 | Missing | Being knocked away when the player has flag `0xFFFFFA6E` set (types 4, 8, 9, 16, 17, 19, 20, 27; meaning of the flag unknown). |
 | Missing | Death puffs and debris whose graphics are in another set. |
@@ -77,5 +77,5 @@ Kinds: **Simplified** (we know what the original does and did something easier),
 | 23 | Unverified | One plain-form action stays enabled while it clings (that action does not exist yet). |
 | 25 | Missing | Slope behaviour, sparks, death puff; frames cycle instead of following the direction. |
 | 26 | Unverified | That touching a drill hurts. |
-| 27 | Unverified | The wake distance only approximates the original's window; the random part of its wait. |
-| 29 | Simplified | No slope handling; it does not fall while dying; it turns 64 px from the level's sides (our reading). |
+| 27 | Unverified | The random part of its wait. |
+| 29 | Simplified | No slope handling; it does not fall while dying. |

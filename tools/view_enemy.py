@@ -10,7 +10,7 @@ while p<len(d):
     n=struct.unpack_from('<I',d,p+4)[0]; t=bytes(d[p:p+4])
     if t==b'INFO': info=p+8
     if t==b'SPWN':
-        sp=[struct.unpack_from('<BBhh',d,p+10+6*i) for i in range(struct.unpack_from('<H',d,p+8)[0])]
+        sp=[struct.unpack_from('<BBhh',d,p+10+7*i) for i in range(struct.unpack_from('<H',d,p+8)[0])]
     p+=8+n
 e=[s for s in sp if s[0]==kind]
 print('spawns of kind',len(e),e[:3])

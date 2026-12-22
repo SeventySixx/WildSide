@@ -14,7 +14,10 @@ namespace ws {
 inline constexpr int kSimHz = 60;  // fixed timestep rate
 
 struct Enemy {
-    enum class State : uint8_t { kWalking, kStunned, kDying, kGone, kAttacking, kAsleep };
+    enum class State : uint8_t { kWalking, kStunned, kDying, kGone, kAttacking, kAsleep, kAbsent };
+    static constexpr uint16_t kNoHome = 0xFFFF;
+    uint16_t home = kNoHome;  // index into Level::spawns; none for enemies made by other enemies
+    uint16_t wait = 0;        // frames until it may be created (first slot of a generator: until the next one)
     State state = State::kWalking;
     uint8_t kind = 0;  // index into Level::enemy_kinds
     bool right = false, falling = false, second_leg = false;
@@ -121,6 +124,7 @@ struct World {
     uint16_t pose_age = 0;  // frames since the pose began (or since the spin began)
     bool spinning = false;  // helmet 2: a jump from the ground is a spin until the player lands
     std::vector<Attack> attacks;
+    bool arriving = true;  // until enemies are first created: then they may appear in view
     // Counters and pick-ups; all of them stay when a level starts, a lost life clears the helmet.
     int lives = 3;
     bool game_over = false;  // the last life is gone; the caller shows the end screen and starts anew

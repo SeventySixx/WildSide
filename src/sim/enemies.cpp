@@ -35,7 +35,7 @@ void ember(World& w, const Level& level, const EnemyKind& k, uint8_t kind, int x
 
 enum ChargeStage : uint8_t { kProwling, kRushing, kCrouching, kLeapingUp, kLanded, kFallingDead };
 enum SplitStage : uint8_t { kWhole, kThrownOut, kOnFoot, kBurst };
-enum DropStage : uint8_t { kDormant, kAwaiting, kAppearing, kPlunging, kLying, kFading };
+enum DropStage : uint8_t { kAwaiting, kAppearing, kPlunging, kLying, kFading };
 enum BoundStage : uint8_t { kBounding, kResting, kRecoiling };
 enum GuardStage : uint8_t { kMarching, kShieldUp, kShieldLow, kVaulting, kShotDown };
 enum PounceStage : uint8_t { kPatrolling, kLeaping, kLatched };
@@ -1285,12 +1285,6 @@ EnemyKind turned(const EnemyKind& k, uint8_t side) {
 }
 
 
-// Path flyers and bats only move while they are near the view, as the original keeps its objects alive only there.
-bool in_play(const World& w, const Enemy& e) {
-    const int dx = e.x.to_int() - w.camera_x.to_int(), dy = e.y.to_int() - w.camera_y.to_int();
-    return dx >= -0x1A4 && dx <= 0x2E4 && dy >= -0x1A4 && dy <= 0x284;
-}
-
 enum Edge { kLeftEdge, kRightEdge, kTopEdge, kBottomEdge };
 
 // Is the contact box, with the enemy at (x, y), against the terrain along one of its edges?
@@ -1343,7 +1337,6 @@ bool bombing_elsewhere(const World& w, const Enemy& e, const Level& level) {
 }
 
 void path_fly(World& w, Enemy& e, const Level& level, const EnemyKind& k) {
-    if (!in_play(w, e)) return;
     ++e.age;
     const size_t pace = std::min<size_t>(e.pace, 2);
     if (e.timer == 0) {
@@ -1443,7 +1436,6 @@ void recoil(Enemy& e, Edge edge) {
 }
 
 void bat(World& w, Enemy& e, const Level& level, const EnemyKind& k) {
-    if (!in_play(w, e)) return;
     ++e.age;
     switch (e.stage) {
         case kBatFlying: {
@@ -1583,13 +1575,8 @@ void await_drop(World& w, Enemy& e, const EnemyKind& k) {
     e.timer = static_cast<uint16_t>(k.param[kDropWait] + static_cast<int32_t>((w.rng.next() >> 8) % spread));
 }
 
-// A stone head: once woken it appears over the player's head again and again.
+// A stone head: it appears over the player's head again and again.
 void drop_on(World& w, Enemy& e, const Level& level, const EnemyKind& k) {
-    if (e.stage == kDormant) {  // only those near the player wake, or a whole level of them would pile up on him
-        const int dx = w.x.to_int() - e.x.to_int(), dy = w.y.to_int() - e.y.to_int();
-        if (dx >= -320 && dx <= 320 && dy >= -224 && dy <= 224) await_drop(w, e, k);
-        return;
-    }
     if (e.stage == kAwaiting) {
         if (e.timer > 0) --e.timer;
         const int x = w.x.to_int(), y = w.y.to_int() - k.param[kDropHeight + e.pace];
@@ -1633,13 +1620,11 @@ void drop_on(World& w, Enemy& e, const Level& level, const EnemyKind& k) {
     }
 }
 
-void hop_off(Enemy& e, const Level& level, const EnemyKind& k) {
+void hop_off(Enemy& e, const EnemyKind& k) {
     e.stage = kBounding;
     e.vy = Fixed::from_raw(-k.param[kBoundVy]);
     set_pose(e, EnemyAction::kWalk);
-    const int x = e.x.to_int(), margin = k.param[kBoundMargin];
-    if (x <= margin) e.right = true;
-    if (x >= level.width * kBlockSize - margin) e.right = false;
+    if (e.x.to_int() <= k.param[kBoundMargin]) e.right = true;  // the right bound of the list is out of any level
 }
 
 // An armoured hopper: it can only be hurt in the moments between two hops.
@@ -1675,7 +1660,7 @@ void bound(Enemy& e, const Level& level, const EnemyKind& k) {
         return;
     }
     if (!ground_at(level, x, y + 1) && surface_between(level, x, y, y + 1) < 0) {
-        hop_off(e, level, k);  // the ground went from under it
+        hop_off(e, k);  // the ground went from under it
         return;
     }
     if (e.timer > 0) --e.timer;
@@ -1687,7 +1672,7 @@ void bound(Enemy& e, const Level& level, const EnemyKind& k) {
         }
         return;
     }
-    if (e.timer == 0) hop_off(e, level, k);
+    if (e.timer == 0) hop_off(e, k);
 }
 
 // The leap of a guard, and its fall when it is shot down on the way.
@@ -1827,61 +1812,145 @@ void side_parts(World& w, const Level& level, const Enemy& e, const EnemyKind& k
         w.drilled.push_back(static_cast<uint32_t>(level.index(bx, by)));
 }
 
-}  // namespace
+// A new enemy for a spawn, in place `slot` of the list. Returns false if its kind has no behaviour.
+bool make_enemy(World& w, const Level& level, size_t spawn, size_t slot, Enemy& out) {
+    const Spawn& s = level.spawns[spawn];
+    for (size_t i = 0; i < level.enemy_kinds.size(); ++i) {
+        const EnemyKind& k = level.enemy_kinds[i];
+        if (k.kind != s.kind) continue;
+        Enemy e;
+        e.kind = static_cast<uint8_t>(i);
+        e.x = Fixed::from_int(s.x);
+        e.y = Fixed::from_int(s.y);
+        e.right = w.x.to_int() >= s.x;
+        e.hits = static_cast<uint16_t>(s.extra_hits + 1);
+        e.pace = s.pace;
+        e.turn_timer = k.turn_first;
+        if (k.style == EnemyStyle::kCharger && k.param[kChargeLeapEvery] != 0)
+            e.turn_timer = static_cast<uint16_t>(k.param[kChargeLeapEvery]);
+        if (k.style == EnemyStyle::kHurler) e.turn_timer = static_cast<uint16_t>(k.param[kHurlFirst]);
+        e.head_right = e.right;
+        if (k.style == EnemyStyle::kHopper) e.state = Enemy::State::kAsleep;
+        if (k.style == EnemyStyle::kBounder) e.pose = static_cast<uint8_t>(EnemyAction::kWalk);
+        if (k.style == EnemyStyle::kFlyer) e.right = false;  // always sets off leftwards
+        if (k.style == EnemyStyle::kPathFlyer || k.style == EnemyStyle::kBat) e.right = false;
+        if (k.style == EnemyStyle::kBat) e.anchor_y = e.y;
+        if (k.style == EnemyStyle::kNest) {
+            // It floats up to the ceiling.
+            int y = s.y;
+            while (y > 0 && !ground_at(level, s.x, y - 3)) --y;
+            e.y = Fixed::from_int(y);
+            e.timer = static_cast<uint16_t>((slot * 23 & 0x3F) + 1);
+        }
+        e.attack_timer = k.attack_first;
+        if (k.style == EnemyStyle::kGuard) e.attack_timer = static_cast<uint16_t>(k.param[kGuardWaitLong]);
+        if (k.style == EnemyStyle::kArcher)  // they do not all start together
+            e.attack_timer = static_cast<uint16_t>((slot * 37 + 13) & 0xFF);
+        if (k.style == EnemyStyle::kBouncer) e.vx = Fixed::from_raw(k.speed);
+        if (k.style == EnemyStyle::kSpikeBall) e.vx = Fixed::from_raw(-k.speed);
+        if (k.style == EnemyStyle::kTurret) {
+            e.right = false;
+            begin_step(e, k, kRise);
+        }
+        e.home = static_cast<uint16_t>(spawn);
+        if (k.style == EnemyStyle::kDropper) await_drop(w, e, k);
+        out = e;
+        return true;
+    }
+    return false;
+}
 
-void hurt_player_from_terrain(World& w, const Level& level) { hurt_player(w, level); }
+int slots_of(const Spawn& s) { return s.mode > kSpawnAgain ? kGeneratorAlive : 1; }
+
+// Enemies are created when the camera comes near their spawn point, and never inside the picture except on arrival.
+void create_nearby(World& w, const Level& level) {
+    const auto near = [&](const Spawn& s) {
+        const int x = s.x - w.camera_x.to_int(), y = s.y - w.camera_y.to_int();
+        if (x < -128 || x > 448 || y < -128 || y > 352) return false;
+        return w.arriving || x < -32 || x > 352 || y < -32 || y > 256;
+    };
+    size_t slot = 0;
+    while (slot < w.enemies.size() && w.enemies[slot].home != Enemy::kNoHome) {
+        const size_t spawn = w.enemies[slot].home;
+        const Spawn& s = level.spawns[spawn];
+        const size_t count = static_cast<size_t>(slots_of(s));
+        if (s.mode > kSpawnAgain) {
+            size_t free = slot;
+            while (free < slot + count && w.enemies[free].state != Enemy::State::kAbsent) ++free;
+            uint16_t timer = w.enemies[slot].wait;
+            if (free < slot + count && (timer == 0 || --timer == 0)) {
+                timer = static_cast<uint16_t>((s.mode - 1) * kGeneratorPeriod);
+                if (near(s)) make_enemy(w, level, spawn, free, w.enemies[free]);
+            }
+            w.enemies[slot].wait = timer;
+        } else if (Enemy& e = w.enemies[slot]; e.state == Enemy::State::kAbsent) {
+            if (e.wait > 0)
+                --e.wait;
+            else if (near(s))
+                make_enemy(w, level, spawn, slot, e);
+        }
+        slot += count;
+    }
+    w.arriving = false;
+}
+
+// Enemies left far behind are removed; the more there are, the sooner.
+void remove_far(World& w, const Level& level) {
+    size_t live = 0;
+    for (const Enemy& e : w.enemies)
+        live += e.state != Enemy::State::kGone && e.state != Enemy::State::kAbsent ? 1u : 0u;
+    for (Enemy& e : w.enemies) {
+        if (e.state == Enemy::State::kGone || e.state == Enemy::State::kAbsent) continue;
+        const int x = e.x.to_int(), y = e.y.to_int();
+        const int seen_x = x - w.camera_x.to_int(), seen_y = y - w.camera_y.to_int();
+        const bool far = live > 20 ? seen_x < -260 || seen_x > 580 || seen_y < -260 || seen_y > 484
+                                   : seen_x < -420 || seen_x > 740 || seen_y < -420 || seen_y > 644;
+        // The second walker engine keeps its enemies, wherever they are in the level, while few are about.
+        const EnemyStyle style = level.enemy_kinds[e.kind].style;
+        const bool kept = live <= 10 && (style == EnemyStyle::kCharger || style == EnemyStyle::kPursuer ||
+                                         style == EnemyStyle::kGuard);
+        const bool outside = x <= -32 || y <= -32 || x >= level.width * kBlockSize + 32 ||
+                             y >= level.height * kBlockSize + 32;
+        if (outside || (far && !kept)) e.state = Enemy::State::kGone;
+    }
+}
+
+// Frees the slots of removed enemies whose spawn can create them again.
+void retire(World& w, const Level& level) {
+    for (Enemy& e : w.enemies) {
+        if (e.state != Enemy::State::kGone || e.home == Enemy::kNoHome) continue;
+        const uint8_t mode = level.spawns[e.home].mode;
+        if (mode == kSpawnOnce) continue;
+        e.state = Enemy::State::kAbsent;
+        if (mode == kSpawnAgain) e.wait = kSpawnDelay;  // a generator keeps its timer here
+    }
+}
+
+}  // namespace
 
 void enemies_init(World& w, const Level& level) {
     w.health = max_health(w.helmet, level);
     w.enemies.clear();
     w.shots.clear();
     w.latched = false;
-    for (const Spawn& s : level.spawns) {
-        for (size_t i = 0; i < level.enemy_kinds.size(); ++i) {
-            const EnemyKind& k = level.enemy_kinds[i];
-            if (k.kind != s.kind) continue;
+    w.arriving = true;
+    for (size_t i = 0; i < level.spawns.size(); ++i) {
+        const Spawn& s = level.spawns[i];
+        for (int copy = 0; copy < slots_of(s); ++copy) {
             Enemy e;
-            e.kind = static_cast<uint8_t>(i);
-            e.x = Fixed::from_int(s.x);
-            e.y = Fixed::from_int(s.y);
-            e.right = w.x.to_int() >= s.x;
-            e.hits = static_cast<uint16_t>(s.extra_hits + 1);
-            e.pace = s.pace;
-            e.turn_timer = k.turn_first;
-            if (k.style == EnemyStyle::kCharger && k.param[kChargeLeapEvery] != 0)
-                e.turn_timer = static_cast<uint16_t>(k.param[kChargeLeapEvery]);
-            if (k.style == EnemyStyle::kHurler) e.turn_timer = static_cast<uint16_t>(k.param[kHurlFirst]);
-            e.head_right = e.right;
-            if (k.style == EnemyStyle::kHopper) e.state = Enemy::State::kAsleep;
-            if (k.style == EnemyStyle::kBounder) e.pose = static_cast<uint8_t>(EnemyAction::kWalk);
-            if (k.style == EnemyStyle::kFlyer) e.right = false;  // always sets off leftwards
-            if (k.style == EnemyStyle::kPathFlyer || k.style == EnemyStyle::kBat) e.right = false;
-            if (k.style == EnemyStyle::kBat) e.anchor_y = e.y;
-            if (k.style == EnemyStyle::kNest) {
-                // It floats up to the ceiling.
-                int y = s.y;
-                while (y > 0 && !ground_at(level, s.x, y - 3)) --y;
-                e.y = Fixed::from_int(y);
-                e.timer = static_cast<uint16_t>((w.enemies.size() * 23 & 0x3F) + 1);
-            }
-            e.attack_timer = k.attack_first;
-            if (k.style == EnemyStyle::kGuard) e.attack_timer = static_cast<uint16_t>(k.param[kGuardWaitLong]);
-            if (k.style == EnemyStyle::kArcher)  // they do not all start together
-                e.attack_timer = static_cast<uint16_t>((w.enemies.size() * 37 + 13) & 0xFF);
-            if (k.style == EnemyStyle::kBouncer) e.vx = Fixed::from_raw(k.speed);
-            if (k.style == EnemyStyle::kSpikeBall) e.vx = Fixed::from_raw(-k.speed);
-            if (k.style == EnemyStyle::kTurret) {
-                e.right = false;
-                begin_step(e, k, kRise);
-            }
+            if (!make_enemy(w, level, i, w.enemies.size(), e)) break;
+            e.state = Enemy::State::kAbsent;
+            if (s.mode > kSpawnAgain && copy == 0) e.wait = static_cast<uint16_t>((s.mode - 1) * kGeneratorPeriod);
             w.enemies.push_back(e);
-            break;
         }
     }
 }
 
+void hurt_player_from_terrain(World& w, const Level& level) { hurt_player(w, level); }
+
 void enemies_step(World& w, const Level& level, Fixed prev_x, Fixed prev_y) {
     if (w.hurt_timer != 0) --w.hurt_timer;
+    create_nearby(w, level);
     // Hatchlings join after the loop: adding them inside would move the enemies being stepped.
     std::vector<Enemy> hatched;
     size_t alive_crawlers = 0;
@@ -2033,7 +2102,8 @@ void enemies_step(World& w, const Level& level, Fixed prev_x, Fixed prev_y) {
                     e.y += Fixed::from_raw(k.param[kPfDeathFall]);
                 if (--e.timer == 0) e.state = Enemy::State::kGone;
                 break;
-            case Enemy::State::kGone: break;
+            case Enemy::State::kGone:
+            case Enemy::State::kAbsent: break;
         }
         const bool alive = e.state == Enemy::State::kWalking || e.state == Enemy::State::kAttacking;
         if (k.style == EnemyStyle::kWalker && k.param[kSideWidth] != 0 &&
@@ -2059,6 +2129,8 @@ void enemies_step(World& w, const Level& level, Fixed prev_x, Fixed prev_y) {
                                    [](const Enemy& e) { return e.crawler && e.state == Enemy::State::kGone; }),
                     w.enemies.end());
     w.enemies.insert(w.enemies.end(), hatched.begin(), hatched.end());
+    remove_far(w, level);
+    retire(w, level);
     fly_shots(w, level);  // projectiles outlive whoever fired them
 }
 

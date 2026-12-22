@@ -102,7 +102,7 @@ void draw_turned(Framebuffer& fb, const Frame& f, int x, int y, bool mirrored, i
 void draw_enemies(Framebuffer& fb, const Level& level, const World& world, const EnemyArt& art, int cam_x, int cam_y) {
     for (const Enemy& e : world.enemies) {
         const EnemyKind& k = level.enemy_kinds[e.kind];
-        if (e.state == Enemy::State::kGone || e.state == Enemy::State::kAsleep) continue;
+        if (e.state == Enemy::State::kGone || e.state == Enemy::State::kAbsent || e.state == Enemy::State::kAsleep) continue;
         const int x = e.x.to_int() - cam_x, y = e.y.to_int() - cam_y;
         const SpriteSet* set = e.kind < art.size() && e.kind < kEnemyPalettes ? art[e.kind] : nullptr;
         if (set == nullptr) {
@@ -227,7 +227,7 @@ void draw_enemies(Framebuffer& fb, const Level& level, const World& world, const
             }
             continue;
         }
-        if (k.style == EnemyStyle::kDropper && e.state == Enemy::State::kWalking && e.stage < 2) continue;  // not there
+        if (k.style == EnemyStyle::kDropper && e.state == Enemy::State::kWalking && e.stage == 0) continue;  // not there
         if (k.style != EnemyStyle::kWalker) {
             const auto& list = set->actions[e.pose % set->actions.size()];
             const bool once = e.pose == static_cast<uint8_t>(EnemyAction::kDie) ||
