@@ -1,0 +1,77 @@
+# Differences from the original
+
+One list of the places where the engine knowingly differs from the original game, or may differ because something is
+not understood yet. They are to be fixed later. Details and code addresses are in [RESEARCH.md](RESEARCH.md).
+
+**Rule:** whoever finds or introduces a difference adds it here in the same change, and removes it once it is fixed.
+
+Kinds: **Simplified** (we know what the original does and did something easier), **Missing** (not built),
+**Unverified** (our reading or guess). Nothing has been compared against the original running side by side.
+
+## Terrain, movement, levels
+
+| Kind | Difference |
+|---|---|
+| Simplified | All slopes are 45 degrees, corner to corner (decision D11). Exact shapes and collision probes are not read. |
+| Simplified | Collision classes 1 and 3 are treated as empty; hidden blocks as not solid. |
+| Missing | Moving blocks; block types 2, 5, 7 and 9; ice and the other special surface; conveyors. |
+| Missing | Background layer. |
+| Unverified | Palettes of colour lines 2 and 3 and the per-level palette overrides are not applied. |
+| Missing | Level-end sequences and teleport effects. |
+| Missing | Knock-back when the player is hurt (not known whether the original has it). |
+
+## Player and helmets
+
+| Kind | Difference |
+|---|---|
+| Missing | Helmet 3: the downward blow that breaks the block under the feet. |
+| Missing | Helmet 4: digging (C alone). The wave is drawn as a box; whether it hits once or every frame is unverified. |
+| Missing | Helmet 6: climbing walls. |
+| Missing | Helmet 7: the faster run and its effect on enemy type 17. |
+| Missing | Helmet 9: short body and glide. |
+| Missing | Helmet 2: what the spin does (ignoring one contact code, the whirlwind push). |
+| Missing | The helmet-change animation; the thrown object of helmet 5 and the wave have no art. |
+| Unverified | How each enemy reacts to each power; hurt boxes of the powers against enemy shots. |
+| Unverified | Helmet 8's bolt in the air; whether helmet 5's sweep hits one enemy or all; the run button for helmet 1. |
+
+## Items, HUD, sound
+
+| Kind | Difference |
+|---|---|
+| Missing | Art of the items: they are coloured boxes. |
+| Missing | Effects of prize-box kinds 11, 12, 13; the list of already emptied boxes (`0x10848`). |
+| Unverified | Kind 14 gives 4 diamonds; kind 0 is a diamond. |
+| Simplified | The HUD is our own, not the original's. |
+| Simplified | Sound is a few synthesised beeps; no music. |
+
+## Enemies: general
+
+| Kind | Difference |
+|---|---|
+| Missing | Types 17, 27, 29 and the bosses 32-36. |
+| Simplified | Slopes act as walls or floors for almost every enemy; the original has its own handling. |
+| Simplified | The original only runs objects near the view and limits how many are active. The engine freezes bats and path flyers outside the view and runs all others everywhere. |
+| Simplified | Random choices use the engine's generator or the spawn order, not the original's sequence. |
+| Missing | Being knocked away when the player has flag `0xFFFFFA6E` set (types 4, 8, 9, 16, 19, 20; meaning of the flag unknown). |
+| Missing | Death puffs and debris whose graphics are in another set. |
+
+## Enemies: by type
+
+| Type | Kind | Difference |
+|---|---|---|
+| 0 | Missing | The objects it drops and its palette cycling. |
+| 3 | Unverified | "Every third head cycle" replaces the random throw test; no random turns while fleeing. |
+| 4 | Missing | Knock-back from a helmeted player's side hit. |
+| 7 | Simplified | The first wait follows the spawn order instead of being random; every arrow has one 8 x 6 box instead of the box of its frame. |
+| 8 | Missing | Turning back on slopes during the leap, and the crouch on slopes. |
+| 10, 11 | Unverified | The 5-frame stagger after a hit. |
+| 12 | Missing | Splash of the egg; its death puff. |
+| 14 | Missing | Bolt graphics not located: drawn as a box. |
+| 15, 24 | Unverified | Bombs assumed harmful; no debris; the whirlwind does not push the player. |
+| 18 | Simplified | On slopes the orb bounces as on a block; the original swaps its two velocities. |
+| 19 | Missing | An invisible collision object over its rear half, of unknown purpose. |
+| 20 | Missing | The rising effect at the split; the pace of the circling piece is our choice. |
+| 22 | Simplified | No random part in the drip wait; creature frames are rotated on walls and ceilings (original art unknown). |
+| 23 | Unverified | One plain-form action stays enabled while it clings (that action does not exist yet). |
+| 25 | Missing | Slope behaviour, sparks, death puff; frames cycle instead of following the direction. |
+| 26 | Unverified | That touching a drill hurts. |

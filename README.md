@@ -56,4 +56,5 @@ Controls: arrows = move, Z/Space = jump, X = action, Esc = quit. Gamepad: D-pad/
 
 ## Documentation
 
-`docs/public/`: `ARCHITECTURE.md`, `RESEARCH.md`, `ROADMAP.md`, `DECISIONS.md`, `FORMAT.md`, `TOOLS.md`.
+`docs/public/`: `ARCHITECTURE.md`, `RESEARCH.md`, `ROADMAP.md`, `DECISIONS.md`, `FORMAT.md`, `TOOLS.md`,
+`DIFFERENCES.md` (where the engine still differs from the original).
