@@ -599,6 +599,15 @@ Not reproduced: knocked away by a player with flag `0xFFFFFA6E` set.
 - a stomp or attack in the air knocks it down (vy 1.5); the last hit makes it drop and die where it lands.
 Not reproduced: the turn-back on slopes during the leap; the windup on slopes.
 
+**Enemy type 19** (code `0x3DB9C`, per-frame `0x3DC86`/`0x3DD7E`, same walker), a scorpion, read from disassembly:
+- 1.5 px/frame; within 170 px sideways spawn word 2+ runs at 3.5; hit points = word + 3; body 18 x 22;
+- it faces the player every frame, except after a wall has turned it, until the player is beyond 170 px and moving;
+- within 36 px and facing the player, from word 1 on, with the player's feet from 32 above to 48 below its own, it stops
+  and stings (animation `0x3DB8E`: the middle frame `0xA58` reaches 32 px ahead) and stays reared up while the player
+  stands still;
+- UNVERIFIED: it also creates an invisible collision object (class `0x4013`, box of frame `0xA5C`, over its rear half),
+  hidden while it stings. What it does (a surface to stand on, or a harmful part) is unknown; the port leaves it out.
+
 **Enemy type 23** (code `0x32782`) and the player flag `0xFFFFFA28`, read from disassembly:
 - patrols a floor at 0.19 / 0.28 / 0.375 px/frame (spawn word 0, 1, 2), turning at ledges and walls; one stomp kills it;
   touching it from the side while it patrols hurts the player;

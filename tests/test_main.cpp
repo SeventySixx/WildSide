@@ -1065,6 +1065,57 @@ void test_enemy_leaper() {
     CHECK(w.health < 9);
 }
 
+// A pursuer turns after the player and rears up next to one who stands still.
+void test_enemy_pursuer() {
+    ws::Level level = make_level({"....................", "....................", "....................",
+                                  "####################"}, 40, 47);
+    ws::EnemyKind k;
+    k.kind = 5;
+    k.style = ws::EnemyStyle::kPursuer;
+    k.turn_first = 0;
+    k.speed = 1 << 16;
+    k.fast_speed = 1 << 16;
+    k.half = 6;
+    k.height = 16;
+    k.box_x = -6;
+    k.box_y = -16;
+    k.box_w = 12;
+    k.box_h = 16;
+    k.param[ws::kPursueFar] = 100;
+    k.param[ws::kPursueNear] = 30;
+    k.param[ws::kPursueAbove] = 32;
+    k.param[ws::kPursueBelow] = 48;
+    k.param[ws::kPursueTicks] = 5;
+    k.param[ws::kPursueBoxX] = -10;
+    k.param[ws::kPursueBoxY] = -30;
+    k.param[ws::kPursueBoxW] = 20;
+    k.param[ws::kPursueBoxH] = 30;
+    k.param[ws::kPursueStingFrom] = 2;
+    k.param[ws::kPursueStingTo] = 4;
+    k.param[ws::kPursueStingX] = -30;
+    k.param[ws::kPursueStingY] = -16;
+    k.param[ws::kPursueStingW] = 30;
+    k.param[ws::kPursueStingH] = 16;
+    level.enemy_kinds.push_back(k);
+    ws::Spawn s;
+    s.kind = 5;
+    s.x = 200;
+    s.y = 47;
+    s.pace = 1;
+    level.spawns.push_back(s);
+    level.health = 9;
+    ws::World w;
+    ws::level_world_init(w, level);
+    w.x = ws::Fixed::from_int(300);
+    run(w, level, 0, 10);
+    CHECK(w.enemies[0].right && w.enemies[0].x.to_int() == 210);
+    w.x = ws::Fixed::from_int(100);
+    run(w, level, 0, 100);
+    CHECK(!w.enemies[0].right);
+    CHECK(w.enemies[0].stage == 1 && w.enemies[0].x.to_int() == 130);  // reared, 30 px short
+    CHECK(w.health < 9);                                                  // the longer frame reaches
+}
+
 void test_enemy_pouncer() {
     ws::Level level = make_level({"....................", "....................", "....................",
                                   "####################"}, 40, 47);
@@ -1638,6 +1689,7 @@ int main() {
     test_enemy_charger();
     test_enemy_stalwart();
     test_enemy_leaper();
+    test_enemy_pursuer();
     test_enemy_pouncer();
     test_enemy_spike_ball();
     test_enemy_path_flyer();

@@ -40,7 +40,9 @@ enum ThrowStage : uint8_t { kPatrol, kTurningHead, kThrowing, kFlinching, kTrans
 void walk(Enemy& e, const Level& level, const EnemyKind& k) {
     const bool fleeing = k.style == EnemyStyle::kThrower && e.stage == kFleeing;
     const bool rushing = k.style == EnemyStyle::kCharger && e.stage == 1;
+    const bool sprinting = k.style == EnemyStyle::kPursuer && e.stage == 2;
     const int32_t speed = fleeing ? k.param[kThrowFleeSpeed]
+                          : sprinting ? k.param[kPursueSprint]
                           : rushing ? k.param[static_cast<size_t>(kChargeSpeed) + e.pace]
                           : e.stopped ? 0
                           : e.pace == 2 ? k.fastest_speed : e.pace == 1 ? k.fast_speed : k.speed;
@@ -305,6 +307,46 @@ void charge(const World& w, Enemy& e, const Level& level, const EnemyKind& k) {
                                     : e.pace == 0 ? EnemyAction::kWalk : EnemyAction::kWalkFast);
 }
 
+// The kind with the box of the pursuer's strike, which changes with its pose.
+EnemyKind reared(const Enemy& e, const EnemyKind& k) {
+    const bool sting = e.pose_age >= k.param[kPursueStingFrom] && e.pose_age < k.param[kPursueStingTo];
+    const size_t at = static_cast<size_t>(sting ? kPursueStingX : kPursueBoxX);
+    EnemyKind tall = k;
+    tall.box_x = static_cast<int16_t>(k.param[at]);
+    tall.box_y = static_cast<int16_t>(k.param[at + 1]);
+    tall.box_w = static_cast<int16_t>(k.param[at + 2]);
+    tall.box_h = static_cast<int16_t>(k.param[at + 3]);
+    return tall;
+}
+
+// Turns to the player unless a wall has just turned it (`side`), and strikes when close.
+void pursue(const World& w, Enemy& e, const Level& level, const EnemyKind& k) {
+    const int dx = w.x.to_int() - e.x.to_int(), drop = e.y.to_int() - w.y.to_int();
+    const int distance = dx < 0 ? -dx : dx;
+    if (e.stage == 1) {
+        if (e.timer != 0) --e.timer;
+        else if (w.vx != Fixed{}) e.stage = 0;
+        if (e.stage == 1) return;
+    }
+    if (e.side == 0) e.right = dx > 0;
+    const bool near = distance <= k.param[kPursueFar];
+    e.stage = near && e.pace >= 2 ? 2 : 0;
+    if (!near && w.vx != Fixed{}) e.side = 0;
+    if (distance <= k.param[kPursueNear] && (dx > 0) == e.right) {
+        e.side = 1;
+        if (e.pace >= 1 && !e.falling && drop >= -k.param[kPursueAbove] && drop <= k.param[kPursueBelow]) {
+            e.stage = 1;
+            e.timer = static_cast<uint16_t>(k.param[kPursueTicks]);
+            set_pose(e, EnemyAction::kAttack);
+            return;
+        }
+    }
+    const bool was_right = e.right;
+    walk(e, level, k);
+    if (e.right != was_right) e.side = 1;  // a wall
+    set_pose(e, EnemyAction::kWalk);
+}
+
 void hit_hopper(Enemy& e, const EnemyKind& k) {
     --e.hits;
     if (e.stage == kDropping || e.stage == kJumping) {
@@ -357,6 +399,16 @@ void hit(Enemy& e, const EnemyKind& k) {
             e.pose_age = 0;
         } else {
             die(e, k);
+        }
+    } else if (k.style == EnemyStyle::kPursuer) {
+        e.stage = 0;
+        if (--e.hits == 0) {
+            die(e, k);
+        } else {
+            e.state = Enemy::State::kStunned;
+            e.timer = k.hurt_ticks;
+            e.pose = static_cast<uint8_t>(EnemyAction::kHurt);
+            e.pose_age = 0;
         }
     } else if (k.style == EnemyStyle::kBouncer) {
         die(e, k);
@@ -1315,6 +1367,10 @@ void enemies_step(World& w, const Level& level, Fixed prev_x, Fixed prev_y) {
                     pounce(w, e, level, k);
                     break;
                 }
+                if (k.style == EnemyStyle::kPursuer) {
+                    pursue(w, e, level, k);
+                    break;
+                }
                 if (k.style == EnemyStyle::kCharger) {
                     charge(w, e, level, k);
                     break;
@@ -1405,7 +1461,8 @@ void enemies_step(World& w, const Level& level, Fixed prev_x, Fixed prev_y) {
             // The nest itself cannot be touched.
             if (alive && e.crawler && !w.dead) touch(w, level, e, turned(k, e.side), prev_x, prev_y);
         } else if (alive && !w.dead && !harmless(e, k) && !(k.style == EnemyStyle::kPouncer && e.stage == kLatched)) {
-            touch(w, level, e, k, prev_x, prev_y);
+            const bool tall = k.style == EnemyStyle::kPursuer && e.stage == 1;
+            touch(w, level, e, tall ? mirrored_box(reared(e, k), e.right) : k, prev_x, prev_y);
         }
         // A stomp ends the attack with it.
         if (e.state == Enemy::State::kAttacking && !w.dead) touch_attack(w, level, e, k);
@@ -1428,6 +1485,9 @@ bool enemies_strike(World& w, const Level& level, int left, int top, int width, 
         if (base.style == EnemyStyle::kTurret) {
             if (!out_of_hiding(e)) continue;
             shaped = mirrored_box(base, e.right);
+            k = &shaped;
+        } else if (base.style == EnemyStyle::kPursuer && e.stage == 1) {
+            shaped = mirrored_box(reared(e, base), e.right);
             k = &shaped;
         } else if (base.style == EnemyStyle::kNest) {
             if (!e.crawler) continue;

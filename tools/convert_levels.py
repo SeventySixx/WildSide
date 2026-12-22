@@ -114,8 +114,9 @@ def animation(rom, at):
 DRAGON, BITER, SPITTER, HOPPER, FLYER, THROWER, NEST, TURRET, BALL, CHARGER, POUNCER, SPIKE = 13, 10, 11, 28, 14, 3, 22, 5, 6, 4, 23, 25
 STALWART = 16  # a charger that follows the player and waits at walls
 LEAPER = 8  # a charger that also leaps
+PURSUER = 19  # walks after the player and rears up to strike
 BAT, AIRSHIP, DRIFTER, STALKER, GEM = 12, 15, 24, 0, 1
-ENEMIES = (LEAPER, STALWART, STALKER, GEM, BITER, SPITTER, DRAGON, HOPPER, FLYER, THROWER, NEST, TURRET, BALL, CHARGER, POUNCER, SPIKE, BAT,
+ENEMIES = (PURSUER, LEAPER, STALWART, STALKER, GEM, BITER, SPITTER, DRAGON, HOPPER, FLYER, THROWER, NEST, TURRET, BALL, CHARGER, POUNCER, SPIKE, BAT,
            AIRSHIP, DRIFTER)
 PARAMS = 32  # style specific values per ENMY entry
 PATH_WORDS = 192  # and style specific tables
@@ -163,6 +164,9 @@ def animations(rom, kind):
     if kind == LEAPER:  # walk, landing, die, rush, crouch, air, -, hurt
         walk, rush, die, hurt = (animation(rom, at) for at in (0x3D0A2, 0x3D0D4, 0x3D11E, 0x3D118))
         return [walk, [0x5CC], die, rush, [0x5C4], [0x5C8], rush, hurt]
+    if kind == PURSUER:  # walk, walk, die, strike, -, -, -, hurt
+        walk, die, hurt, strike = (animation(rom, at) for at in (0x3DB60, 0x3DB80, 0x3DB7A, 0x3DB8E))
+        return [walk, walk, die, strike, walk, walk, walk, hurt]
     if kind == BALL:
         roll, die = animation(rom, 0x36174), animation(rom, 0x36182)
         return [roll, roll, die, roll, roll, roll, roll, roll]
@@ -224,6 +228,8 @@ def enemy_hits_and_pace(kind, word):
         return 1, min(word, 2)
     if kind == CHARGER:
         return min(word + 1, 64), min(word, 2)
+    if kind == PURSUER:  # hits 3, 4, 5 and up
+        return min(word + 3, 64), min(word, 2)
     if kind == LEAPER:  # always 4 hits
         return 4, 0
     if kind == STALWART:  # hits 3, 4, 5 and up; faster with them
@@ -371,6 +377,18 @@ def leaper_kind(rom, variant):
                           0x12C, 0x30, 6, 0x30000, 0x28000, 0x200, 0x1800)
 
 
+def pursuer_kind(rom, variant):
+    """Type 19 (code 0x3DB9C): 1.5 px/frame (3.5 within 170 px for spawn word 2+), half width 9. From word 1 it rears up
+    at a player within 36 px in front of it, from 32 above to 48 below."""
+    sets = animations(rom, PURSUER)
+    entry = struct.pack("<BBiiHHhhhhHHHH", PURSUER, variant, 0x18000, 0x18000, 9, 22, *frame_box(rom, 0xA3C), 0, 0,
+                        len(sets[7]), len(sets[2]))
+    entry += struct.pack("<HHHhhhhh", 0, 0, 0, 0, 0, 0, 0, 0)
+    entry += struct.pack("<BBiiih", 0, 12, 0x18000, u32(rom, 0x3C24C), u32(rom, 0x3C252), 0)
+    entry += struct.pack("<HHHihhhhhh", 0, 0, 0, 0, 0, 0, 0, 0, 0, 0)
+    return entry + params(0xAA, 0x24, 0x20, 0x30, 0x38000, len(sets[3]), *frame_box(rom, 0xA54), 6, 21, *frame_box(rom, 0xA58))
+
+
 def pouncer_kind(rom, variant):
     sets = animations(rom, POUNCER)
     rows = [(u16(rom, 0x3276A + 8 * i), u16(rom, 0x3276C + 8 * i), -s32(rom, 0x3276E + 8 * i)) for i in range(3)]
@@ -502,6 +520,8 @@ def enemy_kind(rom, kind, variant):
         return stalwart_kind(rom, variant)
     if kind == LEAPER:
         return leaper_kind(rom, variant)
+    if kind == PURSUER:
+        return pursuer_kind(rom, variant)
     if kind == SPIKE:
         return spike_kind(rom, variant)
     if kind == STALKER:

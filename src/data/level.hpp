@@ -75,6 +75,7 @@ enum class EnemyStyle : uint8_t {
     kSpikeBall = 9,  // bounces unevenly, leaving embers on the floor
     kPathFlyer = 10,  // drifts along randomly chosen headings; may chase the player and drop bombs
     kBat = 11,        // follows a script of waiting and flying, and swoops at a player below it
+    kPursuer = 12,    // walks after the player and rears up to strike when close
 };
 inline constexpr int kEnemyParams = 32;
 inline constexpr int kPathWords = 192;  // EnemyKind::path
@@ -146,6 +147,26 @@ enum ChargerParam {
     kChargeLeapVy,     // upwards
     kChargeLeapGain,
     kChargeLeapGravity,
+};
+
+// Meaning of EnemyKind::param for a pursuer (distances in pixels).
+enum PursuerParam {
+    kPursueFar,     // nearer than this sideways, pace 2 sprints
+    kPursueNear,    // strikes a player this near, in front of it ...
+    kPursueAbove,   // ... and no further above
+    kPursueBelow,   // ... or below its feet
+    kPursueSprint,  // 16.16, speed of pace 2 when near
+    kPursueTicks,   // frames a strike lasts at least; it goes on while the player stands still
+    kPursueBoxX,    // contact box while striking (x, y, width, height, facing left)
+    kPursueBoxY,
+    kPursueBoxW,
+    kPursueBoxH,
+    kPursueStingFrom,  // the frames of the strike in which the box is the longer one below
+    kPursueStingTo,
+    kPursueStingX,
+    kPursueStingY,
+    kPursueStingW,
+    kPursueStingH,
 };
 
 // Meaning of EnemyKind::param for a pouncer. Values are indexed by pace (0..2), speeds are those of the kind.
