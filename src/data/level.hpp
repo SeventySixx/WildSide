@@ -59,6 +59,7 @@ struct Spawn {
 inline constexpr uint8_t kTurnsAtLedges = 1;  // otherwise walks off them
 inline constexpr uint8_t kStopsWhenHit = 2;   // a hit that does not kill leaves it standing for good
 inline constexpr uint8_t kStompImmune = 4;    // landing on it does nothing to it (it is still bounced off)
+inline constexpr uint8_t kHoldsAtEdges = 8;   // waits at a ledge or wall instead of turning round or falling
 
 // The movement code of a kind.
 enum class EnemyStyle : uint8_t {
@@ -69,7 +70,7 @@ enum class EnemyStyle : uint8_t {
     kNest = 4,     // drips from the ceiling; the puddle hatches creatures that crawl along any surface
     kTurret = 5,   // comes out of hiding, takes aim, shoots and hides again
     kBouncer = 6,  // a ball: rolls sideways, falls and bounces for ever; any hit destroys it
-    kCharger = 7,  // patrols; rushes at a player who comes near, and cannot be hurt while rushing
+    kCharger = 7,  // patrols; rushes at a player who comes near
     kPouncer = 8,  // patrols a floor, leaps at a player above it and latches on until shaken off
     kSpikeBall = 9,  // bounces unevenly, leaving embers on the floor
     kPathFlyer = 10,  // drifts along randomly chosen headings; may chase the player and drop bombs
@@ -136,6 +137,8 @@ enum ChargerParam {
     kChargeNear = 3,  // starts when the player is this near sideways
     kChargeKeep,      // stops when the player gets further than this
     kChargeCooldown,  // frames before the next rush, after a rush or a hit
+    kChargeArmoured,  // not 0: cannot be hurt while rushing
+    kChargeFollow,    // not 0: while patrolling, turns to a player further away than this sideways
 };
 
 // Meaning of EnemyKind::param for a pouncer. Values are indexed by pace (0..2), speeds are those of the kind.

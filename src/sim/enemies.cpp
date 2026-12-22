@@ -61,8 +61,13 @@ void walk(Enemy& e, const Level& level, const EnemyKind& k) {
         }
         const int lead = next.to_int() + (e.right ? k.half - 1 : -k.half);
         const bool ledge = (k.flags & kTurnsAtLedges) != 0 && speed != 0 && !ground_at(level, lead, feet + 1);
-        if (ledge || blocked(level, k, next.to_int(), feet, e.right)) e.right = !e.right;
-        else e.x = next;
+        const bool holds = (k.flags & kHoldsAtEdges) != 0;
+        const bool edge = holds && speed != 0 && !ground_at(level, lead, feet + 1);
+        if (ledge || edge || blocked(level, k, next.to_int(), feet, e.right)) {
+            if (!holds) e.right = !e.right;
+        } else {
+            e.x = next;
+        }
         return;
     }
 
@@ -233,7 +238,7 @@ void hit(Enemy& e, const EnemyKind& k) {
     } else if (k.style == EnemyStyle::kPouncer) {
         if (e.stage == kPatrolling) die(e, k);  // in the air the stomp only bounces
     } else if (k.style == EnemyStyle::kCharger) {
-        if (e.stage == 1) return;  // rushing: the stomp bounces off
+        if (e.stage == 1 && k.param[kChargeArmoured] != 0) return;  // rushing: the stomp bounces off
         if (--e.hits > 0) {
             e.state = Enemy::State::kStunned;
             e.timer = k.hurt_ticks;
@@ -1211,9 +1216,13 @@ void enemies_step(World& w, const Level& level, Fixed prev_x, Fixed prev_y) {
                         e.stage = 0;
                         e.attack_timer = static_cast<uint16_t>(k.param[kChargeCooldown]);
                     }
+                    const int follow = k.param[kChargeFollow];
+                    if (e.stage == 0 && follow != 0 && (dx > follow || dx < -follow)) e.right = dx > 0;
                     const bool was_right = e.right;
+                    const Fixed was_x = e.x;
                     walk(e, level, k);
-                    if (e.stage == 1 && e.right != was_right) {  // a wall ends the rush
+                    const bool held = (k.flags & kHoldsAtEdges) != 0 && !e.falling && e.x == was_x;
+                    if (e.stage == 1 && (e.right != was_right || held)) {  // a wall ends the rush
                         e.stage = 0;
                         e.attack_timer = static_cast<uint16_t>(k.param[kChargeCooldown]);
                     }

@@ -992,6 +992,40 @@ void test_enemy_charger() {
     CHECK(w.health < 9);
 }
 
+// A charger that follows the player and waits at the edge of its floor.
+void test_enemy_stalwart() {
+    ws::Level level = make_level({"....................", "....................", "....................",
+                                  ".....###############"}, 40, 47);
+    ws::EnemyKind k;
+    k.kind = 5;
+    k.style = ws::EnemyStyle::kCharger;
+    k.flags = ws::kHoldsAtEdges;
+    k.speed = 1 << 16;
+    k.half = 6;
+    k.height = 16;
+    k.box_x = -6;
+    k.box_y = -16;
+    k.box_w = 12;
+    k.box_h = 16;
+    k.param[ws::kChargeFollow] = 32;
+    level.enemy_kinds.push_back(k);
+    ws::Spawn s;
+    s.kind = 5;
+    s.x = 200;
+    s.y = 47;
+    level.spawns.push_back(s);
+    ws::World w;
+    ws::level_world_init(w, level);
+    w.x = ws::Fixed::from_int(300);
+    run(w, level, 0, 5);
+    CHECK(w.enemies[0].right);  // turned to the player
+    w.x = ws::Fixed::from_int(16);
+    run(w, level, 0, 200);
+    CHECK(!w.enemies[0].right && !w.enemies[0].falling);
+    CHECK(w.enemies[0].x.to_int() >= 80 && w.enemies[0].x.to_int() < 90);  // waiting at the ledge
+    CHECK(w.enemies[0].y.to_int() == 47);
+}
+
 void test_enemy_pouncer() {
     ws::Level level = make_level({"....................", "....................", "....................",
                                   "####################"}, 40, 47);
@@ -1563,6 +1597,7 @@ int main() {
     test_enemy_turret();
     test_enemy_bouncer();
     test_enemy_charger();
+    test_enemy_stalwart();
     test_enemy_pouncer();
     test_enemy_spike_ball();
     test_enemy_path_flyer();

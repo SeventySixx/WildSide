@@ -581,6 +581,15 @@ The debris thrown by the projectile and on death (harmless in the original) is n
 - while rushing it cannot be hurt (a stomp only bounces the player); a hit staggers it 20 frames and resets the pause.
 Not reproduced: knocked away by a helmeted player's side hit.
 
+**Enemy type 16** (code `0x3C9F8`, hurt `0x3CC18`, same walker as type 4: `0x3E392` rightwards, `0x3E546` leftwards),
+VERIFIED (disassembly; not compared against the running original):
+- 0.5 / 1.5 / 2.5 px/frame and rush speed 3 / 3 / 4 (spawn word 0, 1, 2+); hit points = word + 3; body 18 x 16;
+- the charger's proximity rule (96 / 112 px, 120 frames between rushes), but every stomp or attack counts, also during a
+  rush;
+- while not rushing it turns to a player more than 32 px away; its class byte `0x10` makes the walker stop at a ledge
+  instead of turning or falling.
+Not reproduced: knocked away by a player with flag `0xFFFFFA6E` set.
+
 **Enemy type 23** (code `0x32782`) and the player flag `0xFFFFFA28`, read from disassembly:
 - patrols a floor at 0.19 / 0.28 / 0.375 px/frame (spawn word 0, 1, 2), turning at ledges and walls; one stomp kills it;
   touching it from the side while it patrols hurts the player;

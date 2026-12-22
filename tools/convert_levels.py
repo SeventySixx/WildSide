@@ -112,8 +112,9 @@ def animation(rom, at):
 # Enemy types with behaviour in the engine: the dragon (13) and the two-piece walkers (10 bites, 11 spits).
 # Values are read from their code (docs/public/RESEARCH.md).
 DRAGON, BITER, SPITTER, HOPPER, FLYER, THROWER, NEST, TURRET, BALL, CHARGER, POUNCER, SPIKE = 13, 10, 11, 28, 14, 3, 22, 5, 6, 4, 23, 25
+STALWART = 16  # a charger that follows the player and never leaves its floor
 BAT, AIRSHIP, DRIFTER, STALKER, GEM = 12, 15, 24, 0, 1
-ENEMIES = (STALKER, GEM, BITER, SPITTER, DRAGON, HOPPER, FLYER, THROWER, NEST, TURRET, BALL, CHARGER, POUNCER, SPIKE, BAT,
+ENEMIES = (STALWART, STALKER, GEM, BITER, SPITTER, DRAGON, HOPPER, FLYER, THROWER, NEST, TURRET, BALL, CHARGER, POUNCER, SPIKE, BAT,
            AIRSHIP, DRIFTER)
 PARAMS = 32  # style specific values per ENMY entry
 PATH_WORDS = 192  # and style specific tables
@@ -153,6 +154,10 @@ def animations(rom, kind):
     if kind == CHARGER:  # walk, walk (pace 1, 2), die, rush, effect, head, rush (pace 2), hurt
         walk, quick, rush, quick_rush, die, hurt = (animation(rom, at) for at in
                                                     (0x3C632, 0x3C64C, 0x3C666, 0x3C680, 0x3C69A, 0x3C6D0))
+        return [walk, quick, die, rush, walk, walk, quick_rush, hurt]
+    if kind == STALWART:  # as the charger
+        walk, quick, rush, quick_rush, die, hurt = (animation(rom, at) for at in
+                                                    (0x3C97C, 0x3C996, 0x3C9B0, 0x3C9CA, 0x3C9EA, 0x3C9E4))
         return [walk, quick, die, rush, walk, walk, quick_rush, hurt]
     if kind == BALL:
         roll, die = animation(rom, 0x36174), animation(rom, 0x36182)
@@ -215,6 +220,8 @@ def enemy_hits_and_pace(kind, word):
         return 1, min(word, 2)
     if kind == CHARGER:
         return min(word + 1, 64), min(word, 2)
+    if kind == STALWART:  # hits 3, 4, 5 and up; faster with them
+        return min(word + 3, 64), min(word, 2)
     if kind == BALL:
         return 1, 0
     if kind == TURRET:
@@ -329,7 +336,19 @@ def charger_kind(rom, variant):
     entry += struct.pack("<BBiiih", 0, 7, speeds[2], u32(rom, 0x3C24C), u32(rom, 0x3C252), 0)
     entry += struct.pack("<HHHihhhhhh", 0, 0, 0, 0, 0, 0, 0, 0, 0, 0)
     # rushes at 3, 3 and 4 px/frame; starts within 96 px, ends beyond 112; 120 frames between rushes
-    return entry + params(rush << 16, rush << 16, (rush + 1) << 16, 0x60, 0x70, 0x78)
+    return entry + params(rush << 16, rush << 16, (rush + 1) << 16, 0x60, 0x70, 0x78, 1)
+
+
+def stalwart_kind(rom, variant):
+    """Type 16 (code 0x3C9F8, walker 0x3E392 as the charger): speed 0.5, 1.5, 2.5 px/frame, rush 3, 3, 4; turns to a
+    player further than 32 px, waits at ledges and walls, and every hit counts, also during a rush."""
+    sets = animations(rom, STALWART)
+    entry = struct.pack("<BBiiHHhhhhHHHH", STALWART, variant, 0x8000, 0x18000, 9, 16, *frame_box(rom, 0x978), 0, 0,
+                        len(sets[7]), len(sets[2]))
+    entry += struct.pack("<HHHhhhhh", 0, 0, 0, 0, 0, 0, 0, 0)
+    entry += struct.pack("<BBiiih", 8, 7, 0x28000, u32(rom, 0x3C24C), u32(rom, 0x3C252), 0)
+    entry += struct.pack("<HHHihhhhhh", 0, 0, 0, 0, 0, 0, 0, 0, 0, 0)
+    return entry + params(3 << 16, 3 << 16, 4 << 16, 0x60, 0x70, 0x78, 0, 0x20)
 
 
 def pouncer_kind(rom, variant):
@@ -459,6 +478,8 @@ def enemy_kind(rom, kind, variant):
         return charger_kind(rom, variant)
     if kind == POUNCER:
         return pouncer_kind(rom, variant)
+    if kind == STALWART:
+        return stalwart_kind(rom, variant)
     if kind == SPIKE:
         return spike_kind(rom, variant)
     if kind == STALKER:
