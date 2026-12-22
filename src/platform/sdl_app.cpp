@@ -3,6 +3,7 @@
 #include <SDL3/SDL.h>
 
 #include <algorithm>
+#include <array>
 #include <cstdio>
 #include <string>
 #include <utility>
@@ -132,16 +133,25 @@ int run_app(const AppOptions& opts) {
         SDL_Quit();
         return 1;
     }
-    SpriteSet sprite_set;
+    // Every helmet has its own sprites and power poses (index 0: the helmet-less player). A missing file falls back to
+    // the helmet-less sprites; the set in use follows the helmet the player wears.
+    std::array<SpriteSet, 10> player_sets;
+    std::array<bool, 10> have_player{};
     const SpriteSet* sprites = nullptr;
+    int shown_helmet = -1;
+    const auto choose_sprites = [&](int helmet) {
+        shown_helmet = helmet;
+        sprites = have_player[static_cast<size_t>(helmet)] ? &player_sets[static_cast<size_t>(helmet)]
+                  : have_player[0]                         ? &player_sets[0]
+                                                           : nullptr;
+    };
     if (playing_level) {
-        // A helmet has its own sprites and power poses; without its file the helmet-less player is drawn.
-        char name[32];
-        std::snprintf(name, sizeof name, "player_%d.wss", opts.helmet);
-        if (opts.helmet > 0 && read_sprites(opts.level_path, name, sprite_set, kActions + kPowerActions)) {
-            sprites = &sprite_set;
-        } else if (read_sprites(opts.level_path, "player.wss", sprite_set, kActions)) {
-            sprites = &sprite_set;
+        have_player[0] = read_sprites(opts.level_path, "player.wss", player_sets[0], kActions);
+        for (int h = 1; h < 10; ++h) {
+            char name[32];
+            std::snprintf(name, sizeof name, "player_%d.wss", h);
+            have_player[static_cast<size_t>(h)] =
+                read_sprites(opts.level_path, name, player_sets[static_cast<size_t>(h)], kActions + kPowerActions);
         }
     }
     std::vector<SpriteSet> enemy_sets;
@@ -154,6 +164,8 @@ int run_app(const AppOptions& opts) {
     world.diamonds = std::clamp(opts.diamonds, 0, 99);
     if (playing_level) {
         level_world_init(world, level);
+        choose_sprites(world.helmet);
+        palette = level_palette(level, sprites, enemy_art);
     } else {
         world_init(world);
     }
@@ -251,6 +263,10 @@ int run_app(const AppOptions& opts) {
         }
 
         if (playing_level) {
+            if (world.helmet != shown_helmet) {  // a new helmet brings its own sprites and colours
+                choose_sprites(world.helmet);
+                palette = level_palette(level, sprites, enemy_art);
+            }
             render_level(fb, level, world, sprites, enemy_art);
         } else {
             render_scene(fb, assets, world);
