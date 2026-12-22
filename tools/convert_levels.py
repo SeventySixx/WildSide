@@ -119,8 +119,9 @@ DRILLER = 26  # a small walker with a drill on each side
 SHY = 9  # walks up behind the player's back
 SPLITTER = 20  # a pair that comes apart at the first blow
 HURLER = 18  # a big walker that throws a homing orb
+ARCHER = 7  # a fixed archer with turning arrows
 BAT, AIRSHIP, DRIFTER, STALKER, GEM = 12, 15, 24, 0, 1
-ENEMIES = (HURLER, SPLITTER, SHY, DRILLER, PURSUER, LEAPER, STALWART, STALKER, GEM, BITER, SPITTER, DRAGON, HOPPER, FLYER, THROWER, NEST, TURRET, BALL, CHARGER, POUNCER, SPIKE, BAT,
+ENEMIES = (ARCHER, HURLER, SPLITTER, SHY, DRILLER, PURSUER, LEAPER, STALWART, STALKER, GEM, BITER, SPITTER, DRAGON, HOPPER, FLYER, THROWER, NEST, TURRET, BALL, CHARGER, POUNCER, SPIKE, BAT,
            AIRSHIP, DRIFTER)
 PARAMS = 32  # style specific values per ENMY entry
 PATH_WORDS = 192  # and style specific tables
@@ -184,6 +185,10 @@ def animations(rom, kind):
         walk, quick, throw, orb, hurt, die = (animation(rom, at) for at in
                                               (0x3DEDA, 0x3DEF4, 0x3DF0E, 0x3DF34, 0x3DF42, 0x3DF48))
         return [walk, quick, die, throw, orb, walk, walk, hurt]
+    if kind == ARCHER:  # walk = aiming level, walk fast = aiming up, die, -, arrows by heading
+        level, up = [0xC90, 0xC94, 0xC98, 0xC9C], [0xC80, 0xC84, 0xC88, 0xC8C]
+        die = animation(rom, 0x33FC2)
+        return [level, up, die, level, [0xCB8 + 4 * i for i in range(13)], level, up, die]
     if kind == BALL:
         roll, die = animation(rom, 0x36174), animation(rom, 0x36182)
         return [roll, roll, die, roll, roll, roll, roll, roll]
@@ -245,6 +250,8 @@ def enemy_hits_and_pace(kind, word):
         return 1, min(word, 2)
     if kind == CHARGER:
         return min(word + 1, 64), min(word, 2)
+    if kind == ARCHER:  # one blow; the spawn word sets how fast its arrows turn
+        return 1, min(word, 2)
     if kind == HURLER:  # hits 6, 7, 8 and up; word 2 walks faster
         return min(word + 6, 64), 1 if word >= 2 else 0
     if kind == SPLITTER:  # the hit points are those of each walker; the pair takes one blow
@@ -466,6 +473,32 @@ def hurler_kind(rom, variant):
                           16, 16, *frame_box(rom, 0xA6C))
 
 
+def archer_kind(rom, variant):
+    """Type 7 (code 0x33FDA): fixed, one blow kills. Two scripts (level 0x340DC, upwards 0x34102) of heading of the
+    arrow facing left and right, then (frames, frame, x, y) three times and the shot. A arrow flies at 2 px/frame on
+    28 headings (0x3437A) and turns one towards the player every 30, 20 or 10 frames (0x33FD4)."""
+    sets = animations(rom, ARCHER)
+    tables = []
+    for at in (0x340DC, 0x34102):
+        w = [s16(rom, at + 2 * i) for i in range(18)]
+        tables.append((w[0:2], [w[2], w[6], w[10]], [w[4], w[5], w[8], w[9], w[12], w[13]]))
+    turns = [u16(rom, 0x33FD4 + 2 * i) for i in range(3)]
+    entry = struct.pack("<BBiiHHhhhhHHHH", ARCHER, variant, 0, 0, 9, 27, *frame_box(rom, 0xC90), 0, 0, 1,
+                        len(sets[2]))
+    entry += struct.pack("<HHHhhhhh", 0, 0, 0, 0, 0, 0, 0, 0)
+    entry += struct.pack("<BBiiih", 0, 16, 0, u32(rom, 0x3C24C), u32(rom, 0x3C252), 0)
+    entry += struct.pack("<HHHihhhhhh", 0, 0, 0, 0, 0, 0, 0, 0, 0, 0)
+    path = []
+    for i in range(28):
+        vx, vy = struct.unpack_from(">bb", rom, 0x3437C + 4 * i)
+        path += [vx << 12, vy << 12]
+    path += list(rom[0x34404:0x34404 + 64])
+    path += [rom[0x3437B + 4 * i] | (0x100 if rom[0x3437A + 4 * i] else 0) for i in range(28)]
+    # the box of an arrow is fixed here; its frames have their own in the original
+    entry += params(*tables[0][1], 20, *tables[0][2], *tables[1][2], *tables[0][0], *tables[1][0], *turns, -4, -3, 8, 6)
+    return entry + struct.pack(f"<{PATH_WORDS}i", *path, *[0] * (PATH_WORDS - len(path)))
+
+
 def pouncer_kind(rom, variant):
     sets = animations(rom, POUNCER)
     rows = [(u16(rom, 0x3276A + 8 * i), u16(rom, 0x3276C + 8 * i), -s32(rom, 0x3276E + 8 * i)) for i in range(3)]
@@ -607,6 +640,8 @@ def enemy_kind(rom, kind, variant):
         return splitter_kind(rom, variant)
     if kind == HURLER:
         return hurler_kind(rom, variant)
+    if kind == ARCHER:
+        return archer_kind(rom, variant)
     if kind == SPIKE:
         return spike_kind(rom, variant)
     if kind == STALKER:

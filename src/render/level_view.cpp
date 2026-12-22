@@ -211,6 +211,22 @@ void draw_enemies(Framebuffer& fb, const Level& level, const World& world, const
                         kEnemyBase + 16 * e.kind);
             continue;
         }
+        if (k.style == EnemyStyle::kArcher && e.state == Enemy::State::kWalking) {
+            const int palette = kEnemyBase + 16 * e.kind;
+            const auto& body = set->actions[static_cast<size_t>(e.side != 0 ? EnemyAction::kWalkFast : EnemyAction::kWalk)];
+            int pose = 0, until = k.param[kArcherPose];
+            while (pose < 3 && e.timer > until) until += ++pose < 3 ? k.param[kArcherPose + pose] : 0;
+            draw_sprite(fb, set->frames[body[static_cast<size_t>(pose) % body.size()]], x, y, e.right, palette);
+            if (pose < 3) {  // the loaded arrow
+                const size_t at = static_cast<size_t>(kArcherOffsets + 6 * e.side + 2 * pose);
+                const int heading = k.param[static_cast<size_t>(kArcherDirs + 2 * e.side + (e.right ? 1 : 0))];
+                const int32_t look = k.path[static_cast<size_t>(kArcherFrames + heading)];
+                const auto& arrows = set->actions[static_cast<size_t>(EnemyAction::kEffect)];
+                draw_sprite(fb, set->frames[arrows[static_cast<size_t>(look & 0xFF) % arrows.size()]],
+                            x + (e.right ? -k.param[at] : k.param[at]), y + k.param[at + 1], look > 0xFF, palette);
+            }
+            continue;
+        }
         if (k.style != EnemyStyle::kWalker) {
             const auto& list = set->actions[e.pose % set->actions.size()];
             const bool once = e.pose == static_cast<uint8_t>(EnemyAction::kDie) ||
@@ -270,7 +286,8 @@ void draw_shots(Framebuffer& fb, const World& world, const EnemyArt& art, int ca
             continue;
         }
         const auto& list = set->actions[s.look % set->actions.size()];
-        draw_sprite(fb, set->frames[list[s.age % list.size()]], x, y, s.mirrored, kEnemyBase + 16 * s.kind);
+        const size_t step = s.guide == Shot::kArrow ? s.frame : s.age;
+        draw_sprite(fb, set->frames[list[step % list.size()]], x, y, s.mirrored, kEnemyBase + 16 * s.kind);
     }
 }
 

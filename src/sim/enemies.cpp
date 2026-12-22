@@ -507,7 +507,7 @@ void hit(Enemy& e, const EnemyKind& k) {
             e.pose = static_cast<uint8_t>(EnemyAction::kHurt);
             e.pose_age = 0;
         }
-    } else if (k.style == EnemyStyle::kBouncer) {
+    } else if (k.style == EnemyStyle::kBouncer || k.style == EnemyStyle::kArcher) {
         die(e, k);
     } else if (k.style == EnemyStyle::kTurret) {
         if (--e.hits == 0) {
@@ -693,7 +693,7 @@ void hurl(World& w, Enemy& e, const Level& level, const EnemyKind& k) {
                   k.param[kHurlVx], 0, k.param[kHurlBoxX], k.param[kHurlBoxY], k.param[kHurlBoxW],
                   k.param[kHurlBoxH]);
             if (!w.shots.empty()) {
-                w.shots.back().homing = true;
+                w.shots.back().guide = Shot::kOrb;
                 w.shots.back().owner = index;
             }
         }
@@ -709,7 +709,7 @@ void hurl(World& w, Enemy& e, const Level& level, const EnemyKind& k) {
     if (--e.turn_timer == 0) {  // no timed turns: the counter is free
         e.turn_timer = static_cast<uint16_t>(k.param[kHurlEvery]);
         const bool flying = std::any_of(w.shots.begin(), w.shots.end(),
-                                        [&](const Shot& s) { return s.homing && s.owner == index && s.box_w != 0; });
+                                        [&](const Shot& s) { return s.guide == Shot::kOrb && s.owner == index && s.box_w != 0; });
         if (!flying && !e.falling) {
             e.right = dx > 0;
             e.stage = 1;
@@ -722,6 +722,19 @@ void hurl(World& w, Enemy& e, const Level& level, const EnemyKind& k) {
     walk(e, level, k);
     if (e.right != was_right) e.side = 1;  // a wall
     set_pose(e, e.pace != 0 ? EnemyAction::kWalkFast : EnemyAction::kWalk);
+}
+
+// A guided shot meeting the player: a stomp takes it down, anything else hurts.
+void meet_guided(World& w, const Level& level, Shot& s, bool spent) {
+    const int left = s.x.to_int() + s.box_x, top = s.y.to_int() + s.box_y;
+    if (w.dead || !overlaps(w, level, left, top, s.box_w, s.box_h)) return;
+    if (w.vy > Fixed{} && w.y.to_int() <= s.y.to_int()) {  // stomped
+        w.vy = Fixed::from_raw(-level.stomp_speed);
+        s.box_w = 0;
+    } else {
+        hurt_player(w, level);
+        if (spent) s.box_w = 0;
+    }
 }
 
 // The orb of a hurler: it steers for the player, bounces off the terrain and can be stomped. It goes when its owner
@@ -763,14 +776,81 @@ void home_in(World& w, const Level& level, Shot& s) {
         s.box_w = 0;
         return;
     }
-    const int left = s.x.to_int() + s.box_x, top = s.y.to_int() + s.box_y;
-    if (w.dead || !overlaps(w, level, left, top, s.box_w, s.box_h)) return;
-    if (w.vy > Fixed{} && w.y.to_int() <= s.y.to_int()) {  // stomped
-        w.vy = Fixed::from_raw(-level.stomp_speed);
+    meet_guided(w, level, s, false);
+}
+
+// The heading (0 = right, counted anticlockwise) from an arrow towards a point dx, dy away.
+int heading_to(const EnemyKind& k, int dx, int dy) {
+    const int ax = dx < 0 ? -dx : dx, ay = dy < 0 ? -dy : dy;
+    const int ratio = ax == 0 ? 63 : 8 * ay / ax;
+    if (ratio >= 63) return dy < 0 ? 6 : 21;
+    const int steps = k.path[static_cast<size_t>(kArcherAngles + ratio)];
+    if (dx > 0) return dy < 0 ? steps : 27 - steps;
+    return dy < 0 ? 13 - steps : 14 + steps;
+}
+
+void set_heading(Shot& s, const EnemyKind& k, int heading) {
+    s.heading = static_cast<uint8_t>(heading);
+    s.vx = Fixed::from_raw(k.path[static_cast<size_t>(2 * heading)]);
+    s.vy = Fixed::from_raw(k.path[static_cast<size_t>(2 * heading + 1)]);
+    const int32_t look = k.path[static_cast<size_t>(kArcherFrames + heading)];
+    s.frame = static_cast<uint16_t>(look & 0xFF);
+    s.mirrored = look > 0xFF;
+}
+
+void steer_arrow(World& w, const Level& level, Shot& s) {
+    const EnemyKind& k = level.enemy_kinds[s.kind];
+    ++s.age;
+    s.x += s.vx;
+    s.y += s.vy;
+    const int x = s.x.to_int(), y = s.y.to_int();
+    const int seen_x = x - w.camera_x.to_int(), seen_y = y - w.camera_y.to_int();
+    if (ground_at(level, x, y) || seen_x < -64 || seen_x > 384 || seen_y < -64 || seen_y > 288) {
         s.box_w = 0;
-    } else {
-        hurt_player(w, level);
+        return;
     }
+    if (--s.coast == 0) {
+        s.coast = static_cast<uint8_t>(k.param[static_cast<size_t>(kArcherTurn) + s.owner]);
+        const int target = heading_to(k, w.x.to_int() - x, w.y.to_int() - 16 - y);
+        const int turn = target - s.heading;  // one step the shorter way round
+        if (turn != 0) {
+            const bool down = turn > 0 ? turn >= 14 : turn >= -14;
+            set_heading(s, k, (s.heading + (down ? kHeadings - 1 : 1)) % kHeadings);
+        }
+    }
+    meet_guided(w, level, s, true);
+}
+
+// An archer: it takes aim, shows the arrow it nocks through three poses, fires and rests.
+void shoot_arrows(World& w, Enemy& e, const EnemyKind& k) {
+    if (e.attack_timer != 0) {  // the first wait
+        --e.attack_timer;
+        return;
+    }
+    const int load = k.param[kArcherPose] + k.param[kArcherPose + 1] + k.param[kArcherPose + 2];
+    if (e.timer == 0) {  // takes aim for the whole round
+        e.side = w.y.to_int() - 16 < e.y.to_int() - 30 ? 1 : 0;
+        e.right = w.x > e.x;
+        set_pose(e, e.side != 0 ? EnemyAction::kWalkFast : EnemyAction::kWalk);
+    }
+    if (e.timer == load && w.shots.size() < kMaxShots) {
+        const size_t at = static_cast<size_t>(kArcherOffsets + 6 * e.side);
+        Shot s;
+        s.kind = e.kind;
+        s.look = static_cast<uint8_t>(EnemyAction::kEffect);
+        s.guide = Shot::kArrow;
+        s.owner = e.pace;  // of an arrow: the pace that sets how fast it turns
+        s.coast = static_cast<uint8_t>(k.param[static_cast<size_t>(kArcherTurn) + e.pace]);
+        s.box_x = static_cast<int16_t>(k.param[kArcherBoxX]);
+        s.box_y = static_cast<int16_t>(k.param[kArcherBoxY]);
+        s.box_w = static_cast<int16_t>(k.param[kArcherBoxW]);
+        s.box_h = static_cast<int16_t>(k.param[kArcherBoxH]);
+        s.x = e.x + Fixed::from_int(e.right ? -k.param[at] : k.param[at]);
+        s.y = e.y + Fixed::from_int(k.param[at + 1]);
+        set_heading(s, k, k.param[static_cast<size_t>(kArcherDirs + 2 * e.side + (e.right ? 1 : 0))]);
+        w.shots.push_back(s);
+    }
+    e.timer = static_cast<uint16_t>(e.timer + 1 >= load + k.param[kArcherRest] ? 0 : e.timer + 1);
 }
 
 // Projectiles fly straight until they meet a wall or the player, or are well out of view.
@@ -783,8 +863,12 @@ void fly_shots(World& w, const Level& level) {
             if (s.age >= s.life) s.box_w = 0;
             continue;
         }
-        if (s.homing) {
+        if (s.guide == Shot::kOrb) {
             home_in(w, level, s);
+            continue;
+        }
+        if (s.guide == Shot::kArrow) {
+            steer_arrow(w, level, s);
             continue;
         }
         s.x += s.vx;
@@ -1531,6 +1615,8 @@ void enemies_init(World& w, const Level& level) {
                 e.timer = static_cast<uint16_t>((w.enemies.size() * 23 & 0x3F) + 1);
             }
             e.attack_timer = k.attack_first;
+            if (k.style == EnemyStyle::kArcher)  // they do not all start together
+                e.attack_timer = static_cast<uint16_t>((w.enemies.size() * 37 + 13) & 0xFF);
             if (k.style == EnemyStyle::kBouncer) e.vx = Fixed::from_raw(k.speed);
             if (k.style == EnemyStyle::kSpikeBall) e.vx = Fixed::from_raw(-k.speed);
             if (k.style == EnemyStyle::kTurret) {
@@ -1573,6 +1659,10 @@ void enemies_step(World& w, const Level& level, Fixed prev_x, Fixed prev_y) {
                 }
                 if (k.style == EnemyStyle::kPouncer) {
                     pounce(w, e, level, k);
+                    break;
+                }
+                if (k.style == EnemyStyle::kArcher) {
+                    shoot_arrows(w, e, k);
                     break;
                 }
                 if (k.style == EnemyStyle::kHurler) {
@@ -1710,9 +1800,9 @@ void enemies_step(World& w, const Level& level, Fixed prev_x, Fixed prev_y) {
 }
 
 bool enemies_strike(World& w, const Level& level, int left, int top, int width, int height) {
-    for (Shot& s : w.shots) {  // an orb can be struck down
+    for (Shot& s : w.shots) {  // an orb or an arrow can be struck down
         const int sx = s.x.to_int() + s.box_x, sy = s.y.to_int() + s.box_y;
-        if (!s.homing || s.box_w == 0 || sx >= left + width || sx + s.box_w <= left || sy >= top + height ||
+        if (s.guide == 0 || s.box_w == 0 || sx >= left + width || sx + s.box_w <= left || sy >= top + height ||
             sy + s.box_h <= top)
             continue;
         s.box_w = 0;  // removed with the next flight of the shots

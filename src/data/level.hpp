@@ -80,6 +80,7 @@ enum class EnemyStyle : uint8_t {
     kShy = 13,        // walks after the player, curls up when looked at from close by, and shrugs off stomps
     kSplitter = 14,   // stands still; one blow and two walkers jump out of it
     kHurler = 15,     // walks after the player and throws an orb that homes in on him
+    kArcher = 16,   // a fixed archer whose arrows turn towards the player
 };
 inline constexpr int kEnemyParams = 32;
 inline constexpr int kPathWords = 192;  // EnemyKind::path
@@ -227,6 +228,24 @@ enum HurlerParam {
     kHurlBoxW,
     kHurlBoxH,
 };
+
+// Meaning of EnemyKind::param for an archer. It aims level (table 0) or upwards (table 1).
+enum ArcherParam {
+    kArcherPose,       // three values: frames of each of the three poses before the shot
+    kArcherRest = 3,   // frames after it
+    kArcherOffsets,    // two tables of three (x, y): where the loaded arrow sits in each pose, facing left
+    kArcherDirs = 16,  // two tables of two: heading of the arrow, facing left and right
+    kArcherTurn = 20,  // three values by pace: frames between turns of an arrow
+    kArcherBoxX = 23,  // box of an arrow
+    kArcherBoxY,
+    kArcherBoxW,
+    kArcherBoxH,
+};
+// Its EnemyKind::path: the 28 headings of an arrow (vx, vy, 16.16), the angle table (steps from level for
+// 8 * |dy| / |dx| = 0..63) and per heading the arrow's frame index, plus 256 when mirrored.
+inline constexpr int kHeadings = 28;
+inline constexpr int kArcherAngles = 2 * kHeadings;
+inline constexpr int kArcherFrames = kArcherAngles + 64;
 
 // Meaning of EnemyKind::param for a pouncer. Values are indexed by pace (0..2), speeds are those of the kind.
 enum PouncerParam {

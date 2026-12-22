@@ -643,6 +643,18 @@ disassembly:
   it leaves the view.
 The port mirrors the orb per axis on any solid block (the original also swaps the velocity on slopes).
 
+**Enemy type 7** (code `0x33FDA`, arrow `0x34266`), a skeleton archer, read from disassembly:
+- fixed in place; one stomp or attack kills it (the player bounces either way);
+- after a random first wait it takes aim at the start of each round: level (script `0x340DC`) or upwards (`0x34102`)
+  when the player's middle is above its own, mirrored towards him; three poses of 100, 6 and 12 frames with the nocked
+  arrow, then the shot and 20 frames; the arrow leaves at one of two headings per script (level: left or right;
+  upwards: about 50 degrees);
+- an arrow flies at 2 px/frame on 28 headings (table `0x3437A`; angle table at `0x34404`) and turns one heading towards
+  the player every 30, 20 or 10 frames (spawn word 0, 1, 2); terrain, a stomp or an attack destroys it, so does hitting
+  the player.
+Port choices: the random first wait is spread by spawn order; one box of 8 x 6 for every arrow (the original uses the
+frame's own box).
+
 **Enemy type 23** (code `0x32782`) and the player flag `0xFFFFFA28`, read from disassembly:
 - patrols a floor at 0.19 / 0.28 / 0.375 px/frame (spawn word 0, 1, 2), turning at ledges and walls; one stomp kills it;
   touching it from the side while it patrols hurts the player;

@@ -50,8 +50,12 @@ struct Shot {
     int16_t box_x = 0, box_y = 0, box_w = 0, box_h = 0;  // already turned the right way
     uint16_t age = 0;
     uint16_t life = 0;  // embers: frames left to live, they stay and keep hurting
-    bool homing = false;  // an orb that steers for the player and bounces; it lasts while its owner does
-    uint8_t coast = 0;    // frames it flies without steering
+    static constexpr uint8_t kOrb = 1;      // steers for the player and bounces; lasts while its owner does
+    static constexpr uint8_t kArrow = 2;  // turns towards the player one heading at a time; dies on contact
+    uint8_t guide = 0;    // 0: flies straight; both guided kinds can be stomped and struck down
+    uint8_t coast = 0;    // orb: frames without steering; arrow: frames to its next turn
+    uint8_t heading = 0;  // arrow
+    uint16_t frame = 0;   // arrow: index into its frames
     uint16_t owner = 0;   // index into World::enemies
     Fixed x{}, y{}, vx{}, vy{};
 };

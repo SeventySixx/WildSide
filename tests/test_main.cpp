@@ -1286,12 +1286,59 @@ void test_enemy_hurler() {
     ws::level_world_init(w, level);
     w.x = ws::Fixed::from_int(100);
     run(w, level, 0, 10);
-    CHECK(w.shots.size() == 1 && w.shots[0].homing);
+    CHECK(w.shots.size() == 1 && w.shots[0].guide == ws::Shot::kOrb);
     CHECK(ws::enemies_strike(w, level, w.shots[0].x.to_int() - 2, w.shots[0].y.to_int() - 2, 4, 4));
     run(w, level, 0, 1);
     CHECK(w.shots.empty());
     run(w, level, 0, 150);
     CHECK(w.health < 9);
+}
+
+// A fixed archer whose arrow turns towards the player.
+void test_enemy_archer() {
+    ws::Level level = make_level({"....................", "....................", "....................",
+                                  "....................", "....................", "####################"}, 40, 79);
+    ws::EnemyKind k;
+    k.kind = 5;
+    k.style = ws::EnemyStyle::kArcher;
+    k.turn_first = 0;
+    k.half = 6;
+    k.height = 16;
+    k.box_x = -6;
+    k.box_y = -16;
+    k.box_w = 12;
+    k.box_h = 16;
+    for (int i = 0; i < 3; ++i) k.param[static_cast<size_t>(ws::kArcherPose + i)] = 2;
+    k.param[ws::kArcherRest] = 100;
+    k.param[ws::kArcherOffsets + 1] = -40;  // level table: starts 40 up
+    k.param[ws::kArcherDirs] = 13;          // leftwards, rightwards
+    k.param[ws::kArcherTurn] = 4;
+    k.param[ws::kArcherBoxX] = -4;
+    k.param[ws::kArcherBoxY] = -3;
+    k.param[ws::kArcherBoxW] = 8;
+    k.param[ws::kArcherBoxH] = 6;
+    for (int i = 0; i < ws::kHeadings; ++i) {  // only left (13, 14) and straight down (21) matter here
+        const bool left = i >= 7 && i <= 20;
+        k.path[static_cast<size_t>(2 * i)] = left ? -(1 << 16) : (1 << 16);
+        k.path[static_cast<size_t>(2 * i + 1)] = i >= 14 ? 1 << 16 : 0;
+    }
+    level.enemy_kinds.push_back(k);
+    ws::Spawn s;
+    s.kind = 5;
+    s.x = 200;
+    s.y = 79;
+    level.spawns.push_back(s);
+    level.health = 9;
+    ws::World w;
+    ws::level_world_init(w, level);
+    w.x = ws::Fixed::from_int(40);
+    run(w, level, 0, 13 + 7);  // the first wait, then the loading
+    CHECK(w.shots.size() == 1 && w.shots[0].guide == ws::Shot::kArrow && w.shots[0].heading == 13);
+    run(w, level, 0, 8);
+    CHECK(w.shots.size() == 1 && w.shots[0].heading > 13);  // turning down towards the player
+    CHECK(ws::enemies_strike(w, level, w.shots[0].x.to_int() - 2, w.shots[0].y.to_int() - 2, 4, 4));
+    run(w, level, 0, 1);
+    CHECK(w.shots.empty() && w.enemies[0].x.to_int() == 200);
 }
 
 void test_enemy_pouncer() {
@@ -1872,6 +1919,7 @@ int main() {
     test_enemy_shy();
     test_enemy_splitter();
     test_enemy_hurler();
+    test_enemy_archer();
     test_enemy_pouncer();
     test_enemy_spike_ball();
     test_enemy_path_flyer();
