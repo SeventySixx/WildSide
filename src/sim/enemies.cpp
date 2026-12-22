@@ -377,6 +377,42 @@ void set_stage(Enemy& e, ThrowStage stage, uint16_t timer, EnemyAction pose) {
     e.pose_age = 0;
 }
 
+// A blow from a helmet power: a shy walker takes one only while walking with its face to it.
+bool hit_shy(const World& w, Enemy& e, const EnemyKind& k) {
+    if (e.stage == 1 || e.right != (w.x > e.x)) return false;
+    if (--e.hits == 0) {
+        die(e, k);
+    } else {
+        e.state = Enemy::State::kStunned;
+        e.timer = k.hurt_ticks;
+        set_pose(e, EnemyAction::kHurt);
+    }
+    return true;
+}
+
+// Follows the player unless a wall has just turned it (`side`); curled up (stage 1) while looked at from near.
+void sneak(const World& w, Enemy& e, const Level& level, const EnemyKind& k) {
+    const int dx = w.x.to_int() - e.x.to_int();
+    const int distance = dx < 0 ? -dx : dx;
+    if (e.side != 0 && (distance > k.param[kShyFar] ||
+                        (distance <= k.param[kShyNear] && (dx > 0 ? w.vx < Fixed{} : w.vx > Fixed{}))))
+        e.side = 0;
+    if (e.side == 0) {
+        e.right = dx > 0;
+        const bool watched = w.facing_left == (dx > 0);  // to the left when he stands right of it
+        if (distance <= k.param[kShyNear] && watched) {
+            e.stage = 1;
+            set_pose(e, EnemyAction::kAttack);
+            return;
+        }
+    }
+    e.stage = 0;
+    const bool was_right = e.right;
+    walk(e, level, k);
+    if (e.right != was_right) e.side = 1;
+    set_pose(e, EnemyAction::kWalk);
+}
+
 void hit(Enemy& e, const EnemyKind& k) {
     if ((k.flags & kStompImmune) != 0) return;
     if (k.style == EnemyStyle::kSpikeBall) {
@@ -1381,6 +1417,10 @@ void enemies_step(World& w, const Level& level, Fixed prev_x, Fixed prev_y) {
                     pounce(w, e, level, k);
                     break;
                 }
+                if (k.style == EnemyStyle::kShy) {
+                    sneak(w, e, level, k);
+                    break;
+                }
                 if (k.style == EnemyStyle::kPursuer) {
                     pursue(w, e, level, k);
                     break;
@@ -1515,6 +1555,10 @@ bool enemies_strike(World& w, const Level& level, int left, int top, int width, 
         const int bx = e.x.to_int() + k->box_x, by = e.y.to_int() + k->box_y + sag;
         if (bx >= left + width || bx + k->box_w <= left || by >= top + height || by + k->box_h <= top) continue;
         if ((base.flags & kStrikeImmune) != 0) continue;
+        if (base.style == EnemyStyle::kShy) {
+            if (hit_shy(w, e, base)) return true;
+            continue;
+        }
         // Unlike a stomp, a power also beats the kinds that cannot be stomped.
         if ((base.flags & kStompImmune) != 0) {
             die(e, base);

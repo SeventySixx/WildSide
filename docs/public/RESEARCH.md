@@ -616,6 +616,14 @@ Not reproduced: the turn-back on slopes during the leap; the windup on slopes.
   `0x200` kind is opened (`0xDEF6`).
 UNVERIFIED: that touching a drill hurts (the drills have contact boxes and no handler of their own for the player).
 
+**Enemy type 9** (code `0x3AF96`, per-frame `0x3B048`, walker `0x3C026`), a shy walker, read from disassembly:
+- 0.5 px/frame with 2 hit points (spawn word 0), 1.5 with 3 or more; half width 12, height 30;
+- it faces the player, except after a wall has turned it, until the player is beyond 224 px or comes towards it from
+  within 64 px;
+- while the player is within 64 px and faces it, it stands curled up (frame `0x944`);
+- stomps are not handled at all; the attack code `0x1C` counts only when it is not curled up and faces the player.
+Not reproduced: knocked away by a player with flag `0xFFFFFA6E` set.
+
 **Enemy type 23** (code `0x32782`) and the player flag `0xFFFFFA28`, read from disassembly:
 - patrols a floor at 0.19 / 0.28 / 0.375 px/frame (spawn word 0, 1, 2), turning at ledges and walls; one stomp kills it;
   touching it from the side while it patrols hurts the player;

@@ -1161,6 +1161,46 @@ void test_enemy_driller() {
     CHECK(w.health < 9);
 }
 
+// A walker that creeps up behind the player's back and curls up when he looks.
+void test_enemy_shy() {
+    ws::Level level = make_level({"....................", "....................", "....................",
+                                  "####################"}, 40, 47);
+    ws::EnemyKind k;
+    k.kind = 5;
+    k.style = ws::EnemyStyle::kShy;
+    k.flags = ws::kStompImmune;
+    k.turn_first = 0;
+    k.speed = 1 << 16;
+    k.half = 6;
+    k.height = 16;
+    k.box_x = -6;
+    k.box_y = -16;
+    k.box_w = 12;
+    k.box_h = 16;
+    k.hurt_ticks = 5;
+    k.param[ws::kShyNear] = 64;
+    k.param[ws::kShyFar] = 224;
+    level.enemy_kinds.push_back(k);
+    ws::Spawn s;
+    s.kind = 5;
+    s.x = 200;
+    s.y = 47;
+    s.extra_hits = 1;
+    level.spawns.push_back(s);
+    ws::World w;
+    ws::level_world_init(w, level);
+    w.x = ws::Fixed::from_int(150);
+    w.facing_left = false;  // looking at it
+    run(w, level, 0, 10);
+    CHECK(w.enemies[0].stage == 1 && w.enemies[0].x.to_int() == 200);
+    CHECK(!ws::enemies_strike(w, level, 180, 30, 40, 20));  // curled up
+    w.facing_left = true;
+    run(w, level, 0, 10);
+    CHECK(w.enemies[0].stage == 0 && w.enemies[0].x.to_int() == 190);
+    CHECK(ws::enemies_strike(w, level, 170, 30, 40, 20));
+    CHECK(w.enemies[0].hits == 1);
+}
+
 void test_enemy_pouncer() {
     ws::Level level = make_level({"....................", "....................", "....................",
                                   "####################"}, 40, 47);
@@ -1736,6 +1776,7 @@ int main() {
     test_enemy_leaper();
     test_enemy_pursuer();
     test_enemy_driller();
+    test_enemy_shy();
     test_enemy_pouncer();
     test_enemy_spike_ball();
     test_enemy_path_flyer();

@@ -116,8 +116,9 @@ STALWART = 16  # a charger that follows the player and waits at walls
 LEAPER = 8  # a charger that also leaps
 PURSUER = 19  # walks after the player and rears up to strike
 DRILLER = 26  # a small walker with a drill on each side
+SHY = 9  # walks up behind the player's back
 BAT, AIRSHIP, DRIFTER, STALKER, GEM = 12, 15, 24, 0, 1
-ENEMIES = (DRILLER, PURSUER, LEAPER, STALWART, STALKER, GEM, BITER, SPITTER, DRAGON, HOPPER, FLYER, THROWER, NEST, TURRET, BALL, CHARGER, POUNCER, SPIKE, BAT,
+ENEMIES = (SHY, DRILLER, PURSUER, LEAPER, STALWART, STALKER, GEM, BITER, SPITTER, DRAGON, HOPPER, FLYER, THROWER, NEST, TURRET, BALL, CHARGER, POUNCER, SPIKE, BAT,
            AIRSHIP, DRIFTER)
 PARAMS = 32  # style specific values per ENMY entry
 PATH_WORDS = 192  # and style specific tables
@@ -171,6 +172,9 @@ def animations(rom, kind):
     if kind == DRILLER:  # walk, walk, die, drills, drills dying, -, -, hurt
         walk, side, hurt, die, gone = (animation(rom, at) for at in (0x3BCB2, 0x3BCBC, 0x3BCCE, 0x3BCD4, 0x3BCE2))
         return [walk, walk, die, side, gone, walk, walk, hurt]
+    if kind == SHY:  # walk, walk, die, curled, -, -, -, hurt
+        walk, hurt, die = (animation(rom, at) for at in (0x3AF62, 0x3AF7C, 0x3AF82))
+        return [walk, walk, die, [0x944], walk, walk, walk, hurt]
     if kind == BALL:
         roll, die = animation(rom, 0x36174), animation(rom, 0x36182)
         return [roll, roll, die, roll, roll, roll, roll, roll]
@@ -232,6 +236,8 @@ def enemy_hits_and_pace(kind, word):
         return 1, min(word, 2)
     if kind == CHARGER:
         return min(word + 1, 64), min(word, 2)
+    if kind == SHY:  # hits 2 (0.5 px/frame), 3 and up (1.5)
+        return min(word + 2, 64), min(word, 1)
     if kind == DRILLER:  # hits 2, 3, 4 and up; faster with them
         return min(word + 2, 64), min(word, 2)
     if kind == PURSUER:  # hits 3, 4, 5 and up
@@ -408,6 +414,18 @@ def driller_kind(rom, variant):
     return entry + params(24 - x - w, w, y, h, 24, 1)
 
 
+def shy_kind(rom, variant):
+    """Type 9 (code 0x3AF96, walker 0x3C026): 0.5 px/frame (1.5 from spawn word 1). Curls up (frame 0x944) while the
+    player looks at it from within 64 px; stomps do nothing, helmet attacks count only from the front."""
+    sets = animations(rom, SHY)
+    entry = struct.pack("<BBiiHHhhhhHHHH", SHY, variant, 0x8000, 0x18000, 12, 30, *frame_box(rom, 0x92C), 0, 0,
+                        len(sets[7]), len(sets[2]))
+    entry += struct.pack("<HHHhhhhh", 0, 0, 0, 0, 0, 0, 0, 0)
+    entry += struct.pack("<BBiiih", 1 | 4, 13, 0x18000, u32(rom, 0x3C24C), u32(rom, 0x3C252), 0)
+    entry += struct.pack("<HHHihhhhhh", 0, 0, 0, 0, 0, 0, 0, 0, 0, 0)
+    return entry + params(0x40, 0xE0)
+
+
 def pouncer_kind(rom, variant):
     sets = animations(rom, POUNCER)
     rows = [(u16(rom, 0x3276A + 8 * i), u16(rom, 0x3276C + 8 * i), -s32(rom, 0x3276E + 8 * i)) for i in range(3)]
@@ -543,6 +561,8 @@ def enemy_kind(rom, kind, variant):
         return pursuer_kind(rom, variant)
     if kind == DRILLER:
         return driller_kind(rom, variant)
+    if kind == SHY:
+        return shy_kind(rom, variant)
     if kind == SPIKE:
         return spike_kind(rom, variant)
     if kind == STALKER:

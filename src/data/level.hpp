@@ -77,6 +77,7 @@ enum class EnemyStyle : uint8_t {
     kPathFlyer = 10,  // drifts along randomly chosen headings; may chase the player and drop bombs
     kBat = 11,        // follows a script of waiting and flying, and swoops at a player below it
     kPursuer = 12,    // walks after the player and rears up to strike when close
+    kShy = 13,        // walks after the player, curls up when looked at from close by, and shrugs off stomps
 };
 inline constexpr int kEnemyParams = 32;
 inline constexpr int kPathWords = 192;  // EnemyKind::path
@@ -179,6 +180,12 @@ enum PursuerParam {
     kPursueStingY,
     kPursueStingW,
     kPursueStingH,
+};
+
+// Meaning of EnemyKind::param for a shy walker.
+enum ShyParam {
+    kShyNear,  // curls up when the player is this near sideways and looking at it
+    kShyFar,   // after a wall turned it, it looks for the player again only from further than this
 };
 
 // Meaning of EnemyKind::param for a pouncer. Values are indexed by pace (0..2), speeds are those of the kind.
