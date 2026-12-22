@@ -835,3 +835,20 @@ when the same box has already been emptied (a list of collected boxes per level;
   11..13 are frames `0x1130`, `0x1124`, `0x1128` made of tiles `0x4620`, `0x46A0`, `0x4720` that the interrupt code refreshes every
   frame from animation tables (`0x44D0` and the tables at `0x451C..0x45CE`): animated icons, not static tiles. The tiles of the
   level's block art (`0x7B034` at `0x4400`) do not contain them. Their loader is not found yet.
+
+### Harmful blocks and enemy type 1 (2026-12-22)
+- **Class 7 cells hurt. VERIFIED (code `0x914A`, `0x922C`):** both probes report type `0x7000` as hit code `0x28` (the side-contact
+  code of an enemy). The converter writes them to a `HURT` chunk (60 levels, 5299 cells); the engine hurts the player when his box,
+  one pixel larger all round, touches one, with the usual invulnerability. UNVERIFIED: any knock-back, and whether the original
+  tests the same box.
+- **Enemy type 1 (code `0x3ACDA`), VERIFIED (code and data):** a crystal (24x32, hit frame, a burst when it dies). Hits = spawn word + 2;
+  the word is 0 or 1 in every level (46 spawns). Word 0 walks at 1 px/frame, word 1 at 1.5 (`0x10000`, plus `0x8000`); a larger word
+  would make it a bouncing flyer (`0x3AD7C`: 1.5 px/frame sideways, 1.75 down, bounces off walls and floors) which no level uses,
+  so it is not built. Body half-width 10, height 32. It uses the stalker's walker engine (`0x3C026`/`0x3C0D2`) but its class byte
+  is 1 (the stalker's is 0) and it does not set the ledge flag `0x15`: it walks off ledges. Like the stalker only the attack code
+  `0x1C` hurts it (class 1 in the table at `0x1EBE`).
+- **Enemy type 16 (code `0x3C9F8`), partly read:** hits = word + 3 (3..5), class `0x10` (code `0x2C` in the attack table), speeds
+  `0x8000 + 0x8000 * (hits - 2)`-ish, runs on another engine (`0x3E546` facing right, `0x3E392` left, table `0x3CB14`, hurt code
+  `0x3CC18`, animations at `0x3C97C`, `0x3C996`, `0x3C9B0`, `0x3C9CA`); not built. Type 29 (`0x364A0`) is next to it.
+- **Lives. VERIFIED (code `0xB838`):** the death routine decrements `0xFC3E` and, when it reaches zero, leaves for the game over
+  routine (`0xD052`). The engine does the same: three lives mean three deaths, then `game_over`.

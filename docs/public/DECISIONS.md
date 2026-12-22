@@ -26,3 +26,12 @@ Format: ID — decision — why — status.
 ## D12: enemies are C++ state machines (2026-12-21, chosen by the user)
 Each original enemy type is rewritten as readable C++ (`sim/enemies.cpp`), with its numbers in the level file (`ENMY`).
 Rejected: an interpreter for data-described enemy scripts (more uniform, much more work before anything moves).
+
+## D13: pick-ups, counters and game flow (2026-12-22, taken by the assistant under the user's standing delegation)
+- Pick-ups are `World::items` (src/sim/items.cpp), part of the deterministic state and of the hash when present. The helmet, diamonds,
+  lives and score live in `World` and survive level changes; a death costs a life and the helmet (as in the original).
+- The game flow (title, play, game over) is app-level state in `platform/sdl_app.cpp`, not simulation state: the simulation only
+  reports `World::game_over`. Runs with `--frames` skip the title screen so headless checks stay unchanged.
+- Sound: the simulation sets `World::events` (not hashed); the platform layer turns them into synthesised beeps on an SDL audio
+  stream. No sound from the original is used or extracted; an event that finds no audio device is silent.
+- Text is a built-in 3x5 pixel font (`render/text.cpp`); no font files.

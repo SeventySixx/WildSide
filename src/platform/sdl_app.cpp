@@ -54,6 +54,53 @@ uint16_t read_gamepad(SDL_Gamepad* pad) {
     return h;
 }
 
+// Synthesised beeps for the sound events: a short square wave each, queued on an SDL audio stream. No game sound is used.
+// Audio is optional: without a device the game stays silent.
+class Beeper {
+public:
+    Beeper() {
+        if (!SDL_InitSubSystem(SDL_INIT_AUDIO)) return;
+        SDL_AudioSpec spec{};
+        spec.format = SDL_AUDIO_S16;
+        spec.channels = 1;
+        spec.freq = kRate;
+        stream_ = SDL_OpenAudioDeviceStream(SDL_AUDIO_DEVICE_DEFAULT_PLAYBACK, &spec, nullptr, nullptr);
+        if (stream_ != nullptr) SDL_ResumeAudioStreamDevice(stream_);
+    }
+    ~Beeper() {
+        if (stream_ != nullptr) SDL_DestroyAudioStream(stream_);
+    }
+    Beeper(const Beeper&) = delete;
+    Beeper& operator=(const Beeper&) = delete;
+
+    // A tone sliding from `from` to `to` Hz over `ms` milliseconds.
+    void beep(int from, int to, int ms) {
+        if (stream_ == nullptr || SDL_GetAudioStreamQueued(stream_) > kRate / 2) return;  // never pile up
+        const int n = kRate * ms / 1000;
+        std::vector<int16_t> samples(static_cast<size_t>(n));
+        int phase = 0;
+        for (int i = 0; i < n; ++i) {
+            const int hz = from + (to - from) * i / n;
+            phase = (phase + hz) % kRate;
+            const int level = 2500 * (n - i) / n;  // fades out
+            samples[static_cast<size_t>(i)] = static_cast<int16_t>(phase < kRate / 2 ? level : -level);
+        }
+        SDL_PutAudioStreamData(stream_, samples.data(), n * static_cast<int>(sizeof(int16_t)));
+    }
+
+    void play(uint32_t events) {
+        if (events & kEventJump) beep(300, 600, 90);
+        if (events & kEventBlock) beep(200, 120, 80);
+        if (events & kEventItem) beep(700, 1400, 150);
+        if (events & kEventPower) beep(500, 250, 120);
+        if (events & kEventHurt) beep(400, 80, 250);
+    }
+
+private:
+    static constexpr int kRate = 22050;
+    SDL_AudioStream* stream_ = nullptr;
+};
+
 bool write_ppm(const char* path, const Framebuffer& fb, const Palette& pal) {
     std::vector<uint8_t> rgba(static_cast<size_t>(fb.width()) * static_cast<size_t>(fb.height()) * 4);
     fb.to_rgba(pal, rgba.data());
@@ -169,6 +216,13 @@ int run_app(const AppOptions& opts) {
     } else {
         world_init(world);
     }
+    // The title screen waits for start (windowed play only; runs with --frames go straight to the game); a game over
+    // shows its screen for a while and then starts a new game from the first level.
+    enum class Screen { kTitle, kPlay, kGameOver };
+    Beeper beeper;
+    Screen screen = playing_level && opts.max_frames == 0 && !opts.use_test_replay ? Screen::kTitle : Screen::kPlay;
+    unsigned screen_frames = 0;
+    const std::string first_level_path = opts.level_path;
     const Replay replay = make_test_replay(opts.max_frames ? opts.max_frames : 1);
 
     SDL_Window* window = nullptr;
@@ -222,13 +276,33 @@ int run_app(const AppOptions& opts) {
             }
             if (opts.auto_special != 0 && world.frame != 0 && world.frame % opts.auto_special == 0)
                 in.held |= kBtnSpecial;
-            if (playing_level) {
+            if (screen == Screen::kTitle) {
+                if (in.pressed(kBtnStart) || in.pressed(kBtnJump)) screen = Screen::kPlay;
+            } else if (screen == Screen::kGameOver) {
+                if (++screen_frames >= 240) {
+                    // A new game: the first level, the helmet-less player, the counters start over.
+                    level_path = first_level_path;
+                    Level loaded;
+                    if (read_level(level_path, loaded)) level = std::move(loaded);
+                    world = World{};
+                    world.helmet = static_cast<uint8_t>(std::clamp(opts.helmet, 0, 9));
+                    enemy_art = read_enemy_art(level_path, level, enemy_sets);
+                    level_world_init(world, level);
+                    palette = level_palette(level, sprites, enemy_art);
+                    screen = Screen::kTitle;
+                }
+            } else if (playing_level) {
                 level_world_step(world, in, level);
+                if (opts.max_frames == 0) beeper.play(world.events);
                 // Restarting or changing level resets the world; the session's frame count goes on.
                 const uint32_t elapsed = world.frame;
                 if (world.dead) {
                     // A life and the helmet are lost; the level starts over.
                     level_player_died(world);
+                    if (world.game_over) {
+                        screen = Screen::kGameOver;
+                        screen_frames = 0;
+                    }
                     Level loaded;
                     if (read_level(level_path, loaded)) {
                         loaded.start_x = level.start_x;
@@ -268,6 +342,8 @@ int run_app(const AppOptions& opts) {
                 palette = level_palette(level, sprites, enemy_art);
             }
             render_level(fb, level, world, sprites, enemy_art);
+            if (screen == Screen::kTitle) render_banner(fb, "WILDSIDE", "PRESS START");
+            if (screen == Screen::kGameOver) render_banner(fb, "GAME OVER", "");
         } else {
             render_scene(fb, assets, world);
         }

@@ -17,7 +17,7 @@ from extract_sprites import load_streamed_frames, set_palette  # noqa: E402
 from md_entities import enemies, enemy_graphics, static_frame, variant_of  # noqa: E402
 
 # Original collision class -> engine shape. Classes 1 and 3 are not understood and become empty; 7 is
-# treated as solid, 2 as hidden.
+# solid (and hurting, see the HURT chunk), 2 as hidden.
 SHAPES = {0: 0, 1: 0, 2: 4, 3: 0, 4: 2, 5: 3, 6: 1, 7: 1}
 
 
@@ -112,8 +112,8 @@ def animation(rom, at):
 # Enemy types with behaviour in the engine: the dragon (13) and the two-piece walkers (10 bites, 11 spits).
 # Values are read from their code (docs/public/RESEARCH.md).
 DRAGON, BITER, SPITTER, HOPPER, FLYER, THROWER, NEST, TURRET, BALL, CHARGER, POUNCER, SPIKE = 13, 10, 11, 28, 14, 3, 22, 5, 6, 4, 23, 25
-BAT, AIRSHIP, DRIFTER, STALKER = 12, 15, 24, 0
-ENEMIES = (STALKER, BITER, SPITTER, DRAGON, HOPPER, FLYER, THROWER, NEST, TURRET, BALL, CHARGER, POUNCER, SPIKE, BAT,
+BAT, AIRSHIP, DRIFTER, STALKER, GEM = 12, 15, 24, 0, 1
+ENEMIES = (STALKER, GEM, BITER, SPITTER, DRAGON, HOPPER, FLYER, THROWER, NEST, TURRET, BALL, CHARGER, POUNCER, SPIKE, BAT,
            AIRSHIP, DRIFTER)
 PARAMS = 32  # style specific values per ENMY entry
 PATH_WORDS = 192  # and style specific tables
@@ -128,6 +128,9 @@ def animations(rom, kind):
     if kind == STALKER:  # walk, walk fast, die, ..., hurt
         walk, quick, die, hurt = (animation(rom, at) for at in (0x3A31A, 0x3A334, 0x3A378, 0x3A34E))
         return [walk, quick, die, walk, walk, walk, walk, hurt]
+    if kind == GEM:  # walk, walk fast, die, ..., hurt
+        walk, die, hurt = animation(rom, 0x3ACA8), animation(rom, 0x3ACC4), animation(rom, 0x3ACBE)
+        return [walk, walk, die, walk, walk, walk, walk, hurt]
     if kind == AIRSHIP:  # walk = covered, walk fast = rider showing, head = rider, effect = bomb
         cover, open_, die, rider = (animation(rom, at) for at in (0x34C7E, 0x34C92, 0x34CA0, 0x34D02))
         return [cover, open_, die, [0xDA4], [0xDA4], rider, cover, cover]
@@ -200,6 +203,8 @@ def enemy_hits_and_pace(kind, word):
     hits = min(hits, 64)
     if kind == FLYER:
         return 1, min(word, 2)
+    if kind == GEM:  # hits 2, 3; speed 1, 1.5 px/frame
+        return min(word, 1) + 2, min(word, 1)
     if kind == STALKER:  # hits 3, 4, 5; speed 0.5, 1, 1.5 px/frame
         return min(word, 2) + 3, min(word, 2)
     if kind == SPIKE or kind == BAT or kind == DRIFTER:
@@ -413,6 +418,18 @@ def bat_kind(rom, variant):
     return path_kind(rom, BAT, variant, 0x58C, len(sets[2]), 30, p, path)
 
 
+def gem_kind(rom, variant):
+    """Type 1 (code 0x3ACDA): a crystal that walks at 1 px/frame (spawn word 0) or 1.5 (word 1), hits = word + 2. Like the
+    stalker, only the helmet attacks hurt it; it does not turn at ledges."""
+    sets = animations(rom, GEM)
+    entry = struct.pack("<BBiiHHhhhhHHHH", GEM, variant, 0x10000, 0x18000, 10, 32, *frame_box(rom, 0xC60), 0, 0,
+                        len(sets[7]), len(sets[2]))
+    entry += struct.pack("<HHHhhhhh", 0, 0, 0, 0, 0, 0, 0, 0)
+    entry += struct.pack("<BBiiih", 4, 0, 0x18000, u32(rom, 0x3C24C), u32(rom, 0x3C252), 0)
+    entry += struct.pack("<HHHihhhhhh", 0, 0, 0, 0, 0, 0, 0, 0, 0, 0)
+    return entry + params()
+
+
 def stalker_kind(rom, variant):
     sets = animations(rom, STALKER)
     entry = struct.pack("<BBiiHHhhhhHHHH", STALKER, variant, 0x8000, 0x10000, 11, 32, *frame_box(rom, 0x658), 0, 0,
@@ -446,6 +463,8 @@ def enemy_kind(rom, kind, variant):
         return spike_kind(rom, variant)
     if kind == STALKER:
         return stalker_kind(rom, variant)
+    if kind == GEM:
+        return gem_kind(rom, variant)
     if kind == BAT:
         return bat_kind(rom, variant)
     if kind == AIRSHIP:
@@ -621,6 +640,9 @@ def convert(rom, level):
     data += chunk(b"BLCK", struct.pack("<H", len(out_blocks)) + b"".join(struct.pack("<4H", *b) for b in out_blocks))
     data += chunk(b"MAPB", struct.pack(f"<{n}H", *level_map))
     data += chunk(b"COLL", bytes(SHAPES[(w >> 12) & 7] for w in words))
+    hurting = [at for at, w in enumerate(words) if (w >> 12) & 7 == 7]
+    if hurting:
+        data += chunk(b"HURT", struct.pack("<I", len(hurting)) + struct.pack(f"<{len(hurting)}I", *hurting))
     data += chunk(b"SPWN", struct.pack("<H", len(spawns))
                   + b"".join(spawn_record(s) for s in spawns))
     enemy_data = enemy_chunk(rom, slots, spawns)

@@ -2,6 +2,7 @@
 //
 // Golden hashes pin the *current* behaviour of the placeholder simulation/renderer. If a change
 // intentionally alters behaviour, update them in the same commit and say why in the message.
+#include <algorithm>
 #include <cinttypes>
 #include <cstdio>
 #include <string>
@@ -15,6 +16,7 @@
 #include "core/rng.hpp"
 #include "render/framebuffer.hpp"
 #include "render/placeholder.hpp"
+#include "render/text.hpp"
 #include "render/scene.hpp"
 #include "sim/items.hpp"
 #include "sim/powers.hpp"
@@ -418,7 +420,12 @@ void test_items() {
     run(w, level, 0, 2);
     CHECK(w.diamonds == 99);
     ws::level_player_died(w);
-    CHECK(w.helmet == 0 && w.lives == 3 && w.score == 50000);
+    CHECK(w.helmet == 0 && w.lives == 3 && w.score == 50000 && !w.game_over);
+    w.lives = 1;
+    ws::level_player_died(w);
+    CHECK(w.lives == 0 && w.game_over);
+    w.lives = 3;
+    w.game_over = false;
     ws::level_world_init(w, level);
     CHECK(w.lives == 3 && w.score == 50000 && w.diamonds == 99 && w.items.empty());
 
@@ -567,6 +574,45 @@ void test_helmet_speed() {
         run(w, level, ws::kBtnRight | (run_button ? ws::kBtnAction : 0), 40);
         CHECK(w.vx.raw == (run_button ? 4 : 2) * 65536);
     }
+}
+
+void test_hurting_cells() {
+    // Standing on a harmful cell costs hit points, one hit per invulnerability period; a clear cell does not.
+    const std::vector<std::string> rows = {"....................", "....................", "....................",
+                                           "....................", "####################"};
+    for (const bool on_spikes : {true, false}) {
+        ws::Level level = make_level(rows, 104, 64);
+        level.health = 3;
+        level.invulnerable_ticks = 30;
+        level.hurting.push_back(static_cast<uint32_t>(level.index(on_spikes ? 6 : 12, 4)));
+        ws::World w;
+        ws::level_world_init(w, level);
+        run(w, level, 0, 10);
+        CHECK((w.health == 2) == on_spikes && !w.dead);
+        run(w, level, 0, 100);
+        CHECK(on_spikes ? w.dead : w.health == 3);
+    }
+}
+
+void test_text() {
+    // The font draws what it knows and leaves the rest blank; a banner puts text on a black box.
+    ws::Framebuffer fb;
+    fb.clear(0);
+    const int end = ws::draw_text(fb, 10, 10, "A1", 9, 2);
+    CHECK(end == 10 + 2 * 4 * 2 && ws::text_width("AB", 3) == 24);
+    int set = 0;
+    for (const uint8_t v : fb.pixels()) set += v == 9;
+    CHECK(set > 20);
+    ws::Framebuffer blank;
+    blank.clear(0);
+    ws::draw_text(blank, 0, 0, "~ ", 9);
+    CHECK(blank.hash() == ws::Framebuffer{}.hash() || std::all_of(blank.pixels().begin(), blank.pixels().end(), [](uint8_t v) { return v == 0; }));
+    ws::Framebuffer banner;
+    banner.clear(0);
+    ws::render_banner(banner, "GAME OVER", "");
+    int lit = 0;
+    for (const uint8_t v : banner.pixels()) lit += v != 0;
+    CHECK(lit > 1000);
 }
 
 void test_helmet_health() {
@@ -1501,6 +1547,8 @@ int main() {
     test_items();
     test_exit();
     test_ground_pound();
+    test_text();
+    test_hurting_cells();
     test_helmet_speed();
     test_helmet_health();
     test_enemy_walk();

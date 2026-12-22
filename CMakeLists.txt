@@ -33,7 +33,7 @@ target_link_libraries(ws_sim PUBLIC ws_core ws_data)
 wildside_warnings(ws_sim)
 
 # render: software indexed-colour renderer. No SDL.
-add_library(ws_render STATIC src/render/framebuffer.cpp src/render/placeholder.cpp
+add_library(ws_render STATIC src/render/framebuffer.cpp src/render/placeholder.cpp src/render/text.cpp
                              src/render/scene.cpp src/render/level_view.cpp)
 target_link_libraries(ws_render PUBLIC ws_core ws_sim)
 wildside_warnings(ws_render)

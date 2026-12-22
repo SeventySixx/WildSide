@@ -75,6 +75,15 @@ struct Item {
 };
 inline constexpr size_t kMaxItems = 16;
 
+// Things that happened during the last step, for the sound (not part of the state hash).
+enum SoundEvent : uint32_t {
+    kEventJump = 1u << 0,
+    kEventItem = 1u << 1,
+    kEventHurt = 1u << 2,
+    kEventBlock = 1u << 3,
+    kEventPower = 1u << 4,
+};
+
 struct World {
     uint32_t frame = 0;
     Fixed x = Fixed::from_int(32);  // horizontal centre of the player
@@ -107,8 +116,10 @@ struct World {
     std::vector<Attack> attacks;
     // Counters and pick-ups; all of them stay when a level starts, a lost life clears the helmet.
     int lives = 3;
+    bool game_over = false;  // the last life is gone; the caller shows the end screen and starts anew
     uint32_t score = 0;
     std::vector<Item> items;
+    uint32_t events = 0;      // SoundEvent bits of the last level step
     uint32_t changes = 0;     // running hash of the blocks changed in the level
     bool prev_jump = false;
     Fixed camera_x{};

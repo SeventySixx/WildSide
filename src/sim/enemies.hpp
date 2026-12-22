@@ -6,7 +6,11 @@
 
 namespace ws {
 
+// The player takes a hit from something that is not an enemy (a harmful block): the same rules as an enemy contact.
+void hurt_player_from_terrain(World& w, const Level& level);
+
 // One enemy per spawn point whose kind the level describes; they face the player.
+
 void enemies_init(World& w, const Level& level);
 // Moves the enemies, then resolves contact. `prev_x/y` is where the player was before this frame.
 void enemies_step(World& w, const Level& level, Fixed prev_x, Fixed prev_y);

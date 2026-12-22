@@ -189,6 +189,7 @@ void control(World& w, Input in, const Level& level) {
         if (w.latched) w.vy += Fixed::from_int(2);  // a clinging enemy weighs the jump down
         w.vx = Fixed::from_raw((w.vx.raw >> 1) + (w.vx.raw >> 2));
         w.on_ground = false;
+        w.events |= kEventJump;
         if (w.helmet == 2) w.spinning = true;  // that helmet's jump is a spin
         return;  // gravity starts on the next frame
     }
@@ -256,7 +257,25 @@ bool strike(World& w, Level& level, int first, int last, int by) {
         t.kind = Block::kPlain;
     }
     note_change(w, t);
+    w.events |= kEventBlock;
     return false;
+}
+
+// Solid cells of class 7 hurt on contact from any side (0x914A and 0x922C set the hit code 0x28 for them): the body, one
+// pixel larger all round, touches one.
+void check_hurting(World& w, const Level& level) {
+    if (level.hurting.empty() || w.dead) return;
+    const Body body = body_of(w, level.physics);
+    const int x = w.x.to_int(), y = w.y.to_int();
+    for (int by = std::max(0, floor_block(y - body.height - 1)); by <= std::min(level.height - 1, floor_block(y)); ++by) {
+        for (int bx = std::max(0, floor_block(x - body.half - 1)); bx <= std::min(level.width - 1, floor_block(x + body.half)); ++bx) {
+            const uint32_t cell = static_cast<uint32_t>(level.index(bx, by));
+            if (std::binary_search(level.hurting.begin(), level.hurting.end(), cell)) {
+                hurt_player_from_terrain(w, level);
+                return;
+            }
+        }
+    }
 }
 
 void check_goal(World& w, const Level& level) {
@@ -443,6 +462,7 @@ void level_world_init(World& w, const Level& level) {
 }
 
 void level_world_step(World& w, Input in, Level& level) {
+    w.events = 0;
     const Fixed prev_x = w.x, prev_y = w.y;
     control(w, in, level);
     move_horizontally(w, level);
@@ -451,6 +471,7 @@ void level_world_step(World& w, Input in, Level& level) {
     enemies_step(w, level, prev_x, prev_y);
     powers_step(w, in, level);
     items_step(w, level);
+    check_hurting(w, level);
     check_goal(w, level);
     check_exit(w, level);
     animate(w, in);

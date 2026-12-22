@@ -33,7 +33,7 @@ int max_health(uint8_t helmet, const Level& level);
 // The player puts a helmet on (0 = none): the hit points are full again.
 void set_helmet(World& w, const Level& level, uint8_t helmet);
 
-// A lost life: the helmet is gone; with no lives left the counters start over.
+// A lost life: the helmet is gone; with the last one `game_over` is set.
 void lose_life(World& w);
 
 }  // namespace ws

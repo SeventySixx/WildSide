@@ -310,6 +310,7 @@ void powers_step(World& w, Input in, const Level& level) {
     if (w.helmet == 4 && in.pressed(kBtnAction) && special && w.diamonds >= kWaveCost && !wave_flying(w) &&
         w.attacks.size() < kMaxAttacks) {
         w.diamonds -= kWaveCost;
+        w.events |= kEventPower;
         w.pose = pose_of(PowerAction::kPoseDig);
         w.pose_age = 0;
         Attack a;
@@ -335,6 +336,7 @@ void powers_step(World& w, Input in, const Level& level) {
         if (start->pose == PowerAction::kPoseSweep && (!w.on_ground || tosses_flying(w) >= kMaxTosses)) return;
         w.pose = pose_of(start->pose);
         w.pose_age = 0;
+        w.events |= kEventPower;
         if (start->holds && w.on_ground) w.vx = Fixed{};
         if (start->pose == PowerAction::kPoseSweep) sweep(w);
     }

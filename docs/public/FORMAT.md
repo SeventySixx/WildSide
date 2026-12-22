@@ -18,6 +18,7 @@ Unknown chunk ids are skipped. Every chunk below appears once and is required, e
 | `BLCK` | u16 count (1..65535); count x 4 u16 cells: top-left, top-right, bottom-left, bottom-right |
 | `MAPB` | width x height u16 block indices, row-major |
 | `COLL` | width x height u8 collision shapes, row-major |
+| `HURT` | optional: u32 count; count x u32 map index, strictly increasing: solid cells that hurt the player on contact (collision class 7) |
 | `SPWN` | u16 count; count x (u8 kind, u8 hits (bits 0-5: extra hits needed; bits 6-7: pace 0..2), i16 x, i16 y): enemy spawn points (pixels) |
 | `PHYS` | optional, 24 x u32: walk max, walk accel, walk decel, turn decel rightwards, turn decel, run max, run accel, air accel, air max, air friction, air overspeed decel, gravity, gravity while rising with jump held, max fall, jump unit (all 16.16 per frame; take-off speed = unit x (256 + |vx| x 16)), half width, height (pixels), then crouch half width, crouch height, crawl max, crawl accel, crawl overspeed decel, crawl friction, crawl turn decel. Without it the engine uses its own defaults |
 | `TRIG` | optional: u16 used block, u16 block of a two-hit prize after its first hit, u16 count; count x 12 bytes: u32 cell (map index, strictly increasing), u8 kind (0 plain, 1 breakable, 2 prize, 3 rubber), u8 content of a prize (0..15), u16 revealed block, u16 block left when broken, u8 its collision shape, u8 flags (bit 0: a prize needs two hits). A hidden cell (shape 4) shows the revealed block once hit from below |

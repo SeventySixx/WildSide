@@ -20,4 +20,7 @@ Palette level_palette(const Level& level, const SpriteSet* sprites = nullptr, co
 void render_level(Framebuffer& fb, const Level& level, const World& world, const SpriteSet* sprites = nullptr,
                   const EnemyArt& enemies = {});
 
+// A box of text over what has been drawn: a big title and a smaller line (title and game over screens).
+void render_banner(Framebuffer& fb, const char* title, const char* line);
+
 }  // namespace ws

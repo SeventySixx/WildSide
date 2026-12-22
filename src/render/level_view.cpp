@@ -1,7 +1,9 @@
 #include "render/level_view.hpp"
+#include "render/text.hpp"
 #include "sim/items.hpp"
 
 #include <algorithm>
+#include <string>
 
 namespace ws {
 
@@ -285,23 +287,9 @@ void draw_items(Framebuffer& fb, const World& world, int cam_x, int cam_y) {
     }
 }
 
-// 3x5 digits for the counters.
-constexpr uint16_t kDigits[10] = {0x7B6F, 0x2C97, 0x73E7, 0x73CF, 0x5BC9, 0x79CF, 0x79EF, 0x7249, 0x7BEF, 0x7BCF};
-
 int draw_number(Framebuffer& fb, int x, int y, uint32_t value) {
-    char text[12];
-    int n = 0;
-    do {
-        text[n++] = static_cast<char>(value % 10);
-        value /= 10;
-    } while (value != 0 && n < 10);
-    for (int i = n - 1; i >= 0; --i, x += 4) {
-        const uint16_t bits = kDigits[static_cast<size_t>(text[i])];
-        for (int r = 0; r < 5; ++r)
-            for (int c = 0; c < 3; ++c)
-                if ((bits >> (14 - (r * 3 + c))) & 1) fb.set_pixel(x + c, y + r, kHudText);
-    }
-    return x;
+    const std::string text = std::to_string(value);
+    return draw_text(fb, x, y, text.c_str(), kHudText);
 }
 
 // Diamonds, lives and the helmet number, top left under the hit points.
@@ -392,6 +380,15 @@ void render_level(Framebuffer& fb, const Level& level, const World& world, const
 
     if (!world.enemies.empty())
         for (int i = 0; i < world.health; ++i) fb.fill_rect(4 + 8 * i, 4, 6, 6, kHealth);
+}
+
+void render_banner(Framebuffer& fb, const char* title, const char* line) {
+    const int title_w = text_width(title, 4), line_w = text_width(line, 2);
+    const int w = std::max(title_w, line_w) + 24;
+    const int x = (fb.width() - w) / 2, y = fb.height() / 2 - 30;
+    fb.fill_rect(x, y, w, 60, kPlayerOutline);
+    draw_text(fb, (fb.width() - title_w) / 2, y + 10, title, kBolt, 4);
+    draw_text(fb, (fb.width() - line_w) / 2, y + 38, line, kHudText, 2);
 }
 
 }  // namespace ws

@@ -15,7 +15,7 @@ constexpr unsigned kMaxTiles = 2048;
 enum ChunkBit : unsigned {
     kInfo = 1, kPalt = 2, kTile = 4, kBlck = 8, kMapb = 16, kColl = 32, kSpwn = 64, kRequired = 127,
     kPhys = 128,  // optional, as are the four below
-    kTrig = 256, kNext = 512, kExit = 1024, kEnmy = 2048,
+    kTrig = 256, kNext = 512, kExit = 1024, kEnmy = 2048, kHurt = 4096,
 };
 
 // Parses one known chunk. INFO must precede MAPB and COLL.
@@ -131,6 +131,17 @@ bool parse_chunk(unsigned bit, Reader r, Level& out) {
             }
             return true;
         }
+        case kHurt: {
+            if (!r.has(4)) return false;
+            const size_t n = r.u32();
+            if (r.left != n * 4) return false;
+            out.hurting.resize(n);
+            for (size_t i = 0; i < n; ++i) {
+                out.hurting[i] = r.u32();
+                if (i > 0 && out.hurting[i] <= out.hurting[i - 1]) return false;
+            }
+            return true;
+        }
         case kNext:
             if (r.left != 2) return false;
             out.next_level = r.u16();
@@ -225,8 +236,8 @@ bool parse_chunk(unsigned bit, Reader r, Level& out) {
 }
 
 unsigned chunk_bit(const uint8_t* id) {
-    static constexpr const char* kIds[] = {"INFO", "PALT", "TILE", "BLCK", "MAPB", "COLL", "SPWN", "PHYS", "TRIG", "NEXT", "EXIT", "ENMY"};
-    for (unsigned i = 0; i < 12; ++i)
+    static constexpr const char* kIds[] = {"INFO", "PALT", "TILE", "BLCK", "MAPB", "COLL", "SPWN", "PHYS", "TRIG", "NEXT", "EXIT", "ENMY", "HURT"};
+    for (unsigned i = 0; i < 13; ++i)
         if (std::memcmp(id, kIds[i], 4) == 0) return 1u << i;
     return 0;
 }
@@ -285,6 +296,10 @@ bool load_level(const uint8_t* bytes, size_t size, Level& out, std::string& erro
         }
     if (!out.triggers.empty() && (out.used_block >= out.blocks.size() || out.second_block >= out.blocks.size())) {
         error = "block index out of range";
+        return false;
+    }
+    if (!out.hurting.empty() && out.hurting.back() >= out.map.size()) {
+        error = "hurting cell out of range";
         return false;
     }
     for (const Trigger& t : out.triggers)

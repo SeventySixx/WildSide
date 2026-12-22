@@ -291,6 +291,7 @@ void hit(Enemy& e, const EnemyKind& k) {
 
 void hurt_player(World& w, const Level& level) {
     if (w.hurt_timer != 0) return;
+    w.events |= kEventHurt;
     if (w.health <= 1) {
         if (w.helmet != 0) {
             // The helmet takes the blow and is lost (0xB786: the helmet is cleared instead of dying).
@@ -1120,6 +1121,8 @@ void touch(World& w, const Level& level, Enemy& e, const EnemyKind& k, Fixed pre
 }
 
 }  // namespace
+
+void hurt_player_from_terrain(World& w, const Level& level) { hurt_player(w, level); }
 
 void enemies_init(World& w, const Level& level) {
     w.health = max_health(w.helmet, level);

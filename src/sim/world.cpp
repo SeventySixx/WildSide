@@ -129,7 +129,7 @@ uint64_t world_hash(const World& w) {
         }
     }
     if (w.lives != 3 || w.score != 0 || !w.items.empty()) {
-        h.add_u32(static_cast<uint32_t>(w.lives));
+        h.add_u32(static_cast<uint32_t>(w.lives) | (w.game_over ? 0x100u : 0u));
         h.add_u32(w.score);
         for (const Item& it : w.items) {
             h.add_u32(static_cast<uint32_t>(it.x.raw));

@@ -272,6 +272,7 @@ struct Level {
     std::vector<Spawn> spawns;
     Physics physics;
     std::vector<Trigger> triggers;  // sorted by cell
+    std::vector<uint32_t> hurting;  // sorted map indices of the solid cells that hurt on contact
     std::vector<Exit> exits;
     std::vector<EnemyKind> enemy_kinds;
     int health = 2;               // hits the player takes before dying

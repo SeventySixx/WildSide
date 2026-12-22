@@ -67,13 +67,8 @@ void add_score(World& w, uint32_t points) {
 
 void lose_life(World& w) {
     w.helmet = 0;
-    if (w.lives > 0) {
-        --w.lives;
-    } else {
-        w.lives = 3;
-        w.score = 0;
-        w.diamonds = 0;
-    }
+    if (w.lives > 0) --w.lives;
+    w.game_over = w.lives == 0;  // 0xB838: the death routine leaves for the game over screen when the count reaches zero
 }
 
 void items_spawn(World& w, uint8_t content, int bx, int by) {
@@ -115,7 +110,10 @@ void items_step(World& w, const Level& level) {
         const bool gone = it.age >= item_life(it.kind) || it.y.to_int() > level.height * kBlockSize + kBlockSize;
         const bool touched = !w.dead && std::abs(it.x.to_int() - px) < half + kHalf && it.y.to_int() > py - height &&
                              it.y.to_int() - 2 * kHalf < py;
-        if (touched) collect(w, level, it.kind);
+        if (touched) {
+            collect(w, level, it.kind);
+            w.events |= kEventItem;
+        }
         if (touched || gone) {
             w.items.erase(w.items.begin() + static_cast<std::ptrdiff_t>(i));
         } else {
