@@ -61,10 +61,8 @@ void walk(Enemy& e, const Level& level, const EnemyKind& k) {
         }
         const int lead = next.to_int() + (e.right ? k.half - 1 : -k.half);
         const bool ledge = (k.flags & kTurnsAtLedges) != 0 && speed != 0 && !ground_at(level, lead, feet + 1);
-        const bool holds = (k.flags & kHoldsAtEdges) != 0;
-        const bool edge = holds && speed != 0 && !ground_at(level, lead, feet + 1);
-        if (ledge || edge || blocked(level, k, next.to_int(), feet, e.right)) {
-            if (!holds) e.right = !e.right;
+        if (ledge || blocked(level, k, next.to_int(), feet, e.right)) {
+            if ((k.flags & kHoldsAtWalls) == 0) e.right = !e.right;
         } else {
             e.x = next;
         }
@@ -1221,7 +1219,7 @@ void enemies_step(World& w, const Level& level, Fixed prev_x, Fixed prev_y) {
                     const bool was_right = e.right;
                     const Fixed was_x = e.x;
                     walk(e, level, k);
-                    const bool held = (k.flags & kHoldsAtEdges) != 0 && !e.falling && e.x == was_x;
+                    const bool held = (k.flags & kHoldsAtWalls) != 0 && !e.falling && e.x == was_x;
                     if (e.stage == 1 && (e.right != was_right || held)) {  // a wall ends the rush
                         e.stage = 0;
                         e.attack_timer = static_cast<uint16_t>(k.param[kChargeCooldown]);

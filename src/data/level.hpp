@@ -59,7 +59,7 @@ struct Spawn {
 inline constexpr uint8_t kTurnsAtLedges = 1;  // otherwise walks off them
 inline constexpr uint8_t kStopsWhenHit = 2;   // a hit that does not kill leaves it standing for good
 inline constexpr uint8_t kStompImmune = 4;    // landing on it does nothing to it (it is still bounced off)
-inline constexpr uint8_t kHoldsAtEdges = 8;   // waits at a ledge or wall instead of turning round or falling
+inline constexpr uint8_t kHoldsAtWalls = 8;   // waits at a wall instead of turning round
 
 // The movement code of a kind.
 enum class EnemyStyle : uint8_t {

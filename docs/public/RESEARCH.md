@@ -586,8 +586,8 @@ VERIFIED (disassembly; not compared against the running original):
 - 0.5 / 1.5 / 2.5 px/frame and rush speed 3 / 3 / 4 (spawn word 0, 1, 2+); hit points = word + 3; body 18 x 16;
 - the charger's proximity rule (96 / 112 px, 120 frames between rushes), but every stomp or attack counts, also during a
   rush;
-- while not rushing it turns to a player more than 32 px away; its class byte `0x10` makes the walker stop at a ledge
-  instead of turning or falling.
+- while not rushing it turns to a player more than 32 px away; its class byte `0x10` makes the walker stand at a wall instead of
+  turning (the walker probe `0x36972` reports walls only; with no floor under the body it falls, as type 4 does).
 Not reproduced: knocked away by a player with flag `0xFFFFFA6E` set.
 
 **Enemy type 23** (code `0x32782`) and the player flag `0xFFFFFA28`, read from disassembly:

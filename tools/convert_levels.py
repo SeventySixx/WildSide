@@ -112,7 +112,7 @@ def animation(rom, at):
 # Enemy types with behaviour in the engine: the dragon (13) and the two-piece walkers (10 bites, 11 spits).
 # Values are read from their code (docs/public/RESEARCH.md).
 DRAGON, BITER, SPITTER, HOPPER, FLYER, THROWER, NEST, TURRET, BALL, CHARGER, POUNCER, SPIKE = 13, 10, 11, 28, 14, 3, 22, 5, 6, 4, 23, 25
-STALWART = 16  # a charger that follows the player and never leaves its floor
+STALWART = 16  # a charger that follows the player and waits at walls
 BAT, AIRSHIP, DRIFTER, STALKER, GEM = 12, 15, 24, 0, 1
 ENEMIES = (STALWART, STALKER, GEM, BITER, SPITTER, DRAGON, HOPPER, FLYER, THROWER, NEST, TURRET, BALL, CHARGER, POUNCER, SPIKE, BAT,
            AIRSHIP, DRIFTER)
@@ -341,7 +341,7 @@ def charger_kind(rom, variant):
 
 def stalwart_kind(rom, variant):
     """Type 16 (code 0x3C9F8, walker 0x3E392 as the charger): speed 0.5, 1.5, 2.5 px/frame, rush 3, 3, 4; turns to a
-    player further than 32 px, waits at ledges and walls, and every hit counts, also during a rush."""
+    player further than 32 px, waits at walls, and every hit counts, also during a rush."""
     sets = animations(rom, STALWART)
     entry = struct.pack("<BBiiHHhhhhHHHH", STALWART, variant, 0x8000, 0x18000, 9, 16, *frame_box(rom, 0x978), 0, 0,
                         len(sets[7]), len(sets[2]))

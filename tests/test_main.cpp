@@ -992,14 +992,14 @@ void test_enemy_charger() {
     CHECK(w.health < 9);
 }
 
-// A charger that follows the player and waits at the edge of its floor.
+// A charger that follows the player and waits at a wall.
 void test_enemy_stalwart() {
-    ws::Level level = make_level({"....................", "....................", "....................",
-                                  ".....###############"}, 40, 47);
+    ws::Level level = make_level({"....................", "....#...............", "....#...............",
+                                  "####################"}, 40, 47);
     ws::EnemyKind k;
     k.kind = 5;
     k.style = ws::EnemyStyle::kCharger;
-    k.flags = ws::kHoldsAtEdges;
+    k.flags = ws::kHoldsAtWalls;
     k.speed = 1 << 16;
     k.half = 6;
     k.height = 16;
@@ -1022,7 +1022,7 @@ void test_enemy_stalwart() {
     w.x = ws::Fixed::from_int(16);
     run(w, level, 0, 200);
     CHECK(!w.enemies[0].right && !w.enemies[0].falling);
-    CHECK(w.enemies[0].x.to_int() >= 80 && w.enemies[0].x.to_int() < 90);  // waiting at the ledge
+    CHECK(w.enemies[0].x.to_int() >= 80 && w.enemies[0].x.to_int() < 90);  // waiting at the wall
     CHECK(w.enemies[0].y.to_int() == 47);
 }
 
