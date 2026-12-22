@@ -497,7 +497,7 @@ void hit(Enemy& e, const EnemyKind& k) {
             e.timer = k.hurt_ticks;
             set_pose(e, EnemyAction::kHurt);
         }
-    } else if (k.style == EnemyStyle::kPursuer) {
+    } else if (k.style == EnemyStyle::kPursuer || k.style == EnemyStyle::kHurler) {
         e.stage = 0;
         if (--e.hits == 0) {
             die(e, k);
@@ -681,6 +681,98 @@ void ember(World& w, const Level& level, const EnemyKind& k, uint8_t kind, int x
     w.shots.back().life = static_cast<uint16_t>(k.param[kSpikeEmberLife]);
 }
 
+// Walks after the player and, every so often, throws an orb if its last one is gone.
+void hurl(World& w, Enemy& e, const Level& level, const EnemyKind& k) {
+    const auto index = static_cast<uint16_t>(&e - w.enemies.data());
+    if (e.stage == 1) {
+        ++e.timer;
+        set_pose(e, EnemyAction::kAttack);
+        if (e.timer == k.param[kHurlRelease]) {
+            shoot(w, e.kind, static_cast<uint8_t>(EnemyAction::kEffect), false, e.right,
+                  e.x.to_int() + (e.right ? k.param[kHurlDx] : -k.param[kHurlDx]), e.y.to_int() + k.param[kHurlDy],
+                  k.param[kHurlVx], 0, k.param[kHurlBoxX], k.param[kHurlBoxY], k.param[kHurlBoxW],
+                  k.param[kHurlBoxH]);
+            if (!w.shots.empty()) {
+                w.shots.back().homing = true;
+                w.shots.back().owner = index;
+            }
+        }
+        if (e.timer >= k.param[kHurlPose]) e.stage = 0;
+        return;
+    }
+    const int dx = w.x.to_int() - e.x.to_int();
+    const int distance = dx < 0 ? -dx : dx;
+    if (distance > k.param[kHurlNear]) {
+        if (e.side != 0 && distance >= k.param[kHurlFar]) e.side = 0;
+        if (e.side == 0) e.right = dx > 0;
+    }
+    if (--e.turn_timer == 0) {  // no timed turns: the counter is free
+        e.turn_timer = static_cast<uint16_t>(k.param[kHurlEvery]);
+        const bool flying = std::any_of(w.shots.begin(), w.shots.end(),
+                                        [&](const Shot& s) { return s.homing && s.owner == index && s.box_w != 0; });
+        if (!flying && !e.falling) {
+            e.right = dx > 0;
+            e.stage = 1;
+            e.timer = 0;
+            set_pose(e, EnemyAction::kAttack);
+            return;
+        }
+    }
+    const bool was_right = e.right;
+    walk(e, level, k);
+    if (e.right != was_right) e.side = 1;  // a wall
+    set_pose(e, e.pace != 0 ? EnemyAction::kWalkFast : EnemyAction::kWalk);
+}
+
+// The orb of a hurler: it steers for the player, bounces off the terrain and can be stomped. It goes when its owner
+// does, or when it leaves the view.
+void home_in(World& w, const Level& level, Shot& s) {
+    const Enemy* owner = s.owner < w.enemies.size() ? &w.enemies[s.owner] : nullptr;
+    if (owner == nullptr || (owner->state != Enemy::State::kWalking && owner->state != Enemy::State::kStunned)) {
+        s.box_w = 0;
+        return;
+    }
+    const EnemyKind& k = level.enemy_kinds[owner->kind];
+    ++s.age;
+    const int x = s.x.to_int(), y = s.y.to_int();
+    if (ground_at(level, (s.x + s.vx).to_int(), y)) {
+        s.vx = Fixed::from_raw(-s.vx.raw);
+        s.coast = static_cast<uint8_t>(k.param[kHurlCoast]);
+    } else {
+        s.x += s.vx;
+    }
+    if (ground_at(level, x, (s.y + s.vy).to_int())) {
+        s.vy = Fixed::from_raw(-s.vy.raw);
+        s.coast = static_cast<uint8_t>(k.param[kHurlCoast]);
+    } else {
+        s.y += s.vy;
+    }
+    if (s.coast != 0) {
+        --s.coast;
+    } else {
+        const int32_t pull = k.param[kHurlPull], most = k.param[kHurlMax];
+        const auto steer = [&](Fixed& v, int off) {  // `off`: how far the orb is past its target
+            if (off > 0) v = Fixed::from_raw(std::max(v.raw - pull, -most));
+            else if (off < 0) v = Fixed::from_raw(std::min(v.raw + pull, most));
+        };
+        steer(s.vx, s.x.to_int() - w.x.to_int());
+        steer(s.vy, s.y.to_int() - w.y.to_int() - k.param[kHurlAim]);
+    }
+    const int seen_x = s.x.to_int() - w.camera_x.to_int(), seen_y = s.y.to_int() - w.camera_y.to_int();
+    if (seen_x < -64 || seen_x > 384 || seen_y < -64 || seen_y > 288) {
+        s.box_w = 0;
+        return;
+    }
+    const int left = s.x.to_int() + s.box_x, top = s.y.to_int() + s.box_y;
+    if (w.dead || !overlaps(w, level, left, top, s.box_w, s.box_h)) return;
+    if (w.vy > Fixed{} && w.y.to_int() <= s.y.to_int()) {  // stomped
+        w.vy = Fixed::from_raw(-level.stomp_speed);
+        s.box_w = 0;
+    } else {
+        hurt_player(w, level);
+    }
+}
+
 // Projectiles fly straight until they meet a wall or the player, or are well out of view.
 void fly_shots(World& w, const Level& level) {
     for (Shot& s : w.shots) {
@@ -689,6 +781,10 @@ void fly_shots(World& w, const Level& level) {
             if (!w.dead && overlaps(w, level, s.x.to_int() + s.box_x, s.y.to_int() + s.box_y, s.box_w, s.box_h))
                 hurt_player(w, level);
             if (s.age >= s.life) s.box_w = 0;
+            continue;
+        }
+        if (s.homing) {
+            home_in(w, level, s);
             continue;
         }
         s.x += s.vx;
@@ -1421,6 +1517,7 @@ void enemies_init(World& w, const Level& level) {
             e.turn_timer = k.turn_first;
             if (k.style == EnemyStyle::kCharger && k.param[kChargeLeapEvery] != 0)
                 e.turn_timer = static_cast<uint16_t>(k.param[kChargeLeapEvery]);
+            if (k.style == EnemyStyle::kHurler) e.turn_timer = static_cast<uint16_t>(k.param[kHurlFirst]);
             e.head_right = e.right;
             if (k.style == EnemyStyle::kHopper) e.state = Enemy::State::kAsleep;
             if (k.style == EnemyStyle::kFlyer) e.right = false;  // always sets off leftwards
@@ -1476,6 +1573,10 @@ void enemies_step(World& w, const Level& level, Fixed prev_x, Fixed prev_y) {
                 }
                 if (k.style == EnemyStyle::kPouncer) {
                     pounce(w, e, level, k);
+                    break;
+                }
+                if (k.style == EnemyStyle::kHurler) {
+                    hurl(w, e, level, k);
                     break;
                 }
                 if (k.style == EnemyStyle::kSplitter) {
@@ -1609,6 +1710,14 @@ void enemies_step(World& w, const Level& level, Fixed prev_x, Fixed prev_y) {
 }
 
 bool enemies_strike(World& w, const Level& level, int left, int top, int width, int height) {
+    for (Shot& s : w.shots) {  // an orb can be struck down
+        const int sx = s.x.to_int() + s.box_x, sy = s.y.to_int() + s.box_y;
+        if (!s.homing || s.box_w == 0 || sx >= left + width || sx + s.box_w <= left || sy >= top + height ||
+            sy + s.box_h <= top)
+            continue;
+        s.box_w = 0;  // removed with the next flight of the shots
+        return true;
+    }
     for (Enemy& e : w.enemies) {
         const EnemyKind& base = level.enemy_kinds[e.kind];
         const bool alive = e.state == Enemy::State::kWalking || e.state == Enemy::State::kAttacking;

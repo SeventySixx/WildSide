@@ -632,6 +632,17 @@ Not reproduced: knocked away by a player with flag `0xFFFFFA6E` set.
 Not reproduced: a rising effect (frame `0x9C8`, code `0x3B9B0`) shown at the split. The pace of the circling piece is a
 choice of the port (6 frames a step, as the body animates).
 
+**Enemy type 18** (code `0x3DF56`, per-frame `0x3E318`/`0x3E03C`, walker `0x3E392`; orb `0x3E12A`), read from
+disassembly:
+- 1.5 px/frame (2.5 for spawn word 2); hit points = word + 6; half width 20, height 47;
+- it faces a player more than 64 px away, except after a wall has turned it, until he is 160 px away;
+- after 60 frames and then every 180, if its orb is gone: the throw (animation `0x3DF0E`), the orb leaving at frame
+  `0xA98`, 10 px ahead and 24 up, vx 6;
+- the orb steers on each axis by `0x2000` a frame (cap 6) towards the player's x and 16 px below his y; on terrain it
+  is mirrored and flies 16 frames without steering; a stomp or attack destroys it; it goes when the owner dies or when
+  it leaves the view.
+The port mirrors the orb per axis on any solid block (the original also swaps the velocity on slopes).
+
 **Enemy type 23** (code `0x32782`) and the player flag `0xFFFFFA28`, read from disassembly:
 - patrols a floor at 0.19 / 0.28 / 0.375 px/frame (spawn word 0, 1, 2), turning at ledges and walls; one stomp kills it;
   touching it from the side while it patrols hurts the player;

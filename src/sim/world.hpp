@@ -50,6 +50,9 @@ struct Shot {
     int16_t box_x = 0, box_y = 0, box_w = 0, box_h = 0;  // already turned the right way
     uint16_t age = 0;
     uint16_t life = 0;  // embers: frames left to live, they stay and keep hurting
+    bool homing = false;  // an orb that steers for the player and bounces; it lasts while its owner does
+    uint8_t coast = 0;    // frames it flies without steering
+    uint16_t owner = 0;   // index into World::enemies
     Fixed x{}, y{}, vx{}, vy{};
 };
 inline constexpr size_t kMaxShots = 64;

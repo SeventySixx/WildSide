@@ -79,6 +79,7 @@ enum class EnemyStyle : uint8_t {
     kPursuer = 12,    // walks after the player and rears up to strike when close
     kShy = 13,        // walks after the player, curls up when looked at from close by, and shrugs off stomps
     kSplitter = 14,   // stands still; one blow and two walkers jump out of it
+    kHurler = 15,     // walks after the player and throws an orb that homes in on him
 };
 inline constexpr int kEnemyParams = 32;
 inline constexpr int kPathWords = 192;  // EnemyKind::path
@@ -204,6 +205,27 @@ enum SplitterParam {
     kSplitCapY,     // the piece that circles above the parent: height and, per step, x
     kSplitCapTicks,
     kSplitCapX,     // eight values
+};
+
+// Meaning of EnemyKind::param for a hurler (speeds 16.16, times in frames).
+enum HurlerParam {
+    kHurlNear,    // nearer than this sideways it does not turn round
+    kHurlFar,     // after a wall turned it, it looks for the player again only from this far
+    kHurlFirst,   // frames before the first throw, and between throws
+    kHurlEvery,
+    kHurlPose,    // length of the throw, and the frame of it in which the orb leaves
+    kHurlRelease,
+    kHurlDx,      // where the orb appears: ahead, and relative to the feet
+    kHurlDy,
+    kHurlVx,
+    kHurlPull,    // gain per frame towards the target, per axis, and its cap
+    kHurlMax,
+    kHurlAim,     // the target is this far below the player's feet
+    kHurlCoast,   // frames without steering after a bounce
+    kHurlBoxX,    // box of the orb
+    kHurlBoxY,
+    kHurlBoxW,
+    kHurlBoxH,
 };
 
 // Meaning of EnemyKind::param for a pouncer. Values are indexed by pace (0..2), speeds are those of the kind.

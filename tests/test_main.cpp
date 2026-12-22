@@ -1245,6 +1245,55 @@ void test_enemy_splitter() {
     CHECK(w.enemies[1].y.to_int() == 47 && w.enemies[2].y.to_int() == 47);
 }
 
+// A walker that throws an orb which finds the player; the orb can be struck down.
+void test_enemy_hurler() {
+    ws::Level level = make_level({"....................", "....................", "....................",
+                                  "####################"}, 40, 47);
+    ws::EnemyKind k;
+    k.kind = 5;
+    k.style = ws::EnemyStyle::kHurler;
+    k.turn_first = 0;
+    k.speed = 1 << 14;
+    k.half = 6;
+    k.height = 16;
+    k.box_x = -6;
+    k.box_y = -16;
+    k.box_w = 12;
+    k.box_h = 16;
+    k.param[ws::kHurlNear] = 40;
+    k.param[ws::kHurlFirst] = 5;
+    k.param[ws::kHurlEvery] = 100;
+    k.param[ws::kHurlPose] = 8;
+    k.param[ws::kHurlRelease] = 4;
+    k.param[ws::kHurlDy] = -10;
+    k.param[ws::kHurlVx] = 2 << 16;
+    k.param[ws::kHurlPull] = 1 << 13;
+    k.param[ws::kHurlMax] = 3 << 16;
+    k.param[ws::kHurlAim] = -8;
+    k.param[ws::kHurlCoast] = 4;
+    k.param[ws::kHurlBoxX] = -4;
+    k.param[ws::kHurlBoxY] = -4;
+    k.param[ws::kHurlBoxW] = 8;
+    k.param[ws::kHurlBoxH] = 8;
+    level.enemy_kinds.push_back(k);
+    ws::Spawn s;
+    s.kind = 5;
+    s.x = 200;
+    s.y = 47;
+    level.spawns.push_back(s);
+    level.health = 9;
+    ws::World w;
+    ws::level_world_init(w, level);
+    w.x = ws::Fixed::from_int(100);
+    run(w, level, 0, 10);
+    CHECK(w.shots.size() == 1 && w.shots[0].homing);
+    CHECK(ws::enemies_strike(w, level, w.shots[0].x.to_int() - 2, w.shots[0].y.to_int() - 2, 4, 4));
+    run(w, level, 0, 1);
+    CHECK(w.shots.empty());
+    run(w, level, 0, 150);
+    CHECK(w.health < 9);
+}
+
 void test_enemy_pouncer() {
     ws::Level level = make_level({"....................", "....................", "....................",
                                   "####################"}, 40, 47);
@@ -1822,6 +1871,7 @@ int main() {
     test_enemy_driller();
     test_enemy_shy();
     test_enemy_splitter();
+    test_enemy_hurler();
     test_enemy_pouncer();
     test_enemy_spike_ball();
     test_enemy_path_flyer();

@@ -194,7 +194,7 @@ bool parse_chunk(unsigned bit, Reader r, Level& out) {
                 k.attack_h = r.i16();
                 k.flags = r.u8();
                 const uint8_t style = r.u8();
-                if (style > static_cast<uint8_t>(EnemyStyle::kSplitter)) return false;
+                if (style > static_cast<uint8_t>(EnemyStyle::kHurler)) return false;
                 k.style = static_cast<EnemyStyle>(style);
                 k.fastest_speed = static_cast<int32_t>(r.u32());
                 k.fall_accel = static_cast<int32_t>(r.u32());
