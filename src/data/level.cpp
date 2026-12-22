@@ -108,8 +108,9 @@ bool parse_chunk(unsigned bit, Reader r, Level& out) {
                    p.crouch_height <= p.height;
         }
         case kTrig: {
-            if (!r.has(4)) return false;
+            if (!r.has(6)) return false;
             out.used_block = r.u16();
+            out.second_block = r.u16();
             const unsigned n = r.u16();
             if (r.left != size_t{n} * 12) return false;
             out.triggers.resize(n);
@@ -117,11 +118,11 @@ bool parse_chunk(unsigned bit, Reader r, Level& out) {
                 Trigger& t = out.triggers[i];
                 t.cell = r.u32();
                 const uint8_t kind = r.u8();
-                r.u8();
+                t.content = static_cast<uint8_t>(r.u8() & 15);
                 t.revealed = r.u16();
                 t.under = r.u16();
                 const uint8_t shape = r.u8();
-                r.u8();
+                t.two_hits = (r.u8() & 1) != 0;
                 if (kind > static_cast<uint8_t>(Block::kRubber) || shape > static_cast<uint8_t>(Shape::kHidden))
                     return false;
                 if (i > 0 && t.cell <= out.triggers[i - 1].cell) return false;
@@ -282,7 +283,7 @@ bool load_level(const uint8_t* bytes, size_t size, Level& out, std::string& erro
             error = "block index out of range";
             return false;
         }
-    if (!out.triggers.empty() && out.used_block >= out.blocks.size()) {
+    if (!out.triggers.empty() && (out.used_block >= out.blocks.size() || out.second_block >= out.blocks.size())) {
         error = "block index out of range";
         return false;
     }

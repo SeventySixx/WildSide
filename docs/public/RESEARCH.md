@@ -783,8 +783,25 @@ Read from disassembly; nothing here has been compared with the running original.
 - **Helmet items. UNVERIFIED mapping:** kinds 2..10 are nine routines that load a three-word descriptor from ROM and use codes
   `0x6C..0x8C`; the helmet numbers 1..9 would follow in order. `0x10CEC` removes any other helmet item on screen first (codes `0x6C..0x8C`).
 - **Kind 0 (most likely a diamond). UNVERIFIED:** falls with gravity `0x1388` per frame, lives 500 frames; kind 1 (`0x10A90`) adds 10000 to
-  the score at `0xFC4C` and gives a life (`0xFC3E`, capped at 99) at every 100000 points boundary.
+  the score at `0xFC4C` and gives a life (`0xFC3E`, capped at 99) each time the score crosses a multiple of 50000 (the divisor is
+  `0xC350`; an earlier line of this note said 100000, wrong).
 - **Counters. VERIFIED (xrefs):** `0xFC3E` lives (HUD routine `0xBF2A`, cap 99), `0xFC42` diamonds (cap 99, sounds at 20 and 50),
   `0xFC4C` score (cap 9999999), `0xFC44` level number.
 - **Not found yet:** the code in the player that consumes the item code (who writes the helmet number; `0xFC46` has only clears and the
   copy from `0xFBD0` at `0x7CD0`, and `0xFBD0` has only clears, so it is written through a pointer).
+
+**Lives and loss. VERIFIED (code):** a new game sets 3 lives (`0xD3CC`); the death routine (`0xB830..0xB840`) decrements them, clears the
+helmet (`0xFC46`) and sets the hit points back to 2. The diamond counter is cleared only by a new game (`0xD3DA`).
+**Kind 14 (`0x108CA`). UNVERIFIED:** starts four flying objects (the table at `0x108AC` lists four indices, then a terminator); each
+is read as one diamond. Kinds 11, 12, 13 (`0x10706`, `0x1076C`, `0x107F2`) are falling bonuses that play a sound when taken (12 also
+counts in `0xFB55`); what they give is not known. Each routine first calls `0x10848`, which turns the item into a plain kind-0 one
+when the same box has already been emptied (a list of collected boxes per level; not reproduced).
+
+### Prize contents: what the engine does
+- The converter writes the content (word & 15) and the two-hit flag into `TRIG`; a hit on a two-hit box shows `0xE102`, the next releases.
+- The item stands on top of the box, falls through open cells (gravity `0x1388` per frame, as in the original) and lives 500 frames
+  (800 for helmets, UNVERIFIED lifetime; original is 300 + a blink phase). Only one helmet item lies around.
+- Pick-up by overlap of the player's box with a 16x16 box. Kind 0/15 = 1 diamond (cap 99), 1 = 10000 points, 2..10 = helmet 1..9
+  (UNVERIFIED mapping), 14 = 4 diamonds (UNVERIFIED), 11..13 = taken, no effect.
+- A death in the app (`level_player_died`) costs a life and the helmet; with no life left the counters start over (the original's game
+  over screen is not built). Art of the items is not extracted: boxes. A tiny HUD shows diamonds, lives and the helmet number.

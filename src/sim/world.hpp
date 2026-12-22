@@ -66,6 +66,15 @@ struct Attack {
 };
 inline constexpr size_t kMaxAttacks = 16;
 
+// Something that came out of a prize box and waits to be picked up (src/sim/items.hpp). `kind` is the content of the box.
+struct Item {
+    uint8_t kind = 0;
+    uint16_t age = 0;
+    Fixed x{}, y{};  // bottom centre
+    Fixed vy{};
+};
+inline constexpr size_t kMaxItems = 16;
+
 struct World {
     uint32_t frame = 0;
     Fixed x = Fixed::from_int(32);  // horizontal centre of the player
@@ -96,6 +105,10 @@ struct World {
     uint16_t pose_age = 0;  // frames since the pose began (or since the spin began)
     bool spinning = false;  // helmet 2: a jump from the ground is a spin until the player lands
     std::vector<Attack> attacks;
+    // Counters and pick-ups; all of them stay when a level starts, a lost life clears the helmet.
+    int lives = 3;
+    uint32_t score = 0;
+    std::vector<Item> items;
     uint32_t changes = 0;     // running hash of the blocks changed in the level
     bool prev_jump = false;
     Fixed camera_x{};

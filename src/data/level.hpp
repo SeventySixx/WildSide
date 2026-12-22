@@ -37,6 +37,8 @@ struct Trigger {
     Block kind = Block::kPlain;
     Shape under_shape = Shape::kEmpty;
     uint16_t revealed = 0;  // block shown when a hidden cell is revealed
+    uint8_t content = 0;    // prize: what comes out (0..15, see Item in world.hpp)
+    bool two_hits = false;  // prize: the first hit only changes the look
     uint16_t under = 0;     // block left when the cell breaks
 };
 
@@ -276,6 +278,7 @@ struct Level {
     int invulnerable_ticks = 60;  // after being hurt
     int32_t stomp_speed = 4 << 16;  // upward speed after landing on an enemy
     uint16_t used_block = 0;        // what a spent prize looks like
+    uint16_t second_block = 0;      // what a two-hit prize looks like after the first hit
     int next_level = -1;            // level entered at the goal; -1 = no goal
 
     size_t index(int bx, int by) const {

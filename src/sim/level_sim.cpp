@@ -4,6 +4,7 @@
 
 #include "data/sprites.hpp"
 #include "sim/enemies.hpp"
+#include "sim/items.hpp"
 #include "sim/powers.hpp"
 
 
@@ -232,9 +233,15 @@ bool strike(World& w, Level& level, int first, int last, int by) {
     if (kind == Block::kPlain) return false;
     if (kind == Block::kRubber) return true;
     Trigger& t = *level.trigger_at(bx, by);
-    if (kind == Block::kPrize) {
+    if (kind == Block::kPrize && t.two_hits) {
+        // The first hit only changes the look of the box.
+        level.map[t.cell] = level.second_block;
+        t.two_hits = false;
+    } else if (kind == Block::kPrize) {
         level.map[t.cell] = level.used_block;
         t.kind = Block::kBreakable;
+        items_spawn(w, t.content, static_cast<int>(t.cell % static_cast<uint32_t>(level.width)),
+                    static_cast<int>(t.cell / static_cast<uint32_t>(level.width)));
     } else {
         level.map[t.cell] = t.under;
         level.shapes[t.cell] = t.under_shape;
@@ -400,12 +407,17 @@ void respawn(World& w, const Level& level) {
 
 }  // namespace
 
+void level_player_died(World& w) { lose_life(w); }
+
 void level_world_init(World& w, const Level& level) {
     const uint8_t helmet = w.helmet;  // the helmet and the diamonds stay when a level starts
-    const int diamonds = w.diamonds;
+    const int diamonds = w.diamonds, lives = w.lives;
+    const uint32_t score = w.score;
     w = World{};
     w.helmet = helmet;
     w.diamonds = diamonds;
+    w.lives = lives;
+    w.score = score;
     respawn(w, level);
     enemies_init(w, level);
     follow_camera(w, level);
@@ -419,6 +431,7 @@ void level_world_step(World& w, Input in, Level& level) {
     if (w.y.to_int() > level.height * kBlockSize + 4 * kBlockSize) respawn(w, level);
     enemies_step(w, level, prev_x, prev_y);
     powers_step(w, in, level);
+    items_step(w, level);
     check_goal(w, level);
     check_exit(w, level);
     animate(w, in);

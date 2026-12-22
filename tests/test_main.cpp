@@ -1,4 +1,4 @@
-// Minimal dependency-free test runner. Exit code 0 = all passed.
+﻿// Minimal dependency-free test runner. Exit code 0 = all passed.
 //
 // Golden hashes pin the *current* behaviour of the placeholder simulation/renderer. If a change
 // intentionally alters behaviour, update them in the same commit and say why in the message.
@@ -16,6 +16,7 @@
 #include "render/framebuffer.hpp"
 #include "render/placeholder.hpp"
 #include "render/scene.hpp"
+#include "sim/items.hpp"
 #include "sim/powers.hpp"
 #include "sim/replay.hpp"
 #include "sim/world.hpp"
@@ -354,6 +355,77 @@ void test_sprites() {
     run(w, level, ws::kBtnJump, 3);
     CHECK(w.action == static_cast<uint8_t>(ws::Action::kJump));
     ws::render_level(fb, level, w, &set);  // mirrored, must stay inside the buffer
+}
+
+void test_items() {
+    // A prize with a helmet inside that needs two hits, two rows above the floor.
+    const std::vector<std::string> rows = {
+        "....................", "......#.............", "....................", "....................",
+        "####################"};
+    ws::Level level = make_level(rows, 40, 64);
+    level.blocks.push_back(level.blocks[0]);  // block 1: after the first hit
+    level.blocks.push_back(level.blocks[0]);  // block 2: spent
+    level.second_block = 1;
+    level.used_block = 2;
+    ws::Trigger t;
+    t.cell = static_cast<uint32_t>(level.index(6, 1));
+    t.kind = ws::Block::kPrize;
+    t.content = 3;  // helmet 2
+    t.two_hits = true;
+    level.triggers.push_back(t);
+
+    ws::World w;
+    ws::level_world_init(w, level);
+    const auto jump_at = [&](int x) {
+        w.x = ws::Fixed::from_int(x);
+        w.y = ws::Fixed::from_int(64);
+        w.vx = w.vy = ws::Fixed{};
+        w.on_ground = true;
+        run(w, level, 0, 2);
+        run(w, level, ws::kBtnJump, 30);
+        run(w, level, 0, 60);
+    };
+    jump_at(104);
+    CHECK(level.map[level.index(6, 1)] == 1 && w.items.empty());  // the first hit only changes the look
+    jump_at(104);
+    CHECK(level.map[level.index(6, 1)] == 2 && w.items.size() == 1 && w.items[0].kind == 3);
+    CHECK(w.items[0].y.to_int() == 16);  // it rests on the box
+    const uint64_t before = ws::world_hash(w);
+    run(w, level, 0, 5);
+    CHECK(w.items.size() == 1 && ws::world_hash(w) != before);
+
+    // Walking into it gives the helmet.
+    w.x = ws::Fixed::from_int(104);
+    w.y = ws::Fixed::from_int(16);
+    w.vx = w.vy = ws::Fixed{};
+    run(w, level, 0, 1);
+    CHECK(w.items.empty() && w.helmet == 2);
+
+    // 10000-point items add up, and every 50000 points give a life.
+    ws::items_spawn(w, 1, 6, 4);
+    w.x = ws::Fixed::from_int(104);
+    w.y = ws::Fixed::from_int(64);
+    run(w, level, 0, 2);
+    CHECK(w.score == 10000 && w.lives == 3);
+    ws::add_score(w, 40000);
+    CHECK(w.score == 50000 && w.lives == 4);
+
+    // Diamonds are capped at 99; losing a life drops the helmet and the counters stay.
+    w.diamonds = 98;
+    ws::items_spawn(w, 0, 6, 4);
+    run(w, level, 0, 2);
+    ws::items_spawn(w, 14, 6, 4);
+    run(w, level, 0, 2);
+    CHECK(w.diamonds == 99);
+    ws::level_player_died(w);
+    CHECK(w.helmet == 0 && w.lives == 3 && w.score == 50000);
+    ws::level_world_init(w, level);
+    CHECK(w.lives == 3 && w.score == 50000 && w.diamonds == 99 && w.items.empty());
+
+    // An item that nobody picks up goes away.
+    ws::items_spawn(w, 0, 6, 1);
+    run(w, level, 0, 600);
+    CHECK(w.items.empty());
 }
 
 void test_blocks() {
@@ -1372,6 +1444,7 @@ int main() {
     test_level_play();
     test_sprites();
     test_blocks();
+    test_items();
     test_exit();
     test_enemy_walk();
     test_enemy_contact();

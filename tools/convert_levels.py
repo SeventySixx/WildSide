@@ -563,8 +563,8 @@ def convert(rom, level):
     """Returns (file bytes, number of cells whose collision class is not understood)."""
     h = parse_header(rom, level)
     blocks, _ = block_map(rom, h)
-    revealed = {}
-    words, objects = map_words(rom, h, blocks, revealed)
+    revealed, contents = {}, {}
+    words, objects = map_words(rom, h, blocks, revealed, contents)
     attributes = u32(rom, u32(rom, 0x7B030) + 4 * h["kind"])
     vram = load_vram(rom, h)
     table = u32(rom, u32(rom, 0x7B020) + 4 * h["kind"])
@@ -594,6 +594,7 @@ def convert(rom, level):
 
     level_map = [block_of(w) for w in words]
     used_block = block_of(0xE001)  # a spent prize becomes a breakable rock
+    second_block = block_of(0xE102)  # a two-hit prize looks like this after its first hit
     triggers = []
     for at, w in enumerate(words):
         real = revealed.get(at, w)
@@ -601,8 +602,10 @@ def convert(rom, level):
         if not kind and at not in revealed:
             continue
         under = (rom[attributes + blocks[at]] & 0x0F) << 12 | blocks[at]
-        triggers.append(struct.pack("<IBBHHBB", at, kind, 0, block_of(real), block_of(under),
-                                    SHAPES[(under >> 12) & 7], 0))
+        content = contents.get(at, 0)
+        # spare bytes: what a prize box holds (word & 15) and flags (bit 0: the first hit only changes the box)
+        triggers.append(struct.pack("<IBBHHBB", at, kind, content & 15, block_of(real), block_of(under),
+                                    SHAPES[(under >> 12) & 7], 1 if kind == 2 and content & 0x8000 else 0))
     if len(tiles) > 2048:
         raise ValueError(f"{len(tiles)} tiles do not fit the format")
 
@@ -623,7 +626,7 @@ def convert(rom, level):
     if enemy_data:
         data += chunk(b"ENMY", enemy_data)
     data += chunk(b"PHYS", physics(rom))
-    data += chunk(b"TRIG", struct.pack("<HH", used_block, len(triggers)) + b"".join(triggers))
+    data += chunk(b"TRIG", struct.pack("<HHH", used_block, second_block, len(triggers)) + b"".join(triggers))
     # Some levels have no flag (its position is outside the map): they are left through teleporters.
     gx, gy = start[2], start[3]
     out = exits(rom, objects, h["width"], h["height"])

@@ -215,7 +215,8 @@ int run_app(const AppOptions& opts) {
                 // Restarting or changing level resets the world; the session's frame count goes on.
                 const uint32_t elapsed = world.frame;
                 if (world.dead) {
-                    // No lives yet: the level starts over.
+                    // A life and the helmet are lost; the level starts over.
+                    level_player_died(world);
                     Level loaded;
                     if (read_level(level_path, loaded)) {
                         loaded.start_x = level.start_x;

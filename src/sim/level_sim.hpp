@@ -11,6 +11,9 @@ namespace ws {
 inline constexpr int kExitFrames = 90;  // time on an exit before it is taken
 
 // Places the player at the level start.
+// The player died: a life and the helmet are lost (see lose_life in items.hpp). The caller then starts the level over.
+void level_player_died(World& w);
+
 void level_world_init(World& w, const Level& level);
 // Hitting blocks changes `level`: play on a copy if the original is needed again.
 void level_world_step(World& w, Input in, Level& level);

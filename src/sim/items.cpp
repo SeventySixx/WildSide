@@ -1,0 +1,108 @@
+#include "sim/items.hpp"
+
+#include <algorithm>
+#include <cstdlib>
+
+namespace ws {
+
+namespace {
+
+constexpr int32_t kGravity = 0x1388;  // per frame, 16.16 (read from the item code)
+constexpr uint16_t kLifeFrames = 500;
+constexpr uint16_t kHelmetLifeFrames = 800;
+constexpr int kHalf = 8;      // the item's box is 16x16 on its feet
+constexpr int kDiamondCap = 99;
+constexpr int kLifeCap = 99;
+constexpr uint32_t kScoreCap = 9999999;
+constexpr uint32_t kLifeEvery = 50000;
+constexpr uint32_t kScoreItem = 10000;
+constexpr int kBurstDiamonds = 4;
+
+int floor_block(int px) { return px >= 0 ? px / kBlockSize : -((-px + kBlockSize - 1) / kBlockSize); }
+
+bool is_helmet(uint8_t kind) { return kind >= kContentFirstHelmet && kind <= kContentLastHelmet; }
+
+// Kind 0 and 15 are diamonds; 11..13 are bonuses whose effect is not known: they are picked up and do nothing.
+void collect(World& w, uint8_t kind) {
+    if (is_helmet(kind)) {
+        w.helmet = static_cast<uint8_t>(kind - kContentFirstHelmet + 1);
+        w.pose = 0;
+        w.spinning = false;
+    } else if (kind == kContentScore) {
+        add_score(w, kScoreItem);
+    } else if (kind == kContentDiamonds) {
+        w.diamonds = std::min(kDiamondCap, w.diamonds + kBurstDiamonds);
+    } else if (kind == 0 || kind == 15) {
+        w.diamonds = std::min(kDiamondCap, w.diamonds + 1);
+    }
+}
+
+}  // namespace
+
+void add_score(World& w, uint32_t points) {
+    const uint32_t before = w.score;
+    w.score = std::min(kScoreCap, w.score + points);
+    if (w.score / kLifeEvery != before / kLifeEvery) w.lives = std::min(kLifeCap, w.lives + 1);
+}
+
+void lose_life(World& w) {
+    w.helmet = 0;
+    if (w.lives > 0) {
+        --w.lives;
+    } else {
+        w.lives = 3;
+        w.score = 0;
+        w.diamonds = 0;
+    }
+}
+
+void items_spawn(World& w, uint8_t content, int bx, int by) {
+    if (is_helmet(content)) {
+        // Only one helmet lies around at a time.
+        w.items.erase(std::remove_if(w.items.begin(), w.items.end(), [](const Item& i) { return is_helmet(i.kind); }),
+                      w.items.end());
+    }
+    if (w.items.size() >= kMaxItems) return;
+    Item it;
+    it.kind = content & 15;
+    it.x = Fixed::from_int(bx * kBlockSize + kBlockSize / 2);
+    it.y = Fixed::from_int(by * kBlockSize);
+    w.items.push_back(it);
+}
+
+void items_step(World& w, const Level& level) {
+    if (w.items.empty()) return;
+    const int half = level.physics.half_width;
+    const int height = level.physics.height;
+    const int px = w.x.to_int(), py = w.y.to_int();
+    for (size_t i = 0; i < w.items.size();) {
+        Item& it = w.items[i];
+        ++it.age;
+        // Falls through open cells, rests on solid ones.
+        const int fx = floor_block(it.x.to_int());
+        const int below = floor_block(it.y.to_int());
+        if (level.shape_at(fx, below) == Shape::kSolid) {
+            it.vy = Fixed{};
+        } else {
+            it.vy.raw += kGravity;
+            it.y.raw += it.vy.raw;
+            const int landed = floor_block(it.y.to_int());
+            if (landed != below && level.shape_at(fx, landed) == Shape::kSolid) {
+                it.y = Fixed::from_int(landed * kBlockSize);
+                it.vy = Fixed{};
+            }
+        }
+        const uint16_t life = is_helmet(it.kind) ? kHelmetLifeFrames : kLifeFrames;
+        const bool gone = it.age >= life || it.y.to_int() > level.height * kBlockSize + kBlockSize;
+        const bool touched = !w.dead && std::abs(it.x.to_int() - px) < half + kHalf && it.y.to_int() > py - height &&
+                             it.y.to_int() - 2 * kHalf < py;
+        if (touched) collect(w, it.kind);
+        if (touched || gone) {
+            w.items.erase(w.items.begin() + static_cast<std::ptrdiff_t>(i));
+        } else {
+            ++i;
+        }
+    }
+}
+
+}  // namespace ws

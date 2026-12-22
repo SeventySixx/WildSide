@@ -14,6 +14,11 @@ constexpr uint8_t kFlagPole = 68;
 constexpr uint8_t kFlagCloth = 69;
 constexpr uint8_t kHealth = 70;
 constexpr uint8_t kBolt = 71;
+constexpr uint8_t kItemDiamond = 72;
+constexpr uint8_t kItemScore = 73;
+constexpr uint8_t kItemHelmet = 74;
+constexpr uint8_t kItemOther = 75;
+constexpr uint8_t kHudText = 76;
 constexpr int kSpriteBase = 80;  // palette entries of the player sprite
 constexpr int kEnemyBase = 96;   // then 16 per enemy kind
 constexpr size_t kEnemyPalettes = 10;
@@ -267,6 +272,48 @@ void draw_attacks(Framebuffer& fb, const World& world, const SpriteSet* sprites,
     }
 }
 
+// The art of the pick-ups is not known: each is a box, coloured by what it is.
+void draw_items(Framebuffer& fb, const World& world, int cam_x, int cam_y) {
+    for (const Item& it : world.items) {
+        if (it.age > 300 && (it.age & 4) != 0) continue;  // blinks before it goes (UNVERIFIED timing)
+        const uint8_t colour = it.kind == 0 || it.kind == 15 || it.kind == 14 ? kItemDiamond
+                               : it.kind == 1                                  ? kItemScore
+                               : it.kind >= 2 && it.kind <= 10                 ? kItemHelmet
+                                                                               : kItemOther;
+        fb.fill_rect(it.x.to_int() - cam_x - 6, it.y.to_int() - cam_y - 13, 12, 12, colour);
+    }
+}
+
+// 3x5 digits for the counters.
+constexpr uint16_t kDigits[10] = {0x7B6F, 0x2C97, 0x73E7, 0x73CF, 0x5BC9, 0x79CF, 0x79EF, 0x7249, 0x7BEF, 0x7BCF};
+
+int draw_number(Framebuffer& fb, int x, int y, uint32_t value) {
+    char text[12];
+    int n = 0;
+    do {
+        text[n++] = static_cast<char>(value % 10);
+        value /= 10;
+    } while (value != 0 && n < 10);
+    for (int i = n - 1; i >= 0; --i, x += 4) {
+        const uint16_t bits = kDigits[static_cast<size_t>(text[i])];
+        for (int r = 0; r < 5; ++r)
+            for (int c = 0; c < 3; ++c)
+                if ((bits >> (14 - (r * 3 + c))) & 1) fb.set_pixel(x + c, y + r, kHudText);
+    }
+    return x;
+}
+
+// Diamonds, lives and the helmet number, top left under the hit points.
+void draw_hud(Framebuffer& fb, const World& world) {
+    int x = 4;
+    fb.fill_rect(x, 14, 5, 5, kItemDiamond);
+    x = draw_number(fb, x + 7, 14, static_cast<uint32_t>(world.diamonds)) + 4;
+    fb.fill_rect(x, 14, 5, 5, kHealth);
+    x = draw_number(fb, x + 7, 14, static_cast<uint32_t>(world.lives)) + 4;
+    fb.fill_rect(x, 14, 5, 5, kItemHelmet);
+    draw_number(fb, x + 7, 14, world.helmet);
+}
+
 }  // namespace
 
 Palette level_palette(const Level& level, const SpriteSet* sprites, const EnemyArt& enemies) {
@@ -281,6 +328,11 @@ Palette level_palette(const Level& level, const SpriteSet* sprites, const EnemyA
     pal.colors[kFlagCloth] = Rgb{220, 40, 40};
     pal.colors[kHealth] = Rgb{240, 60, 60};
     pal.colors[kBolt] = Rgb{255, 240, 120};
+    pal.colors[kItemDiamond] = Rgb{80, 220, 255};
+    pal.colors[kItemScore] = Rgb{255, 200, 0};
+    pal.colors[kItemHelmet] = Rgb{255, 120, 40};
+    pal.colors[kItemOther] = Rgb{200, 200, 200};
+    pal.colors[kHudText] = Rgb{255, 255, 255};
     if (sprites != nullptr) set_colours(pal, kSpriteBase, *sprites);
     for (size_t i = 0; i < enemies.size() && i < kEnemyPalettes; ++i)
         if (enemies[i] != nullptr) set_colours(pal, kEnemyBase + 16 * static_cast<int>(i), *enemies[i]);
@@ -332,8 +384,10 @@ void render_level(Framebuffer& fb, const Level& level, const World& world, const
         draw_box(fb, level, world, px, py);
     }
 
+    draw_items(fb, world, cam_x, cam_y);
     draw_attacks(fb, world, sprites, cam_x, cam_y);
     draw_cells(fb, level, cam_x, cam_y, true);
+    draw_hud(fb, world);
 
     if (!world.enemies.empty())
         for (int i = 0; i < world.health; ++i) fb.fill_rect(4 + 8 * i, 4, 6, 6, kHealth);
