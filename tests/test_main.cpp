@@ -1201,6 +1201,50 @@ void test_enemy_shy() {
     CHECK(w.enemies[0].hits == 1);
 }
 
+// One blow and a splitter becomes two walkers.
+void test_enemy_splitter() {
+    ws::Level level = make_level({"....................", "....................", "....................",
+                                  "####################"}, 40, 47);
+    ws::EnemyKind k;
+    k.kind = 5;
+    k.style = ws::EnemyStyle::kSplitter;
+    k.turn_first = 0;
+    k.speed = 1 << 16;
+    k.half = 6;
+    k.height = 16;
+    k.box_x = -20;
+    k.box_y = -16;
+    k.box_w = 40;
+    k.box_h = 16;
+    k.die_ticks = 3;
+    k.param[ws::kSplitOut] = 16;
+    k.param[ws::kSplitVx] = 2 << 16;
+    k.param[ws::kSplitVy] = 1 << 16;
+    k.param[ws::kSplitGravity] = 1 << 14;
+    k.param[ws::kSplitDrag] = 1 << 13;
+    k.param[ws::kSplitStop] = 1 << 13;
+    k.param[ws::kSplitBoxX] = -6;
+    k.param[ws::kSplitBoxY] = -16;
+    k.param[ws::kSplitBoxW] = 12;
+    k.param[ws::kSplitBoxH] = 16;
+    level.enemy_kinds.push_back(k);
+    ws::Spawn s;
+    s.kind = 5;
+    s.x = 160;
+    s.y = 47;
+    level.spawns.push_back(s);
+    ws::World w;
+    ws::level_world_init(w, level);
+    w.x = ws::Fixed::from_int(16);
+    CHECK(ws::enemies_strike(w, level, 150, 35, 20, 10));
+    run(w, level, 0, 1);
+    CHECK(w.enemies.size() == 3 && w.enemies[0].state == ws::Enemy::State::kGone);
+    run(w, level, 0, 40);
+    CHECK(w.enemies[1].stage == 2 && w.enemies[2].stage == 2);  // both on foot
+    CHECK(!w.enemies[1].right && w.enemies[2].right);
+    CHECK(w.enemies[1].y.to_int() == 47 && w.enemies[2].y.to_int() == 47);
+}
+
 void test_enemy_pouncer() {
     ws::Level level = make_level({"....................", "....................", "....................",
                                   "####################"}, 40, 47);
@@ -1777,6 +1821,7 @@ int main() {
     test_enemy_pursuer();
     test_enemy_driller();
     test_enemy_shy();
+    test_enemy_splitter();
     test_enemy_pouncer();
     test_enemy_spike_ball();
     test_enemy_path_flyer();

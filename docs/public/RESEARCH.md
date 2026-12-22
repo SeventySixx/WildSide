@@ -624,6 +624,14 @@ UNVERIFIED: that touching a drill hurts (the drills have contact boxes and no ha
 - stomps are not handled at all; the attack code `0x1C` counts only when it is not curled up and faces the player.
 Not reproduced: knocked away by a player with flag `0xFFFFFA6E` set.
 
+**Enemy type 20** (code `0x3B84A`), a splitter, read from disassembly:
+- stands still (64 x 31) with a piece circling 26 px above it (x offsets at `0x3B9A0`);
+- any stomp or attack makes two walkers appear 32 px to each side, thrown with vx 3.5 (slowing by `0x1200` a frame) and
+  vy -1 (gravity `0x2800`); at a wall or below vx `0x3000` they walk (walker `0x3C026`) at 1.5 px/frame, with spawn word
+  + 1 hit points.
+Not reproduced: a rising effect (frame `0x9C8`, code `0x3B9B0`) shown at the split. The pace of the circling piece is a
+choice of the port (6 frames a step, as the body animates).
+
 **Enemy type 23** (code `0x32782`) and the player flag `0xFFFFFA28`, read from disassembly:
 - patrols a floor at 0.19 / 0.28 / 0.375 px/frame (spawn word 0, 1, 2), turning at ledges and walls; one stomp kills it;
   touching it from the side while it patrols hurts the player;

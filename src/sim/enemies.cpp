@@ -34,6 +34,7 @@ bool blocked(const Level& level, const EnemyKind& k, int x, int feet, bool right
 void ember(World& w, const Level& level, const EnemyKind& k, uint8_t kind, int x, int floor_y);
 
 enum ChargeStage : uint8_t { kProwling, kRushing, kCrouching, kLeapingUp, kLanded, kFallingDead };
+enum SplitStage : uint8_t { kWhole, kThrownOut, kOnFoot, kBurst };
 enum PounceStage : uint8_t { kPatrolling, kLeaping, kLatched };
 enum ThrowStage : uint8_t { kPatrol, kTurningHead, kThrowing, kFlinching, kTransforming, kFleeing };
 
@@ -347,6 +348,55 @@ void pursue(const World& w, Enemy& e, const Level& level, const EnemyKind& k) {
     set_pose(e, EnemyAction::kWalk);
 }
 
+// The kind with the box of the walkers that come out of a splitter.
+EnemyKind halved(const EnemyKind& k) {
+    EnemyKind small = k;
+    small.box_x = static_cast<int16_t>(k.param[kSplitBoxX]);
+    small.box_y = static_cast<int16_t>(k.param[kSplitBoxY]);
+    small.box_w = static_cast<int16_t>(k.param[kSplitBoxW]);
+    small.box_h = static_cast<int16_t>(k.param[kSplitBoxH]);
+    return small;
+}
+
+// A walker thrown out of a splitter: an arc that ends at a wall or when it has slowed down, then it walks.
+void fly_out(Enemy& e, const Level& level, const EnemyKind& k) {
+    set_pose(e, EnemyAction::kWalkFast);
+    const int feet = e.y.to_int();
+    const Fixed next = e.x + e.vx;
+    const bool wall = blocked(level, k, next.to_int(), feet, e.right);
+    if (!wall) e.x = next;
+    const Fixed moved = e.y + e.vy;
+    if (e.vy > Fixed{} && supported(level, k, e.x.to_int(), moved.to_int())) {
+        e.vy = Fixed{};
+    } else {
+        e.y = moved;
+        e.vy += Fixed::from_raw(k.param[kSplitGravity]);
+    }
+    e.vx += Fixed::from_raw(e.vx > Fixed{} ? -k.param[kSplitDrag] : k.param[kSplitDrag]);
+    const int32_t slow = k.param[kSplitStop];
+    if (wall || (e.vx.raw <= slow && e.vx.raw >= -slow)) {
+        e.stage = kOnFoot;
+        e.vx = Fixed{};
+        e.vy = Fixed{};
+        e.falling = true;
+    }
+}
+
+// Appends the two walkers of a splitter that was hit; they take over its hit points.
+void burst(Enemy& e, const EnemyKind& k, std::vector<Enemy>& out) {
+    for (const bool right : {false, true}) {
+        Enemy half = e;
+        half.stage = kThrownOut;
+        half.right = right;
+        half.x += Fixed::from_int(right ? k.param[kSplitOut] : -k.param[kSplitOut]);
+        half.vx = Fixed::from_raw(right ? k.param[kSplitVx] : -k.param[kSplitVx]);
+        half.vy = Fixed::from_raw(-k.param[kSplitVy]);
+        half.pose_age = 0;
+        out.push_back(half);
+    }
+    e.state = Enemy::State::kGone;
+}
+
 void hit_hopper(Enemy& e, const EnemyKind& k) {
     --e.hits;
     if (e.stage == kDropping || e.stage == kJumping) {
@@ -366,6 +416,7 @@ void hit_hopper(Enemy& e, const EnemyKind& k) {
 
 // Flinching and beaten throwers, and a charger shot down in mid leap, can be neither hit nor hurt anyone.
 bool harmless(const Enemy& e, const EnemyKind& k) {
+    if (k.style == EnemyStyle::kSplitter && (e.stage == kThrownOut || e.stage == kBurst)) return true;
     if (k.style == EnemyStyle::kCharger && e.stage == kFallingDead) return true;
     return k.style == EnemyStyle::kThrower && e.stage >= kFlinching;
 }
@@ -435,6 +486,16 @@ void hit(Enemy& e, const EnemyKind& k) {
             e.pose_age = 0;
         } else {
             die(e, k);
+        }
+    } else if (k.style == EnemyStyle::kSplitter) {
+        if (e.stage == kWhole) {
+            e.stage = kBurst;
+        } else if (--e.hits == 0) {
+            die(e, k);
+        } else {
+            e.state = Enemy::State::kStunned;
+            e.timer = k.hurt_ticks;
+            set_pose(e, EnemyAction::kHurt);
         }
     } else if (k.style == EnemyStyle::kPursuer) {
         e.stage = 0;
@@ -1417,6 +1478,18 @@ void enemies_step(World& w, const Level& level, Fixed prev_x, Fixed prev_y) {
                     pounce(w, e, level, k);
                     break;
                 }
+                if (k.style == EnemyStyle::kSplitter) {
+                    if (e.stage == kBurst) {
+                        burst(e, k, hatched);
+                    } else if (e.stage == kThrownOut) {
+                        fly_out(e, level, k);
+                    } else {
+                        ++e.age;
+                        if (e.stage == kOnFoot) walk(e, level, k);
+                        set_pose(e, e.stage == kOnFoot ? EnemyAction::kWalkFast : EnemyAction::kWalk);
+                    }
+                    break;
+                }
                 if (k.style == EnemyStyle::kShy) {
                     sneak(w, e, level, k);
                     break;
@@ -1519,7 +1592,11 @@ void enemies_step(World& w, const Level& level, Fixed prev_x, Fixed prev_y) {
             if (alive && e.crawler && !w.dead) touch(w, level, e, turned(k, e.side), prev_x, prev_y);
         } else if (alive && !w.dead && !harmless(e, k) && !(k.style == EnemyStyle::kPouncer && e.stage == kLatched)) {
             const bool tall = k.style == EnemyStyle::kPursuer && e.stage == 1;
-            touch(w, level, e, tall ? mirrored_box(reared(e, k), e.right) : k, prev_x, prev_y);
+            if (k.style == EnemyStyle::kSplitter && e.stage == kOnFoot) {
+                touch(w, level, e, halved(k), prev_x, prev_y);
+            } else {
+                touch(w, level, e, tall ? mirrored_box(reared(e, k), e.right) : k, prev_x, prev_y);
+            }
         }
         // A stomp ends the attack with it.
         if (e.state == Enemy::State::kAttacking && !w.dead) touch_attack(w, level, e, k);
@@ -1542,6 +1619,9 @@ bool enemies_strike(World& w, const Level& level, int left, int top, int width, 
         if (base.style == EnemyStyle::kTurret) {
             if (!out_of_hiding(e)) continue;
             shaped = mirrored_box(base, e.right);
+            k = &shaped;
+        } else if (base.style == EnemyStyle::kSplitter && e.stage == kOnFoot) {
+            shaped = halved(base);
             k = &shaped;
         } else if (base.style == EnemyStyle::kPursuer && e.stage == 1) {
             shaped = mirrored_box(reared(e, base), e.right);

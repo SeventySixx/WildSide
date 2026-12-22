@@ -202,6 +202,15 @@ void draw_enemies(Framebuffer& fb, const Level& level, const World& world, const
                         fleeing ? e.right : e.head_right, palette);
             continue;
         }
+        if (k.style == EnemyStyle::kSplitter && e.stage == 0 && e.state == Enemy::State::kWalking) {
+            const auto& cap = set->actions[static_cast<size_t>(EnemyAction::kAttack)];
+            const size_t step = e.age / static_cast<uint32_t>(std::max(k.param[kSplitCapTicks], 1)) % 8;
+            const auto& body = set->actions[static_cast<size_t>(EnemyAction::kWalk)];
+            draw_sprite(fb, set->frames[body[e.age % body.size()]], x, y, false, kEnemyBase + 16 * e.kind);
+            draw_sprite(fb, set->frames[cap[0]], x + k.param[kSplitCapX + step], y + k.param[kSplitCapY], false,
+                        kEnemyBase + 16 * e.kind);
+            continue;
+        }
         if (k.style != EnemyStyle::kWalker) {
             const auto& list = set->actions[e.pose % set->actions.size()];
             const bool once = e.pose == static_cast<uint8_t>(EnemyAction::kDie) ||

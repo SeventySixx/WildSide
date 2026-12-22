@@ -117,8 +117,9 @@ LEAPER = 8  # a charger that also leaps
 PURSUER = 19  # walks after the player and rears up to strike
 DRILLER = 26  # a small walker with a drill on each side
 SHY = 9  # walks up behind the player's back
+SPLITTER = 20  # a pair that comes apart at the first blow
 BAT, AIRSHIP, DRIFTER, STALKER, GEM = 12, 15, 24, 0, 1
-ENEMIES = (SHY, DRILLER, PURSUER, LEAPER, STALWART, STALKER, GEM, BITER, SPITTER, DRAGON, HOPPER, FLYER, THROWER, NEST, TURRET, BALL, CHARGER, POUNCER, SPIKE, BAT,
+ENEMIES = (SPLITTER, SHY, DRILLER, PURSUER, LEAPER, STALWART, STALKER, GEM, BITER, SPITTER, DRAGON, HOPPER, FLYER, THROWER, NEST, TURRET, BALL, CHARGER, POUNCER, SPIKE, BAT,
            AIRSHIP, DRIFTER)
 PARAMS = 32  # style specific values per ENMY entry
 PATH_WORDS = 192  # and style specific tables
@@ -175,6 +176,9 @@ def animations(rom, kind):
     if kind == SHY:  # walk, walk, die, curled, -, -, -, hurt
         walk, hurt, die = (animation(rom, at) for at in (0x3AF62, 0x3AF7C, 0x3AF82))
         return [walk, walk, die, [0x944], walk, walk, walk, hurt]
+    if kind == SPLITTER:  # walk = the pair, walk fast = one of them, die, attack = the piece above, -, -, -, hurt
+        pair, one, hurt, die = (animation(rom, at) for at in (0x3B7F0, 0x3B81C, 0x3B836, 0x3B83C))
+        return [pair, one, die, [0x9C8], pair, pair, pair, hurt]
     if kind == BALL:
         roll, die = animation(rom, 0x36174), animation(rom, 0x36182)
         return [roll, roll, die, roll, roll, roll, roll, roll]
@@ -236,6 +240,8 @@ def enemy_hits_and_pace(kind, word):
         return 1, min(word, 2)
     if kind == CHARGER:
         return min(word + 1, 64), min(word, 2)
+    if kind == SPLITTER:  # the hit points are those of each walker; the pair takes one blow
+        return min(word + 1, 64), 0
     if kind == SHY:  # hits 2 (0.5 px/frame), 3 and up (1.5)
         return min(word + 2, 64), min(word, 1)
     if kind == DRILLER:  # hits 2, 3, 4 and up; faster with them
@@ -426,6 +432,20 @@ def shy_kind(rom, variant):
     return entry + params(0x40, 0xE0)
 
 
+def splitter_kind(rom, variant):
+    """Type 20 (code 0x3B84A): stands still with a piece circling 26 px above (offsets at 0x3B9A0). One blow and two
+    walkers (1.5 px/frame, walker 0x3C026) are thrown 32 px to each side: vx 3.5 slowing by 0x1200, vy -1, gravity
+    0x2800."""
+    sets = animations(rom, SPLITTER)
+    entry = struct.pack("<BBiiHHhhhhHHHH", SPLITTER, variant, 0x18000, 0x18000, 11, 28, *frame_box(rom, 0x9D0), 0, 0,
+                        len(sets[7]), len(sets[2]))
+    entry += struct.pack("<HHHhhhhh", 0, 0, 0, 0, 0, 0, 0, 0)
+    entry += struct.pack("<BBiiih", 1, 14, 0x18000, u32(rom, 0x3C24C), u32(rom, 0x3C252), 0)
+    entry += struct.pack("<HHHihhhhhh", 0, 0, 0, 0, 0, 0, 0, 0, 0, 0)
+    return entry + params(32, 0x38000, 0x10000, 0x2800, 0x1200, 0x3000, *frame_box(rom, 0x9B0), -26, 6,
+                          *[s16(rom, 0x3B9A0 + 2 * i) for i in range(8)])
+
+
 def pouncer_kind(rom, variant):
     sets = animations(rom, POUNCER)
     rows = [(u16(rom, 0x3276A + 8 * i), u16(rom, 0x3276C + 8 * i), -s32(rom, 0x3276E + 8 * i)) for i in range(3)]
@@ -563,6 +583,8 @@ def enemy_kind(rom, kind, variant):
         return driller_kind(rom, variant)
     if kind == SHY:
         return shy_kind(rom, variant)
+    if kind == SPLITTER:
+        return splitter_kind(rom, variant)
     if kind == SPIKE:
         return spike_kind(rom, variant)
     if kind == STALKER:
