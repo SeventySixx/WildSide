@@ -67,8 +67,11 @@ public:
         stream_ = SDL_OpenAudioDeviceStream(SDL_AUDIO_DEVICE_DEFAULT_PLAYBACK, &spec, nullptr, nullptr);
         if (stream_ != nullptr) SDL_ResumeAudioStreamDevice(stream_);
     }
-    ~Beeper() {
+    ~Beeper() { close(); }
+    // Must run before SDL_Quit: destroying the stream afterwards corrupts the heap.
+    void close() {
         if (stream_ != nullptr) SDL_DestroyAudioStream(stream_);
+        stream_ = nullptr;
     }
     Beeper(const Beeper&) = delete;
     Beeper& operator=(const Beeper&) = delete;
@@ -231,6 +234,7 @@ int run_app(const AppOptions& opts) {
     if (!SDL_CreateWindowAndRenderer("WildSide", fb.width() * opts.scale, fb.height() * opts.scale,
                                      flags, &window, &renderer)) {
         std::fprintf(stderr, "Window creation failed: %s\n", SDL_GetError());
+        beeper.close();
         SDL_Quit();
         return 1;
     }
@@ -366,6 +370,7 @@ int run_app(const AppOptions& opts) {
     SDL_DestroyTexture(tex);
     SDL_DestroyRenderer(renderer);
     SDL_DestroyWindow(window);
+    beeper.close();
     SDL_Quit();
     return rc;
 }
