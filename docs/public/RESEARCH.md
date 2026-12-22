@@ -762,3 +762,29 @@ maximum from the table at `0xBDB6` (`0xB704..0xB72C`). So helmet 4's A+C attack 
   and 16..80 tall). It follows the player's position each frame and ends when its tip leaves the window. The effect is drawn
   with hardware sprites built from tile tables (not extractable yet): the engine draws its box. UNVERIFIED: whether it hurts
   each enemy once or every frame. The C-only mode (digging type-2 cells, `0xE446`) is not built.
+
+## Prize box contents (read 2026-12-22)
+
+Read from disassembly; nothing here has been compared with the running original.
+
+- **Where the content lives. VERIFIED (code and data):** a prize group is a level object of kind 1 with `count`, `vertical` and then one
+  word per cell. The level builder (`0x123DC..0x12480`) writes the cell as `0xE101` when bit 15 of that word is set, else `0xE102`, and
+  appends an 8-byte record to the per-level list pointed to by `0xF8D4`: cell address, column, row, the whole word. Only the low four
+  bits matter later (the word is shifted left by 2 and used as an index into a 16-entry table, so bit 15 drops out).
+- **Words found in the 106 levels:** `0` (2729 cells), `1..15` (about 1100 cells together), and `0x8000`/`0x8003`/`0x8007`/`0x800A..0x800E`
+  (178 cells). So the content kind is `word & 15`, and 0 is by far the most common.
+- **Two hits for `0xE101`. VERIFIED (code):** a hit on `0xE101` only plays the bump and turns the cell into `0xE102` (`0x101D8` path, no
+  item). A hit on `0xE102` bumps, turns the cell into `0xE001` and starts two small tasks, one of them the item spawner (`0x10330`).
+- **The spawner. VERIFIED (code):** it searches the sorted list for the cell, reads the content word and jumps through the table at
+  `0x102F0` (16 entries; kinds 0 and 15 share the first routine).
+- **Item codes. VERIFIED (code):** each routine sets the item's contact code at `+0x3A`: kind 0 = `0x64`, kinds 2..10 = `0x6C, 0x70 ... 0x8C`
+  (step 4), kind 11 = `0x90`, 12 = `0x94`, 13 = `0x98`; kinds 1 and 14 set it elsewhere. The hit routine (`0x1D5A..0x1D74`) gives any
+  contact code `>= 0x64` to the player's object (`+0x3A`, with `+0x38 = 0x28`).
+- **Helmet items. UNVERIFIED mapping:** kinds 2..10 are nine routines that load a three-word descriptor from ROM and use codes
+  `0x6C..0x8C`; the helmet numbers 1..9 would follow in order. `0x10CEC` removes any other helmet item on screen first (codes `0x6C..0x8C`).
+- **Kind 0 (most likely a diamond). UNVERIFIED:** falls with gravity `0x1388` per frame, lives 500 frames; kind 1 (`0x10A90`) adds 10000 to
+  the score at `0xFC4C` and gives a life (`0xFC3E`, capped at 99) at every 100000 points boundary.
+- **Counters. VERIFIED (xrefs):** `0xFC3E` lives (HUD routine `0xBF2A`, cap 99), `0xFC42` diamonds (cap 99, sounds at 20 and 50),
+  `0xFC4C` score (cap 9999999), `0xFC44` level number.
+- **Not found yet:** the code in the player that consumes the item code (who writes the helmet number; `0xFC46` has only clears and the
+  copy from `0xFBD0` at `0x7CD0`, and `0xFBD0` has only clears, so it is written through a pointer).
