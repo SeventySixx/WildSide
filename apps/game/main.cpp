@@ -23,13 +23,15 @@ int main(int argc, char** argv) {
             opts.auto_special = static_cast<unsigned>(std::atoi(argv[++i]));
         } else if (!std::strcmp(argv[i], "--intro")) {
             opts.intro = true;
+        } else if (!std::strcmp(argv[i], "--ending")) {
+            opts.ending = true;
         } else if (!std::strcmp(argv[i], "--replay")) {
             opts.use_test_replay = true;
         } else if (!std::strcmp(argv[i], "--fullscreen")) {
             opts.fullscreen = true;
         } else {
             std::fprintf(stderr,
-                         "Usage: wildside [--level file.wsl] [--scale N] [--fullscreen] [--frames N] [--intro] "
+                         "Usage: wildside [--level file.wsl] [--scale N] [--fullscreen] [--frames N] [--intro] [--ending] "
                          "[--replay] [--dump file.ppm] [--helmet N] [--diamonds N] [--auto-special N]\n");
             return 2;
         }

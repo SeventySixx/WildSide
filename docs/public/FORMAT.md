@@ -140,6 +140,10 @@ of fade from black, u16 frames of fade out, the RGB colour faded to, 64 RGB colo
 
 A sprite file (`WSLS`) with one animation listing its frames: "GAME", "OVER", "CONTINUE", "SCORE" and the digits 0..9.
 
+## The ending: ending.wsi
+
+The layout of intro.wsi (`WSIN`): two scenes, the machine breaking up and the credits.
+
 ## Options screen: options.wsi
 
 The layout of title.wsi with `WSOP` and 25 pictures: background, two ornaments (alternate frames), then each row of the

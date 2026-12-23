@@ -18,6 +18,7 @@ from md_enigma import decompress as enigma  # noqa: E402
 from md_lz import decompress  # noqa: E402
 from md_entities import enemies, enemy_graphics, static_frame, variant_of  # noqa: E402
 from md_intro import intro  # noqa: E402
+from md_ending import ending
 from md_options import demos, options_screen  # noqa: E402
 
 # Original collision class -> engine shape. Classes 1 and 3 are not understood and become empty; 7 is
@@ -1741,6 +1742,8 @@ def main():
         f.write(intro(rom))
     with open(os.path.join(a.out, "options.wsi"), "wb") as f:
         f.write(options_screen(rom))
+    with open(os.path.join(a.out, "ending.wsi"), "wb") as f:
+        f.write(ending(rom))
     with open(os.path.join(a.out, "demo.wsd"), "wb") as f:
         f.write(demos(rom))
     with open(os.path.join(a.out, "sound.wsa"), "wb") as f:

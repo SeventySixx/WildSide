@@ -133,15 +133,16 @@ Title read_title(const std::string& level_path) {
     return title;
 }
 
-// Without intro.wsi the title screen comes at once.
-Intro read_intro(const std::string& level_path) {
+// The scenes before the title (intro.wsi) and after the last level (ending.wsi). Without the first the title comes at
+// once; without the second the ending is a plain banner.
+Intro read_scenes(const std::string& level_path, const char* name) {
     Intro intro;
     size_t size = 0;
-    void* bytes = SDL_LoadFile((folder_of(level_path) + "intro.wsi").c_str(), &size);
+    void* bytes = SDL_LoadFile((folder_of(level_path) + name).c_str(), &size);
     if (bytes != nullptr) {
         std::string error;
         if (!load_intro(static_cast<const uint8_t*>(bytes), size, intro, error))
-            std::fprintf(stderr, "Ignoring intro.wsi: %s\n", error.c_str());
+            std::fprintf(stderr, "Ignoring %s: %s\n", name, error.c_str());
         SDL_free(bytes);
     }
     return intro;
@@ -337,10 +338,13 @@ int run_app(const AppOptions& opts) {
     bool tallied = false;  // the picture that is fading out is the bonus screen
     // Before the title: the logo and the story (windowed play, or asked for with --intro).
     const bool before_title = playing_level && (screen == Screen::kTitle || opts.intro);
-    const Intro intro = before_title ? read_intro(opts.level_path) : Intro{};
+    const Intro intro = before_title ? read_scenes(opts.level_path, "intro.wsi") : Intro{};
     IntroCursor intro_at;
     if (!intro.scenes.empty()) screen = Screen::kIntro;
-    unsigned intro_steps = 0;  // of a --intro run, which counts them for --frames
+    unsigned intro_steps = 0;  // of a --intro or --ending run, which counts them for --frames
+    const Intro ending = playing_level ? read_scenes(opts.level_path, "ending.wsi") : Intro{};
+    IntroCursor ending_at;
+    if (opts.ending && playing_level) screen = Screen::kEnding;
     const Title title = playing_level && (opts.max_frames == 0 || opts.intro) ? read_title(opts.level_path) : Title{};
     bool menu = false;  // the title's menu is open, with the cursor on menu_item
     int menu_item = 0;
@@ -390,6 +394,7 @@ int run_app(const AppOptions& opts) {
         // After a game over the original starts again with its logo.
         screen = intro.scenes.empty() ? Screen::kTitle : Screen::kIntro;
         intro_at = IntroCursor{};
+        ending_at = IntroCursor{};
         title_frames = 0;
         idle_frames = 0;
         menu = false;
@@ -532,7 +537,7 @@ int run_app(const AppOptions& opts) {
 
         while (acc >= kStepNs && running) {
             ++scenery_frames;
-            if (opts.intro) ++intro_steps;
+            if (opts.intro || opts.ending) ++intro_steps;
             Input in;
             if (opts.use_test_replay) {
                 in = replay.frames[std::min<size_t>(world.frame, replay.frames.size() - 1)];
@@ -541,7 +546,7 @@ int run_app(const AppOptions& opts) {
                 const bool own_pad = player == 1 && controls.two_pads && second_pad != nullptr;
                 in.held = own_pad ? read_gamepad(second_pad) : static_cast<uint16_t>(read_keyboard() | read_gamepad(pad));
             }
-            if (opts.intro && opts.max_frames != 0) in.held = 0;  // a headless look at the intro must repeat
+            if ((opts.intro || opts.ending) && opts.max_frames != 0) in.held = 0;  // a headless look at them must repeat
             if (opts.auto_special != 0 && world.frame != 0 && world.frame % opts.auto_special == 0)
                 in.held |= kBtnSpecial;
             // start or jump, newly pressed
@@ -612,6 +617,7 @@ int run_app(const AppOptions& opts) {
                     screen = Screen::kPlay;
                     if (tallied && level_number(level_path) == kLastLevel) {
                         screen = Screen::kEnding;
+                        ending_at = IntroCursor{};
                         screen_frames = 0;
                     } else {
                         const uint32_t elapsed = world.frame;
@@ -624,8 +630,10 @@ int run_app(const AppOptions& opts) {
                     tallied = false;
                 }
             } else if (screen == Screen::kEnding) {
-                // Ours: the original plays a scene here. Start or jump after two seconds goes back to the title.
-                if ((++screen_frames > 120 && go) || screen_frames >= 1200) new_game();
+                // The scene plays out and the game starts over. Ours: start or jump leaves it after two seconds.
+                ++screen_frames;
+                const bool over = ending.scenes.empty() ? screen_frames >= 1200 : !step_intro(ending, ending_at);
+                if ((screen_frames > 120 && go) || over) new_game();
             } else if (screen == Screen::kTally) {
                 ++tally_frames;
                 if (tally_frames >= static_cast<unsigned>(tally_at.count) && !bonuses.count(world) && ++tally_rest >= 60) {
@@ -712,6 +720,8 @@ int run_app(const AppOptions& opts) {
         const bool titled = screen == Screen::kTitle && !title.pictures.empty();
         if (screen == Screen::kIntro) {
             render_intro(fb, intro, intro_at);
+        } else if (screen == Screen::kEnding && !ending.scenes.empty()) {
+            render_intro(fb, ending, ending_at);
         } else if (screen == Screen::kOptions) {
             render_options(fb, options, controls, options_cursor, options_frames);
         } else if (titled) {
@@ -747,6 +757,8 @@ int run_app(const AppOptions& opts) {
         const Palette moving = playing_level ? turned_colours(palette, level, scenery_frames) : palette;
         if (screen == Screen::kIntro) {
             fb.to_rgba(intro_palette(intro, intro_at), rgba.data());
+        } else if (screen == Screen::kEnding && !ending.scenes.empty()) {
+            fb.to_rgba(intro_palette(ending, ending_at), rgba.data());
         } else if (screen == Screen::kOptions) {
             fb.to_rgba(title_palette(options), rgba.data());
         } else if (titled) {
@@ -772,6 +784,7 @@ int run_app(const AppOptions& opts) {
 
     int rc = 0;
     const Palette last_shown = screen == Screen::kIntro  ? intro_palette(intro, intro_at)
+                               : screen == Screen::kEnding && !ending.scenes.empty() ? intro_palette(ending, ending_at)
                                : screen == Screen::kTitle && !title.pictures.empty() ? title_palette(title)
                                : screen == Screen::kGameOver && have_over
                                    ? over_palette(turned_colours(palette, level, scenery_frames), over_set,

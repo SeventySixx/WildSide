@@ -13,6 +13,7 @@ struct AppOptions {
     bool fullscreen = false;
     std::string level_path;      // .wsl level to play; empty = built-in placeholder scene
     bool intro = false;          // start with what comes before the title, also in a run with --frames
+    bool ending = false;         // start with what follows the last level
     int diamonds = 0;            // diamonds in hand at the start (helmet 4's wave costs two)
     int helmet = 0;              // helmet worn at the start (1..9), 0 = none
     unsigned auto_special = 0;   // press the special button every N frames (0 = never), for headless checks
