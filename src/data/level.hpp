@@ -30,6 +30,10 @@ enum class Block : uint8_t {
     kBreakable = 1,  // breaks when hit from below
     kPrize = 2,      // spent by a hit from below, then breakable
     kRubber = 3,     // bounces the player
+    kShooter = 4,    // breaks and fires three pellets onwards, which break what they hit
+    kRiser = 5,      // moves up one cell when hit from below
+    kGrower = 6,     // hit from below: copies itself into the free cells above, or vanishes if there are none
+    kSlider = 7,     // a charge sends the far end of its row sliding
 };
 
 struct Trigger {
@@ -519,6 +523,20 @@ struct TimedBlocks {
     std::vector<TimedCell> cells;
 };
 
+// Things the blocks throw around in play; a level file has none. Positions in pixels.
+struct Pellet {
+    int x = 0, y = 0;
+    int bx = 0, by = 0;  // the cell it is testing
+    int timer = 0;       // the cell advances every 4 frames from 0
+    uint8_t dir = 0;     // 0 up, 1 right, 2 down, 3 left
+};
+struct Slide {
+    Trigger block;       // the sliding block, out of the map while it moves
+    uint16_t picture = 0;
+    int x = 0, y = 0;    // top left
+    int dir = 0;         // -1 or 1
+};
+
 struct Level {
     int width = 0;  // in blocks
     int height = 0;
@@ -537,6 +555,9 @@ struct Level {
     std::vector<Exit> exits;
     Background background;
     std::vector<TimedBlocks> timed;
+    std::vector<Pellet> pellets;
+    std::vector<Slide> slides;
+    int empty_block = -1;  // the block of a cell with nothing in it, which a growing block may take (chunk GROW)
     std::vector<EnemyKind> enemy_kinds;
     int health = 2;               // hits the player takes before dying
     int invulnerable_ticks = 60;  // after being hurt

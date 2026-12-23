@@ -927,9 +927,10 @@ def chunk(name, payload):
 
 
 def behaviour(word):
-    """What a map word does when hit: 0 nothing, 1 breakable, 2 prize, 3 rubber (docs/public/RESEARCH.md)."""
+    """What a map word does when hit: 0 nothing, 1 breakable, 2 prize, 3 rubber, 4 shooter, 5 riser, 6 grower,
+    7 slider (docs/public/RESEARCH.md)."""
     if word & 0x8000 and (word >> 12) & 7 == 6:
-        return {0: 1, 1: 2, 6: 3}.get((word >> 8) & 15, 0)
+        return {0: 1, 1: 2, 6: 3, 2: 4, 7: 5, 9: 6, 5: 7}.get((word >> 8) & 15, 0)
     return 0
 
 
@@ -1099,6 +1100,14 @@ def item_sprites(rom):
         frames.append((0, 0, 16, 16, [shared[at + 32 * (x // 8 * 2 + y // 8) + 4 * (y % 8) + x % 8 // 2]
                                       >> (0 if x % 2 else 4) & 15 for y in range(16) for x in range(16)]))
         actions.append([len(frames) - 1])
+    # the pellets of a shooting block, in the order up, right, down, left (0xEDFA): tiles 0x295 and 0x296, flipped
+    for tile, left, top, flip_x, flip_y in ((0x295, -4, -8, False, False), (0x296, 0, -4, True, False),
+                                            (0x295, -4, 0, False, True), (0x296, -8, -4, False, False)):
+        at = tile * 32 - 0x4400
+        pixels = [shared[at + 4 * (7 - y if flip_y else y) + (7 - x if flip_x else x) // 2]
+                  >> (0 if (7 - x if flip_x else x) % 2 else 4) & 15 for y in range(8) for x in range(8)]
+        frames.append((left, top, 8, 8, pixels))
+        actions.append([len(frames) - 1])
     grey = [(i * 17, i * 17, i * 17) for i in range(16)]
     files = {"items": pictures_file(grey, frames, actions)}
 
@@ -1160,6 +1169,7 @@ def convert(rom, level):
     level_map = [block_of(w) for w in words]
     used_block = block_of(0xE001)  # a spent prize becomes a breakable rock
     second_block = block_of(0xE102)  # a two-hit prize looks like this after its first hit
+    empty_block = block_of(0)  # a cell with nothing in it, where a growing block can put copies
     triggers = []
     for at, w in enumerate(words):
         real = revealed.get(at, w)
@@ -1210,6 +1220,7 @@ def convert(rom, level):
     data += chunk(b"MAPB", struct.pack(f"<{n}H", *level_map))
     if behind:
         data += chunk(b"BGND", behind)
+    data += chunk(b"GROW", struct.pack("<H", empty_block))
     if timed:
         data += chunk(b"TIMD", struct.pack("<H", len(timed)) + b"".join(timed))
     data += chunk(b"COLL", bytes(SHAPES[(w >> 12) & 7] for w in words))

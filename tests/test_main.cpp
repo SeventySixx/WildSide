@@ -486,6 +486,52 @@ void test_timed_blocks() {
     CHECK(level.shape_at(2, 0) == ws::Shape::kSolid && level.timed[0].state == 0 && level.timed[0].timer == 20);
 }
 
+void test_block_types() {
+    // One special block over the player's head, two rows above the floor.
+    const std::vector<std::string> rows = {"..........", "..........", "..........", "...#......",
+                                           "..........", "..........", "##########"};
+    const auto make = [&](ws::Block kind) {
+        ws::Level level = make_level(rows, 56, 96);
+        level.empty_block = 0;
+        ws::Trigger t;
+        t.cell = static_cast<uint32_t>(level.index(3, 3));
+        t.kind = kind;
+        level.triggers.push_back(t);
+        return level;
+    };
+    const auto jump = [](ws::World& w, ws::Level& level) {
+        ws::level_world_init(w, level);
+        run(w, level, 0, 2);
+        run(w, level, ws::kBtnJump, 30);
+        run(w, level, 0, 30);
+    };
+    ws::World w;
+
+    ws::Level riser = make(ws::Block::kRiser);
+    jump(w, riser);
+    CHECK(riser.shape_at(3, 3) == ws::Shape::kEmpty && riser.shape_at(3, 2) == ws::Shape::kSolid);
+    CHECK(riser.trigger_at(3, 2) != nullptr && riser.trigger_at(3, 3) == nullptr);
+
+    ws::Level grower = make(ws::Block::kGrower);
+    jump(w, grower);
+    for (int x = 2; x <= 4; ++x) CHECK(grower.shape_at(x, 2) == ws::Shape::kSolid);
+    CHECK(grower.shape_at(3, 3) == ws::Shape::kSolid && grower.triggers.size() == 4);
+    jump(w, grower);  // the copies above leave no room: it disappears
+    CHECK(grower.shape_at(3, 3) == ws::Shape::kEmpty && grower.trigger_at(3, 3)->kind == ws::Block::kPlain);
+
+    // A shooting block fires upwards and the pellets break what they meet.
+    ws::Level shooter = make(ws::Block::kShooter);
+    ws::Trigger target;
+    target.cell = static_cast<uint32_t>(shooter.index(3, 0));
+    target.kind = ws::Block::kBreakable;
+    shooter.map[target.cell] = 1;
+    shooter.shapes[target.cell] = ws::Shape::kSolid;
+    shooter.triggers.insert(shooter.triggers.begin(), target);
+    jump(w, shooter);
+    CHECK(shooter.shape_at(3, 3) == ws::Shape::kEmpty && shooter.shape_at(3, 0) == ws::Shape::kEmpty);
+    CHECK(shooter.pellets.empty());
+}
+
 void test_blocks() {
     // A breakable, a prize, a hidden and a rubber cell, each two rows above the floor.
     const std::vector<std::string> rows = {
@@ -2426,6 +2472,7 @@ int main() {
     test_level_play();
     test_sprites();
     test_timed_blocks();
+    test_block_types();
     test_blocks();
     test_items();
     test_exit();

@@ -363,6 +363,8 @@ bool reveal(World& w, Level& level, int first, int last, int by) {
 }
 
 void react(World& w, Level& level, Trigger& t);
+void break_block(World& w, Level& level, Trigger& t);
+void head_hit(World& w, Level& level, Trigger& t);
 
 // One block reacts per hit: the leftmost solid one, or the next when the player is mostly under it.
 // Returns true if the block throws the player back.
@@ -374,8 +376,185 @@ bool strike(World& w, Level& level, int first, int last, int by) {
     const Block kind = block_kind(level, bx, by);
     if (kind == Block::kPlain) return false;
     if (kind == Block::kRubber) return true;
-    react(w, level, *level.trigger_at(bx, by));
+    head_hit(w, level, *level.trigger_at(bx, by));
     return false;
+}
+
+constexpr int kDirX[4] = {0, 1, 0, -1}, kDirY[4] = {-1, 0, 1, 0};
+
+// The three pellets of a shooting block, flying the way the blow went (0x11006): none if the cell there is taken.
+void launch_pellets(Level& level, uint32_t cell, int dir) {
+    const int bx = static_cast<int>(cell % static_cast<uint32_t>(level.width));
+    const int by = static_cast<int>(cell / static_cast<uint32_t>(level.width));
+    const int nx = bx + kDirX[dir], ny = by + kDirY[dir];
+    if (nx < 0 || ny < 0 || nx >= level.width || ny >= level.height) return;
+    const Shape next = level.shape_at(nx, ny);
+    if (next == Shape::kSolid || next == Shape::kSlopeUpRight || next == Shape::kSlopeUpLeft) return;
+    static constexpr int kOffsets[4][4] = {{-4, 4, 8, 0}, {-4, -4, 0, 8}, {4, -4, -8, 0}, {4, 4, 0, -8}};
+    Pellet p;
+    p.x = bx * kBlockSize + kBlockSize / 2;
+    p.y = by * kBlockSize + kBlockSize / 2;
+    p.bx = bx;
+    p.by = by;
+    p.dir = static_cast<uint8_t>(dir);
+    p.timer = -2;
+    level.pellets.push_back(p);
+    for (int i = 0; i < 2; ++i) {
+        p.x += kOffsets[dir][2 * i];
+        p.y += kOffsets[dir][2 * i + 1];
+        p.timer = -3;
+        level.pellets.push_back(p);
+    }
+}
+
+// A block that gives way to a charge, a pellet or a blow from above; a shooting one fires `dir`-wards.
+void burst(World& w, Level& level, Trigger& t, int dir) {
+    if (t.kind == Block::kShooter) launch_pellets(level, t.cell, dir);
+    break_block(w, level, t);
+}
+
+void sort_triggers(Level& level) {
+    std::sort(level.triggers.begin(), level.triggers.end(),
+              [](const Trigger& a, const Trigger& b) { return a.cell < b.cell; });
+}
+
+// Puts a copy of `block` on `cell`, remembering what was there.
+void place_block(Level& level, Trigger block, uint32_t cell, uint16_t picture) {
+    const int bx = static_cast<int>(cell % static_cast<uint32_t>(level.width));
+    const int by = static_cast<int>(cell / static_cast<uint32_t>(level.width));
+    block.cell = cell;
+    block.under = level.map[cell];
+    block.under_shape = level.shapes[cell];
+    level.map[cell] = picture;
+    level.shapes[cell] = Shape::kSolid;
+    if (Trigger* old = level.trigger_at(bx, by)) {
+        *old = block;
+    } else {
+        level.triggers.push_back(block);
+        sort_triggers(level);
+    }
+}
+
+// Takes a block out of the map (and the list), showing what is behind it.
+void lift_block(Level& level, const Trigger& block) {
+    level.map[block.cell] = block.under;
+    level.shapes[block.cell] = block.under_shape;
+    const uint32_t cell = block.cell;
+    level.triggers.erase(std::remove_if(level.triggers.begin(), level.triggers.end(),
+                                        [cell](const Trigger& t) { return t.cell == cell; }),
+                         level.triggers.end());
+}
+
+// Type 7 (0x11364): one cell up, unless something solid or sloped is there.
+void rise(Level& level, const Trigger block) {
+    const uint32_t width = static_cast<uint32_t>(level.width);
+    if (block.cell < width) return;
+    const Shape above = level.shapes[block.cell - width];
+    if (above != Shape::kEmpty && above != Shape::kHidden) return;
+    const uint16_t picture = level.map[block.cell];
+    lift_block(level, block);
+    place_block(level, block, block.cell - width, picture);
+}
+
+// Type 9 (0x11430): copies in the empty cells above, above left and above right; with no room it disappears.
+void grow(World& w, Level& level, const Trigger block) {
+    const int bx = static_cast<int>(block.cell % static_cast<uint32_t>(level.width));
+    const int by = static_cast<int>(block.cell / static_cast<uint32_t>(level.width));
+    if (by == 0) return;
+    const uint16_t picture = level.map[block.cell];
+    bool grown = false;
+    for (const int x : {bx, bx - 1, bx + 1}) {
+        if (x < 0 || x >= level.width) continue;
+        const uint32_t cell = static_cast<uint32_t>(level.index(x, by - 1));
+        if (level.map[cell] != level.empty_block || level.shapes[cell] != Shape::kEmpty) continue;
+        place_block(level, block, cell, picture);
+        grown = true;
+    }
+    if (!grown) break_block(w, level, *level.trigger_at(bx, by));
+}
+
+// The player's head (0xBB54).
+void head_hit(World& w, Level& level, Trigger& t) {
+    switch (t.kind) {
+        case Block::kShooter: burst(w, level, t, 0); return;
+        case Block::kRiser: rise(level, t); break;
+        case Block::kGrower: grow(w, level, t); break;
+        case Block::kSlider: break;  // only bumps
+        default: react(w, level, t); return;
+    }
+    w.events |= kEventBlock;
+}
+
+void break_block(World& w, Level& level, Trigger& t) {
+    t.kind = Block::kBreakable;
+    react(w, level, t);
+}
+
+// Pellets fly 4 pixels a frame; the cell they test moves on every 4 (0xEDFA). A solid cell ends them, and a block
+// there takes the blow.
+void pellets_step(World& w, Level& level) {
+    for (size_t i = 0; i < level.pellets.size();) {
+        Pellet p = level.pellets[i];
+        const int dx = kDirX[p.dir], dy = kDirY[p.dir];
+        bool ends = false;
+        ++p.timer;
+        if (p.timer == 0 || p.timer == 4) {
+            p.timer = 0;
+            p.bx += dx;
+            p.by += dy;
+        }
+        if (p.bx < 0 || p.by < 0 || p.bx >= level.width || p.by >= level.height) {
+            ends = true;
+        } else if (p.timer >= 0) {
+            const Shape shape = level.shape_at(p.bx, p.by);
+            const bool slope = shape == Shape::kSlopeUpRight || shape == Shape::kSlopeUpLeft;
+            if (shape == Shape::kSolid || (slope && p.timer < 2)) {
+                ends = true;
+                const Block kind = block_kind(level, p.bx, p.by);
+                if (kind == Block::kBreakable || kind == Block::kPrize || kind == Block::kShooter || kind == Block::kGrower)
+                    burst(w, level, *level.trigger_at(p.bx, p.by), p.dir);
+            }
+        }
+        if (ends) {
+            level.pellets.erase(level.pellets.begin() + static_cast<std::ptrdiff_t>(i));
+            continue;
+        }
+        p.x += 4 * dx;
+        p.y += 4 * dy;
+        level.pellets[i] = p;
+        ++i;
+    }
+}
+
+// Type 5 charged from the side (0x111F4): the far end of its row slides off until something solid stops it.
+void slide_off(Level& level, int bx, int by, int dir) {
+    while (block_kind(level, bx + dir, by) == Block::kSlider) bx += dir;
+    if (bx + dir < 0 || bx + dir >= level.width || level.shape_at(bx + dir, by) == Shape::kSolid) return;
+    const Trigger block = *level.trigger_at(bx, by);
+    Slide s;
+    s.block = block;
+    s.picture = level.map[block.cell];
+    s.x = bx * kBlockSize;
+    s.y = by * kBlockSize;
+    s.dir = dir;
+    lift_block(level, block);
+    level.slides.push_back(s);
+}
+
+void slides_step(Level& level) {
+    for (size_t i = 0; i < level.slides.size();) {
+        Slide& s = level.slides[i];
+        s.x += 4 * s.dir;
+        if (s.x % kBlockSize == 0) {
+            const int bx = s.x / kBlockSize, by = s.y / kBlockSize, next = bx + s.dir;
+            if (next < 0 || next >= level.width || level.shape_at(next, by) == Shape::kSolid) {
+                place_block(level, s.block, static_cast<uint32_t>(level.index(bx, by)), s.picture);
+                level.slides.erase(level.slides.begin() + static_cast<std::ptrdiff_t>(i));
+                continue;
+            }
+        }
+        ++i;
+    }
 }
 
 // What a breakable block or a prize box does when something runs into it.
@@ -456,10 +635,11 @@ void check_exit(World& w, const Level& level) {
 // A charge runs through the breakable blocks and prize boxes of the column it meets; a box gives nothing that way.
 void charge_into(World& w, Level& level, int bx, int top, int bottom) {
     for (int by = floor_block(top); by <= floor_block(bottom); ++by) {
-        if (block_kind(level, bx, by) != Block::kBreakable && block_kind(level, bx, by) != Block::kPrize) continue;
-        Trigger& t = *level.trigger_at(bx, by);
-        t.kind = Block::kBreakable;
-        react(w, level, t);
+        const Block kind = block_kind(level, bx, by);
+        const int dir = bx * kBlockSize > w.x.to_int() ? 1 : -1;
+        if (kind == Block::kSlider) slide_off(level, bx, by, dir);
+        if (kind != Block::kBreakable && kind != Block::kPrize && kind != Block::kShooter) continue;
+        burst(w, level, *level.trigger_at(bx, by), dir > 0 ? 1 : 3);
     }
 }
 
@@ -495,8 +675,12 @@ void move_horizontally(World& w, Level& level) {
 bool break_under(World& w, Level& level, int x, int row, int32_t bounce) {
     const int bx = floor_block(x);
     const Block kind = block_kind(level, bx, row);
-    if (kind != Block::kBreakable && kind != Block::kPrize) return false;
-    strike(w, level, bx, bx, row);
+    if (kind == Block::kShooter)
+        burst(w, level, *level.trigger_at(bx, row), 2);
+    else if (kind == Block::kBreakable || kind == Block::kPrize)
+        strike(w, level, bx, bx, row);
+    else
+        return false;
     w.vy = Fixed::from_raw(bounce);
     return true;
 }
@@ -716,6 +900,8 @@ void level_world_step(World& w, Input in, Level& level) {
     powers_step(w, in, level);
     items_step(w, level);
     timed_step(level);
+    pellets_step(w, level);
+    slides_step(level);
     check_hurting(w, level);
     check_goal(w, level);
     check_exit(w, level);

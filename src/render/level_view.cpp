@@ -478,6 +478,21 @@ void draw_timed(Framebuffer& fb, const Level& level, const ItemArt& art, int cam
     }
 }
 
+// Sliding blocks, and the pellets of shooting ones (tiles 0x295 and 0x296).
+void draw_loose(Framebuffer& fb, const Level& level, const ItemArt& art, int cam_x, int cam_y) {
+    for (const Slide& s : level.slides) {
+        const auto& block = level.blocks[s.picture];
+        for (int q = 0; q < 4; ++q)
+            draw_cell(fb, level, block[static_cast<size_t>(q)], s.x - cam_x + (q & 1) * 8, s.y - cam_y + (q >> 1) * 8);
+    }
+    for (const Pellet& p : level.pellets) {
+        if (art[0] != nullptr)
+            draw_item(fb, *art[0], 9u + p.dir, 0, p.x - cam_x, p.y - cam_y, 0);
+        else
+            fb.fill_rect(p.x - cam_x - 2, p.y - cam_y - 2, 4, 4, kBolt);
+    }
+}
+
 // Without its picture a pick-up is a box, coloured by what it is.
 void draw_items(Framebuffer& fb, const World& world, const ItemArt& art, int cam_x, int cam_y) {
     for (const Item& it : world.items) {
@@ -622,6 +637,7 @@ void render_level(Framebuffer& fb, const Level& level, const World& world, const
     }
 
     draw_timed(fb, level, items, cam_x, cam_y);
+    draw_loose(fb, level, items, cam_x, cam_y);
     draw_items(fb, world, items, cam_x, cam_y);
     draw_attacks(fb, world, sprites, cam_x, cam_y);
     draw_cells(fb, level, cam_x, cam_y, true);

@@ -1159,3 +1159,17 @@ bytes each, list at `0xFFFFF8DA`) count down every frame, on screen or not:
 
 A wait of 0 (one group in level `0x3B` stays 0 frames "solid") wraps the 16-bit counter: 65536 frames.
 While bit 15 is set a 16x16 sprite covers each cell: tile `0x24A` for odd states, `0x24E` for even (palette line 0).
+
+## Block types 2, 5, 7 and 9 (2026-12-23)
+
+VERIFIED (code: head table `0xBB80`, side table `0x933E`; not compared with the running game). All are solid.
+
+- **2, shooter** (3890 cells, `0x10F44`): breaks like type 0 and throws three 8x8 pellets the way the blow went (from below:
+  up; charged: onwards), unless the next cell that way is solid or sloped (`0x11006`). They start at the centre of the block
+  and two points behind it, 4 px a frame (`0xEDFA`); the cell tested advances every 4 frames. A solid cell stops one; a type
+  0, 1 or 9 block there breaks, a type 2 breaks and fires on the same way (table `0xEFEA`; type A is activated).
+- **5, slider** (7048 cells): a head hit only bumps it. A charge (`0x111F4`) walks to the far end of the row of sliders; if the
+  cell beyond is not solid, that end block slides 4 px a frame until the next cell is solid, and stays there.
+- **7, riser** (930 cells, `0x11364`): hit from below, moves up one cell unless that cell is solid or sloped.
+- **9, grower** (565 cells, `0x11430`): hit from below, copies itself to every empty cell (map word 0) among above, above
+  left and above right; if none, it disappears.

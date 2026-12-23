@@ -14,7 +14,9 @@ Kinds: **Simplified** (we know what the original does and did something easier),
 |---|---|
 | Unverified | Collision probes: which points of the body test walls, ceiling, ground and slopes is our own choice (the slope shape itself is the original's). The two sides of the body resting on solid blocks may differ. |
 | Simplified | Hidden blocks are not solid. Classes 1 and 3 are empty: the floor, wall and slope probes read do not look at them; other code might. |
-| Missing | Block types 2, 5, 7 and 9; ice and the other special surface; conveyors. |
+| Simplified | Rising (type 7) and growing or vanishing (type 9) blocks change at once; the original animates them over 8 or 16 frames. Blocks have no bump animation. |
+| Unverified | What a sliding block (type 5) does to enemies or items in its way; here nothing. |
+| Missing | Ice and the other special surface; conveyors. |
 | Unverified | A timed block that comes back where the player stands: what the original does is not known; here the usual wall and floor rules apply. |
 | Missing | Background effects: drifting of the slowest rows, water ripple (theme 9), heat haze (theme 5), the effects picked by the top nibble of the header's theme byte (`0x3009A`) and the animated tiles of theme 4 (`0x1202A`). |
 | Unverified | Colour 8 of line 1, used by some backgrounds, is not loaded with the theme palette; drawn black. |
