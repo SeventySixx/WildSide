@@ -576,6 +576,24 @@ void test_crumbling() {
     CHECK(level.crumbling.empty() && level.shards.empty());
 }
 
+void test_spikers() {
+    // A spiked block at foot level, spikes to the left, the player just beside it.
+    ws::Level level = make_level({"..........", "...#......", "##########"}, 36, 32);
+    level.has_surfaces = false;
+    ws::Trigger t;
+    t.cell = static_cast<uint32_t>(level.index(3, 1));
+    t.kind = ws::Block::kSpiker;
+    t.content = 8;
+    level.triggers.push_back(t);
+    ws::World w;
+    ws::level_world_init(w, level);
+    const int before = w.health;
+    run(w, level, 0, 2);
+    CHECK(level.spikers.size() == 1 && w.health == before);
+    run(w, level, 0, 8);
+    CHECK(w.health == before - 1);
+}
+
 void test_surfaces() {
     const std::vector<std::string> rows = {"....................", "....................", "####################"};
     // The speed after walking right for 30 frames on a floor made of `kind`, and what is left 20 frames after letting go.
@@ -2595,6 +2613,7 @@ int main() {
     test_block_types();
     test_surfaces();
     test_crumbling();
+    test_spikers();
     test_cards();
     test_helmet_change();
     test_time_and_bonuses();

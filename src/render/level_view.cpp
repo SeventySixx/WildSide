@@ -485,6 +485,20 @@ void draw_loose(Framebuffer& fb, const Level& level, const ItemArt& art, int cam
         for (int q = 0; q < 4; ++q)
             draw_cell(fb, level, block[static_cast<size_t>(q)], s.x - cam_x + (q & 1) * 8, s.y - cam_y + (q >> 1) * 8);
     }
+    for (const Spiker& s : level.spikers) {
+        const int stage = s.state >= 1 && s.state <= 5 ? s.state - 1 : s.state == 6 ? 0 : -1;
+        if (stage < 0 || level.spike_pictures.empty()) continue;
+        const int ox = static_cast<int>(s.cell % static_cast<uint32_t>(level.width)) * kBlockSize - cam_x;
+        const int oy = static_cast<int>(s.cell / static_cast<uint32_t>(level.width)) * kBlockSize - cam_y;
+        static constexpr int kSide[4][2] = {{0, -1}, {1, 0}, {0, 1}, {-1, 0}};
+        for (int side = 0; side < 4; ++side) {
+            if ((s.sides & (1 << side)) == 0) continue;
+            const auto& block = level.blocks[level.spike_pictures[static_cast<size_t>(stage * 4 + side)]];
+            for (int q = 0; q < 4; ++q)
+                draw_cell(fb, level, block[static_cast<size_t>(q)], ox + kSide[side][0] * kBlockSize + (q & 1) * 8,
+                          oy + kSide[side][1] * kBlockSize + (q >> 1) * 8);
+        }
+    }
     for (const Shard& p : level.shards) {
         if (art[0] != nullptr)
             draw_item(fb, *art[0], 9u + p.dir, 0, p.x - cam_x, p.y - cam_y, 0);

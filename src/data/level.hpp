@@ -35,6 +35,7 @@ enum class Block : uint8_t {
     kGrower = 6,     // hit from below: copies itself into the free cells above, or vanishes if there are none
     kSlider = 7,     // a charge sends the far end of its row sliding
     kCrumbler = 8,   // touched: fires shards (directions in `content`), blinks and is gone
+    kSpiker = 9,     // grows spikes on the sides in `content` while the player is near
 };
 
 struct Trigger {
@@ -560,6 +561,15 @@ struct Crumble {
     int age = 0;
 };
 
+// A spiked block that has noticed the player (list 0xF8C2). `state` steps through the table at 0xF2CE.
+struct Spiker {
+    uint32_t cell = 0;
+    uint8_t sides = 0;  // bit 0 up, 1 right, 2 down, 3 left
+    uint8_t state = 0;
+    uint8_t timer = 1;
+    uint8_t count = 0;  // animation loops left
+};
+
 struct Level {
     int width = 0;  // in blocks
     int height = 0;
@@ -584,6 +594,8 @@ struct Level {
     std::vector<Shard> shards;
     std::vector<Slide> slides;
     std::vector<Crumble> crumbling;
+    std::vector<Spiker> spikers;
+    std::vector<uint16_t> spike_pictures;  // 5 stages x 4 sides (chunk SPIK)
     int empty_block = -1;  // the block of a cell with nothing in it, which a growing block may take (chunk GROW)
     std::vector<EnemyKind> enemy_kinds;
     int health = 2;               // hits the player takes before dying

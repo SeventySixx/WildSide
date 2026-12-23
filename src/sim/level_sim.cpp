@@ -417,7 +417,7 @@ bool strike(World& w, Level& level, int first, int last, int by) {
     if (bx > last) return false;
     if (floor_block(w.x.to_int()) > bx && block_kind(level, bx + 1, by) != Block::kPlain) ++bx;
     const Block kind = block_kind(level, bx, by);
-    if (kind == Block::kPlain || kind == Block::kCrumbler) return false;  // a crumbling block goes by touch
+    if (kind == Block::kPlain || kind == Block::kCrumbler || kind == Block::kSpiker) return false;  // nothing moves these by force
     if (kind == Block::kRubber) return true;
     head_hit(w, level, *level.trigger_at(bx, by));
     return false;
@@ -651,6 +651,64 @@ void slides_step(Level& level) {
         }
         ++i;
     }
+}
+
+// Spiked blocks wake when the player is near (0xF096), put their spikes out, and in, and wait 50 frames (0xF2CE).
+// The spikes hurt like an enemy while fully out; their boxes are two rectangles a side (0xF568).
+void spikers_step(World& w, Level& level) {
+    const int px = floor_block(w.x.to_int()), py = floor_block(w.y.to_int());
+    for (int by = std::max(0, py - 5); by <= std::min(level.height - 1, py + 2); ++by) {
+        for (int bx = std::max(0, px - 3); bx <= std::min(level.width - 1, px + 3); ++bx) {
+            if (block_kind(level, bx, by) != Block::kSpiker) continue;
+            const uint32_t cell = static_cast<uint32_t>(level.index(bx, by));
+            if (std::any_of(level.spikers.begin(), level.spikers.end(), [cell](const Spiker& s) { return s.cell == cell; }))
+                continue;
+            Spiker s;
+            s.cell = cell;
+            s.sides = level.trigger_at(bx, by)->content;
+            level.spikers.push_back(s);
+        }
+    }
+    struct Box {
+        int left, right, top, bottom;
+    };
+    static constexpr Box kBoxes[4][2] = {{{2, 14, -9, -1}, {5, 11, -13, -1}},
+                                         {{16, 24, 1, 13}, {16, 28, 4, 10}},
+                                         {{2, 14, 15, 23}, {5, 11, 15, 27}},
+                                         {{-8, 0, 1, 13}, {-12, 0, 4, 10}}};
+    const Body body = body_of(w, level.physics);
+    const int x = w.x.to_int(), y = w.y.to_int();
+    bool hit = false;
+    for (size_t i = 0; i < level.spikers.size();) {
+        Spiker& s = level.spikers[i];
+        const int bx = static_cast<int>(s.cell % static_cast<uint32_t>(level.width));
+        const int by = static_cast<int>(s.cell / static_cast<uint32_t>(level.width));
+        if (--s.timer == 0) {
+            const bool near = px - bx >= -4 && px - bx <= 4 && py - by >= -3 && py - by <= 6;
+            const int old = s.state++;
+            s.timer = 3;
+            if (old == 1) s.count = 10;
+            if (old == 5 && near && --s.count != 0) s.state = 2;
+            if (old == 6) s.timer = 50;
+            if (old >= 7) {
+                if (!near) {
+                    level.spikers.erase(level.spikers.begin() + static_cast<std::ptrdiff_t>(i));
+                    continue;
+                }
+                s.state = 1;
+            }
+        }
+        if (s.state >= 2 && s.state <= 5) {
+            for (int side = 0; side < 4; ++side) {
+                if ((s.sides & (1 << side)) == 0) continue;
+                for (const Box& b : kBoxes[side])
+                    hit = hit || (x - body.half <= bx * kBlockSize + b.right && x + body.half >= bx * kBlockSize + b.left &&
+                                  y - body.height <= by * kBlockSize + b.bottom && y >= by * kBlockSize + b.top);
+            }
+        }
+        ++i;
+    }
+    if (hit && !w.dead) hurt_player_from_terrain(w, level);
 }
 
 // What a breakable block or a prize box does when something runs into it.
@@ -1012,6 +1070,7 @@ void level_world_step(World& w, Input in, Level& level) {
     crumbling_step(level);
     slides_step(level);
     check_hurting(w, level);
+    spikers_step(w, level);
     check_goal(w, level);
     check_exit(w, level);
     if (!changing && w.time_left > 0 && --w.time_left == 0) w.dead = true;  // 0xBED2
