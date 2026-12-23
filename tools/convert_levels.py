@@ -133,14 +133,19 @@ GUARD = 17  # a walker with a shield that leaps forward
 DROPPER = 27  # a stone head that appears over the player and falls
 BOUNDER = 29  # an armoured hopper
 HEADS, ORB_HEADS = 35, 36  # the bosses of three flying heads
+PILLAR_HEADS = 34  # the same heads, one above the other on a column
+PILLAR = 30  # not a type of the original (its table row is empty): the column, drawn with the art of type 34
 BOSS_PARTS = 33  # not a spawn: the art of their eyes and of the orbs of type 36
 # movement scripts of the three heads, and where they start from the spawn record
 HEAD_BOSSES = {
+    PILLAR_HEADS: ((0x39872, 0x39872, 0x39872), ((0, 0), (0, 72), (0, 144))),
     HEADS: ((0x398F0, 0x39988, 0x39A1A), ((0, 0), (-200, 0), (-450, 0))),
     ORB_HEADS: ((0x39AB2, 0x39C2E, 0x39D80), ((0, 0), (-100, -150), (0, -300))),
 }
+PILLAR_PIECES = ((0x38494, -90), (0x38512, -50), (0x38590, -18), (0x3860E, 14), (0x3868C, 46), (0x3870A, 78),
+                 (0x38788, 110), (0x38806, 142), (0x38884, 174))
 BAT, AIRSHIP, DRIFTER, STALKER, GEM = 12, 15, 24, 0, 1
-ENEMIES = (HEADS, ORB_HEADS, GUARD, DROPPER, BOUNDER, ARCHER, HURLER, SPLITTER, SHY, DRILLER, PURSUER, LEAPER, STALWART, STALKER, GEM, BITER, SPITTER, DRAGON, HOPPER, FLYER, THROWER, NEST, TURRET, BALL, CHARGER, POUNCER, SPIKE, BAT,
+ENEMIES = (PILLAR, PILLAR_HEADS, HEADS, ORB_HEADS, GUARD, DROPPER, BOUNDER, ARCHER, HURLER, SPLITTER, SHY, DRILLER, PURSUER, LEAPER, STALWART, STALKER, GEM, BITER, SPITTER, DRAGON, HOPPER, FLYER, THROWER, NEST, TURRET, BALL, CHARGER, POUNCER, SPIKE, BAT,
            AIRSHIP, DRIFTER)
 PARAMS = 32  # style specific values per ENMY entry
 PATH_WORDS = 192  # and style specific tables
@@ -210,6 +215,8 @@ def animations(rom, kind):
     if kind == DROPPER:  # walk = falling, attack = appearing, effect = lying, head = fading
         appear, lie, fade, die = (animation(rom, at) for at in (0x3647E, 0x363FE, 0x36456, 0x36468))
         return [[0xB10], [0xB10], die, appear, lie, fade, fade, lie]
+    if kind == PILLAR:  # walk = the top, middle and bottom piece
+        return [[0xEDC, 0xED8, 0xED4]] * 8
     if kind == BOSS_PARTS:  # walk = an eye in its 8 directions, die = orb popping, attack = orb, effect = orb at rest
         eyes = list(range(0xE20, 0xE40, 4))
         orb = animation(rom, 0x3A1CC)
@@ -290,8 +297,10 @@ def enemy_hits_and_pace(kind, word):
         return min(word + 2, 64), min(word, 2)
     if kind == DROPPER:  # one blow; the spawn word sets how high it appears and how fast it falls
         return 1, min(word, 2)
-    if kind in HEAD_BOSSES:  # 30 blows each; the pace says which head (set when the spawn is split in three)
-        return 30, word
+    if kind == PILLAR:
+        return 1, 0
+    if kind in HEAD_BOSSES:  # 20 or 30 blows each; the pace says which head (set when the spawn is split in three)
+        return 20 if kind == PILLAR_HEADS else 30, word
     if kind == BOUNDER:  # hits 2, 3, 4
         return min(word + 2, 4), 0
     if kind == ARCHER:  # one blow; the spawn word sets how fast its arrows turn
@@ -561,7 +570,8 @@ def boss_scripts(rom, kind):
 
 
 def heads_kind(rom, kind, variant):
-    """Types 35 and 36 (code 0x37DB4, 0x37C14): three heads follow scripts, 30 blows each (stomps, powers, a charge).
+    """Types 34, 35 and 36 (code 0x381D6, 0x37DB4, 0x37C14): three heads follow scripts and take 20 (type 34) or 30
+    blows each (stomps, powers, a charge). Types 34 and 36 throw orbs.
     One level with the player (feet within 64 px above its own) turns, and after the windup 0x39FC6 throws: type 35 a
     boomerang (0x3A1EA: 3 px/frame, 0x7D0 taken off each frame, 400 frames), type 36 an orb (0x3A0D2: 3 px/frame for
     50 frames, then at rest for 200). The eyes (0x393C8, 0x39420) sit 37 px up, placed by how far the head is turned."""
@@ -570,12 +580,25 @@ def heads_kind(rom, kind, variant):
     entry += struct.pack("<HHHhhhhh", 0, 0, 0, 0, 0, 0, 0, 0)
     entry += struct.pack("<BBiiih", 0, 20, 0, 0x4000, 6 << 16, 0)
     entry += struct.pack("<HHHihhhhhh", 0, 0, 0, 0, 0, 0, 0, 0, 0, 0)
-    throws = 1 if kind == ORB_HEADS else 0
+    throws = 0 if kind == HEADS else 1
     frame, life, back = (0xE64, 250, 0) if throws else (0xE78, 0x190, 0x7D0)
     eyes = [s16(rom, at + 2 * i) for at in (0x39416, 0x3946E) for i in range(5)]
     values = [10, 64, len(animation(rom, 0x39FC6)), len(sets[3]), 24, 3 << 16, back, life, *frame_box(rom, frame),
               throws, 50, *frame_box(rom, 0xE6C), -37, *eyes, *boss_scripts(rom, kind)[1]]
     return entry + params(*values)
+
+
+def pillar_kind(rom, variant):
+    """The column of type 34 (PILLAR_PIECES): moves on the heads' square (0x39872); each piece, once all heads are
+    dead, takes the speeds written in its code (+0x56 whole pixels up, +0x5C sideways 16.16) under gravity (+0x68)."""
+    entry = struct.pack("<BBiiHHhhhhHHHH", PILLAR, variant, 0, 0, 1, 1, 0, 0, 1, 1, 0, 0, 1, 1)
+    entry += struct.pack("<HHHhhhhh", 0, 0, 0, 0, 0, 0, 0, 0)
+    entry += struct.pack("<BBiiih", 0, 21, 0, 0x4000, 6 << 16, 0)
+    entry += struct.pack("<HHHihhhhhh", 0, 0, 0, 0, 0, 0, 0, 0, 0, 0)
+    values = []
+    for at, height in PILLAR_PIECES:
+        values += [height, struct.unpack_from(">i", rom, at + 0x5C)[0], s16(rom, at + 0x56) << 16]
+    return entry + params(*values, u32(rom, PILLAR_PIECES[0][0] + 0x68), boss_scripts(rom, PILLAR_HEADS)[1][0])
 
 
 def bounder_kind(rom, variant):
@@ -764,6 +787,8 @@ def enemy_kind(rom, kind, variant):
         return guard_kind(rom, variant)
     if kind == DROPPER:
         return dropper_kind(rom, variant)
+    if kind == PILLAR:
+        return pillar_kind(rom, variant)
     if kind in HEAD_BOSSES:
         return heads_kind(rom, kind, variant)
     if kind == BOSS_PARTS:  # inert: only its art is used
@@ -832,7 +857,7 @@ def enemy_chunk(rom, slots, spawns):
         kinds.append(BOSS_PARTS)
     # player hits without helmet, invulnerability (11 blinks of 6 frames), bounce after a stomp
     head = struct.pack("<HHIH", rom[0xBDB6], 66, (1 << 32) - u32(rom, 0xB6CC), len(kinds))
-    entries = [enemy_kind(rom, k, variant_of(rom, slots, k)) for k in kinds]
+    entries = [enemy_kind(rom, k, variant_of(rom, slots, art_of(k))) for k in kinds]
     # kinds without tables of their own still take the room for them
     return head + b"".join(e + bytes(4 * PATH_WORDS) if len(e) == 84 + 4 * PARAMS else e for e in entries)
 
@@ -847,8 +872,13 @@ def spawn_record(s):
     return struct.pack("<BBhhB", s["type"], packed, s["x"], s["y"], mode)
 
 
+def art_of(kind):
+    """The type whose graphics a kind is drawn with."""
+    return PILLAR_HEADS if kind == PILLAR else kind
+
+
 def enemy_sprites(rom, kind, variant):
-    tiles, pal = enemy_graphics(rom, kind, variant)
+    tiles, pal = enemy_graphics(rom, art_of(kind), variant)
     actions = animations(rom, kind)
     ids = sorted({fid for a in actions for fid in a})
     data = b"WSLS" + struct.pack("<HH", 1, 0)
@@ -953,8 +983,11 @@ def convert(rom, level):
     # One record stands for the three heads of a boss (0x37E34, 0x37CBC).
     for s in [s for s in spawns if s["type"] in HEAD_BOSSES]:
         at = spawns.index(s)
-        spawns[at:at + 1] = [dict(s, x=s["x"] + dx, y=s["y"] + dy, word=n, byte1=0xFF)
-                             for n, (dx, dy) in enumerate(HEAD_BOSSES[s["type"]][1])]
+        heads = [dict(s, x=s["x"] + dx, y=s["y"] + dy, word=n, byte1=0xFF)
+                 for n, (dx, dy) in enumerate(HEAD_BOSSES[s["type"]][1])]
+        if s["type"] == PILLAR_HEADS:  # first in the list, so that it is drawn behind them
+            heads.insert(0, dict(s, type=PILLAR, word=0, byte1=0xFF))
+        spawns[at:at + 1] = heads
     n = len(words)
     start = [v - 0x10000 if v > 0x7FFF else v for v in h["start"] + h["flag"]]
     data = b"WSLV" + struct.pack("<HH", 1, 0)

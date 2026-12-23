@@ -419,6 +419,7 @@ void hit_hopper(Enemy& e, const EnemyKind& k) {
 
 // Flinching and beaten throwers, and a charger shot down in mid leap, can be neither hit nor hurt anyone.
 bool harmless(const Enemy& e, const EnemyKind& k) {
+    if (k.style == EnemyStyle::kPillar) return true;
     if (k.style == EnemyStyle::kGuard) return e.stage == kShotDown;
     if (k.style == EnemyStyle::kDropper) return e.stage != kPlunging && e.stage != kLying;
     if (k.style == EnemyStyle::kBounder) return e.stage == kRecoiling;
@@ -782,11 +783,9 @@ void meet_guided(World& w, const Level& level, Shot& s, bool spent) {
     }
 }
 
-// A head of a boss: it follows its script whatever is in the way, and throws at a player level with it.
-void head_step(World& w, Enemy& e, const Level& level, const EnemyKind& k) {
-    if (e.attack_timer != 0) --e.attack_timer;  // the flash of the last hit
+// Moves a boss along its script, whatever is in the way.
+void follow_script(Enemy& e, const Level& level, size_t base) {
     const std::vector<int32_t>& script = level.scripts;
-    const auto base = static_cast<size_t>(k.param[static_cast<size_t>(kHeadScripts + std::min<int>(e.pace, 2))]);
     const int legs = base < script.size() ? std::clamp<int>(script[base], 0, 255) : 0;
     if (--e.turn_timer == 0 && legs != 0 && base + 3 * static_cast<size_t>(legs) < script.size()) {
         const size_t at = base + 1 + 3 * static_cast<size_t>(e.step % legs);
@@ -797,6 +796,27 @@ void head_step(World& w, Enemy& e, const Level& level, const EnemyKind& k) {
     }
     e.x += e.vx;
     e.y += e.vy;
+}
+
+// The column of a boss moves with the heads. When the last of them dies its pieces fly off (drawn from `timer`).
+void pillar_step(const World& w, Enemy& e, const Level& level, const EnemyKind& k) {
+    if (e.stage == 0) {
+        follow_script(e, level, static_cast<size_t>(k.param[kPillarScript]));
+        for (const Enemy& other : w.enemies)
+            if (level.enemy_kinds[other.kind].style == EnemyStyle::kHead && other.state == Enemy::State::kWalking)
+                return;
+        e.stage = 1;
+        e.timer = 0;
+        return;
+    }
+    if (++e.timer >= 300) e.state = Enemy::State::kGone;  // long out of sight
+}
+
+// A head of a boss: it follows its script whatever is in the way, and throws at a player level with it.
+void head_step(World& w, Enemy& e, const Level& level, const EnemyKind& k) {
+    if (e.attack_timer != 0) --e.attack_timer;  // the flash of the last hit
+    follow_script(e, level,
+                  static_cast<size_t>(k.param[static_cast<size_t>(kHeadScripts + std::min<int>(e.pace, 2))]));
     if (e.stage == 0) {
         const int above = e.y.to_int() - w.y.to_int();
         if (above >= 0 && above <= k.param[kHeadWatch]) {
@@ -1947,7 +1967,7 @@ bool make_enemy(World& w, const Level& level, size_t spawn, size_t slot, Enemy& 
         e.hits = static_cast<uint16_t>(s.extra_hits + 1);
         e.pace = s.pace;
         e.turn_timer = k.turn_first;
-        if (k.style == EnemyStyle::kHead) e.turn_timer = 1;  // takes the first leg at once
+        if (k.style == EnemyStyle::kHead || k.style == EnemyStyle::kPillar) e.turn_timer = 1;  // the first leg at once
         if (k.style == EnemyStyle::kCharger && k.param[kChargeLeapEvery] != 0)
             e.turn_timer = static_cast<uint16_t>(k.param[kChargeLeapEvery]);
         if (k.style == EnemyStyle::kHurler) e.turn_timer = static_cast<uint16_t>(k.param[kHurlFirst]);
@@ -1988,7 +2008,7 @@ int slots_of(const Spawn& s) { return s.mode > kSpawnAgain ? kGeneratorAlive : 1
 void create_nearby(World& w, const Level& level) {
     const auto near = [&](const Spawn& s) {
         for (const EnemyKind& k : level.enemy_kinds)
-            if (k.kind == s.kind && k.style == EnemyStyle::kHead) return true;  // a boss is there from the start
+            if (k.kind == s.kind && (k.style == EnemyStyle::kHead || k.style == EnemyStyle::kPillar)) return true;  // a boss
         const int x = s.x - w.camera_x.to_int(), y = s.y - w.camera_y.to_int();
         if (x < -128 || x > 448 || y < -128 || y > 352) return false;
         return w.arriving || x < -32 || x > 352 || y < -32 || y > 256;
@@ -2031,7 +2051,7 @@ void remove_far(World& w, const Level& level) {
                                    : seen_x < -420 || seen_x > 740 || seen_y < -420 || seen_y > 644;
         // The second walker engine keeps its enemies, wherever they are in the level, while few are about.
         const EnemyStyle style = level.enemy_kinds[e.kind].style;
-        if (style == EnemyStyle::kHead) continue;
+        if (style == EnemyStyle::kHead || style == EnemyStyle::kPillar) continue;
         const bool kept = live <= 10 && (style == EnemyStyle::kCharger || style == EnemyStyle::kPursuer ||
                                          style == EnemyStyle::kGuard);
         const bool outside = x <= -32 || y <= -32 || x >= level.width * kBlockSize + 32 ||
@@ -2120,6 +2140,10 @@ void enemies_step(World& w, const Level& level, Fixed prev_x, Fixed prev_y) {
                 }
                 if (k.style == EnemyStyle::kHead) {
                     head_step(w, e, level, k);
+                    break;
+                }
+                if (k.style == EnemyStyle::kPillar) {
+                    pillar_step(w, e, level, k);
                     break;
                 }
                 if (k.style == EnemyStyle::kArcher) {

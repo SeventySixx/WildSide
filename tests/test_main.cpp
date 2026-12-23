@@ -1594,6 +1594,26 @@ void test_boss_head() {
     CHECK(v.shots[0].x.to_int() == rest && v.shots[0].box_w == 32);
     run(v, other, 0, 35);
     CHECK(v.shots.empty() || v.shots[0].x.to_int() != rest);
+    // A column moves with the heads, is harmless, and falls apart once none is left.
+    ws::Level tall = level;
+    ws::EnemyKind pillar;
+    pillar.kind = 30;
+    pillar.style = ws::EnemyStyle::kPillar;
+    pillar.box_w = pillar.box_h = 1;
+    tall.enemy_kinds.push_back(pillar);
+    ws::Spawn column = sp;
+    column.kind = 30;
+    tall.spawns.insert(tall.spawns.begin(), column);
+    ws::World u;
+    ws::level_world_init(u, tall);
+    run(u, tall, 0, 30);
+    CHECK(u.enemies.size() == 2 && u.enemies[0].stage == 0 && u.enemies[0].y == u.enemies[1].y);
+    u.enemies[1].state = ws::Enemy::State::kDying;
+    u.enemies[1].timer = 5;
+    run(u, tall, 0, 10);
+    CHECK(u.enemies[0].stage == 1 && u.enemies[0].timer >= 8 && ws::goal_open(u, tall));
+    run(u, tall, 0, 320);
+    CHECK(u.enemies[0].state == ws::Enemy::State::kGone);
     w.enemies[0].state = ws::Enemy::State::kGone;
     CHECK(ws::goal_open(w, level));
     run(w, level, 0, 2);

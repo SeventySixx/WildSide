@@ -49,7 +49,7 @@ Kinds: **Simplified** (we know what the original does and did something easier),
 
 | Kind | Difference |
 |---|---|
-| Missing | The bosses 32 and 34. The three-head bosses 35 and 36: no hits count for 10 frames after one; at death the eyes vanish instead of flying off; the eyes are not touchable on their own; the orb pops without its animation; the flag is simply hidden until all heads are gone. |
+| Missing | The last boss, 32. The three-head bosses 34, 35 and 36: no hits count for 10 frames after one; at death the eyes vanish instead of flying off; the eyes are not touchable on their own; the orb pops without its animation; the flag is simply hidden until all heads are gone. The column of boss 34 is removed 300 frames after it starts to fall, not when it leaves the view; its pieces drop the fraction the script left in their upward speed. |
 | Simplified | Slopes act as walls or floors for almost every enemy; the original has its own handling. |
 | Simplified | Creation and removal of enemies follow the original, but the camera is our own and "objects active" counts live enemies only (the original also counts shots and effects). |
 | Simplified | Random choices use the engine's generator or the spawn order, not the original's sequence. |

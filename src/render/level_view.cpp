@@ -137,6 +137,19 @@ void draw_enemies(Framebuffer& fb, const Level& level, const World& world, const
             fb.fill_rect(x + k.box_x, y + k.box_y, k.box_w, k.box_h, kSpawnMarker);
             continue;
         }
+        if (k.style == EnemyStyle::kPillar) {
+            const auto& list = set->actions[static_cast<size_t>(EnemyAction::kWalk)];
+            const int64_t t = e.stage != 0 ? e.timer : 0, fallen = k.param[kPillarGravity] * (t * (t + 1) / 2);
+            for (int i = 0; i < kPillarPieces; ++i) {
+                const size_t at = static_cast<size_t>(kPillarPiece + 3 * i);
+                const int dx = static_cast<int>((k.param[at + 1] * t) >> 16);
+                const int dy = k.param[at] + static_cast<int>((k.param[at + 2] * t + fallen) >> 16);
+                const size_t frame = i == 0 ? 0 : i == kPillarPieces - 1 ? 2 : 1;
+                draw_sprite(fb, set->frames[list[std::min(frame, list.size() - 1)]], x + dx, y + dy, false,
+                            kEnemyBase + 16 * e.kind);
+            }
+            continue;
+        }
         if (k.style == EnemyStyle::kSpikeBall) {
             const auto& list = set->actions[e.pose % set->actions.size()];
             const size_t step = e.pose == static_cast<uint8_t>(EnemyAction::kDie)

@@ -95,6 +95,7 @@ enum class EnemyStyle : uint8_t {
     kBounder = 18,  // hops to and fro; can only be hurt while it rests between two hops
     kGuard = 19,    // walks, raises or lowers its shield against blows, and leaps forward now and then
     kHead = 20,     // one of the flying heads of a boss: follows a script, throws boomerangs, opens the goal when all die
+    kPillar = 21,   // the column behind the heads of one boss: follows their script and falls apart after them
 };
 inline constexpr int kEnemyParams = 32;
 inline constexpr int kPathWords = 192;  // EnemyKind::path
@@ -227,6 +228,16 @@ enum HeadParam {
     kHeadScripts = kHeadEyes + 10,   // 3 offsets into Level::scripts, by Enemy::pace
 };
 static_assert(kHeadScripts + 3 <= kEnemyParams);
+
+// Meaning of EnemyKind::param for a pillar: per piece (height from the position, then the speed it flies off with, x
+// and y, 16.16). The first piece is drawn with frame 0 of its walk, the last with frame 2, the others with frame 1.
+inline constexpr int kPillarPieces = 9;
+enum PillarParam {
+    kPillarPiece,
+    kPillarGravity = kPillarPiece + 3 * kPillarPieces,  // of a falling piece
+    kPillarScript,                                      // offset into Level::scripts
+};
+static_assert(kPillarScript < kEnemyParams);
 inline constexpr uint8_t kBossParts = 33;
 
 // Meaning of EnemyKind::param for a walker (all 0: a plain one). The side boxes are a pair of parts, mirrored ahead and

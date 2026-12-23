@@ -968,6 +968,17 @@ VERIFIED by reading, and the frames by rendering them; not compared against the 
 - Their art (and the orb's) is in the graphics block of type **33**, not the head's: object class `0x21` selects it
   (`0x32146`).
 
+### Type 34: the column of heads (read 2026-12-23)
+
+VERIFIED by reading, and the frames by rendering them; not compared against the running game.
+
+- Type 34 (`0x381D6`) uses the heads of type 36 with `D2 = 0`: at the spawn, 72 and 144 below it, all three on one
+  script (`0x39872`, a square of 180 px at 0.5 px/frame), 20 hit points each. They throw orbs (`D1 = 0` at `0x397E4`).
+- Nine pieces of a column (`0x38494`..`0x38884`, frames `0xEDC`, `0xED8` x7, `0xED4`, from 90 px above to 174 below)
+  follow the same script and have no contact code.
+- When the third head dies each piece flies off with its own speeds (up 6..8, sideways 0.5..0.875 px/frame, gravity
+  `0x1B58`) until it is below the view.
+
 ### Helmet 1: upside down (read 2026-12-23)
 
 VERIFIED by reading; not compared against the running game.
