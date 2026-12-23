@@ -6,6 +6,10 @@
 namespace ws {
 
 bool load_title(const uint8_t* bytes, size_t size, Title& out, std::string& error) {
+    return load_screen(bytes, size, "WSTI", kTitlePictures, out, error);
+}
+
+bool load_screen(const uint8_t* bytes, size_t size, const char* magic, int count, Title& out, std::string& error) {
     out = Title{};
     size_t at = 0;
     const auto fail = [&](const char* why) {
@@ -19,15 +23,15 @@ bool load_title(const uint8_t* bytes, size_t size, Title& out, std::string& erro
         return static_cast<uint16_t>(v);
     };
     const size_t head = 4 + 2 + out.palette.size() * 3 + 2;
-    if (size < head || std::memcmp(bytes, "WSTI", 4) != 0) return fail("not a title file");
+    if (size < head || std::memcmp(bytes, magic, 4) != 0) return fail("not a screen file of this kind");
     at = 4;
     if (u16() != 1) return fail("unknown version");
     for (LevelColour& c : out.palette) {
         c = LevelColour{bytes[at], bytes[at + 1], bytes[at + 2]};
         at += 3;
     }
-    if (u16() != kTitlePictures) return fail("wrong number of pictures");
-    out.pictures.resize(kTitlePictures);
+    if (u16() != count) return fail("wrong number of pictures");
+    out.pictures.resize(static_cast<size_t>(count));
     for (Frame& f : out.pictures) {
         if (size - at < 8) return fail("truncated");
         f.left = static_cast<int16_t>(u16());

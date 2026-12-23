@@ -446,6 +446,11 @@ def arrival(screen, timeline):
     timeline.show(scene, kid, start, start + 43, x=0x2E, y=-0x5D, vx=0, vy=6 * ONE)
     timeline.show(scene, kid, start + 43, x=0x2E, y=0xA5)
     typed_text(screen, timeline, scene, 0x1C78A, first=start + 40 + 30)
+    # The two sparkles over the lettering (0x1B652, animation 0x1B68A), once "KID" has landed.
+    for x, y, late in ((0x2E, 0x8C, 0), (0x5A, 0x98, 10)):
+        first = start + 43 + 20 + late
+        for frame_id, at in ((0x1260, 0), (0x1264, 4), (0x1258, 108), (0x125C, 112)):
+            timeline.show(scene, screen.sprite(frame_id, 0x54C, 2), first + at, first + at + 4, x=x, y=y)
 
 
 def intro(rom):

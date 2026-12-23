@@ -13,13 +13,16 @@
 #include "data/level.hpp"
 #include "data/sprites.hpp"
 #include "data/intro.hpp"
+#include "data/demo.hpp"
 #include "data/title.hpp"
 #include "platform/sound.hpp"
 #include "render/card.hpp"
 #include "render/tally.hpp"
 #include "render/intro.hpp"
+#include "render/options.hpp"
 #include "render/over.hpp"
 #include "render/title.hpp"
+#include "sim/controls.hpp"
 #include "render/framebuffer.hpp"
 #include "render/level_view.hpp"
 #include "render/placeholder.hpp"
@@ -142,6 +145,42 @@ Intro read_intro(const std::string& level_path) {
         SDL_free(bytes);
     }
     return intro;
+}
+
+// The options screen's pictures and the recorded demos; both are optional.
+Title read_options(const std::string& level_path) {
+    Title pictures;
+    size_t size = 0;
+    void* bytes = SDL_LoadFile((folder_of(level_path) + "options.wsi").c_str(), &size);
+    if (bytes != nullptr) {
+        std::string error;
+        if (!load_screen(static_cast<const uint8_t*>(bytes), size, "WSOP", kOptionsPictures, pictures, error))
+            std::fprintf(stderr, "Ignoring options.wsi: %s\n", error.c_str());
+        SDL_free(bytes);
+    }
+    return pictures;
+}
+
+std::vector<Demo> read_demos(const std::string& level_path) {
+    std::vector<Demo> demos;
+    size_t size = 0;
+    void* bytes = SDL_LoadFile((folder_of(level_path) + "demo.wsd").c_str(), &size);
+    if (bytes != nullptr) {
+        std::string error;
+        if (!load_demos(static_cast<const uint8_t*>(bytes), size, demos, error))
+            std::fprintf(stderr, "Ignoring demo.wsd: %s\n", error.c_str());
+        SDL_free(bytes);
+    }
+    return demos;
+}
+
+// A recorded controller byte as the engine's buttons.
+uint16_t demo_buttons(uint8_t byte) {
+    constexpr uint16_t kBits[7] = {kBtnUp, kBtnDown, kBtnLeft, kBtnRight, kBtnJump, kBtnSpecial, kBtnAction};
+    uint16_t held = 0;
+    for (int i = 0; i < 7; ++i)
+        if ((byte >> i & 1) != 0) held = static_cast<uint16_t>(held | kBits[i]);
+    return held;
 }
 
 Tally read_tally(const std::string& level_path) {
@@ -275,7 +314,7 @@ int run_app(const AppOptions& opts) {
     }
     // The title screen waits for start (windowed play only; runs with --frames go straight to the game); a game over
     // shows its screen for a while and then starts a new game from the first level.
-    enum class Screen { kIntro, kTitle, kPlay, kGameOver, kFade, kCard, kTally, kEnding };
+    enum class Screen { kIntro, kTitle, kOptions, kDemo, kPlay, kGameOver, kFade, kCard, kTally, kEnding };
     // Runs with --frames are headless checks: no sound.
     GameSound sound(playing_level && opts.max_frames == 0 ? folder_of(opts.level_path) + "sound.wsa" : std::string{});
     Screen screen = playing_level && opts.max_frames == 0 && !opts.use_test_replay ? Screen::kTitle : Screen::kPlay;
@@ -306,6 +345,25 @@ int run_app(const AppOptions& opts) {
     bool menu = false;  // the title's menu is open, with the cursor on menu_item
     int menu_item = 0;
     unsigned title_frames = 0;
+    const Title options = title.pictures.empty() ? Title{} : read_options(opts.level_path);
+    const std::vector<Demo> demos = title.pictures.empty() ? std::vector<Demo>{} : read_demos(opts.level_path);
+    Controls controls;
+    int options_cursor = 0;
+    unsigned options_frames = 0, idle_frames = 0;  // idle: of the title, without a press
+    size_t next_demo = 0, demo_at = 0, demo_frame = 0;
+    // Two players take turns, a life each (0xB872): the one waiting keeps their place here.
+    struct Seat {
+        World world;
+        Level level;
+        std::string path;
+    };
+    Seat other;
+    bool two_players = false;
+    int player = 0;
+    constexpr unsigned kIdleBeforeDemo = 0x280;
+    // The recording already runs while the level fades in, before the player can move. The figure is our reading
+    // (UNVERIFIED): with it both demos of the original play through to their end here.
+    constexpr size_t kDemoLead = 16;
     constexpr int kLastLevel = 0x33;  // its flag ends the game (0xD806); the numbers above it are side areas
     Rgb fade_to;
     uint16_t held_before = 0;
@@ -333,8 +391,49 @@ int run_app(const AppOptions& opts) {
         screen = intro.scenes.empty() ? Screen::kTitle : Screen::kIntro;
         intro_at = IntroCursor{};
         title_frames = 0;
+        idle_frames = 0;
         menu = false;
         menu_item = 0;
+        two_players = false;
+        player = 0;
+    };
+
+    // The other player's turn, if they have a life left.
+    const auto swap_players = [&]() {
+        if (!two_players || other.world.lives <= 0) return false;
+        const uint32_t elapsed = world.frame;
+        std::swap(world, other.world);
+        std::swap(level, other.level);
+        std::swap(level_path, other.path);
+        world.frame = elapsed;
+        player ^= 1;
+        enemy_art = read_enemy_art(level_path, level, enemy_sets);
+        palette = level_palette(level, sprites, enemy_art, item_art);
+        return true;
+    };
+
+    // The first level, for a game of one or two.
+    const auto start_game = [&](bool two) {
+        two_players = two;
+        player = 0;
+        if (two) other = Seat{world, level, level_path};
+        if (!show_card(level_path)) screen = Screen::kPlay;
+    };
+
+    // A recorded demo in place of the player, on the level it was recorded on.
+    const auto start_demo = [&]() {
+        demo_at = next_demo++ % demos.size();
+        const std::string path = level_file(folder_of(first_level_path), demos[demo_at].level);
+        Level loaded;
+        if (!read_level(path, loaded)) return;
+        level_path = path;
+        level = std::move(loaded);
+        world = World{};
+        enemy_art = read_enemy_art(level_path, level, enemy_sets);
+        level_world_init(world, level);
+        palette = level_palette(level, sprites, enemy_art, item_art);
+        demo_frame = kDemoLead;
+        screen = Screen::kDemo;
     };
 
     // What leaving a level does: a lost life, or the destination loaded.
@@ -395,6 +494,7 @@ int run_app(const AppOptions& opts) {
     SDL_SetTextureScaleMode(tex, SDL_SCALEMODE_NEAREST);
 
     SDL_Gamepad* pad = nullptr;
+    SDL_Gamepad* second_pad = nullptr;
     std::vector<uint8_t> rgba(static_cast<size_t>(fb.width()) * static_cast<size_t>(fb.height()) * 4);
 
     constexpr Uint64 kStepNs = 1'000'000'000ull / kSimHz;
@@ -409,7 +509,16 @@ int run_app(const AppOptions& opts) {
         while (SDL_PollEvent(&ev)) {
             if (ev.type == SDL_EVENT_QUIT) running = false;
             if (ev.type == SDL_EVENT_KEY_DOWN && ev.key.scancode == SDL_SCANCODE_ESCAPE) running = false;
-            if (ev.type == SDL_EVENT_GAMEPAD_ADDED && !pad) pad = SDL_OpenGamepad(ev.gdevice.which);
+            if (ev.type == SDL_EVENT_GAMEPAD_ADDED) {
+                if (!pad)
+                    pad = SDL_OpenGamepad(ev.gdevice.which);
+                else if (!second_pad && SDL_GetGamepadID(pad) != ev.gdevice.which)
+                    second_pad = SDL_OpenGamepad(ev.gdevice.which);
+            }
+            if (ev.type == SDL_EVENT_GAMEPAD_REMOVED && second_pad && SDL_GetGamepadID(second_pad) == ev.gdevice.which) {
+                SDL_CloseGamepad(second_pad);
+                second_pad = nullptr;
+            }
             if (ev.type == SDL_EVENT_GAMEPAD_REMOVED && pad &&
                 SDL_GetGamepadID(pad) == ev.gdevice.which) {
                 SDL_CloseGamepad(pad);
@@ -428,7 +537,9 @@ int run_app(const AppOptions& opts) {
             if (opts.use_test_replay) {
                 in = replay.frames[std::min<size_t>(world.frame, replay.frames.size() - 1)];
             } else {
-                in.held = static_cast<uint16_t>(read_keyboard() | read_gamepad(pad));
+                // With two controllers the second player's turn is played on the second one.
+                const bool own_pad = player == 1 && controls.two_pads && second_pad != nullptr;
+                in.held = own_pad ? read_gamepad(second_pad) : static_cast<uint16_t>(read_keyboard() | read_gamepad(pad));
             }
             if (opts.intro && opts.max_frames != 0) in.held = 0;  // a headless look at the intro must repeat
             if (opts.auto_special != 0 && world.frame != 0 && world.frame % opts.auto_special == 0)
@@ -440,6 +551,7 @@ int run_app(const AppOptions& opts) {
             if (screen == Screen::kIntro) {
                                 if (go) {
                     if (!skip_intro(intro, intro_at)) {
+                        idle_frames = 0;
                         // Out to the title; a press once the lettering is coming in opens the menu as well (0x1BB52).
                         menu = intro_at.scene + 1 == intro.scenes.size() && intro_at.frame >= kIntroMenuFrame;
                         screen = Screen::kTitle;
@@ -447,13 +559,17 @@ int run_app(const AppOptions& opts) {
                     }
                 } else if (!step_intro(intro, intro_at)) {
                     screen = Screen::kTitle;
+                    idle_frames = intro.scenes.back().length - kIntroMenuFrame;  // the title's clock runs already
                 } else {
                     for (const IntroSound& s : intro.scenes[intro_at.scene].sounds)
                         if (s.frame == intro_at.frame) sound.cue(s.sequence);
                 }
             } else if (screen == Screen::kTitle) {
                 ++title_frames;
-                if (title.pictures.empty()) {
+                idle_frames = fresh != 0 ? 0 : idle_frames + 1;
+                if (idle_frames >= kIdleBeforeDemo && !demos.empty()) {
+                    start_demo();
+                } else if (title.pictures.empty()) {
                     if (go && !show_card(level_path)) screen = Screen::kPlay;
                 } else if (!menu) {
                     menu = go;
@@ -463,8 +579,32 @@ int run_app(const AppOptions& opts) {
                 } else if ((fresh & kBtnDown) != 0 && menu_item < kTitleItems - 1) {
                     ++menu_item;
                     sound.menu_move();
-                } else if (go && menu_item == 0 && !show_card(level_path)) {
-                    screen = Screen::kPlay;  // two players and options are not built
+                } else if (go && menu_item < 2) {
+                    start_game(menu_item == 1);
+                } else if (go && !options.pictures.empty()) {
+                    screen = Screen::kOptions;
+                    options_cursor = 0;
+                    options_frames = 0;
+                }
+            } else if (screen == Screen::kOptions) {
+                ++options_frames;
+                bool moved = false;
+                if (!options_press(controls, options_cursor, fresh, moved)) {
+                    screen = Screen::kTitle;
+                    idle_frames = 0;
+                    menu = false;
+                }
+                if (moved) sound.menu_move();
+            } else if (screen == Screen::kDemo) {
+                if ((fresh & kBtnStart) != 0) {
+                    new_game();
+                    screen = Screen::kTitle;
+                } else {
+                    Input recorded;
+                    recorded.held = demo_buttons(demos[demo_at].inputs[demo_frame]);
+                    level_world_step(world, recorded, level);
+                    // A death, the flag or the end of the recording: back to the start (0x0BF0).
+                    if (++demo_frame >= demos[demo_at].inputs.size() || world.dead || world.finished) new_game();
                 }
             } else if (screen == Screen::kFade) {
                 if (++screen_frames >= kFadeFrames) {
@@ -475,8 +615,10 @@ int run_app(const AppOptions& opts) {
                         screen_frames = 0;
                     } else {
                         const uint32_t elapsed = world.frame;
+                        const bool died = world.dead;
                         change_level();
                         world.frame = elapsed;
+                        if (died && screen == Screen::kPlay) swap_players();
                         if (screen == Screen::kPlay && card) show_card(level_path);
                     }
                     tallied = false;
@@ -503,12 +645,20 @@ int run_app(const AppOptions& opts) {
                 const bool pressed = go && (!have_over || at >= over_listens(offered));
                 if (pressed && use_continue(world)) {
                     screen = Screen::kPlay;
+                    swap_players();
                     show_card(level_path);
                 } else if ((pressed && have_over) || at >= (have_over ? over_end(offered) : offered ? 600 : 240)) {
-                    new_game();
+                    if (swap_players()) {
+                        screen = Screen::kPlay;
+                        show_card(level_path);
+                    } else {
+                        new_game();
+                    }
                 }
             } else if (playing_level) {
-                level_world_step(world, in, level);
+                Input pressed_now = in;
+                if (opts.max_frames == 0) pressed_now.held = apply_controls(controls, in.held);
+                level_world_step(world, pressed_now, level);
                 if (opts.max_frames == 0)
                     sound.follow(SoundScene::kPlay, level_number(level_path), level, world, true);
                 // Restarting or changing level resets the world; the session's frame count goes on.
@@ -547,6 +697,7 @@ int run_app(const AppOptions& opts) {
                                          : screen == Screen::kTally  ? SoundScene::kTally
                                          : screen == Screen::kEnding ? SoundScene::kEnding
                                          : screen == Screen::kTitle  ? SoundScene::kTitle
+                                         : screen == Screen::kOptions ? SoundScene::kOptions
                                          // the music starts with the story, after the silent logo
                                          : screen == Screen::kIntro && intro_at.scene > 0 ? SoundScene::kTitle
                                                                      : SoundScene::kQuiet;
@@ -561,6 +712,8 @@ int run_app(const AppOptions& opts) {
         const bool titled = screen == Screen::kTitle && !title.pictures.empty();
         if (screen == Screen::kIntro) {
             render_intro(fb, intro, intro_at);
+        } else if (screen == Screen::kOptions) {
+            render_options(fb, options, controls, options_cursor, options_frames);
         } else if (titled) {
             render_title(fb, title, title_frames, menu, menu_item);
         } else if (screen == Screen::kGameOver && have_over) {
@@ -568,7 +721,7 @@ int run_app(const AppOptions& opts) {
             render_over(fb, over_set, static_cast<int>(screen_frames), world.continues, left_world.score);
         } else if (playing_level && screen == Screen::kCard) {
             const int number = level_number(level_path);
-            render_card(fb, cards, number, static_cast<int>(screen_frames));
+            render_card(fb, cards, number, static_cast<int>(screen_frames), two_players ? player + 1 : 0);
         } else if (playing_level) {
             int change_helmet = 0;
             const ChangeStep* change = change_step(world, level, change_helmet);
@@ -594,6 +747,8 @@ int run_app(const AppOptions& opts) {
         const Palette moving = playing_level ? turned_colours(palette, level, scenery_frames) : palette;
         if (screen == Screen::kIntro) {
             fb.to_rgba(intro_palette(intro, intro_at), rgba.data());
+        } else if (screen == Screen::kOptions) {
+            fb.to_rgba(title_palette(options), rgba.data());
         } else if (titled) {
             fb.to_rgba(title_palette(title), rgba.data());
         } else if (screen == Screen::kGameOver && have_over) {
@@ -630,6 +785,7 @@ int run_app(const AppOptions& opts) {
                                      static_cast<unsigned long long>(world_hash(world)));
 
     if (pad) SDL_CloseGamepad(pad);
+    if (second_pad) SDL_CloseGamepad(second_pad);
     SDL_DestroyTexture(tex);
     SDL_DestroyRenderer(renderer);
     SDL_DestroyWindow(window);

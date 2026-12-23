@@ -1364,6 +1364,20 @@ header byte 3 selects a level effect (`0x145B6`, table `0x145A2`). Effect 1 (`0x
   colours 4..7 turn every 5 frames (`0x14B28`).
 - UNVERIFIED: the condition at `0x14780` (byte `0x19` of an object) that can keep sound `0x1E` from starting.
 
+## Options, demo and two players (2026-12-24)
+
+VERIFIED by reading the code and composing the screens from it; not compared with the running game.
+
+- Options (state `0x14`, `0x1CA06`): sequence `0x65`. Rows: `0xFDC8` one or two controllers; `0xFDCA` 0..5, what the
+  buttons A, B and C do (table `0x1CF28`; mode 0 is run, jump, special); `0xFDC9` the run button inverted; "exit".
+  Left and right change a row, on "exit" they leave, as start does anywhere. The setting survives a reset.
+- Demo (state `0x10`, `0x11996`): 640 frames on the title without a press. Levels `0x1B` and `0x15` in turn, one
+  recorded controller byte for two frames (`0x1E2FE`, `0x1E4F1`), 1010 frames; start goes to the title, the end to
+  state 0. The recorded bytes are not remapped by the options.
+- Two players (`0xFC38`, set by "start two"): each has a block of eleven words (`0xFC54`, `0xFC6A`: lives, hit points,
+  diamonds, level and so on). After a death or a continue the other one plays, if they have a life (`0xB872..0xB8E2`,
+  `0xFC39`); with neither, the game starts over. The level card adds "PLAYER" and the number (`0x1AD80`).
+
 ## The game over screen (2026-12-24)
 
 VERIFIED by reading `0xD052` and composing the screen from it; not compared with the running game.

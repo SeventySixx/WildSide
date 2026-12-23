@@ -31,7 +31,7 @@ Palette card_palette(const CardPicture& picture) {
     return palette;
 }
 
-void render_card(Framebuffer& fb, const Cards& cards, int level, int frame) {
+void render_card(Framebuffer& fb, const Cards& cards, int level, int frame, int player) {
     fb.clear(0);
     if (level < 0 || static_cast<size_t>(level) >= cards.levels.size()) return;
     const LevelCard& card = cards.levels[static_cast<size_t>(level)];
@@ -39,16 +39,25 @@ void render_card(Framebuffer& fb, const Cards& cards, int level, int frame) {
     for (int y = 0; y < kCardHeight; ++y)
         for (int x = 0; x < kCardWidth; ++x)
             fb.set_pixel(x, y, picture.pixels[static_cast<size_t>(y) * kCardWidth + static_cast<size_t>(x)]);
-    for (size_t i = 0; i < card.letters.size(); ++i) {
-        const Frame& f = cards.glyphs[card.letters[i].glyph];
-        int x = 0, y = 0;
-        card_letter_position(card.letters[i], level, static_cast<int>(i), frame, x, y);
+    const auto put = [&](uint8_t glyph, int x, int y) {
+        if (glyph >= cards.glyphs.size()) return;
+        const Frame& f = cards.glyphs[glyph];
         for (int r = 0; r < f.height; ++r)
             for (int c = 0; c < f.width; ++c) {
                 const uint8_t v = f.pixels[static_cast<size_t>(r * f.width + c)];
                 if (v != 0) fb.set_pixel(x + f.left + c, y + f.top + r, static_cast<uint8_t>(16 + v));
             }
+    };
+    for (size_t i = 0; i < card.letters.size(); ++i) {
+        int x = 0, y = 0;
+        card_letter_position(card.letters[i], level, static_cast<int>(i), frame, x, y);
+        put(card.letters[i].glyph, x, y);
     }
+    if (player == 0) return;
+    // The word comes in from the left and the number from the right (0x1AD80).
+    const int t = std::clamp(frame, 0, kCardFlight);
+    put(cards.player[0], -0x30 + (0x60 + 0x30) * t / kCardFlight, 0xC0);
+    put(cards.player[player == 2 ? 2 : 1], 0x160 - (0x160 - 0xD0) * t / kCardFlight, 0xC8);
 }
 
 }  // namespace ws

@@ -84,9 +84,10 @@ The turret (see TurretParam): out, rising, die, shooting, projectile, lamp, sink
 
 ## `cards.wsc` (cards between levels)
 
-`WSCD`, u16 version 1, u16 number of pictures; each: 32 RGB colours (16 of the picture, 16 of the letters) and 320 x 224
+`WSCD`, u16 version 2, u16 number of pictures; each: 32 RGB colours (16 of the picture, 16 of the letters) and 320 x 224
 pixels (0..15). Then u16 number of letters, each as a `.wss` frame (i16 left, i16 top, u16 width, u16 height, pixels). Then
-u16 number of levels, by level number: u8 picture, u8 letters, and for each u8 letter, i16 x, i16 y where it comes to rest.
+u16 number of levels, by level number: u8 picture, u8 letters, and for each u8 letter, i16 x, i16 y where it comes to rest. Last, three u8 letter numbers: "PLAYER", "1" and
+"2", shown when two play.
 
 ## `tally.wst`: the screen at the end of a level
 
@@ -139,8 +140,19 @@ of fade from black, u16 frames of fade out, the RGB colour faded to, 64 RGB colo
 
 A sprite file (`WSLS`) with one animation listing its frames: "GAME", "OVER", "CONTINUE", "SCORE" and the digits 0..9.
 
+## Options screen: options.wsi
+
+The layout of title.wsi with `WSOP` and 25 pictures: background, two ornaments (alternate frames), then each row of the
+menu for each of its values in the plain and in the chosen colour: one or two controllers (4), the six button modes
+(12), the run button as it is or inverted (4), "exit" (2).
+
+## Recorded demos: demo.wsd
+
+`WSDM`, u16 version 1, u16 count; per demo u16 level file number, u16 frame count and a controller byte per frame (up,
+down, left, right, B, C, A, start from bit 0).
+
 ## Title screen: title.wsi
 
-`WSTI`, u16 version 1, 64 RGB colours, u16 count (9), then per picture s16 left, s16 top, u16 width, u16 height and one
+`WSTI`, u16 version 1, 64 RGB colours, u16 count (13), then per picture s16 left, s16 top, u16 width, u16 height and one
 byte a pixel (0 transparent, below 64). Pictures: backdrop, four of the lettering, "KID", trade mark sign, menu box,
-cursor on its first item.
+cursor on its first item, four drawings of the sparkle at its first place.

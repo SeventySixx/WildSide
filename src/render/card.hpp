@@ -15,6 +15,7 @@ void card_letter_position(const CardLetter& letter, int level, int index, int fr
 // The colours the card needs, in entries 0..31.
 Palette card_palette(const CardPicture& picture);
 
-void render_card(Framebuffer& fb, const Cards& cards, int level, int frame);
+// With two playing, `player` is 1 or 2 and the card says whose turn it is; 0 leaves that out.
+void render_card(Framebuffer& fb, const Cards& cards, int level, int frame, int player = 0);
 
 }  // namespace ws

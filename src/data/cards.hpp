@@ -33,6 +33,7 @@ struct Cards {
     std::vector<CardPicture> pictures;
     std::vector<Frame> glyphs;
     std::vector<LevelCard> levels;  // by level number
+    std::array<uint8_t, 3> player{};  // the glyphs of "PLAYER", "1" and "2"
 };
 
 // Parses a whole .wsc file. On failure returns false and describes the problem.

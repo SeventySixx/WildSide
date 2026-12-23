@@ -35,11 +35,11 @@ Kinds: **Simplified** (we know what the original does and did something easier),
 | Simplified | Level-end screen: the whole backdrop dissolves (the original's dissolve touches the background tiles); the plan appears over the view without the plane being rewritten first; only the plan dims before the counting. |
 | Unverified | Level-end screen: whether the score and diamond bursts of a box lose the "no prize" bonus (here they do not). |
 | Missing | Knock-back when the player is hurt (not known whether the original has it). |
-| Missing | The demo play that follows the title when nothing is pressed. |
+| Unverified | Demo play: the 16 frames of the recording taken to pass before the player moves are our reading (both demos then play through); it is silent, and it ends by going back to the logo. Whether the player takes the same hits as in the original has not been compared. |
+| Simplified | Options: kept for the session only; the fades and the scroll with which the screen comes in are left out. |
+| Simplified | Two players: whoever's turn it is restarts their level afresh, as after any death; the card's "PLAYER" and number come in straight lines. |
 | Simplified | Logo and story: only the first of the three sets of lettering, title figure and story pieces the original takes in turn (language byte `0xFC82`), and the first of its four groups of figures in the third scene. |
 | Unverified | Logo and story are composed from the code read and were not compared with the running game; every scene starts from black. |
-| Missing | The title menu's "start two" and "options" (controller settings): the cursor reaches them and nothing happens. |
-| Missing | The sparkles over the title's lettering (`0x1B68A`). |
 | Unverified | Game over screen: which of the level's colours dim, and that the player stays in the picture, follow our reading; the status bar goes at once instead of sliding out. |
 
 ## Player and helmets

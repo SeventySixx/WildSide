@@ -18,6 +18,7 @@ from md_enigma import decompress as enigma  # noqa: E402
 from md_lz import decompress  # noqa: E402
 from md_entities import enemies, enemy_graphics, static_frame, variant_of  # noqa: E402
 from md_intro import intro  # noqa: E402
+from md_options import demos, options_screen  # noqa: E402
 
 # Original collision class -> engine shape. Classes 1 and 3 are not understood and become empty; 7 is
 # solid (and hurting, see the HURT chunk), 2 as hidden.
@@ -1150,6 +1151,8 @@ def title_screen(rom):
     pictures.append(sprite(0x10A8, 0x10C, 0x94, 0x4BD))  # the trade mark sign
     pictures.append(plane(words(0x2EAAE, 0x451B), 13, 5, 32, 32))  # the menu's box
     pictures.append(sprite(0x1250, 0x28, 0x30, 0x54B))  # its cursor, on the first item
+    # the sparkle's four drawings (animation 0x1B68A), at the first of its two places
+    pictures += [sprite(frame_id, 0x2E, 0x8C, 0x54C) for frame_id in (0x1260, 0x1264, 0x1258, 0x125C)]
 
     data = b"WSTI" + struct.pack("<H", 1)
     for i in range(64):  # 51 colours are loaded (0x1C4B2)
@@ -1548,8 +1551,12 @@ def cards(rom):
         kind = parse_header(rom, level)["kind"] & 15
         levels.append(struct.pack("<BB", kind, len(placed)) + b"".join(struct.pack("<Bhh", *p) for p in placed))
 
-    return (b"WSCD" + struct.pack("<HH", 1, len(pictures)) + b"".join(pictures) +
-            struct.pack("<H", len(glyphs)) + b"".join(glyphs) + struct.pack("<H", len(levels)) + b"".join(levels))
+    # "PLAYER", "1" and "2", shown when two play (0x1AD80, codes 0x80..0x82)
+    player = [glyph(31), glyph(32), glyph(33)]
+
+    return (b"WSCD" + struct.pack("<HH", 2, len(pictures)) + b"".join(pictures) +
+            struct.pack("<H", len(glyphs)) + b"".join(glyphs) + struct.pack("<H", len(levels)) + b"".join(levels) +
+            bytes(player))
 
 
 def convert(rom, level):
@@ -1732,6 +1739,10 @@ def main():
         f.write(title_screen(rom))
     with open(os.path.join(a.out, "intro.wsi"), "wb") as f:
         f.write(intro(rom))
+    with open(os.path.join(a.out, "options.wsi"), "wb") as f:
+        f.write(options_screen(rom))
+    with open(os.path.join(a.out, "demo.wsd"), "wb") as f:
+        f.write(demos(rom))
     with open(os.path.join(a.out, "sound.wsa"), "wb") as f:
         f.write(sound(rom))
     for kind in ENEMIES + (BOSS_PARTS,):

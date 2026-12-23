@@ -11,11 +11,13 @@
 #include "audio/chips.hpp"
 #include "audio/driver.hpp"
 #include "core/fixed.hpp"
+#include "data/demo.hpp"
 #include "data/intro.hpp"
 #include "data/level.hpp"
 #include "data/sprites.hpp"
 #include "render/card.hpp"
 #include "render/intro.hpp"
+#include "render/options.hpp"
 #include "render/level_view.hpp"
 #include "sim/enemies.hpp"
 #include "sim/level_sim.hpp"
@@ -596,9 +598,10 @@ void test_helmet_change() {
 
 void test_cards() {
     // A card file with one empty picture, one one-pixel letter and one level.
-    std::vector<uint8_t> file = {'W', 'S', 'C', 'D', 1, 0, 1, 0};
+    std::vector<uint8_t> file = {'W', 'S', 'C', 'D', 2, 0, 1, 0};
     file.insert(file.end(), 32 * 3 + ws::kCardWidth * ws::kCardHeight, 0);
-    const uint8_t rest[] = {1, 0, 0, 0, 0, 0, 1, 0, 1, 0, 5, 1, 0, 0, 1, 0, 100, 0, 50, 0};
+    const uint8_t rest[] = {1, 0, 0, 0, 0, 0, 1, 0, 1, 0, 5, 1, 0, 0, 1, 0, 100, 0, 50, 0,
+                            0, 0, 0};  // the player's label
     file.insert(file.end(), std::begin(rest), std::end(rest));
     ws::Cards cards;
     std::string error;
@@ -613,6 +616,45 @@ void test_cards() {
     ws::Framebuffer fb;
     ws::render_card(fb, cards, 0, 1000);
     CHECK(fb.pixels()[50 * 320 + 100] == 21);
+    ws::render_card(fb, cards, 0, 1000, 2);  // two playing: the label comes too
+    CHECK(fb.pixels()[0xC0 * 320 + 0x60] == 21 && fb.pixels()[0xC8 * 320 + 0xD0] == 21);
+}
+
+void test_controls() {
+    ws::Controls controls;
+    CHECK(ws::apply_controls(controls, ws::kBtnJump | ws::kBtnLeft) == (ws::kBtnJump | ws::kBtnLeft));
+    controls.mode = 4;  // A uses the power, B runs, C jumps
+    CHECK(ws::apply_controls(controls, ws::kBtnAction) == ws::kBtnSpecial);
+    CHECK(ws::apply_controls(controls, ws::kBtnJump) == ws::kBtnAction);
+    CHECK(ws::apply_controls(controls, ws::kBtnSpecial) == ws::kBtnJump);
+    controls = ws::Controls{};
+    controls.fast = true;  // running unless the button is held
+    CHECK(ws::apply_controls(controls, 0) == ws::kBtnAction);
+    CHECK(ws::apply_controls(controls, ws::kBtnAction) == 0);
+
+    int cursor = 0;
+    bool moved = false;
+    controls = ws::Controls{};
+    CHECK(ws::options_press(controls, cursor, ws::kBtnRight, moved) && moved && controls.two_pads);
+    CHECK(ws::options_press(controls, cursor, ws::kBtnDown, moved) && cursor == 1);
+    CHECK(ws::options_press(controls, cursor, ws::kBtnLeft, moved) && !moved && controls.mode == 0);
+    for (int i = 0; i < 9; ++i) ws::options_press(controls, cursor, ws::kBtnRight, moved);
+    CHECK(controls.mode == ws::kControlModes - 1);
+    for (int i = 0; i < 9; ++i) ws::options_press(controls, cursor, ws::kBtnDown, moved);
+    CHECK(cursor == ws::kOptionsRows - 1);
+    CHECK(!ws::options_press(controls, cursor, ws::kBtnLeft, moved));  // out through "exit"
+    cursor = 0;
+    CHECK(!ws::options_press(controls, cursor, ws::kBtnStart, moved));
+}
+
+void test_demos() {
+    std::vector<uint8_t> file = {'W', 'S', 'D', 'M', 1, 0, 1, 0, 0x1B, 0, 3, 0, 8, 8, 0x50};
+    std::vector<ws::Demo> demos;
+    std::string error;
+    CHECK(ws::load_demos(file.data(), file.size(), demos, error));
+    CHECK(demos.size() == 1 && demos[0].level == 0x1B && demos[0].inputs.size() == 3 && demos[0].inputs[2] == 0x50);
+    CHECK(!ws::load_demos(file.data(), file.size() - 1, demos, error));
+    CHECK(demos.empty());
 }
 
 void test_crumbling() {
@@ -2921,6 +2963,8 @@ int main() {
     test_power_spin();
     test_power_wave();
     test_intro();
+    test_controls();
+    test_demos();
     if (g_failures) {
         std::printf("%d check(s) FAILED\n", g_failures);
         return 1;

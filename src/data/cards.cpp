@@ -8,7 +8,7 @@ namespace ws {
 namespace {
 
 bool parse(Reader r, Cards& out) {
-    if (!r.has(8) || std::memcmp(r.take(4), "WSCD", 4) != 0 || r.u16() != 1) return false;
+    if (!r.has(8) || std::memcmp(r.take(4), "WSCD", 4) != 0 || r.u16() != 2) return false;
     const unsigned pictures = r.u16();
     if (pictures < 1 || pictures > 16) return false;
     out.pictures.resize(pictures);
@@ -55,6 +55,11 @@ bool parse(Reader r, Cards& out) {
             letter.y = r.i16();
             if (letter.glyph >= out.glyphs.size()) return false;
         }
+    }
+    if (!r.has(out.player.size())) return false;
+    for (uint8_t& g : out.player) {
+        g = r.u8();
+        if (g >= out.glyphs.size()) return false;
     }
     return r.left == 0;
 }
