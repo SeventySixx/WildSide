@@ -386,7 +386,10 @@ nametable words TL, TR, BL, BR. `0x7B024` -> 162 longs copied to `0xFFFF503A`, u
 
 **Level palettes (VERIFIED visually):** `[0x7B018 + word[[0x7B028] + 2*kind]]` = 15 colours for line 0 (indices 1-15);
 `[0x7B018 + word[[0x7B02C] + 2*theme]]` = backdrop colour followed by 7 colours for line 1 (indices 9-15). Some level
-indices override these (`0x11D72`-`0x11E16`, not implemented). Lines 2 and 3 as used by level tiles: not determined.
+levels override these by the index of their header (`0x11D72`-`0x11E16`, VERIFIED by code): line 0 is taken from
+`0x12CDA` (indices 3, 8), `0x12CBC` (5) or `0x12D26` (`0x17`, `0x1A`), line 1 from `0x12CF8` (3, 8) or `0x12D54` (`0x17`,
+`0x1A`). Levels `0x33` (the last boss), `0x3A`, `0x42` and `0x60` have such an index. Lines 2 and 3 as used by level tiles:
+not determined. In theme 9 the routine at `0x129AE` swaps colours 8 and 10..11 of line 1 (the water; not reproduced).
 
 **Background layer (partly understood):** `[0x7B038] + 4*theme` -> list of chunks (w, h, bytes) that `0x12848` stamps into a
 map at `0xFFFF87B2` of size `0xF8A6` x `0xF8A8` (about a quarter of the foreground, matching the 1/4 scroll speed).

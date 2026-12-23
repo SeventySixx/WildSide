@@ -48,7 +48,7 @@ def parse_header(rom, level):
     width = rom[at] * 20
     height = (rom[at + 1] & 0x3F) * 14 + (rom[at + 1] >> 6) * 2
     return dict(level=level, header=at, width=width, height=height, kind=rom[at + 2] & 0x3F,
-                theme=rom[at + 3] & 0x0F, start=(u16(rom, at + 4), u16(rom, at + 6)),
+                theme=rom[at + 3] & 0x0F, index=index, start=(u16(rom, at + 4), u16(rom, at + 6)),
                 flag=(u16(rom, at + 8), u16(rom, at + 10)), map=u32(rom, at + 12), objects=u32(rom, at + 16))
 
 
@@ -113,9 +113,13 @@ def palettes(rom, h):
         return md_color(u16(rom, a)) + (255,)
 
     fg = u32(rom, 0x7B018 + s16(rom, u32(rom, 0x7B028) + 2 * h["kind"]))
+    bg = u32(rom, 0x7B018 + s16(rom, u32(rom, 0x7B02C) + 2 * h["theme"]))
+    # A few levels have colours of their own (0x11D72-0x11E16), picked by the index of their header.
+    index = h.get("index")
+    fg = {3: 0x12CDA, 8: 0x12CDA, 5: 0x12CBC, 0x17: 0x12D26, 0x1A: 0x12D26}.get(index, fg)
+    bg = {3: 0x12CF8, 8: 0x12CF8, 0x17: 0x12D54, 0x1A: 0x12D54}.get(index, bg)
     for k in range(15):
         pal[1 + k] = colour(fg + 2 * k)
-    bg = u32(rom, 0x7B018 + s16(rom, u32(rom, 0x7B02C) + 2 * h["theme"]))
     pal[0] = colour(bg)
     pal[16 + 8] = (0, 0, 0, 255)  # not loaded with the theme; black is our guess
     for k in range(7):

@@ -23,7 +23,7 @@ Kinds: **Simplified** (we know what the original does and did something easier),
 | Unverified | A timed block that comes back where the player stands: what the original does is not known; here the usual wall and floor rules apply. |
 | Missing | Background effects: drifting of the slowest rows, water ripple (theme 9), heat haze (theme 5), the effects picked by the top nibble of the header's theme byte (`0x3009A`) and the animated tiles of theme 4 (`0x1202A`). |
 | Unverified | Colour 8 of line 1, used by some backgrounds, is not loaded with the theme palette; drawn black. |
-| Unverified | Palettes of colour lines 2 and 3 and the per-level palette overrides are not applied. |
+| Unverified | Palettes of colour lines 2 and 3 are not applied (no level art seems to use them). |
 | Simplified | Card between levels: the edge each letter flies in from follows from the level, not from a random draw; jump as well as start leaves it; the plane behind the picture is taken to be empty. |
 | Unverified | That the card is shown exactly after a death and a flag, and not through exit blocks (read from the flag `0xFFFFFC29`). |
 | Missing | The ending scene (`0x1D128`: its own pictures, characters and text). After the flag of level `0x33` we show "THE END" with the score and go back to the title. |
