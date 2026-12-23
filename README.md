@@ -44,6 +44,18 @@ wildside --level assets_generated/wsl/level_00.wsl
 
 Keys: arrows, Z or Space jump, X run, C helmet power, down crouch, Esc quit.
 
+| `--helmet` | Name | What it does |
+|---|---|---|
+| 1 | Skycutter | C in the air turns the board over: ride the ceiling |
+| 2 | Cyclone | C in the air spins; tap C to fly |
+| 3 | Red Stealth | C strikes; hold C while falling to point the sword down |
+| 4 | Eyeclops | C: a beam that shows hidden blocks; X+C: a wave (two diamonds) |
+| 5 | Juggernaut | C throws; short body |
+| 6 | Iron Knight | climbs walls; breaks blocks when landing hard |
+| 7 | Berzerker | run long enough to charge through blocks and enemies |
+| 8 | Maniaxe | C throws an axe |
+| 9 | Micromax | short body; floats down; jump again against a wall |
+
 ## Run
 
 ```
