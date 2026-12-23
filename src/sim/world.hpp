@@ -125,6 +125,8 @@ struct World {
     bool spinning = false;  // helmet 2: a jump from the ground is a spin until the player lands
     std::vector<Attack> attacks;
     bool arriving = true;  // until enemies are first created: then they may appear in view
+    bool hovered = false;     // helmet 9: has stopped at the top of this jump and now floats down
+    uint8_t thrust = 0;       // helmet 3 falling with the special button held: the sword points down, 1..127
     bool climbing = false;    // helmet 6: hanging on the wall the player faces
     int32_t climb_accel = 0;  // 16.16, added to the vertical speed each frame
     uint8_t climb_phase = 0;  // 0..191, three poses of 64

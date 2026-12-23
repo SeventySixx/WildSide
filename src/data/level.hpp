@@ -416,8 +416,14 @@ struct Physics {
     int32_t crawl_overspeed_decel = 1 << 12;
     int32_t crawl_friction = 2 << 12;
     int32_t crawl_turn_decel = 4 << 12;
+    // Values that differ by helmet (chunk HELM); 0 means the value above.
+    std::array<int32_t, 10> helmet_jump{}, helmet_air_accel{}, helmet_air_max{};
 };
 inline constexpr int kPhysicsFields = 24;
+
+// Helmets 5 and 9 make the player short (the height of a crouch) and he cannot crawl in them.
+inline bool short_helmet(int helmet) { return helmet == 5 || helmet == 9; }
+inline int standing_height(const Physics& p, int helmet) { return short_helmet(helmet) ? p.crouch_height : p.height; }
 
 struct Level {
     int width = 0;  // in blocks

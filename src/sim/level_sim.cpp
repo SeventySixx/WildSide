@@ -22,7 +22,7 @@ struct Body {
 };
 
 Body body_of(const World& w, const Physics& p) {
-    return w.crouching ? Body{p.crouch_half_width, p.crouch_height} : Body{p.half_width, p.height};
+    return w.crouching ? Body{p.crouch_half_width, p.crouch_height} : Body{p.half_width, standing_height(p, w.helmet)};
 }
 
 int floor_block(int px) { return px >= 0 ? px / kBlockSize : -((-px + kBlockSize - 1) / kBlockSize); }
@@ -106,7 +106,7 @@ void try_crouch(World& w, const Level& level) {
 // Standing needs head room. As in the original, the player may slide sideways out from under an edge.
 void try_stand(World& w, const Level& level) {
     const Physics& p = level.physics;
-    const Body body{p.half_width, p.height};
+    const Body body{p.half_width, standing_height(p, w.helmet)};
     const int feet = w.y.to_int();
     int x = w.x.to_int();
     if (!fits(level, x, feet, body)) {
@@ -148,6 +148,15 @@ int air_speed(const Physics& p, int v, bool run) {
     return v > p.air_max ? v - p.air_overspeed_decel : p.air_max;
 }
 
+// A solid cell 1 pixel beyond the side the player faces, between these heights?
+bool wall_beside(const World& w, const Level& level, int from, int to) {
+    const int x = w.x.to_int() + (w.facing_left ? -1 : 1) * (level.physics.half_width + 1);
+    if (x < 0 || x >= level.width * kBlockSize) return false;
+    for (int row = floor_block(from); row <= floor_block(to); ++row)
+        if (level.shape_at(floor_block(x), row) == Shape::kSolid) return true;
+    return false;
+}
+
 void control(World& w, Input in, const Level& level) {
     Physics p = level.physics;
     if (w.helmet == 1) {
@@ -158,6 +167,13 @@ void control(World& w, Input in, const Level& level) {
         p.run_accel = 0x4000;
         p.run_max = 4 << 16;
     }
+    if (w.helmet != 0) {
+        const size_t h = static_cast<size_t>(w.helmet) % p.helmet_jump.size();
+        if (p.helmet_jump[h] != 0) p.jump_unit = p.helmet_jump[h];
+        if (p.helmet_air_accel[h] != 0) p.air_accel = p.helmet_air_accel[h];
+        if (p.helmet_air_max[h] != 0) p.air_max = p.helmet_air_max[h];
+    }
+    if (w.on_ground || w.helmet != 9) w.hovered = false;
     const bool jump = in.pressed(kBtnJump);
     const bool new_press = jump && !w.prev_jump;
     w.prev_jump = jump;
@@ -168,12 +184,16 @@ void control(World& w, Input in, const Level& level) {
         w.vx = Fixed{};
         return;
     }
+    if (w.on_ground && !w.crouching && !short_helmet(w.helmet) &&
+        !fits(level, w.x.to_int(), w.y.to_int(), body_of(w, level.physics)) &&
+        fits(level, w.x.to_int(), w.y.to_int(), Body{p.crouch_half_width, p.crouch_height}))
+        w.crouching = true;
     if (w.on_ground) {
         const bool down = in.pressed(kBtnDown);
         if (w.crouching && !down) {
             try_stand(w, level);
             if (!w.crouching) return;  // standing up takes this frame
-        } else if (!w.crouching && down && !new_press) {
+        } else if (!w.crouching && down && !new_press && !short_helmet(w.helmet)) {
             try_crouch(w, level);
         }
     }
@@ -193,6 +213,16 @@ void control(World& w, Input in, const Level& level) {
         if (w.helmet == 2) w.spinning = true;  // that helmet's jump is a spin
         return;  // gravity starts on the next frame
     }
+    // Helmet 9 kicks off a wall it is touching: up at 4 pixels per frame and away at 2.
+    if (!w.on_ground && w.helmet == 9 && new_press &&
+        wall_beside(w, level, w.y.to_int() - standing_height(p, w.helmet) + 1, w.y.to_int())) {
+        w.vy = Fixed::from_int(-4);
+        w.vx = Fixed::from_int(w.facing_left ? 2 : -2);
+        w.facing_left = !w.facing_left;
+        w.hovered = false;
+        w.events |= kEventJump;
+        return;
+    }
     if (dir == 0) {
         w.vx = Fixed::from_raw(approach_zero(w.vx.raw, w.on_ground ? p.walk_decel : p.air_friction));
     } else {
@@ -202,21 +232,21 @@ void control(World& w, Input in, const Level& level) {
         w.vx = Fixed::from_raw(next * dir);
     }
     if (!w.on_ground) {
-        const int gravity = w.vy.raw < 0 && jump ? p.gravity_jump_held : p.gravity;
+        int gravity = w.vy.raw < 0 && jump ? p.gravity_jump_held : p.gravity;
+        if (w.helmet == 9) {
+            // At the top of a jump it stops, then floats down gathering 0x600 per frame up to 1 pixel per frame.
+            if (!w.hovered && w.vy >= Fixed{}) {
+                w.hovered = true;
+                w.vy = Fixed{};
+            }
+            if (w.hovered && w.vy.raw + 0x600 <= (1 << 16)) gravity = 0x600;
+        }
         w.vy = Fixed::from_raw(std::clamp(w.vy.raw + gravity, -p.max_fall, p.max_fall));
     }
 }
 
 // Helmet 6 on a wall (docs/public/RESEARCH.md, "Helmet 6"): it slides down slowly, each press of the special button gives
 // an upward kick, jump leaps off, the opposite direction lets go and the top of the wall throws the player over it.
-bool wall_beside(const World& w, const Level& level, int from, int to) {
-    const int x = w.x.to_int() + (w.facing_left ? -1 : 1) * (level.physics.half_width + 1);
-    if (x < 0 || x >= level.width * kBlockSize) return false;
-    for (int row = floor_block(from); row <= floor_block(to); ++row)
-        if (level.shape_at(floor_block(x), row) == Shape::kSolid) return true;
-    return false;
-}
-
 bool try_grab(World& w, Input in, const Level& level) {
     if (w.helmet != 6 || w.crouching || !in.pressed(kBtnSpecial) || w.prev_special) return false;
     if (!wall_beside(w, level, w.y.to_int() - level.physics.height + 1, w.y.to_int())) return false;
@@ -359,7 +389,7 @@ void check_goal(World& w, const Level& level) {
     const int dx = w.x.to_int() - level.goal_x;
     const int feet = w.y.to_int();
     const int reach = body_of(w, level.physics).half + 8;
-    if (dx > -reach && dx < reach && feet > level.goal_y - kBlockSize && feet - level.physics.height < level.goal_y + kBlockSize)
+    if (dx > -reach && dx < reach && feet > level.goal_y - kBlockSize && feet - standing_height(level.physics, w.helmet) < level.goal_y + kBlockSize)
     {
         w.finished = true;
         w.to_level = static_cast<uint16_t>(level.next_level);
@@ -415,6 +445,16 @@ void move_horizontally(World& w, Level& level) {
     w.x = fx_clamp(w.x, Fixed::from_int(half), Fixed::from_int(level.width * kBlockSize - half - 1));
 }
 
+// Hits the block under the player as a blow from below would, if it is one that gives way, and throws him up.
+bool break_under(World& w, Level& level, int x, int row, int32_t bounce) {
+    const int bx = floor_block(x);
+    const Block kind = block_kind(level, bx, row);
+    if (kind != Block::kBreakable && kind != Block::kPrize) return false;
+    strike(w, level, bx, bx, row);
+    w.vy = Fixed::from_raw(bounce);
+    return true;
+}
+
 void move_vertically(World& w, Level& level) {
     const int x = w.x.to_int();
     const int before = w.y.to_int();
@@ -436,13 +476,13 @@ void move_vertically(World& w, Level& level) {
     w.y += w.vy;
     const int after = w.y.to_int();
     if (w.vy < Fixed{}) {
-        const int head = after - level.physics.height;
+        const int head = after - standing_height(level.physics, w.helmet);
         const int reach = level.physics.half_width - 1;
         const int first = floor_block(x - reach), last = floor_block(x + reach), row = floor_block(head);
         const bool revealed = reveal(w, level, first, last, row);
         if (revealed || solid_at(level, x - reach, head) || solid_at(level, x, head) || solid_at(level, x + reach, head)) {
             const bool bounce = !revealed && strike(w, level, first, last, row);
-            w.y = Fixed::from_int((row + 1) * kBlockSize + level.physics.height);
+            w.y = Fixed::from_int((row + 1) * kBlockSize + standing_height(level.physics, w.helmet));
             w.vy = bounce ? Fixed::from_raw(-w.vy.raw) : Fixed{};
         }
         return;
@@ -458,16 +498,12 @@ void move_vertically(World& w, Level& level) {
             w.vy = Fixed::from_raw(-w.vy.raw);  // bounce
             return;
         }
+        // Helmet 3: the sword pointing down breaks the block it lands on and bounces (0xB00A).
+        if (w.thrust != 0 && break_under(w, level, x, row, -0x38000)) return;
         // Helmet 6: landing at 4.5 pixels per frame or faster breaks the block underneath like a hit from below would
         // (0xAF7A) and bounces the player half a pixel per frame up.
         if (w.helmet == 6 && w.vy.raw >= 0x48000) {
-            const int bx = floor_block(x);
-            const Block kind = block_kind(level, bx, row);
-            if (kind == Block::kBreakable || kind == Block::kPrize) {
-                strike(w, level, bx, bx, row);
-                w.vy = Fixed::from_raw(-0x8000);
-                return;
-            }
+            if (break_under(w, level, x, row, -0x8000)) return;
         }
         w.vy = Fixed{};
         w.on_ground = true;
@@ -517,6 +553,7 @@ void respawn(World& w, const Level& level) {
     w.action = 0;
     w.anim_phase = 0;
     w.climbing = false;
+    w.hovered = false;
     powers_reset(w);
 }
 
@@ -546,6 +583,8 @@ void level_world_step(World& w, Input in, Level& level) {
     } else if (!try_grab(w, in, level)) {
         control(w, in, level);
         move_horizontally(w, level);
+        const bool thrusting = w.helmet == 3 && !w.on_ground && w.vy > Fixed{} && in.pressed(kBtnSpecial) && w.pose == 0;
+        w.thrust = static_cast<uint8_t>(thrusting ? std::min(w.thrust + 0x10, 0x7F) : 0);
         move_vertically(w, level);
     }
     if (w.y.to_int() > level.height * kBlockSize + 4 * kBlockSize) respawn(w, level);
@@ -558,6 +597,7 @@ void level_world_step(World& w, Input in, Level& level) {
         if (kind == Block::kBreakable || kind == Block::kPrize) react(w, level, *level.trigger_at(bx, by));
     }
     w.drilled.clear();
+    if (w.on_ground) w.hovered = false;
     powers_step(w, in, level);
     items_step(w, level);
     check_hurting(w, level);

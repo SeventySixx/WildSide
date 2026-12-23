@@ -944,6 +944,20 @@ VERIFIED (code `0x7678`, `0xA276`-`0xA426`, probe `0x922C`); not compared agains
 - when the cell 24 px up beside the player is no longer solid, the player is thrown up at 4 px/frame;
 - poses `0x4B8`, `0x4B4`, `0x4B0` by a phase 0..191 that advances with vy.
 
+### Helmets 9 and 3 in the air, and per-helmet values (read 2026-12-23)
+
+VERIFIED by reading the code; not compared against the running game.
+
+- jump unit (table `0xA49E`), air acceleration (`0xA4B2`) and air top speed (`0xA4C6`) are indexed by helmet: helmet 3 jumps
+  higher and helmets 1 and 3 steer differently;
+- held buttons (`0x7464`): `0xF814` A, `0xF815` C, `0xF816` B, `0xF817` right, `0xF818` left;
+- helmets 5 and 9 are short (probe 15 px instead of 31) and do not crawl;
+- helmet 9 (`0xAA5C`, `0xB168`): at the top of a jump vy is set to 0 once, then gravity is `0x600` until 1 px/frame, with
+  animation `0x8B6A`; touching a wall, jump kicks off it (`0xAC4C`: vy -4, vx 2 away);
+- helmet 3 (`0xB340`-`0xB39E`, `0xB00A`): while falling with C held, `0xFA6F` grows by `0x10` up to `0x7F` and picks the
+  frames `0x2D8`..`0x2E4`; while it is set a block of the special kind under the feet is broken and the player bounces at
+  -3.5 px/frame. This is the downward blow the notes below called unread.
+
 ### Hit points per helmet and helmet 6, 1 (2026-12-22)
 - **Hit points. VERIFIED (code `0xB700..0xB740`, table `0xBDB6`):** the maximum is a byte per helmet 0..9 = 2, 3, 3, 3, 3, 3, 3, 5, 3, 3
   (plus a bonus word `0xFC4A`, always cleared in what was read). A hit clamps the current points (`0xFC40`) to 1..max, then

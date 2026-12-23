@@ -24,11 +24,11 @@ Kinds: **Simplified** (we know what the original does and did something easier),
 
 | Kind | Difference |
 |---|---|
-| Missing | Helmet 3: the downward blow that breaks the block under the feet. |
+| Unverified | Helmet 3 pointing its sword down: the speed from which it starts (any fall here); whether it also hurts enemies. |
 | Missing | Helmet 4: digging (C alone). The wave is drawn as a box; whether it hits once or every frame is unverified. |
 | Simplified | Helmet 6 on a wall: only solid cells count (slopes and harmful blocks are not told apart); the upward kick's sound and the jump's horizontal push are not reproduced. |
 | Missing | Helmet 7: the faster run and its effect on enemy type 17. |
-| Missing | Helmet 9: short body and glide. |
+| Simplified | Helmet 9: the wall kick does not restrict steering afterwards; the short body is 16 px (the original probes 15); the flutter sound. |
 | Missing | Helmet 2: what the spin does (ignoring one contact code, the whirlwind push). |
 | Missing | The helmet-change animation; the thrown object of helmet 5 and the wave have no art. |
 | Unverified | How each enemy reacts to each power; hurt boxes of the powers against enemy shots. |

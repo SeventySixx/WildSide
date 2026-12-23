@@ -15,7 +15,7 @@ constexpr unsigned kMaxTiles = 2048;
 enum ChunkBit : unsigned {
     kInfo = 1, kPalt = 2, kTile = 4, kBlck = 8, kMapb = 16, kColl = 32, kSpwn = 64, kRequired = 127,
     kPhys = 128,  // optional, as are the four below
-    kTrig = 256, kNext = 512, kExit = 1024, kEnmy = 2048, kHurt = 4096,
+    kTrig = 256, kNext = 512, kExit = 1024, kEnmy = 2048, kHurt = 4096, kHelm = 8192,
 };
 
 // Parses one known chunk. INFO must precede MAPB and COLL.
@@ -133,6 +133,19 @@ bool parse_chunk(unsigned bit, Reader r, Level& out) {
             }
             return true;
         }
+        case kHelm: {
+            if (r.left != 10 * 3 * 4) return false;
+            Physics& p = out.physics;
+            for (size_t i = 0; i < 10; ++i) {
+                p.helmet_jump[i] = static_cast<int32_t>(r.u32());
+                p.helmet_air_accel[i] = static_cast<int32_t>(r.u32());
+                p.helmet_air_max[i] = static_cast<int32_t>(r.u32());
+                if (p.helmet_jump[i] < 0 || p.helmet_jump[i] > (1 << 14) || p.helmet_air_accel[i] < 0 ||
+                    p.helmet_air_accel[i] > (1 << 20) || p.helmet_air_max[i] < 0 || p.helmet_air_max[i] > (16 << 16))
+                    return false;
+            }
+            return true;
+        }
         case kHurt: {
             if (!r.has(4)) return false;
             const size_t n = r.u32();
@@ -238,8 +251,8 @@ bool parse_chunk(unsigned bit, Reader r, Level& out) {
 }
 
 unsigned chunk_bit(const uint8_t* id) {
-    static constexpr const char* kIds[] = {"INFO", "PALT", "TILE", "BLCK", "MAPB", "COLL", "SPWN", "PHYS", "TRIG", "NEXT", "EXIT", "ENMY", "HURT"};
-    for (unsigned i = 0; i < 13; ++i)
+    static constexpr const char* kIds[] = {"INFO", "PALT", "TILE", "BLCK", "MAPB", "COLL", "SPWN", "PHYS", "TRIG", "NEXT", "EXIT", "ENMY", "HURT", "HELM"};
+    for (unsigned i = 0; i < 14; ++i)
         if (std::memcmp(id, kIds[i], 4) == 0) return 1u << i;
     return 0;
 }

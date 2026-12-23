@@ -40,15 +40,22 @@ def physics(rom):
                        crawl_turn)
 
 
+def helmet_physics(rom):
+    """Per helmet 0..9: jump unit (table 0xA49E), acceleration (0xA4B2) and top speed (0xA4C6) in the air."""
+    return b"".join(struct.pack("<3I", u16(rom, 0xA49E + 2 * h) * 16, u16(rom, 0xA4B2 + 2 * h), u32(rom, 0xA4C6 + 4 * h))
+                    for h in range(10))
+
+
 # Animations of the helmet powers, in the order of ws::PowerAction (docs/public/RESEARCH.md, "Helmet powers"): each is a stream
 # address giving one frame id per simulation frame. Helmets without an entry use their idle frame for every slot.
 POWER_ANIMATIONS = {
     8: {0: 0x8B4E, 1: 0x8B86},  # pose of the thrown bolt, the bolt
-    3: {2: 0x8B3C},             # pose of the strike
+    3: {2: 0x8B3C, 8: [0x2D8, 0x2DC, 0x2E0, 0x2E4]},  # pose of the strike, the sword pointing down (0xB37C)
     5: {3: 0x8BD8, 4: 0x8BA2},  # pose of the sweep, the sweep
     4: {5: 0x8B36},             # pose of the wave (a single frame held)
     6: {8: [0x4B8, 0x4B4, 0x4B0]},  # on a wall (table at 0xA420)
-    1: {}, 7: {}, 9: {},  # no power animation: the power slots repeat the idle frame
+    9: {8: 0x8B6A},  # the flutter
+    1: {}, 7: {},  # no power animation: the power slots repeat the idle frame
     2: {7: [0x398, 0x398, 0x39C, 0x39C, 0x3A0, 0x3A0]},  # the spin: 3 frames, 2 ticks each (code at 0xB2A4)
 }
 POWER_ACTIONS = 9
@@ -901,6 +908,7 @@ def convert(rom, level):
     if enemy_data:
         data += chunk(b"ENMY", enemy_data)
     data += chunk(b"PHYS", physics(rom))
+    data += chunk(b"HELM", helmet_physics(rom))
     data += chunk(b"TRIG", struct.pack("<HHH", used_block, second_block, len(triggers)) + b"".join(triggers))
     # Some levels have no flag (its position is outside the map): they are left through teleporters.
     gx, gy = start[2], start[3]

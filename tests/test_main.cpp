@@ -1469,6 +1469,56 @@ void test_power_climb() {
     CHECK(!w.climbing && w.facing_left);  // letting go
 }
 
+// Helmet 3 with the special button held while falling breaks the block it comes down on and bounces.
+void test_power_thrust() {
+    for (const uint8_t helmet : {uint8_t{3}, uint8_t{2}}) {
+        ws::Level level = make_level({"..........", "..........", "..........", "..........", "..........", "##########"}, 40, 40);
+        ws::Trigger t;
+        t.cell = 5 * 10 + 2;
+        t.kind = ws::Block::kBreakable;
+        t.revealed = 1;
+        t.under_shape = ws::Shape::kEmpty;
+        level.triggers.push_back(t);
+        ws::World w;
+        ws::level_world_init(w, level);
+        w.helmet = helmet;
+        bool bounced = false;
+        for (int i = 0; i < 60; ++i) {
+            run(w, level, ws::kBtnSpecial, 1);
+            bounced = bounced || w.vy.raw < 0;
+        }
+        CHECK(bounced == (helmet == 3));
+        CHECK((level.shape_at(2, 5) == ws::Shape::kEmpty) == (helmet == 3));
+    }
+}
+
+// Helmet 9 is short, floats down after a jump and kicks off walls.
+void test_power_micro() {
+    ws::Level level = make_level({"....................", "..........#.........", "..........#.........",
+                                  "..........#.........", "..........#.........", "..........#.........",
+                                  "..........#.........", "####################"}, 40, 111);
+    ws::World w;
+    ws::level_world_init(w, level);
+    w.helmet = 9;
+    run(w, level, 0, 30);
+    const int ground = w.y.to_int();
+    run(w, level, ws::kBtnDown, 2);
+    CHECK(!w.crouching);
+    run(w, level, ws::kBtnJump, 1);
+    int top = ground, frames = 0;
+    for (; frames < 400 && (frames < 2 || !w.on_ground); ++frames) {
+        run(w, level, 0, 1);
+        top = std::min(top, w.y.to_int());
+        CHECK(!w.hovered || w.vy.raw <= (1 << 16) || w.y.to_int() > top);
+    }
+    CHECK(w.on_ground && frames > 40 && !w.hovered);
+    run(w, level, ws::kBtnRight, 120);
+    run(w, level, ws::kBtnJump, 1);
+    run(w, level, ws::kBtnRight, 6);
+    run(w, level, ws::kBtnRight | ws::kBtnJump, 1);
+    CHECK(w.vx.raw < 0 && w.vy.raw < 0);  // kicked off
+}
+
 // A guard raises its shield against a player above, can be hurt otherwise, and leaps forward.
 void test_enemy_guard() {
     ws::Level level = make_level({"....................", "....................", "....................",
@@ -2151,6 +2201,8 @@ int main() {
     test_enemy_guard();
     test_enemy_spawning();
     test_power_climb();
+    test_power_micro();
+    test_power_thrust();
     test_enemy_dropper();
     test_enemy_bounder();
     test_enemy_pouncer();

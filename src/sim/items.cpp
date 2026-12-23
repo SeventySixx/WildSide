@@ -88,7 +88,7 @@ void items_spawn(World& w, uint8_t content, int bx, int by) {
 void items_step(World& w, const Level& level) {
     if (w.items.empty()) return;
     const int half = level.physics.half_width;
-    const int height = level.physics.height;
+    const int height = standing_height(level.physics, w.helmet);
     const int px = w.x.to_int(), py = w.y.to_int();
     for (size_t i = 0; i < w.items.size();) {
         Item& it = w.items[i];

@@ -611,7 +611,7 @@ void hurt_player(World& w, const Level& level) {
 bool overlaps(const World& w, const Level& level, int left, int top, int width, int height) {
     const Physics& p = level.physics;
     const int half = w.crouching ? p.crouch_half_width : p.half_width;
-    const int tall = w.crouching ? p.crouch_height : p.height;
+    const int tall = w.crouching ? p.crouch_height : standing_height(p, w.helmet);
     const int px = w.x.to_int(), py = w.y.to_int();
     return px + half > left && px - half < left + width && py > top && py - tall < top + height;
 }

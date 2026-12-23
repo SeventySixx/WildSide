@@ -71,7 +71,7 @@ void draw_sprite(Framebuffer& fb, const Frame& f, int x, int y, bool mirrored, i
 
 void draw_box(Framebuffer& fb, const Level& level, const World& world, int px, int py) {
     const int half = world.crouching ? level.physics.crouch_half_width : level.physics.half_width;
-    const int height = world.crouching ? level.physics.crouch_height : level.physics.height;
+    const int height = world.crouching ? level.physics.crouch_height : standing_height(level.physics, world.helmet);
     const int x = px - half;
     const int y = py - height;
     fb.fill_rect(x, y, 2 * half + 1, height, kPlayerOutline);
@@ -397,10 +397,18 @@ void render_level(Framebuffer& fb, const Level& level, const World& world, const
         const auto& spin = sprites->actions[size_t{kActions} + static_cast<size_t>(PowerAction::kSpin)];
         draw_sprite(fb, sprites->frames[spin[world.pose_age % spin.size()]], px, py, world.facing_left, kSpriteBase);
     } else if (sprites != nullptr && world.climbing &&
-               sprites->actions.size() > size_t{kActions} + static_cast<size_t>(PowerAction::kClimb)) {
-        const auto& poses = sprites->actions[size_t{kActions} + static_cast<size_t>(PowerAction::kClimb)];
+               sprites->actions.size() > size_t{kActions} + static_cast<size_t>(PowerAction::kExtra)) {
+        const auto& poses = sprites->actions[size_t{kActions} + static_cast<size_t>(PowerAction::kExtra)];
         draw_sprite(fb, sprites->frames[poses[(world.climb_phase / 64u) % poses.size()]], px, py, world.facing_left,
                     kSpriteBase);
+    } else if (sprites != nullptr && world.thrust != 0 && !world.on_ground &&
+               sprites->actions.size() > size_t{kActions} + static_cast<size_t>(PowerAction::kExtra)) {
+        const auto& blade = sprites->actions[size_t{kActions} + static_cast<size_t>(PowerAction::kExtra)];
+        draw_sprite(fb, sprites->frames[blade[(world.thrust / 32u) % blade.size()]], px, py, world.facing_left, kSpriteBase);
+    } else if (sprites != nullptr && world.hovered && !world.on_ground && world.pose == 0 &&
+               sprites->actions.size() > size_t{kActions} + static_cast<size_t>(PowerAction::kExtra)) {
+        const auto& flutter = sprites->actions[size_t{kActions} + static_cast<size_t>(PowerAction::kExtra)];
+        draw_sprite(fb, sprites->frames[flutter[world.frame % flutter.size()]], px, py, world.facing_left, kSpriteBase);
     } else if (sprites != nullptr && world.pose != 0 && sprites->actions.size() >= size_t{kActions} + world.pose) {
         // A power's pose: one frame per simulation frame, the last one held.
         const auto& pose = sprites->actions[size_t{kActions} + world.pose - 1];
