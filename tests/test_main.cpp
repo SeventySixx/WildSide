@@ -599,6 +599,21 @@ void test_spikers() {
     CHECK(w.health == before - 1);
 }
 
+void test_bonuses() {
+    ws::World w;
+    w.time_left = 155 * 60;  // 2:35
+    w.took_item = true;
+    w.play_ticks = 25 * 60;
+    ws::BonusCount b = ws::level_bonuses(w, 10, 30);
+    CHECK(b.bonuses.size() == 4 && b.speed_limit == 30);
+    CHECK(b.bonuses[0].points == 2350 && b.bonuses[1].points == 5000);
+    CHECK(b.bonuses[2].points == 10000 && b.bonuses[3].points == 10000);
+    int frames = 0;
+    while (b.count(w)) ++frames;
+    CHECK(w.score == 27350 && frames > 120 && frames < 600);
+    CHECK(ws::level_bonuses(w, 0, 20).bonuses.size() == 2);  // too slow, and no path
+}
+
 void test_surfaces() {
     const std::vector<std::string> rows = {"....................", "....................", "####################"};
     // The speed after walking right for 30 frames on a floor made of `kind`, and what is left 20 frames after letting go.
@@ -2619,6 +2634,7 @@ int main() {
     test_surfaces();
     test_crumbling();
     test_spikers();
+    test_bonuses();
     test_cards();
     test_helmet_change();
     test_time_and_bonuses();

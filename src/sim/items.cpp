@@ -86,6 +86,36 @@ void lose_life(World& w) {
     w.game_over = w.lives == 0;  // 0xB838: the death routine leaves for the game over screen when the count reaches zero
 }
 
+BonusCount level_bonuses(const World& w, int path, int speed) {
+    BonusCount out;
+    const uint32_t seconds = w.time_left / 60;
+    // the digits of the clock, minutes then seconds, times ten
+    out.bonuses.push_back({kBonusTime, (seconds / 60 * 100 + seconds % 60) * 10});
+    if (!w.was_hit) out.bonuses.push_back({kBonusNoHit, 5000});
+    if (!w.took_item) out.bonuses.push_back({kBonusNoPrize, 5000});
+    if (path > 0) out.bonuses.push_back({kBonusPath, static_cast<uint32_t>(path) * 1000});
+    if (speed > 0 && std::min(w.play_ticks / 60, 255u) <= static_cast<uint32_t>(speed)) {
+        out.bonuses.push_back({kBonusSpeed, 10000});
+        out.speed_limit = static_cast<uint32_t>(speed);
+    }
+    return out;
+}
+
+bool BonusCount::count(World& w) {
+    for (Bonus& b : bonuses) {
+        if (b.points == 0) continue;
+        const uint32_t moved = std::min(b.points, step);
+        b.points -= moved;
+        add_score(w, moved);
+        if (++frames == 120) {
+            frames = 0;
+            step *= 4;
+        }
+        return true;
+    }
+    return false;
+}
+
 bool use_continue(World& w) {
     if (w.continues <= 0) return false;
     --w.continues;
@@ -167,6 +197,7 @@ void items_step(World& w, const Level& level) {
                              it.y.to_int() - 2 * kHalf < py;
         if (touched) {
             collect(w, level, it.kind);
+            w.took_item = true;
             w.events |= kEventItem;
         }
         if (touched || gone) {

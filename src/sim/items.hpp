@@ -26,6 +26,27 @@ bool item_blinks(const Item& item);
 // Adds to the score; every 50000 points crossed give a life (cap 99).
 void add_score(World& w, uint32_t points);
 
+// The bonuses for reaching the flag (0xD468), in the order shown.
+enum BonusKind { kBonusTime, kBonusNoHit, kBonusNoPrize, kBonusPath, kBonusSpeed };
+
+struct Bonus {
+    int kind = kBonusTime;
+    uint32_t points = 0;  // still to be counted into the score
+};
+
+struct BonusCount {
+    std::vector<Bonus> bonuses;
+    uint32_t speed_limit = 0;  // seconds
+    uint32_t step = 40;        // points a frame, four times as many every 120 frames
+    int frames = 0;
+
+    // Moves some points into the score. False when there are none left.
+    bool count(World& w);
+};
+
+// `path` is in thousands and `speed` in seconds; 0 means the level has no such bonus.
+BonusCount level_bonuses(const World& w, int path, int speed);
+
 // Hit points of a helmet: the level's base value plus what the helmet adds (table at 0xBDB6 of the original: 2 without a
 // helmet, 3 with most, 5 with helmet 7).
 int max_health(uint8_t helmet, const Level& level);

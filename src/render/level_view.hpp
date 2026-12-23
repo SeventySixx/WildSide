@@ -18,10 +18,18 @@ using ItemArt = std::array<const SpriteSet*, 3>;
 
 // Palette with the level colours in 0..63 and the engine's own actor colours above them.
 // `sprites` may be null: the player is then drawn as a plain box.
+// A sprite frame with its origin at (x, y), in the palette entries from `base`.
+void draw_sprite(Framebuffer& fb, const Frame& f, int x, int y, bool mirrored, int base);
+
+// The player alone, as render_level draws them.
+void draw_player(Framebuffer& fb, const Level& level, const World& world, const SpriteSet* sprites = nullptr,
+                 const ItemArt& items = {});
+
 Palette level_palette(const Level& level, const SpriteSet* sprites = nullptr, const EnemyArt& enemies = {}, const ItemArt& items = {});
 
 void render_level(Framebuffer& fb, const Level& level, const World& world, const SpriteSet* sprites = nullptr,
-                  const EnemyArt& enemies = {}, const ItemArt& items = {});
+                  const EnemyArt& enemies = {}, const ItemArt& items = {},
+                  int dissolve = 0);
 
 // A box of text over what has been drawn: a big title and a smaller line (title and game over screens).
 void render_banner(Framebuffer& fb, const char* title, const char* line);

@@ -1082,6 +1082,7 @@ void level_world_step(World& w, Input in, Level& level) {
     spikers_step(w, level);
     check_goal(w, level);
     check_exit(w, level);
+    if (!changing) ++w.play_ticks;
     if (!changing && w.time_left > 0 && --w.time_left == 0) w.dead = true;  // 0xBED2
     if (!w.climbing) animate(w, in);
     follow_camera(w, level);

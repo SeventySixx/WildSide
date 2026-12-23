@@ -13,6 +13,7 @@
 #include "data/level.hpp"
 #include "data/sprites.hpp"
 #include "render/card.hpp"
+#include "render/tally.hpp"
 #include "render/framebuffer.hpp"
 #include "render/level_view.hpp"
 #include "render/placeholder.hpp"
@@ -158,6 +159,19 @@ Cards read_cards(const std::string& level_path) {
     return cards;
 }
 
+Tally read_tally(const std::string& level_path) {
+    Tally tally;
+    const std::string path = folder_of(level_path) + "tally.wst";
+    size_t size = 0;
+    void* bytes = SDL_LoadFile(path.c_str(), &size);
+    if (!bytes) return tally;
+    std::string error;
+    if (!load_tally(static_cast<const uint8_t*>(bytes), size, tally, error))
+        std::fprintf(stderr, "Ignoring %s: %s\n", path.c_str(), error.c_str());
+    SDL_free(bytes);
+    return tally;
+}
+
 // The number in a level file's name (level_XX.wsl), or -1.
 int level_number(const std::string& path) {
     const std::string name = path.substr(folder_of(path).size());
@@ -265,13 +279,19 @@ int run_app(const AppOptions& opts) {
     }
     // The title screen waits for start (windowed play only; runs with --frames go straight to the game); a game over
     // shows its screen for a while and then starts a new game from the first level.
-    enum class Screen { kTitle, kPlay, kGameOver, kFade, kCard };
+    enum class Screen { kTitle, kPlay, kGameOver, kFade, kCard, kTally };
     Beeper beeper;
     Screen screen = playing_level && opts.max_frames == 0 && !opts.use_test_replay ? Screen::kTitle : Screen::kPlay;
     unsigned screen_frames = 0;
     // Between levels, as in the original: the screen fades out (black, or yellow through an exit block), the next level
     // is loaded, and after a death or a flag its card is shown until start is pressed.
     const Cards cards = playing_level && opts.max_frames == 0 ? read_cards(opts.level_path) : Cards{};
+    // Reaching the flag brings up the screen of bonuses first.
+    const Tally tally = playing_level && opts.max_frames == 0 ? read_tally(opts.level_path) : Tally{};
+    BonusCount bonuses;
+    TallyTimes tally_at;
+    unsigned tally_frames = 0, tally_rest = 0;
+    bool tallied = false;  // the picture that is fading out is the bonus screen
     Rgb fade_to;
     uint16_t held_before = 0;
     const auto show_card = [&](const std::string& path) {
@@ -387,10 +407,19 @@ int run_app(const AppOptions& opts) {
                 if (++screen_frames >= kFadeFrames) {
                     const bool card = world.dead || !world.to_point;
                     screen = Screen::kPlay;
+                    tallied = false;
                     const uint32_t elapsed = world.frame;
                     change_level();
                     world.frame = elapsed;
                     if (screen == Screen::kPlay && card) show_card(level_path);
+                }
+            } else if (screen == Screen::kTally) {
+                ++tally_frames;
+                if (tally_frames >= static_cast<unsigned>(tally_at.count) && !bonuses.count(world) && ++tally_rest >= 60) {
+                    fade_to = Rgb{};
+                    screen = Screen::kFade;
+                    screen_frames = 0;
+                    tallied = true;
                 }
             } else if (screen == Screen::kCard) {
                 ++screen_frames;
@@ -419,6 +448,14 @@ int run_app(const AppOptions& opts) {
                 const uint32_t elapsed = world.frame;
                 if (opts.max_frames != 0) {
                     change_level();
+                } else if (world.finished && !world.to_point && !tally.frames.empty()) {
+                    const int number = level_number(level_path);
+                    const bool figures = number >= 0 && static_cast<size_t>(number) < tally.levels.size();
+                    const LevelFigures f = figures ? tally.levels[static_cast<size_t>(number)] : LevelFigures{};
+                    bonuses = level_bonuses(world, f.path, f.speed);
+                    tally_at = tally_times(level, world, bonuses);
+                    tally_frames = tally_rest = 0;
+                    screen = Screen::kTally;
                 } else if (world.dead || world.finished) {
                     fade_to = world.finished && world.to_point ? Rgb{255, 255, 0} : Rgb{};
                     screen = Screen::kFade;
@@ -443,7 +480,10 @@ int run_app(const AppOptions& opts) {
                 choose_sprites(wanted);
                 palette = level_palette(level, sprites, enemy_art, item_art);
             }
-            render_level(fb, level, world, sprites, enemy_art, item_art);
+            if (screen == Screen::kTally || (screen == Screen::kFade && tallied))
+                render_tally(fb, level, world, sprites, tally, bonuses, static_cast<int>(tally_frames));
+            else
+                render_level(fb, level, world, sprites, enemy_art, item_art);
             if (screen == Screen::kTitle) render_banner(fb, "WILDSIDE", "PRESS START");
             if (screen == Screen::kGameOver) render_banner(fb, "GAME OVER", world.continues > 0 ? "START TO CONTINUE" : "");
         } else {
@@ -453,7 +493,10 @@ int run_app(const AppOptions& opts) {
             const LevelCard& card = cards.levels[static_cast<size_t>(level_number(level_path))];
             fb.to_rgba(card_palette(cards.pictures[card.picture]), rgba.data());
         } else if (screen == Screen::kFade) {
-            fb.to_rgba(faded(palette, fade_to, static_cast<int>(screen_frames)), rgba.data());
+            const Palette now_showing = tallied ? tally_palette(palette, tally, tally_at, static_cast<int>(tally_frames)) : palette;
+            fb.to_rgba(faded(now_showing, fade_to, static_cast<int>(screen_frames)), rgba.data());
+        } else if (screen == Screen::kTally) {
+            fb.to_rgba(tally_palette(palette, tally, tally_at, static_cast<int>(tally_frames)), rgba.data());
         } else {
             fb.to_rgba(palette, rgba.data());
         }

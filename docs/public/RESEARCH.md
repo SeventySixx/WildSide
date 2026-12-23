@@ -1244,3 +1244,23 @@ VERIFIED (code `0xFAFE`..`0xFCA2`; not compared with the running game). Only a b
 blank but stays solid (type 15) while a copy of the block shakes for 31 frames, flashes (animations `0xFD10`, `0xFD3A`), and
 the cell returns as a type 15 word with the same picture; a lid (tile `0x2C3`, 16x8) flies up and falls off the level. No
 counter, item or game object is touched: it changes nothing but the looks, once.
+
+## Reaching the flag (2026-12-23)
+
+VERIFIED by reading the code and drawing its tiles; not compared with the running game. `0xC048`: everything but the player
+stops and goes; the background tiles dissolve over 16 steps of 2 frames (4x4 ordered pattern, offsets at `0xC418`); from
+`0xC116` the view is redrawn cell by cell as a plan (12 units of work a frame, an empty cell 2, others 6): six 16x16 blocks
+for empty, the two slopes, solid, class 7 and special words (bit 15), tiles at `0xCAB2`, kinds at `0xC2C2`, colours at
+`0xD00C`. Then (`0xD468`) the lines fly in at 8 pixels a frame, from the bottom up: CONTINUES, SCORE, and the bonuses
+(words: tiles at `[0xA1A52]`; digits: ids at `0xC550`):
+
+| Bonus | Points | Given when |
+|---|---|---|
+| TIME | the clock's digits (M, SS) x 10 | always |
+| "NO HIT" | 5000 | flag `0xFFFFFC3B` clear: never hurt on this try |
+| "NO PRIZE" | 5000 | flag `0xFFFFFC3C` clear: nothing picked up |
+| PATH | table `0xD8E8` x 1000 | levels below `0x49` with a figure |
+| SPEED, "UNDER n SECONDS!" | 10000 | levels below `0x49`, seconds played (`0xFFFFFC3D`, clocks included) within table `0xD934` |
+
+The counting moves 40 points a frame into the score, four times as many after every 120 frames. Then the next level
+number; after level `0x33` the ending starts instead (`0xD806`).

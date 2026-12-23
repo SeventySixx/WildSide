@@ -8,6 +8,17 @@
 
 namespace ws {
 
+void draw_sprite(Framebuffer& fb, const Frame& f, int x, int y, bool mirrored, int base) {
+    // Mirroring is about the actor position: the right edge becomes x - left.
+    const int left = mirrored ? x - f.left - f.width : x + f.left;
+    for (int r = 0; r < f.height; ++r) {
+        for (int c = 0; c < f.width; ++c) {
+            const uint8_t v = f.pixels[static_cast<size_t>(r * f.width + (mirrored ? f.width - 1 - c : c))];
+            if (v != 0) fb.set_pixel(left + c, y + f.top + r, static_cast<uint8_t>(base + v));
+        }
+    }
+}
+
 namespace {
 
 constexpr uint8_t kPlayerOutline = 64;
@@ -71,17 +82,6 @@ void draw_cells(Framebuffer& fb, const Level& level, int cam_x, int cam_y, bool 
                 draw_cell(fb, level, cell, bx * kBlockSize + (q & 1) * 8 - cam_x,
                           by * kBlockSize + (q >> 1) * 8 - cam_y);
             }
-        }
-    }
-}
-
-void draw_sprite(Framebuffer& fb, const Frame& f, int x, int y, bool mirrored, int base) {
-    // Mirroring is about the actor position: the right edge becomes x - left.
-    const int left = mirrored ? x - f.left - f.width : x + f.left;
-    for (int r = 0; r < f.height; ++r) {
-        for (int c = 0; c < f.width; ++c) {
-            const uint8_t v = f.pixels[static_cast<size_t>(r * f.width + (mirrored ? f.width - 1 - c : c))];
-            if (v != 0) fb.set_pixel(left + c, y + f.top + r, static_cast<uint8_t>(base + v));
         }
     }
 }
@@ -587,29 +587,10 @@ Palette level_palette(const Level& level, const SpriteSet* sprites, const EnemyA
     return pal;
 }
 
-void render_level(Framebuffer& fb, const Level& level, const World& world, const SpriteSet* sprites,
-                  const EnemyArt& enemies, const ItemArt& items) {
+void draw_player(Framebuffer& fb, const Level& level, const World& world, const SpriteSet* sprites,
+                 const ItemArt& items) {
     const int cam_x = world.camera_x.to_int();
     const int cam_y = world.camera_y.to_int();
-    fb.clear(0);
-    draw_background(fb, level, cam_x, cam_y);
-    draw_cells(fb, level, cam_x, cam_y, false);
-
-    // Kinds without behaviour yet: show where they would appear.
-    for (const Spawn& s : level.spawns) {
-        bool known = false;
-        for (const EnemyKind& k : level.enemy_kinds) known = known || k.kind == s.kind;
-        if (!known) fb.fill_rect(s.x - cam_x - 4, s.y - cam_y - 8, 8, 8, kSpawnMarker);
-    }
-    draw_enemies(fb, level, world, enemies, cam_x, cam_y);
-    draw_shots(fb, world, enemies, cam_x, cam_y);
-
-    if (level.next_level >= 0 && goal_open(world, level)) {
-        const int gx = level.goal_x - cam_x, gy = level.goal_y - cam_y;
-        fb.fill_rect(gx - 1, gy - 16, 2, 32, kFlagPole);
-        fb.fill_rect(gx + 1, gy - 16, 12, 9, kFlagCloth);
-    }
-
     const int px = world.x.to_int() - cam_x;
     const int py = world.y.to_int() - cam_y;
     int change_helmet = 0;
@@ -670,6 +651,39 @@ void render_level(Framebuffer& fb, const Level& level, const World& world, const
     } else {
         draw_box(fb, level, world, px, py);
     }
+}
+
+void render_level(Framebuffer& fb, const Level& level, const World& world, const SpriteSet* sprites,
+                  const EnemyArt& enemies, const ItemArt& items, int dissolve) {
+    const int cam_x = world.camera_x.to_int();
+    const int cam_y = world.camera_y.to_int();
+    fb.clear(0);
+    draw_background(fb, level, cam_x, cam_y);
+    if (dissolve > 0) {
+        // The scenery goes a sixteenth at a time, in the order of the table at 0xC418.
+        static constexpr uint8_t kOrder[4][4] = {{0, 8, 2, 10}, {12, 4, 14, 6}, {3, 11, 1, 9}, {15, 7, 13, 5}};
+        for (int y = 0; y < fb.height(); ++y)
+            for (int x = 0; x < fb.width(); ++x)
+                if (kOrder[y % 4][x % 4] < dissolve) fb.set_pixel(x, y, 0);
+    }
+    draw_cells(fb, level, cam_x, cam_y, false);
+
+    // Kinds without behaviour yet: show where they would appear.
+    for (const Spawn& s : level.spawns) {
+        bool known = false;
+        for (const EnemyKind& k : level.enemy_kinds) known = known || k.kind == s.kind;
+        if (!known) fb.fill_rect(s.x - cam_x - 4, s.y - cam_y - 8, 8, 8, kSpawnMarker);
+    }
+    draw_enemies(fb, level, world, enemies, cam_x, cam_y);
+    draw_shots(fb, world, enemies, cam_x, cam_y);
+
+    if (level.next_level >= 0 && goal_open(world, level)) {
+        const int gx = level.goal_x - cam_x, gy = level.goal_y - cam_y;
+        fb.fill_rect(gx - 1, gy - 16, 2, 32, kFlagPole);
+        fb.fill_rect(gx + 1, gy - 16, 12, 9, kFlagCloth);
+    }
+
+    draw_player(fb, level, world, sprites, items);
 
     draw_timed(fb, level, items, cam_x, cam_y);
     draw_loose(fb, level, items, cam_x, cam_y);

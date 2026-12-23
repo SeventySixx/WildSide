@@ -607,6 +607,7 @@ void hit(Enemy& e, const EnemyKind& k) {
 void hurt_player(World& w, const Level& level) {
     if (w.hurt_timer != 0 || w.change_age < w.change_length) return;
     w.events |= kEventHurt;
+    w.was_hit = true;
     if (w.health <= 1) {
         if (w.helmet != 0) {
             // The helmet takes the blow and is lost (0xB786: the helmet is cleared instead of dying).

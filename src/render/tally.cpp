@@ -1,0 +1,147 @@
+#include "render/tally.hpp"
+
+#include <algorithm>
+
+namespace ws {
+namespace {
+
+constexpr int kPlanBase = 32;  // palette lines 2 and 3, which no level art uses
+constexpr int kBudget = 12;    // the plan's work a frame: an empty cell costs 2, any other 6 (0xC254)
+constexpr int kColumns = 21, kRows = 15;
+
+PlanBlock plan_of(const Level& level, int bx, int by) {
+    const uint32_t cell = static_cast<uint32_t>(level.index(bx, by));
+    const Shape shape = level.shape_at(bx, by);
+    bool special = false;
+    for (const Trigger& t : level.triggers) special = special || (t.cell == cell && t.kind != Block::kPlain);
+    for (const Exit& e : level.exits) special = special || e.cell == cell;
+    for (const TimedBlocks& t : level.timed)
+        for (const TimedCell& c : t.cells) special = special || (c.cell == cell && shape == Shape::kSolid);
+    if (special && shape != Shape::kHidden) return kPlanSpecial;
+    if (std::binary_search(level.hurting.begin(), level.hurting.end(), cell)) return kPlanSpikes;
+    if (shape == Shape::kSolid) return kPlanSolid;
+    if (shape == Shape::kSlopeUpRight) return kPlanUpRight;
+    if (shape == Shape::kSlopeUpLeft) return kPlanUpLeft;
+    return kPlanEmpty;
+}
+
+// Calls `visit(column, row, block)` for every cell of the view drawn by `frames` frames of work, and returns the
+// frames the whole view takes.
+template <class Visit>
+int for_plan(const Level& level, const World& world, int frames, Visit visit) {
+    const int first_x = std::max(0, world.camera_x.to_int() / kBlockSize);
+    const int first_y = std::max(0, world.camera_y.to_int() / kBlockSize);
+    int frame = 0, budget = kBudget;
+    for (int row = 0; row < kRows && first_y + row < level.height; ++row) {
+        for (int column = 0; column < kColumns && first_x + column < level.width; ++column) {
+            const PlanBlock block = plan_of(level, first_x + column, first_y + row);
+            if (frame < frames) visit(first_x + column, first_y + row, block);
+            budget -= block == kPlanEmpty ? 2 : 6;
+            if (budget < 0) {
+                ++frame;
+                budget = kBudget;
+            }
+        }
+    }
+    return frame + 1;
+}
+
+int fly_frames(int line) { return 28 + 8 * line; }
+
+int line_count(const BonusCount& bonuses) {
+    int lines = 2 + static_cast<int>(bonuses.bonuses.size());
+    for (const Bonus& b : bonuses.bonuses) lines += b.kind == kBonusSpeed ? 1 : 0;
+    return lines;
+}
+
+void draw_word(Framebuffer& fb, const Tally& tally, int word, int x, int y) {
+    draw_sprite(fb, tally.frames[static_cast<size_t>(word)], x, y, false, 0);
+}
+
+// Seven places, leading noughts left out (0xC460).
+void draw_number(Framebuffer& fb, const Tally& tally, uint32_t value, int x, int y) {
+    value = std::min<uint32_t>(value, 9999999);
+    uint32_t place = 1000000;
+    bool started = false;
+    for (int i = 0; i < 7; ++i, place /= 10) {
+        const uint32_t digit = value / place % 10;
+        started = started || digit != 0 || i == 6;
+        if (started) draw_word(fb, tally, kWordDigit + static_cast<int>(digit), x + 12 * i, y);
+    }
+}
+
+}  // namespace
+
+TallyTimes tally_times(const Level& level, const World& world, const BonusCount& bonuses) {
+    TallyTimes t;
+    const int drawn = for_plan(level, world, 0, [](int, int, PlanBlock) {});
+    t.words = t.plan + drawn + 20;
+    // the words fly in, a wait of 90 frames, the plan dims over 8 and 20 more go by
+    t.count = t.words + fly_frames(line_count(bonuses) - 1) + 90 + 8 + 20;
+    return t;
+}
+
+Palette tally_palette(const Palette& level, const Tally& tally, const TallyTimes& times, int frame) {
+    Palette out = level;
+    const int dim = std::clamp(frame - (times.count - 28), 0, 8);  // to half
+    for (size_t i = 1; i < 16; ++i) {
+        const LevelColour& c = tally.palette[i];
+        out.colors[kPlanBase + i] = {static_cast<uint8_t>(c.r * (16 - dim) / 16),
+                                     static_cast<uint8_t>(c.g * (16 - dim) / 16),
+                                     static_cast<uint8_t>(c.b * (16 - dim) / 16)};
+    }
+    return out;
+}
+
+void render_tally(Framebuffer& fb, const Level& level, const World& world, const SpriteSet* sprites, const Tally& tally,
+                  const BonusCount& bonuses, int frame) {
+    // Everything but the player is gone.
+    World alone = world;
+    alone.enemies.clear();
+    alone.shots.clear();
+    alone.items.clear();
+    const TallyTimes times = tally_times(level, world, bonuses);
+    render_level(fb, level, alone, sprites, {}, {}, std::min(16, frame / 2));
+    const int cam_x = world.camera_x.to_int(), cam_y = world.camera_y.to_int();
+    for_plan(level, world, frame - times.plan, [&](int bx, int by, PlanBlock block) {
+        const auto& pixels = tally.blocks[static_cast<size_t>(block)];
+        for (int y = 0; y < kBlockSize; ++y)
+            for (int x = 0; x < kBlockSize; ++x) {
+                const uint8_t v = pixels[static_cast<size_t>(y * kBlockSize + x)];
+                fb.set_pixel(bx * kBlockSize + x - cam_x, by * kBlockSize + y - cam_y,
+                             static_cast<uint8_t>(v != 0 ? kPlanBase + v : 0));
+            }
+    });
+    if (frame >= times.plan) draw_player(fb, level, alone, sprites);
+    if (frame < times.words) return;
+
+    const int age = frame - times.words;
+    int line = 0;
+    // How far a line still has to go, at 8 pixels a frame.
+    const auto away = [&]() { return 8 * std::max(0, fly_frames(line) - age); };
+    const auto next_y = [&]() { return 204 - 24 * line; };
+
+    draw_word(fb, tally, kWordContinues, 40 - away(), next_y());
+    draw_number(fb, tally, static_cast<uint32_t>(std::max(0, world.continues)), 208 + away(), next_y());
+    ++line;
+    draw_word(fb, tally, kWordScore, 120 - away(), next_y());
+    draw_number(fb, tally, world.score, 208 + away(), next_y());
+    ++line;
+    for (const Bonus& b : bonuses.bonuses) {
+        static constexpr struct {
+            int word, x;
+        } kNames[] = {{kWordTime, 64}, {kWordNoHit, 24}, {kWordNoPrize, 0}, {kWordPath, 56}, {kWordSpeed, 48}};
+        draw_word(fb, tally, kNames[b.kind].word, kNames[b.kind].x - away(), next_y());
+        draw_word(fb, tally, kWordBonus, 120 - away(), next_y());
+        draw_number(fb, tally, b.points, 208 + away(), next_y());
+        ++line;
+        if (b.kind == kBonusSpeed) {
+            draw_word(fb, tally, kWordUnder, 48 - away(), next_y());
+            draw_number(fb, tally, bonuses.speed_limit, 60 - away(), next_y());
+            draw_word(fb, tally, kWordSeconds, 148 - away(), next_y());
+            ++line;
+        }
+    }
+}
+
+}  // namespace ws

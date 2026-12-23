@@ -160,6 +160,9 @@ struct World {
     int continues = 0;       // spent on the game over screen to carry on
     // Frames of play left; three minutes for each level number, and the player dies when they run out.
     uint32_t time_left = 3 * 60 * 60;
+    bool was_hit = false;    // on this try at the level: the "no hit" bonus is lost
+    bool took_item = false;  // and the "no prize" one
+    uint32_t play_ticks = 0;  // frames the clock has run, for the speed bonus
     bool game_over = false;  // the last life is gone; the caller shows the end screen and starts anew
     uint32_t score = 0;
     std::vector<Item> items;

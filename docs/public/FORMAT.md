@@ -87,3 +87,10 @@ The turret (see TurretParam): out, rising, die, shooting, projectile, lamp, sink
 `WSCD`, u16 version 1, u16 number of pictures; each: 32 RGB colours (16 of the picture, 16 of the letters) and 320 x 224
 pixels (0..15). Then u16 number of letters, each as a `.wss` frame (i16 left, i16 top, u16 width, u16 height, pixels). Then
 u16 number of levels, by level number: u8 picture, u8 letters, and for each u8 letter, i16 x, i16 y where it comes to rest.
+
+## `tally.wst`: the screen at the end of a level
+
+`"WSTL"`, u16 version 1; 15 RGB triplets (colours 1..15 of the plan); six 16x16 blocks of one byte a pixel (empty, slope
+up right, slope up left, solid, spikes, special); u16 20 and as many frames as in `cards.wsc` (i16 left, i16 top, u16 width,
+u16 height, pixels): BONUS, CONTINUES, "NO HIT", "NO PRIZE", PATH, SCORE, SECONDS!, SPEED, TIME, UNDER, then the digits
+0..9; u16 level count and for each level u8 path bonus in thousands, u8 seconds for the speed bonus (0 = none).

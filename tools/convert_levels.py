@@ -1173,6 +1173,40 @@ def item_sprites(rom):
     return files
 
 
+def tally(rom):
+    """tally.wst, the screen at the end of a level (0xC048, 0xD468): the 16x16 blocks of the plan (tiles at 0xCAB2, the
+    six kinds at 0xC2C2), their colours (0xD00C), the words (tiles at [0xA1A52]) and digits (ids at 0xC550) and each
+    level's path bonus and time to beat (0xD8E8, 0xD934)."""
+    plan, _ = decompress(rom, 0xCAB2)
+    art, _ = decompress(rom, u32(rom, 0xA1A52))
+    ptrs, _, _, _ = load_streamed_frames(rom)
+    data = b"WSTL" + struct.pack("<H", 1)
+    data += bytes(c for i in range(15) for c in md_color(u16(rom, 0xD00C + 2 * i))[:3])
+
+    def pixel(tiles, at, x, y):
+        return tiles[at + 4 * y + x // 2] >> (0 if x % 2 else 4) & 15
+
+    # empty, the two slopes, solid, spikes, special; four tiles each, top row first
+    for kind in range(6):
+        words = [u16(rom, 0xC2C2 + 8 * kind + 2 * i) for i in range(4)]
+        data += bytes(pixel(plan, ((words[y // 8 * 2 + x // 8] & 0x7FF) - 0x409) * 32, x % 8, y % 8)
+                      for y in range(16) for x in range(16))
+    words = (0xEF4, 0xEF8, 0xF18, 0xF1C, 0xF24, 0xF2C, 0xF30, 0xF3C, 0xF44, 0xF4C)
+    ids = list(words) + [u16(rom, 0xC550 + 2 * d) for d in range(10)]
+    data += struct.pack("<H", len(ids))
+    for frame_id in ids:
+        record = ptrs[frame_id // 4]
+        x_off, y_off = struct.unpack_from(">bb", rom, record + 2)
+        w, h = u16(rom, record + 4), u16(rom, record + 6)
+        rows = (h + 7) // 8
+        at = u16(rom, record) * 32
+        data += struct.pack("<hhHH", -x_off, y_off - h, w, h)
+        data += bytes(pixel(art, at + 32 * (x // 8 * rows + y // 8), x % 8, y % 8) for y in range(h) for x in range(w))
+    data += struct.pack("<H", 0x49)
+    data += bytes(v for level in range(0x49) for v in (rom[0xD8E8 + level], rom[0xD934 + level]))
+    return data
+
+
 def cards(rom):
     """cards.wsc, the cards between levels (state 8, 0x19AA8): a picture for each level kind (art, Enigma map and size
     in tables at 0x19A7C, 0x155A8 and 0x19C32), the letters (art 0x19C68, frame ids at 0x1AC2A) and, for each level,
@@ -1398,6 +1432,8 @@ def main():
             f.write(data)
     with open(os.path.join(a.out, "cards.wsc"), "wb") as f:
         f.write(cards(rom))
+    with open(os.path.join(a.out, "tally.wst"), "wb") as f:
+        f.write(tally(rom))
     for kind in ENEMIES + (BOSS_PARTS,):
         for variant in range(3):
             with open(os.path.join(a.out, f"enemy_{kind:02x}_{variant:x}.wss"), "wb") as f:
