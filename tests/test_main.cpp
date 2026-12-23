@@ -226,6 +226,56 @@ void test_level_format() {
     CHECK(ws::load_level(musical.data(), musical.size(), level, error) && level.music == 6 && level.music_tempo == 120);
 }
 
+// A column and a ball next to the player on a flat floor, with made-up pictures.
+void test_traps() {
+    const std::vector<std::string> rows = {
+        "................",
+        "................",
+        "................",
+        "................",
+        "................",
+        "................",
+        "................",
+        "################",
+    };
+    ws::Level level = make_level(rows, 24, 112);
+    level.trap_art.emerge = {0, 1};
+    level.trap_art.retract = {1, 0};
+    level.trap_art.flight = {{9, 0}, {9, -8}};
+    for (auto& box : level.trap_art.boxes) box = {16, 0, 0};
+    ws::Trap column;
+    column.x = 200;  // far from the player
+    column.y = 112;
+    column.length = 4;
+    level.traps = {column};
+
+    ws::World w;
+    ws::level_world_init(w, level);
+    uint32_t seen = 0;
+    int tallest = 0;
+    for (int i = 0; i < 600; ++i) {
+        run(w, level, 0, 1);
+        seen |= w.events;
+        tallest = std::max(tallest, level.traps[0].size);
+    }
+    CHECK(tallest == 4);
+    CHECK((seen & ws::kEventTrapStart) != 0 && (seen & ws::kEventTrapStop) != 0);
+    CHECK((seen & ws::kEventHurt) == 0);
+
+    ws::Trap ball;
+    ball.x = 20;  // over the player
+    ball.y = 112;
+    ball.ball = true;
+    level.traps = {ball};
+    ws::level_world_init(w, level);
+    seen = 0;
+    for (int i = 0; i < 60; ++i) {
+        run(w, level, 0, 1);
+        seen |= w.events;
+    }
+    CHECK((seen & ws::kEventTrapBall) != 0 && (seen & ws::kEventHurt) != 0);
+}
+
 void test_level_play() {
     const std::vector<std::string> rows = {
         "................",
@@ -2739,6 +2789,7 @@ int main() {
     test_determinism();
     test_render();
     test_level_format();
+    test_traps();
     test_level_play();
     test_sprites();
     test_timed_blocks();

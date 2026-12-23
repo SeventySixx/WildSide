@@ -21,7 +21,7 @@ Kinds: **Simplified** (we know what the original does and did something easier),
 | Missing | On ice the walking animation keeps its usual pace; the original holds it constant. |
 | Unverified | Conveyor belts: listed as missing before, but no block or object has been found that acts as one. |
 | Unverified | A timed block that comes back where the player stands: what the original does is not known; here the usual wall and floor rules apply. |
-| Missing | The timed traps of levels `0x05`, `0x3C` and `0x65` (level effect 1), with their two hurt sounds. |
+| Unverified | The lava jets follow the code read, not compared by eye; their sound always starts (one condition of the original is not understood). |
 | Unverified | Drift, water and hot air follow the code read, not compared by eye; at the screen's edge a waving line repeats its last pixel. |
 | Simplified | Animated tiles and turning colours follow the session's frame count, so their phase at the start of a level differs. |
 | Unverified | Colour 8 of line 1, used by some backgrounds, is not loaded with the theme palette; drawn black. |

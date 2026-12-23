@@ -107,6 +107,10 @@ enum SoundEvent : uint32_t {
     kEventBonus = 1u << 10,
     kEventBeam = 1u << 11,  // the two of helmet 4; kEventPower is the attack of helmets 3, 5 and 8
     kEventWave = 1u << 12,
+    kEventTrapStart = 1u << 13,  // the timed traps' own sound starts and stops
+    kEventTrapStop = 1u << 14,
+    kEventTrapColumn = 1u << 15,  // the player was hurt by a column, by a ball
+    kEventTrapBall = 1u << 16,
 };
 
 // A hidden block the beam of helmet 4 has shown: it hides again after kPeekFrames unless something changed it.

@@ -995,6 +995,84 @@ def animation_chunk(rom, h, animated):
     return data
 
 
+# The sprite tables of the timed traps, in the engine's order (ws::kTrapPictures): the column coming out, its two heads,
+# middle and foot, then the pictures of the leaping ball.
+TRAP_TABLES = (0x145CA, 0x145D4, 0x145DE, 0x145E8, 0x14602, 0x14624, 0x14636, 0x1465A, 0x14650,
+               0x14664, 0x1466E, 0x14678, 0x14682, 0x1468C, 0x14696)
+
+
+def trap_pieces(rom, table):
+    """(dx, top, tile attribute, width, height) of a table's sprites, `top` measured from the table's bottom line."""
+    pieces, y = [], 0
+    for i in range(u16(rom, table) + 1):
+        dx, dy, attr, size = struct.unpack_from(">hhHH", rom, table + 2 + 8 * i)
+        y -= dy
+        pieces.append((dx, y, attr, ((size >> 10) & 3) + 1, ((size >> 8) & 3) + 1))
+    return pieces
+
+
+def level_effect(rom, h):
+    return rom[h["header"] + 3] >> 4
+
+
+def trap_chunk(rom, h):
+    """The timed traps of level effect 1 (0x14C36): which list by the level's header number, then what they show."""
+    which = {0: 0, 2: 1, 4: 2}.get(h["index"], 3)
+    at = u32(rom, 0x14C26 + 4 * which)
+    data = struct.pack("<H", u16(rom, at))
+    for i in range(u16(rom, at)):
+        x, y, word = u16(rom, at + 2 + 6 * i), u16(rom, at + 4 + 6 * i), u16(rom, at + 6 + 6 * i)
+        data += struct.pack("<HHBHH", x, y, word >> 15, (word & 0x7FFF) >> 4, u16(rom, 0x14710 + 2 * (word & 15)))
+
+    def stream(at, end):
+        tables = []
+        while u16(rom, at) != end:
+            tables += [TRAP_TABLES.index(0x11934 + u16(rom, at + 2))] * (u16(rom, at) + 1)
+            at += 4
+        return struct.pack("<H", len(tables)) + bytes(tables)
+
+    data += stream(0x146A0, 0xFFFF) + stream(0x146B6, 0xFFFE)
+    # the ball's flight, one (picture, height above its base) per frame (0x146CC)
+    at, y = 0x146CC, 0
+    path = [(TRAP_TABLES.index(0x11934 + u16(rom, at + 4)), 0)]
+    while u16(rom, at) < 0x8000:
+        picture = TRAP_TABLES.index(0x11934 + u16(rom, at + 4))
+        for _ in range(u16(rom, at)):
+            y += s16(rom, at + 2)
+            path.append((picture, y))
+        at += 6
+    data += struct.pack("<H", len(path)) + b"".join(struct.pack("<Bh", *p) for p in path)
+    for table in TRAP_TABLES:
+        # height, and what the ball's box adds at its top and bottom edges (0x14AE4)
+        top = -3 if table == 0x1466E else 3 if table == 0x1468C else 0
+        bottom = -7 if table == 0x14664 else 7 if table == 0x14696 else 0
+        data += struct.pack("<Hbb", -min(p[1] for p in trap_pieces(rom, table)), top, bottom)
+    return data
+
+
+def trap_sprites(rom):
+    """trap.wss: one picture per table. Tiles from 0x983D2 (VRAM 0x5F60), drawn with the level's colour line 1."""
+    tiles, _ = decompress(rom, 0x983D2)
+    frames = []
+    for table in TRAP_TABLES:
+        pieces = trap_pieces(rom, table)
+        left, top = min(p[0] for p in pieces), min(p[1] for p in pieces)
+        width = max(p[0] + 8 * p[3] for p in pieces) - left
+        height = max(p[1] + 8 * p[4] for p in pieces) - top
+        image = [0] * (width * height)
+        for dx, y, attr, w, h in reversed(pieces):  # the first sprite of the list is in front
+            for py in range(8 * h):
+                for px in range(8 * w):
+                    sx = 8 * w - 1 - px if attr & 0x0800 else px
+                    sy = 8 * h - 1 - py if attr & 0x1000 else py
+                    tile = (attr & 0x7FF) - 0x2FB + sx // 8 * h + sy // 8
+                    value = tiles[32 * tile + 4 * (sy % 8) + sx % 8 // 2] >> (0 if sx % 2 else 4) & 15
+                    if value:
+                        image[(y - top + py) * width + dx - left + px] = value
+        frames.append((left, top, width, height, image))
+    return pictures_file([(0, 0, 0)] * 16, frames, [[n] for n in range(len(frames))])
+
+
 def music(rom, h):
     """The level's sequence and tempo (0x11FF2, 0x7E14): by its kind, or those of the levels flagged in the header."""
     if rom[h["header"] + 2] & 0x40:
@@ -1466,6 +1544,12 @@ def convert(rom, level):
     data = b"WSLV" + struct.pack("<HH", 1, 0)
     data += chunk(b"INFO", struct.pack("<HHhhhh", h["width"], h["height"], *start))
     data += chunk(b"MUSC", music(rom, h))
+    if level_effect(rom, h) == 1:
+        # the traps' eight colours go to the start of line 1 (0x14C94)
+        colours = list(colours)
+        for i in range(8):
+            colours[16 + i] = md_color(u16(rom, u32(rom, 0x7B0D4) + 2 * i))
+        data += chunk(b"TRAP", trap_chunk(rom, h))
     data += chunk(b"PALT", bytes(c for colour in colours[:64] for c in colour[:3]))
     data += chunk(b"TILE", struct.pack("<H", len(tiles)) + b"".join(tiles))
     data += chunk(b"BLCK", struct.pack("<H", len(out_blocks)) + b"".join(struct.pack("<4H", *b) for b in out_blocks))
@@ -1529,6 +1613,8 @@ def main():
         f.write(tally(rom))
     with open(os.path.join(a.out, "hud.wss"), "wb") as f:
         f.write(hud(rom))
+    with open(os.path.join(a.out, "trap.wss"), "wb") as f:
+        f.write(trap_sprites(rom))
     with open(os.path.join(a.out, "sound.wsa"), "wb") as f:
         f.write(sound(rom))
     for kind in ENEMIES + (BOSS_PARTS,):

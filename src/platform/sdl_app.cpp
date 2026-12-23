@@ -222,6 +222,9 @@ int run_app(const AppOptions& opts) {
     if (playing_level && read_sprites(opts.level_path, "hud.wss", hud_set, kHudActions) &&
         hud_set.frames.size() >= kHudPictures)
         hud = &hud_set;
+    SpriteSet trap_set;  // only the levels with timed traps draw from it
+    const SpriteSet* traps = nullptr;
+    if (playing_level && read_sprites(opts.level_path, "trap.wss", trap_set, kTrapPictures)) traps = &trap_set;
     Palette palette = playing_level ? level_palette(level, sprites, enemy_art, item_art) : assets.palette;
     std::string level_path = opts.level_path;
     World world;
@@ -467,7 +470,7 @@ int run_app(const AppOptions& opts) {
             if (screen == Screen::kTally || (screen == Screen::kFade && tallied))
                 render_tally(fb, level, world, sprites, tally, bonuses, static_cast<int>(tally_frames), hud);
             else
-                render_level(fb, level, world, sprites, enemy_art, item_art, 0, hud);
+                render_level(fb, level, world, sprites, enemy_art, item_art, 0, hud, traps);
             if (screen == Screen::kTitle) render_banner(fb, "WILDSIDE", "PRESS START");
             if (screen == Screen::kEnding) {
                 char line[32];

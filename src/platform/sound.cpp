@@ -14,7 +14,7 @@ constexpr uint8_t kSeqEnding = 0x05, kSeqPrize = 0x0D, kSeqBonus = 0x0E, kSeqBre
                   kSeqCrumble = 0x14, kSeqRise = 0x15, kSeqJump = 0x17, kSeqBolt = 0x20, kSeqStrike = 0x23,
                   kSeqHelmetOff = 0x2A, kSeqDiamond = 0x2D, kSeqDiamondMark = 0x28, kSeqBeam = 0x35, kSeqWave = 0x3B,
                   kSeqSweep = 0x3E, kSeqBounce = 0x56, kSeqDeath = 0x60, kSeqHurt = 0x61, kSeqTally = 0x74,
-                  kSeqExit = 0x76;
+                  kSeqExit = 0x76, kSeqTrap = 0x1E, kSeqColumnHurt = 0x6C, kSeqBallHurt = 0x6B;
 // Putting on each helmet (table 0x7ED8).
 constexpr uint8_t kSeqHelmet[10] = {kSeqHelmetOff, 0x30, 0x32, 0x2E, 0x31, 0x34, 0x1A, 0x2F, 0x1B, 0x33};
 constexpr int kBeepRate = 22050;
@@ -125,7 +125,14 @@ void GameSound::effects(const Level& level, const World& world) {
     };
     on(kEventJump, kSeqJump);
     on(kEventItem, kSeqDiamond);
-    if (!world.dead) on(kEventHurt, kSeqHurt);
+    if ((e & kEventTrapStop) != 0) original_->driver.stop(kSeqTrap);
+    on(kEventTrapStart, kSeqTrap);
+    if (!world.dead) {
+        // the traps have hurt sounds of their own (0xB73C)
+        if ((e & kEventTrapColumn) != 0) play(kSeqColumnHurt);
+        else if ((e & kEventTrapBall) != 0) play(kSeqBallHurt);
+        else on(kEventHurt, kSeqHurt);
+    }
     on(kEventBlock, kSeqBreak);
     on(kEventPrize, kSeqPrize);
     on(kEventSlide, kSeqSlide);

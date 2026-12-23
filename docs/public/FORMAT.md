@@ -116,3 +116,10 @@ RESEARCH.md "The sound driver" (little-endian inside); then 13 u16 FM frequency 
 ## Level chunk MUSC
 
 u8 sequence of `sound.wsa` played as the level's music, u8 its tempo in beats a minute.
+
+## Level chunk TRAP (levels with timed traps)
+
+u16 count; per trap u16 x, u16 base y, u8 ball (0/1), u16 length in segments, u16 starting delay in frames. Then the
+column's two streams (coming out, going back), each u16 frames and one picture number (u8) per frame; the ball's flight,
+u16 frames of u8 picture and s16 height from the base; and 15 times u16 picture height, s8 top and s8 bottom correction
+of the ball's box. Pictures are those of `trap.wss` (one animation each).

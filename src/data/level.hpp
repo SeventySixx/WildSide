@@ -562,6 +562,36 @@ struct Crumble {
 };
 
 // A spiked block that has noticed the player (list 0xF8C2). `state` steps through the table at 0xF2CE.
+// A timed trap (level effect 1, 0x14730): a column that comes out of its base, grows, pulses and goes back, or a ball
+// that leaps from it. x, y: left edge and base line.
+struct Trap {
+    int x = 0, y = 0;
+    bool ball = false;
+    int length = 0, delay = 0;  // segments of the full column; frames before the first time
+    // while playing
+    uint8_t phase = 0;
+    int t = 0, step = 0, size = 0, beats = 0;
+    bool other_head = false, shrinking = false;
+};
+
+inline constexpr int kTrapPictures = 15;      // pictures of trap.wss: the column coming out, then the parts below
+inline constexpr int kTrapHead = 5;           // and 6
+inline constexpr int kTrapMiddle = 7, kTrapFoot = 8;
+
+// What the traps of a level show, read from the game's data.
+struct TrapArt {
+    struct Flight {
+        uint8_t picture = 0;
+        int y = 0;  // from the base line
+    };
+    struct Box {
+        int height = 0, top = 0, bottom = 0;  // the picture's height; what the ball's box adds to its edges
+    };
+    std::vector<uint8_t> emerge, retract;  // one picture per frame
+    std::vector<Flight> flight;
+    std::array<Box, kTrapPictures> boxes{};
+};
+
 struct Spiker {
     uint32_t cell = 0;
     uint8_t sides = 0;  // bit 0 up, 1 right, 2 down, 3 left
@@ -602,6 +632,8 @@ struct Level {
     std::vector<Slide> slides;
     std::vector<Crumble> crumbling;
     std::vector<Spiker> spikers;
+    std::vector<Trap> traps;
+    TrapArt trap_art;
     int spike_px = 0, spike_py = 0;      // the player's block when spiked blocks were last looked for
     std::vector<uint16_t> spike_pictures;  // 5 stages x 4 sides (chunk SPIK)
     uint8_t colour_period = 0;             // frames between turns of colours 7..10; 0 = they stand (chunk ANIM)

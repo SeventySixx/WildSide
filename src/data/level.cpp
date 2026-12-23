@@ -16,7 +16,7 @@ constexpr unsigned kMaxTiles = 2048;
 enum ChunkBit : unsigned {
     kInfo = 1, kPalt = 2, kTile = 4, kBlck = 8, kMapb = 16, kColl = 32, kSpwn = 64, kRequired = 127,
     kPhys = 128,  // optional, as are the four below
-    kTrig = 256, kNext = 512, kExit = 1024, kEnmy = 2048, kHurt = 4096, kHelm = 8192, kScpt = 16384, kBgnd = 32768, kTimd = 65536, kGrow = 131072, kSurf = 262144, kChng = 524288, kSpik = 1048576, kAnim = 2097152, kMusc = 4194304,
+    kTrig = 256, kNext = 512, kExit = 1024, kEnmy = 2048, kHurt = 4096, kHelm = 8192, kScpt = 16384, kBgnd = 32768, kTimd = 65536, kGrow = 131072, kSurf = 262144, kChng = 524288, kSpik = 1048576, kAnim = 2097152, kMusc = 4194304, kTrap = 8388608,
 };
 
 // Parses one known chunk. INFO must precede MAPB and COLL.
@@ -277,6 +277,40 @@ bool parse_chunk(unsigned bit, Reader r, Level& out) {
             out.music = r.u8();
             out.music_tempo = r.u8();
             return true;
+        case kTrap: {
+            if (r.left < 2) return false;
+            const size_t n = r.u16();
+            if (r.left < n * 9) return false;
+            out.traps.resize(n);
+            for (Trap& t : out.traps) {
+                t.x = r.u16();
+                t.y = r.u16();
+                t.ball = r.u8() != 0;
+                t.length = r.u16();
+                t.delay = r.u16();
+            }
+            for (std::vector<uint8_t>* list : {&out.trap_art.emerge, &out.trap_art.retract}) {
+                if (r.left < 2) return false;
+                list->resize(r.u16());
+                if (r.left < list->size() || list->empty()) return false;
+                for (uint8_t& picture : *list)
+                    if ((picture = r.u8()) >= kTrapPictures) return false;
+            }
+            if (r.left < 2) return false;
+            out.trap_art.flight.resize(r.u16());
+            if (out.trap_art.flight.empty() || r.left != out.trap_art.flight.size() * 3 + kTrapPictures * 4) return false;
+            for (TrapArt::Flight& f : out.trap_art.flight) {
+                f.picture = r.u8();
+                f.y = static_cast<int16_t>(r.u16());
+                if (f.picture >= kTrapPictures) return false;
+            }
+            for (TrapArt::Box& b : out.trap_art.boxes) {
+                b.height = r.u16();
+                b.top = static_cast<int8_t>(r.u8());
+                b.bottom = static_cast<int8_t>(r.u8());
+            }
+            return true;
+        }
         case kSpik:
             if (r.left != 40) return false;
             out.spike_pictures.resize(20);
@@ -380,7 +414,7 @@ bool parse_chunk(unsigned bit, Reader r, Level& out) {
 }
 
 unsigned chunk_bit(const uint8_t* id) {
-    static constexpr const char* kIds[] = {"INFO", "PALT", "TILE", "BLCK", "MAPB", "COLL", "SPWN", "PHYS", "TRIG", "NEXT", "EXIT", "ENMY", "HURT", "HELM", "SCPT", "BGND", "TIMD", "GROW", "SURF", "CHNG", "SPIK", "ANIM", "MUSC"};
+    static constexpr const char* kIds[] = {"INFO", "PALT", "TILE", "BLCK", "MAPB", "COLL", "SPWN", "PHYS", "TRIG", "NEXT", "EXIT", "ENMY", "HURT", "HELM", "SCPT", "BGND", "TIMD", "GROW", "SURF", "CHNG", "SPIK", "ANIM", "MUSC", "TRAP"};
     for (unsigned i = 0; i < std::size(kIds); ++i)
         if (std::memcmp(id, kIds[i], 4) == 0) return 1u << i;
     return 0;

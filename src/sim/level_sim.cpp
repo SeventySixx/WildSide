@@ -665,6 +665,109 @@ void wake_spiker(Level& level, int bx, int by) {
 // Spiked blocks wake as they come into the window around the player, a column or a row at a time (0xF096): one that
 // is inside it already, as at the start of a level, sleeps until he goes away and back, put their spikes out, and in, and wait 50 frames (0xF2CE).
 // The spikes hurt like an enemy while fully out; their boxes are two rectangles a side (0xF568).
+enum TrapPhase : uint8_t { kTrapWait, kTrapRetract, kTrapHidden, kTrapEmerge, kTrapColumn, kTrapFlight, kTrapRest };
+
+constexpr int kTrapPause = 60;  // frames a trap stays away (0x14842, 0x14A4C)
+constexpr int kTrapBeats = 30;  // times a full column changes its length (0x147B0)
+
+// Hurts a player whose box meets this one, and says which of the two traps did it.
+void trap_touch(World& w, Level& level, int left, int right, int top, int bottom, uint32_t event) {
+    const Body body = body_of(w, level.physics);
+    const int x = w.x.to_int(), y = w.y.to_int();
+    if (w.dead || x + body.half < left || x - body.half > right || y - body.height > bottom || y < top) return;
+    const uint32_t before = w.events;
+    w.events &= ~static_cast<uint32_t>(kEventHurt);
+    hurt_player_from_terrain(w, level);
+    if ((w.events & kEventHurt) != 0) w.events |= event;
+    w.events |= before;
+}
+
+// The column that is standing (0x1485E): a step every three frames, up to its full length, then two segments shorter
+// and back thirty times, then down again.
+void column_step(Trap& t) {
+    if (t.shrinking) {
+        if (--t.size > 0) return;
+        t.shrinking = false;
+        t.phase = kTrapRetract;
+        t.t = 0;
+        return;
+    }
+    if (++t.size < t.length) return;
+    t.other_head = !t.other_head;
+    t.length += t.other_head ? -2 : 2;
+    t.size = t.length;
+    if (--t.beats == 0) t.shrinking = true;
+}
+
+// Traps move on their own clock from the start of the level; they do not wait for the player.
+void traps_step(World& w, Level& level) {
+    const TrapArt& art = level.trap_art;
+    for (Trap& t : level.traps) {
+        const auto next = [&t](TrapPhase phase) {
+            t.phase = phase;
+            t.t = 0;
+        };
+        switch (t.phase) {
+            case kTrapWait:
+                if (++t.t <= t.delay) break;
+                if (t.ball) {
+                    next(kTrapFlight);
+                } else {
+                    w.events |= kEventTrapStart;
+                    t.beats = kTrapBeats;
+                    next(kTrapRetract);
+                }
+                break;
+            case kTrapRetract:
+                if (++t.t < static_cast<int>(art.retract.size())) break;
+                w.events |= kEventTrapStop;
+                next(kTrapHidden);
+                break;
+            case kTrapHidden:
+                if (++t.t < kTrapPause) break;
+                w.events |= kEventTrapStart;
+                t.beats = kTrapBeats;
+                next(kTrapEmerge);
+                break;
+            case kTrapEmerge:
+                if (++t.t < static_cast<int>(art.emerge.size())) break;
+                t.size = 0;
+                t.step = 0;
+                t.other_head = false;
+                t.shrinking = false;
+                next(kTrapColumn);
+                break;
+            case kTrapColumn:
+                if (++t.step < 3) break;
+                t.step = 0;
+                column_step(t);
+                break;
+            case kTrapFlight:
+                if (++t.t >= static_cast<int>(art.flight.size())) next(kTrapRest);
+                break;
+            default:
+                if (++t.t >= kTrapPause) next(kTrapFlight);
+                break;
+        }
+        // what it touches (0x14A58, 0x14AB0)
+        if (t.phase == kTrapFlight) {
+            const TrapArt::Flight& f = art.flight[static_cast<size_t>(t.t)];
+            const TrapArt::Box& b = art.boxes[f.picture];
+            const int base = t.y + f.y;
+            trap_touch(w, level, t.x + 1, t.x + 7, base - b.height + 1 + b.top, base - 1 + b.bottom, kEventTrapBall);
+        } else if (t.phase == kTrapRetract || t.phase == kTrapEmerge || t.phase == kTrapColumn) {
+            int top = 0;
+            if (t.phase == kTrapColumn) {
+                top = t.y - 16 - 16 * (t.size + 1) - art.boxes[kTrapHead].height;
+            } else {
+                const auto& list = t.phase == kTrapRetract ? art.retract : art.emerge;
+                top = t.y - art.boxes[list[static_cast<size_t>(t.t)]].height;
+            }
+            trap_touch(w, level, t.x + 3, t.x + 29, top + 16, t.y, kEventTrapColumn);
+        }
+    }
+}
+
 void spikers_step(World& w, Level& level) {
     const int px = floor_block(w.x.to_int()), py = floor_block(w.y.to_int());
     if (px != level.spike_px) {
@@ -1081,6 +1184,7 @@ void level_world_step(World& w, Input in, Level& level) {
     slides_step(level);
     check_hurting(w, level);
     spikers_step(w, level);
+    traps_step(w, level);
     check_goal(w, level);
     check_exit(w, level);
     if (!changing) ++w.play_ticks;

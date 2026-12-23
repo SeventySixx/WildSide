@@ -712,9 +712,32 @@ void draw_player(Framebuffer& fb, const Level& level, const World& world, const 
     }
 }
 
+// The timed traps, with the level's colour line 1 (their sprites' attribute).
+void draw_traps(Framebuffer& fb, const Level& level, const SpriteSet& set, int cam_x, int cam_y) {
+    if (set.frames.size() < static_cast<size_t>(kTrapPictures)) return;
+    const TrapArt& art = level.trap_art;
+    for (const Trap& t : level.traps) {
+        const auto put = [&](int picture, int base) {
+            draw_sprite(fb, set.frames[static_cast<size_t>(picture)], t.x - cam_x, base - cam_y, false, 16);
+        };
+        // phases as in traps_step: 1 going back, 3 coming out, 4 standing, 5 the ball
+        if (t.phase == 1) put(art.retract[static_cast<size_t>(t.t)], t.y);
+        if (t.phase == 3) put(art.emerge[static_cast<size_t>(t.t)], t.y);
+        if (t.phase == 5) {
+            const TrapArt::Flight& f = art.flight[static_cast<size_t>(t.t)];
+            put(f.picture, t.y + f.y);
+        }
+        if (t.phase == 4) {
+            put(kTrapFoot, t.y);
+            for (int k = 1; k <= t.size + 1; ++k) put(kTrapMiddle, t.y - 16 * k);
+            put(kTrapHead + (t.other_head ? 1 : 0), t.y - 16 - 16 * (t.size + 1));
+        }
+    }
+}
+
 void render_level(Framebuffer& fb, const Level& level, const World& world, const SpriteSet* sprites,
                   const EnemyArt& enemies, const ItemArt& items, int dissolve,
-                  const SpriteSet* hud) {
+                  const SpriteSet* hud, const SpriteSet* traps) {
     const int cam_x = world.camera_x.to_int();
     const int cam_y = world.camera_y.to_int();
     fb.clear(0);
@@ -748,6 +771,7 @@ void render_level(Framebuffer& fb, const Level& level, const World& world, const
     draw_timed(fb, level, items, cam_x, cam_y);
     draw_loose(fb, level, items, cam_x, cam_y);
     draw_items(fb, world, items, cam_x, cam_y);
+    if (traps != nullptr) draw_traps(fb, level, *traps, cam_x, cam_y);
     draw_attacks(fb, world, sprites, cam_x, cam_y);
     draw_cells(fb, level, cam_x, cam_y, true);
     if (hud != nullptr) {
@@ -775,6 +799,9 @@ void animate_scenery(Level& level, uint32_t frame) {
 
 Palette turned_colours(const Palette& palette, const Level& level, uint32_t frame) {
     Palette out = palette;
+    // the traps turn colours 4..7 of line 1 every five frames (0x14B28)
+    if (!level.traps.empty())
+        for (uint32_t k = 0; k < 4; ++k) out.colors[20 + k] = palette.colors[20 + (k + 4 - frame / 5 % 4) % 4];
     if (level.colour_period == 0) return out;
     const uint32_t turn = frame / level.colour_period % 4;
     for (uint32_t k = 0; k < 4; ++k) out.colors[7 + k] = palette.colors[7 + (k + 4 - turn) % 4];

@@ -34,7 +34,7 @@ Palette level_palette(const Level& level, const SpriteSet* sprites = nullptr, co
 
 void render_level(Framebuffer& fb, const Level& level, const World& world, const SpriteSet* sprites = nullptr,
                   const EnemyArt& enemies = {}, const ItemArt& items = {},
-                  int dissolve = 0, const SpriteSet* hud = nullptr);
+                  int dissolve = 0, const SpriteSet* hud = nullptr, const SpriteSet* traps = nullptr);
 // The animations and the 8x8 pictures of the status bar's file (hud.wss).
 inline constexpr int kHudActions = 2;
 enum HudPicture { kHudDigit = 0, kHudColon = 10, kHudTimes, kHudPoint, kHudPointLost, kHudPictures };
