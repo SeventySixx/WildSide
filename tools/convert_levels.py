@@ -1228,6 +1228,19 @@ def hud(rom):
     return pictures_file([(0, 0, 0)] * 16, frames, [lives, diamonds])
 
 
+def sound(rom):
+    """sound.wsa: the four banks the driver is given (the immediate operands at 0xE14E4) and its two pitch tables, found
+    in the program it loads (0xE13E8) at its addresses 0x0DBC and 0x0DD6."""
+    starts = [u32(rom, at) for at in (0xE14E6, 0xE14F0, 0xE14FA, 0xE1504)]
+    program = u32(rom, 0xE13EA)
+    data = b"WSAU" + struct.pack("<H", 1)
+    for start, end in zip(starts, starts[1:] + [program]):
+        data += struct.pack("<I", end - start) + rom[start:end]
+    for at, count in ((0x0DBC, 13), (0x0DD6, 64)):
+        data += bytes(rom[program + at + i] for i in range(2 * count))
+    return data
+
+
 def tally(rom):
     """tally.wst, the screen at the end of a level (0xC048, 0xD468): the 16x16 blocks of the plan (tiles at 0xCAB2, the
     six kinds at 0xC2C2), their colours (0xD00C), the words (tiles at [0xA1A52]) and digits (ids at 0xC550) and each
@@ -1508,6 +1521,8 @@ def main():
         f.write(tally(rom))
     with open(os.path.join(a.out, "hud.wss"), "wb") as f:
         f.write(hud(rom))
+    with open(os.path.join(a.out, "sound.wsa"), "wb") as f:
+        f.write(sound(rom))
     for kind in ENEMIES + (BOSS_PARTS,):
         for variant in range(3):
             with open(os.path.join(a.out, f"enemy_{kind:02x}_{variant:x}.wss"), "wb") as f:

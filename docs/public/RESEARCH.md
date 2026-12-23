@@ -1301,3 +1301,26 @@ VERIFIED by reading the code and rendering with the engine; not compared with th
 VERIFIED by reading the code, not compared with the running game. While the player stands on the block only a counter runs
 (`0xFA70`, its only users are `0xA70E` and `0xB43A`). Leaving (`0xBC80`) plays sound `0x76` (`0xB858`) and fades to yellow
 (`0x2898`), both before the destination is loaded; the fade is all there is to see. The engine does the fade.
+
+## The sound driver (2026-12-23)
+
+VERIFIED by reading the code (68000 stubs from `0xE1300`, the Z80 program `0xFE976..0xFFFFA`, read with `tools/z80dis.py`);
+checked by playing the data with the engine; not compared by ear with the console. Its layout and command set match those of
+Sega's GEMS driver (UNVERIFIED: no name in the ROM).
+
+- `0xE14C8` hands it four banks: instruments `0xE160E`, pitch envelopes `0xE25EA`, sequences `0xE2766` (120), samples
+  `0xE8716`. Commands go through a ring at Z80 `0x1A40`: `FF`, command, arguments. `0x10 n` starts sequence n (`0xE1328`).
+- **Sequences.** A table of 16-bit offsets; a sequence is a channel count and a 16-bit offset (from the bank) per channel.
+  A channel is a stream: `0x00..0x5F` a note; `0x80..0xBF` the length of the following notes and `0xC0..0xFF` the pause after
+  events (six bits a byte, several bytes chain); `60` end, `61 n` instrument, `62 n` envelope, `64 n` / `65` loop (127 = for
+  ever), `66` envelope at every note, `67` voice choice, `68 n` tempo (n + 40 beats a minute, 24 ticks a beat), `69` mute,
+  `6A n` priority, `6B n` start a sequence, `6C lo hi` pitch bend, `6E n` sample rate. All but `64`, `65` are followed by
+  the pause.
+- **Instruments.** A table of 16-bit offsets; the first byte is the type. 0, FM (39 bytes): register `22`, channel 3 mode,
+  `B0`, `B4`, then `30..80` for each of the four operator slots, eight channel 3 pitches, the key mask. 1, sample: rate. 2 and
+  3, square and noise: noise control, attack rate, sustain level, peak level, decay rate, release rate.
+- **Envelopes.** A table of 16-bit offsets; a starting offset in semitones (8.8), then (ticks, step) runs, 0 ticks ends.
+- **Samples.** Records of 12 bytes: flags (low nibble the rate: output every n FM samples; bit 4 loop), 24-bit offset, skip,
+  length, loop length, two unused. Notes from 48 up pick the record `note - 48`; 8-bit unsigned on the DAC (channel 6).
+- **Timing.** Square envelopes step once a picture frame; the tempo adds `beats * 436 / 256` 256ths of a tick a frame. Note
+  lengths, pauses and pitch envelopes count ticks.

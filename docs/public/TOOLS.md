@@ -157,3 +157,8 @@ Run from the repo root, after `python -I -B tools/convert_levels.py "<rom>"` and
 - `python -I -B tools/view_power.py LEVEL HELMET FRAME...` renders those frames side by side to `scratch/view.png` (read it with
   the Read tool). `python -I -B tools/view_wss.py FILE COUNT ACTION...` shows animation first frames of a `.wss` (`scratch/wss.png`).
 - In play a helmet comes out of prize boxes; `--helmet` gives one from the start for testing.
+
+## Sound
+
+`tools/z80dis.py <rom> fe976 <from> <to>` disassembles the sound program (keep the output in `scratch/`).
+`wildside_sound <sound.wsa> <sequence> <seconds> <out.wav>` (built with the project) writes one sequence to a WAV file.

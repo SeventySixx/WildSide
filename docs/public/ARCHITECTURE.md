@@ -15,12 +15,12 @@ tools/ (Python): user ROM ─► converters ─► assets_generated/*.wsl ─►
 | data | `src/data` | the engine's own file formats (`Level` and `SpriteSet` parsers, see FORMAT.md); no file or device access | core |
 | sim | `src/sim` | deterministic world state, placeholder `world_step`, level play `level_world_step`, replays | core, data |
 | render | `src/render` | indexed `Framebuffer`, `Palette`, `render_scene`, `render_level`, placeholder assets | core, data, sim |
-| audio | `src/audio` | the two sound chips (FM through ymfm, square waves and noise our own); the sound driver is to come; no SDL | core, ymfm |
+| audio | `src/audio` | the two sound chips (FM through ymfm, square waves and noise our own) and the sound driver; no SDL | core, ymfm |
 | platform | `src/platform` | SDL3 window, texture upload, integer scaling, keyboard/gamepad, fixed-timestep loop | all, SDL3 |
 | apps/game | `apps/game` | CLI parsing, calls `run_app` | platform |
 
-Planned (not yet present): the sound driver in `audio` (today `platform` only synthesises beeps), `game` (states, save), a
-debug viewer.
+Planned (not yet present): the sound driver connected to the game (today `platform` only synthesises beeps), `game`
+(states, save), a debug viewer.
 Enemies, items and helmet powers live in `sim`. See ROADMAP.
 
 The engine never reads the original ROM: it only knows its own formats. Everything about the original layout (addresses,

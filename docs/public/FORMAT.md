@@ -107,3 +107,8 @@ of the camera plus 1 or 1/2 pixel of drift a frame.
 The status bar as a `.wss` file (palette unused: the pictures are in the level's first colour line) with two animations: the
 lives' picture and the diamonds' picture, tick by tick. Pictures: 0..9 digits, 10 colon, 11 "x", 12 hit point, 13 lost hit
 point, 14..16 lives, 17..20 diamonds.
+
+## sound.wsa
+
+`WSAU`, u16 version 1; four blocks (u32 size, bytes): instruments, pitch envelopes, sequences, samples, laid out as in
+RESEARCH.md "The sound driver" (little-endian inside); then 13 u16 FM frequency numbers and 64 u16 square periods.

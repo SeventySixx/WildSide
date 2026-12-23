@@ -9,6 +9,7 @@
 #include <vector>
 
 #include "audio/chips.hpp"
+#include "audio/driver.hpp"
 #include "core/fixed.hpp"
 #include "data/level.hpp"
 #include "data/sprites.hpp"
@@ -648,6 +649,32 @@ void test_sound_chips() {
     chips.write_fm(0, 0x28, 0xF0);
     n = crossings(chips);
     CHECK(n > 40);
+}
+
+void test_sound_driver() {
+    ws::SoundBank bank;
+    // one square-wave instrument, and a sequence of one channel: that instrument, length 24, pause 24, note 69, end
+    bank.patches = {2, 0, 2, 0, 255, 0, 0, 255, 255};
+    bank.sequences = {2, 0, 1, 5, 0, 0x61, 0, 0x98, 0xD8, 69, 0x60};
+    for (size_t i = 0; i < bank.psg_period.size(); ++i) bank.psg_period[i] = 254;
+    ws::SoundDriver driver(bank);
+    std::vector<int16_t> out(ws::Chips::kRate / 4 * 2);
+    const auto loudest = [&] {
+        driver.render(out.data(), out.size() / 2);
+        // peak to peak of the left side: the silent FM chip has a constant offset
+        int low = out[0], high = out[0];
+        for (size_t i = 0; i < out.size(); i += 2) {
+            low = std::min<int>(low, out[i]);
+            high = std::max<int>(high, out[i]);
+        }
+        return high - low;
+    };
+    CHECK(loudest() == 0);
+    driver.start(0);
+    CHECK(driver.playing(0) && loudest() > 500);
+    loudest();
+    loudest();
+    CHECK(loudest() == 0 && !driver.playing(0));
 }
 
 void test_status_bar() {
@@ -2716,6 +2743,7 @@ int main() {
     test_spikers();
     test_bonuses();
     test_sound_chips();
+    test_sound_driver();
     test_status_bar();
     test_scenery();
     test_cards();

@@ -44,9 +44,13 @@ add_library(ymfm STATIC third_party/ymfm/ymfm_opn.cpp third_party/ymfm/ymfm_adpc
 target_include_directories(ymfm SYSTEM PUBLIC third_party/ymfm)
 
 # audio: the sound chips and, later, the sound driver. No SDL; the simulation does not depend on it.
-add_library(ws_audio STATIC src/audio/chips.cpp)
-target_link_libraries(ws_audio PUBLIC ws_core PRIVATE ymfm)
+add_library(ws_audio STATIC src/audio/chips.cpp src/audio/bank.cpp src/audio/driver.cpp)
+target_link_libraries(ws_audio PUBLIC ws_core ws_data PRIVATE ymfm)
 wildside_warnings(ws_audio)
+
+add_executable(wildside_sound apps/sound/main.cpp)
+target_link_libraries(wildside_sound PRIVATE ws_audio)
+wildside_warnings(wildside_sound)
 
 if(WILDSIDE_BUILD_GAME)
     find_package(SDL3 REQUIRED CONFIG)
