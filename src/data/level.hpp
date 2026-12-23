@@ -34,6 +34,7 @@ enum class Block : uint8_t {
     kRiser = 5,      // moves up one cell when hit from below
     kGrower = 6,     // hit from below: copies itself into the free cells above, or vanishes if there are none
     kSlider = 7,     // a charge sends the far end of its row sliding
+    kCrumbler = 8,   // touched: fires shards (directions in `content`), blinks and is gone
 };
 
 struct Trigger {
@@ -552,6 +553,13 @@ struct ChangeStep {
     uint8_t frame = 0;  // number within that file's change animation
 };
 
+// A touched crumbling block on its way out; `block` is as it was, its `under` what is left behind.
+struct Crumble {
+    Trigger block;
+    uint16_t picture = 0;
+    int age = 0;
+};
+
 struct Level {
     int width = 0;  // in blocks
     int height = 0;
@@ -575,6 +583,7 @@ struct Level {
     Surfaces surfaces;
     std::vector<Shard> shards;
     std::vector<Slide> slides;
+    std::vector<Crumble> crumbling;
     int empty_block = -1;  // the block of a cell with nothing in it, which a growing block may take (chunk GROW)
     std::vector<EnemyKind> enemy_kinds;
     int health = 2;               // hits the player takes before dying

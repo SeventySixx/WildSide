@@ -1210,3 +1210,18 @@ VERIFIED (code `0x7C1C`, handlers `0x7D44`..`0x7D9D`; not compared with the runn
 frame, ended by `0xFFFF`. Handler 0 shows a helmet-less frame, 4 a frame in the helmet's colours, 8 the helmet's standing
 frame, 12 a helmet-less frame with the helmet item floating 14 px above. The old helmet's script is played backwards, then
 the new one forwards. The player is held still and the clock stops (`0xFA6D`).
+
+## Helmet power art not found yet (2026-12-23)
+
+The toss of helmet 5 (animation `0x8B98`, frames `0x49C`, `0x4A0`) is drawn from static records pointing at tile `0x66E`
+(VRAM `0xCDC0`, object tile base 0). None of the loader calls resolved by `tools/extract_vram.py` writes there, nor does the
+level's own graphics. UNVERIFIED how it is filled.
+
+## Crumbling blocks, type 10 (2026-12-23)
+
+VERIFIED (code `0xEAE4`, `0xDF68`, `0xEC22`; not compared with the running game). Words `0xEA1C..0xEA2B`; the low byte minus
+`0x1C` is a mask of directions (bit 0 up, 1 right, 2 down, 3 left). Every frame the player is on screen, the cells touching
+the body (its box grown by a pixel) are searched for one; the first becomes a type 3 word and joins a timed list. It fires one
+ice-like shard from its centre in each direction of the mask, blinks six times (timer table `0xECEC`, one entry a frame) and
+on the 13th frame is replaced by the layout block. A shard that hits one sets it off too. The head table has no entry for it:
+touch alone does it.

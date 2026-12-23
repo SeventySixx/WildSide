@@ -967,9 +967,10 @@ def chunk(name, payload):
 
 def behaviour(word):
     """What a map word does when hit: 0 nothing, 1 breakable, 2 prize, 3 rubber, 4 ice, 5 riser, 6 grower,
-    7 slider (docs/public/RESEARCH.md)."""
+    7 slider,
+    8 crumbling (docs/public/RESEARCH.md)."""
     if word & 0x8000 and (word >> 12) & 7 == 6:
-        return {0: 1, 1: 2, 6: 3, 2: 4, 7: 5, 9: 6, 5: 7}.get((word >> 8) & 15, 0)
+        return {0: 1, 1: 2, 6: 3, 2: 4, 7: 5, 9: 6, 5: 7, 10: 8}.get((word >> 8) & 15, 0)
     return 0
 
 
@@ -1298,6 +1299,8 @@ def convert(rom, level):
             continue
         under = (rom[attributes + blocks[at]] & 0x0F) << 12 | blocks[at]
         content = contents.get(at, 0)
+        if kind == 8:  # a crumbling block: the directions of its shards are in its number
+            content = (real & 0xFF) - 0x1C
         # spare bytes: what a prize box holds (word & 15) and flags (bit 0: the first hit only changes the box)
         triggers.append(struct.pack("<IBBHHBB", at, kind, content & 15, block_of(real), block_of(under),
                                     SHAPES[(under >> 12) & 7], 1 if kind == 2 and content & 0x8000 else 0))

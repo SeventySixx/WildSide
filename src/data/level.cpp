@@ -125,7 +125,7 @@ bool parse_chunk(unsigned bit, Reader r, Level& out) {
                 t.under = r.u16();
                 const uint8_t shape = r.u8();
                 t.two_hits = (r.u8() & 1) != 0;
-                if (kind > static_cast<uint8_t>(Block::kSlider) || shape > static_cast<uint8_t>(Shape::kHidden))
+                if (kind > static_cast<uint8_t>(Block::kCrumbler) || shape > static_cast<uint8_t>(Shape::kHidden))
                     return false;
                 if (i > 0 && t.cell <= out.triggers[i - 1].cell) return false;
                 t.kind = static_cast<Block>(kind);

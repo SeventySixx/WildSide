@@ -16,6 +16,8 @@ Kinds: **Simplified** (we know what the original does and did something easier),
 | Simplified | Hidden blocks are not solid. Classes 1 and 3 are empty: the floor, wall and slope probes read do not look at them; other code might. |
 | Simplified | Rising (type 7) and growing or vanishing (type 9) blocks change at once; the original animates them over 8 or 16 frames. Blocks have no bump animation. |
 | Unverified | What a sliding block (type 5) does to enemies or items in its way; here nothing. |
+| Simplified | Crumbling blocks (type 10): the debris shown after they go is not drawn. |
+| Missing | Block types 4, 11 and 12 (pairs, a triggered block and the block that appears near the player) act as plain blocks. |
 | Missing | On ice the walking animation keeps its usual pace; the original holds it constant. |
 | Unverified | Conveyor belts: listed as missing before, but no block or object has been found that acts as one. |
 | Unverified | A timed block that comes back where the player stands: what the original does is not known; here the usual wall and floor rules apply. |

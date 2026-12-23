@@ -417,7 +417,7 @@ bool strike(World& w, Level& level, int first, int last, int by) {
     if (bx > last) return false;
     if (floor_block(w.x.to_int()) > bx && block_kind(level, bx + 1, by) != Block::kPlain) ++bx;
     const Block kind = block_kind(level, bx, by);
-    if (kind == Block::kPlain) return false;
+    if (kind == Block::kPlain || kind == Block::kCrumbler) return false;  // a crumbling block goes by touch
     if (kind == Block::kRubber) return true;
     head_hit(w, level, *level.trigger_at(bx, by));
     return false;
@@ -533,6 +533,58 @@ void break_block(World& w, Level& level, Trigger& t) {
     react(w, level, t);
 }
 
+constexpr int kCrumbleTicks = 13;
+
+// A crumbling block is set off (0xDF68): a shard flies from its centre each way its number says.
+void set_off(World& w, Level& level, Trigger& t) {
+    const int bx = static_cast<int>(t.cell % static_cast<uint32_t>(level.width));
+    const int by = static_cast<int>(t.cell / static_cast<uint32_t>(level.width));
+    for (int dir = 0; dir < 4; ++dir) {
+        if ((t.content & (1 << dir)) == 0) continue;
+        Shard s;
+        s.x = bx * kBlockSize + kBlockSize / 2;
+        s.y = by * kBlockSize + kBlockSize / 2;
+        s.bx = bx;
+        s.by = by;
+        s.dir = static_cast<uint8_t>(dir);
+        s.timer = -2;
+        level.shards.push_back(s);
+    }
+    level.crumbling.push_back({t, level.map[t.cell], 0});
+    t.kind = Block::kPlain;  // it cannot be set off twice
+    note_change(w, t);
+    w.events |= kEventBlock;
+}
+
+// Six blinks, then what was behind it (the timer table at 0xECEC).
+void crumbling_step(Level& level) {
+    for (size_t i = 0; i < level.crumbling.size();) {
+        Crumble& c = level.crumbling[i];
+        const uint32_t cell = c.block.cell;
+        if (++c.age >= kCrumbleTicks) {
+            level.map[cell] = c.block.under;
+            level.shapes[cell] = c.block.under_shape;
+            level.crumbling.erase(level.crumbling.begin() + static_cast<std::ptrdiff_t>(i));
+            continue;
+        }
+        level.map[cell] = (c.age & 1) != 0 ? c.block.under : c.picture;
+        ++i;
+    }
+}
+
+// The player sets off the first crumbling block he touches, from any side (0xEAE4).
+void touch_blocks(World& w, Level& level) {
+    const Body body = body_of(w, level.physics);
+    const int x = w.x.to_int(), y = w.y.to_int();
+    for (int by = std::max(0, floor_block(y - body.height - 1)); by <= std::min(level.height - 1, floor_block(y)); ++by) {
+        for (int bx = std::max(0, floor_block(x - body.half - 1)); bx <= std::min(level.width - 1, floor_block(x + body.half + 1)); ++bx) {
+            if (block_kind(level, bx, by) != Block::kCrumbler) continue;
+            set_off(w, level, *level.trigger_at(bx, by));
+            return;
+        }
+    }
+}
+
 // Shards fly 4 pixels a frame; the cell they test moves on every 4 (0xEDFA). A solid cell ends them, and a block
 // there takes the blow.
 void shards_step(World& w, Level& level) {
@@ -556,6 +608,7 @@ void shards_step(World& w, Level& level) {
                 const Block kind = block_kind(level, p.bx, p.by);
                 if (kind == Block::kBreakable || kind == Block::kPrize || kind == Block::kIce || kind == Block::kGrower)
                     burst(w, level, *level.trigger_at(p.bx, p.by), p.dir);
+                if (kind == Block::kCrumbler) set_off(w, level, *level.trigger_at(p.bx, p.by));
             }
         }
         if (ends) {
@@ -954,7 +1007,9 @@ void level_world_step(World& w, Input in, Level& level) {
     if (!changing) powers_step(w, in, level);
     items_step(w, level);
     timed_step(level);
+    if (!w.dead) touch_blocks(w, level);
     shards_step(w, level);
+    crumbling_step(level);
     slides_step(level);
     check_hurting(w, level);
     check_goal(w, level);

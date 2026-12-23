@@ -554,6 +554,28 @@ void test_cards() {
     CHECK(fb.pixels()[50 * 320 + 100] == 21);
 }
 
+void test_crumbling() {
+    // The floor under the player is a crumbling block that fires to the right into another one.
+    ws::Level level = make_level({"..........", "..........", "##########"}, 24, 32);
+    level.has_surfaces = false;
+    for (const int x : {1, 5}) {
+        ws::Trigger t;
+        t.cell = static_cast<uint32_t>(level.index(x, 2));
+        t.kind = ws::Block::kCrumbler;
+        t.content = x == 1 ? 2 : 0;
+        level.triggers.push_back(t);
+    }
+    level.map[static_cast<size_t>(level.index(2, 2))] = 0;
+    level.shapes[static_cast<size_t>(level.index(2, 2))] = ws::Shape::kEmpty;  // room for the shard to fly
+    ws::World w;
+    ws::level_world_init(w, level);
+    run(w, level, 0, 2);
+    CHECK(level.shape_at(1, 2) == ws::Shape::kSolid && level.crumbling.size() == 1);
+    run(w, level, 0, 60);
+    CHECK(level.shape_at(1, 2) == ws::Shape::kEmpty);
+    CHECK(level.crumbling.empty() && level.shards.empty());
+}
+
 void test_surfaces() {
     const std::vector<std::string> rows = {"....................", "....................", "####################"};
     // The speed after walking right for 30 frames on a floor made of `kind`, and what is left 20 frames after letting go.
@@ -2572,6 +2594,7 @@ int main() {
     test_timed_blocks();
     test_block_types();
     test_surfaces();
+    test_crumbling();
     test_cards();
     test_helmet_change();
     test_time_and_bonuses();
