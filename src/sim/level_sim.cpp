@@ -210,7 +210,6 @@ void control(World& w, Input in, const Level& level) {
         w.vx = Fixed::from_raw((w.vx.raw >> 1) + (w.vx.raw >> 2));
         w.on_ground = false;
         w.events |= kEventJump;
-        if (w.helmet == 2) w.spinning = true;  // that helmet's jump is a spin
         return;  // gravity starts on the next frame
     }
     // Helmet 9 kicks off a wall it is touching: up at 4 pixels per frame and away at 2.
@@ -232,6 +231,18 @@ void control(World& w, Input in, const Level& level) {
         w.vx = Fixed::from_raw(next * dir);
     }
     if (!w.on_ground) {
+        // Helmet 2: the special button in the air starts a spin, and every further press lifts (0xB214).
+        const bool tap = w.helmet == 2 && in.pressed(kBtnSpecial) && !w.prev_special;
+        if (w.spinning) {
+            w.lift += 0x400;
+            w.lift = tap ? std::max(w.lift - 0x3000, -0x7FFF) : std::min(w.lift, 0x1200);
+            w.vy = Fixed::from_raw(std::clamp(w.vy.raw + w.lift, -0x30000, 0x28000));
+            return;
+        }
+        if (tap) {
+            w.spinning = true;
+            w.lift = 0x1200;
+        }
         int gravity = w.vy.raw < 0 && jump ? p.gravity_jump_held : p.gravity;
         if (w.helmet == 9) {
             // At the top of a jump it stops, then floats down gathering 0x600 per frame up to 1 pixel per frame.

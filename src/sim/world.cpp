@@ -130,6 +130,7 @@ uint64_t world_hash(const World& w) {
         h.add_u32(w.climb_phase);
         h.add_u32(w.thrust);
         h.add_u32(w.charge);
+        h.add_u32(static_cast<uint32_t>(w.lift));
         h.add_u32(w.pose_age);
         if (w.diamonds != 0) h.add_u32(static_cast<uint32_t>(w.diamonds));
         for (const Attack& a : w.attacks) {

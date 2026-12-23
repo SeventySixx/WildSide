@@ -944,6 +944,16 @@ VERIFIED (code `0x7678`, `0xA276`-`0xA426`, probe `0x922C`); not compared agains
 - when the cell 24 px up beside the player is no longer solid, the player is thrown up at 4 px/frame;
 - poses `0x4B8`, `0x4B4`, `0x4B0` by a phase 0..191 that advances with vy.
 
+### Helmet 2: the spin flies (read 2026-12-23)
+
+VERIFIED by reading; not compared against the running game. It corrects the note that the jump starts the spin.
+
+- The jump clears `0xFA68` and sets the lift word `0xFA76` to `0x2000` (`0xA426`). **C** pressed in the air sets `0xFA68`
+  (`0xACC4`, `0xA838`).
+- While spinning (`0xB214`), each frame: lift += `0x400`, capped at `0x1200`; a fresh C press subtracts `0x3000` (floor
+  `-0x7FFF`); vy += lift, kept within `-0x30000`..`0x28000`. Tapping C flies.
+- Landing ends it (`0xDB22`).
+
 ### Helmet 7: the charge (read 2026-12-23)
 
 VERIFIED by reading; not compared against the running game. It replaces the note "no player-side branch at all".

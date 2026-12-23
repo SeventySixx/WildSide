@@ -2113,39 +2113,32 @@ void test_power_sweep() {
     }
 }
 
-// Helmet 2: a jump from the ground is a spin until the player lands.
+// Helmet 2: the special button in the air starts a spin, and tapping it flies.
 void test_power_spin() {
     const std::vector<std::string> arena = {"....................", "....................", "....................",
                                             "....................", "....................", "....................",
-                                            "....................", "####################"};
+                                            "....................", "....................", "....................",
+                                            "....................", "....................", "####################"};
     for (const uint8_t helmet : {uint8_t{0}, uint8_t{2}}) {
-        ws::Level level = make_level(arena, 40, 111);
+        ws::Level level = make_level(arena, 40, 175);
         ws::World w;
         w.helmet = helmet;
         ws::level_world_init(w, level);
-        run(w, level, 0, 10);
-        CHECK(w.on_ground && !w.spinning);
+        run(w, level, 0, 30);
         run(w, level, ws::kBtnJump, 1);
-        CHECK(!w.on_ground && w.spinning == (helmet == 2));
-        run(w, level, ws::kBtnJump, 5);
-        const uint16_t age = w.pose_age;
-        run(w, level, ws::kBtnJump, 2);
-        CHECK(w.pose_age == (helmet == 2 ? age + 2 : age));
-        run(w, level, 0, 120);
+        CHECK(!w.on_ground && !w.spinning);
+        run(w, level, ws::kBtnSpecial, 1);
+        CHECK(w.spinning == (helmet == 2));
+        const int from = w.y.to_int();
+        int top = from;
+        for (int i = 0; i < 120; ++i) {
+            run(w, level, i % 4 == 0 ? ws::kBtnSpecial : 0, 1);
+            top = std::min(top, w.y.to_int());
+        }
+        CHECK((top < from - 64) == (helmet == 2));  // far above what the jump alone reaches
+        run(w, level, 0, 600);
         CHECK(w.on_ground && !w.spinning);
     }
-    // Falling off an edge is no spin.
-    ws::Level level = make_level({"....................", "....................", "..####..............",
-                                  "....................", "....................", "....................",
-                                  "....................", "####################"}, 40, 111);
-    ws::World w;
-    w.helmet = 2;
-    ws::level_world_init(w, level);
-    w.x = ws::Fixed::from_int(60);
-    w.y = ws::Fixed::from_int(10);
-    w.on_ground = false;
-    run(w, level, 0, 5);
-    CHECK(!w.spinning);
 }
 
 // Helmet 4: A and C together, for two diamonds, send a wave along the ground.
