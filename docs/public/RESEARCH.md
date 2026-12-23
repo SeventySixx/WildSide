@@ -1237,3 +1237,10 @@ pictures up to 10 times while the player is near (4 columns, 6 rows above, 3 bel
 start over or sleep. While fully out (states 2..5) each side has two hurt rectangles, 8 and 12 pixels deep (builder
 `0xF568`, tested by `0x1F52`, contact code `0x28` as for an enemy). Pictures are the special-table blocks `0x3D..0x50`
 (table `0xF376`): five stages of four sides.
+
+## Type 11 blocks (2026-12-23)
+
+VERIFIED (code `0xFAFE`..`0xFCA2`; not compared with the running game). Only a blow from below does anything. The cell goes
+blank but stays solid (type 15) while a copy of the block shakes for 31 frames, flashes (animations `0xFD10`, `0xFD3A`), and
+the cell returns as a type 15 word with the same picture; a lid (tile `0x2C3`, 16x8) flies up and falls off the level. No
+counter, item or game object is touched: it changes nothing but the looks, once.
