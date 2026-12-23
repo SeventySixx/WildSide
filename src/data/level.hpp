@@ -94,6 +94,7 @@ enum class EnemyStyle : uint8_t {
     kDropper = 17,  // appears above the player, falls, lies there for a while and fades away
     kBounder = 18,  // hops to and fro; can only be hurt while it rests between two hops
     kGuard = 19,    // walks, raises or lowers its shield against blows, and leaps forward now and then
+    kHead = 20,     // one of the flying heads of a boss: follows a script, throws boomerangs, opens the goal when all die
 };
 inline constexpr int kEnemyParams = 32;
 inline constexpr int kPathWords = 192;  // EnemyKind::path
@@ -204,6 +205,22 @@ enum GuardParam {
     kGuardLeapVy, kGuardGravity,
     kGuardKnock,      // downwards speed after a blow in the air
 };
+
+// Meaning of EnemyKind::param for a boss head. EnemyKind::path holds, for head n (Enemy::pace), at kHeadScript * n:
+// the number of legs, then per leg (frames, vx, vy) in 16.16; the legs repeat.
+enum HeadParam {
+    kHeadFlash,     // frames after a hit during which no other counts
+    kHeadWatch,     // it attacks a player whose feet are between its own and this far above
+    kHeadThrowAt,   // frames from the start of an attack to the throw
+    kHeadPose,      // length of the whole attack pose
+    kHeadShotDx,    // the boomerang starts this far ahead
+    kHeadShotSpeed, // 16.16
+    kHeadShotBack,  // taken from its speed each frame: it comes back
+    kHeadShotLife,
+    kHeadShotBox,   // x, y, width, height
+};
+inline constexpr int kHeadScript = 64;
+inline constexpr int kHeadLegs = (kHeadScript - 1) / 3;
 
 // Meaning of EnemyKind::param for a walker (all 0: a plain one). The side boxes are a pair of parts, mirrored ahead and
 // behind, that hurt to touch; they are drawn (action kAttack, kEffect when dying) kSideAt pixels out.

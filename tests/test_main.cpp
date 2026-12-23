@@ -1537,6 +1537,55 @@ void test_power_flip() {
     CHECK(!w.flipped && w.on_ground && w.y.to_int() == ground);
 }
 
+// A boss head follows its script, throws a boomerang that comes back, and keeps the goal shut until it dies.
+void test_boss_head() {
+    ws::Level level = make_level({"....................", "....................", "....................",
+                                  "....................", "....................", "####################"}, 40, 79);
+    ws::EnemyKind k;
+    k.kind = 35;
+    k.style = ws::EnemyStyle::kHead;
+    k.box_x = -16;
+    k.box_y = -64;
+    k.box_w = 32;
+    k.box_h = 56;
+    k.die_ticks = 20;
+    k.param = {10, 64, 20, 40, 24, 3 << 16, 0x7D0, 400, -12, -12, 24, 22};
+    k.path[0] = 2;
+    k.path[1] = 50;
+    k.path[3] = -0x8000;
+    k.path[4] = 50;
+    k.path[6] = 0x8000;
+    level.enemy_kinds.push_back(k);
+    ws::Spawn sp;
+    sp.kind = 35;
+    sp.x = 240;
+    sp.y = 80;
+    level.spawns.push_back(sp);
+    level.health = 9;
+    level.next_level = 1;
+    level.goal_x = 40;
+    level.goal_y = 72;
+    ws::World w;
+    ws::level_world_init(w, level);
+    run(w, level, 0, 30);
+    CHECK(w.enemies.size() == 1 && !w.finished);  // standing on the goal does nothing
+    CHECK(w.enemies[0].y.to_int() < 80);
+    int left = 320, last = 0;
+    for (int i = 0; i < 200; ++i) {
+        run(w, level, 0, 1);
+        if (!w.shots.empty()) {
+            const int x = w.shots[0].x.to_int();
+            left = std::min(left, x);
+            last = x;
+        }
+    }
+    CHECK(left < 150 && last > left + 40);  // it went out and came back
+    w.enemies[0].state = ws::Enemy::State::kGone;
+    CHECK(ws::goal_open(w, level));
+    run(w, level, 0, 2);
+    CHECK(w.finished && w.to_level == 1);
+}
+
 // Helmet 3 with the special button held while falling breaks the block it comes down on and bounces.
 void test_power_thrust() {
     for (const uint8_t helmet : {uint8_t{3}, uint8_t{2}}) {
@@ -2267,6 +2316,7 @@ int main() {
     test_power_beam();
     test_power_charge();
     test_power_flip();
+    test_boss_head();
     test_enemy_dropper();
     test_enemy_bounder();
     test_enemy_pouncer();

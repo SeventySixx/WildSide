@@ -944,6 +944,18 @@ VERIFIED (code `0x7678`, `0xA276`-`0xA426`, probe `0x922C`); not compared agains
 - when the cell 24 px up beside the player is no longer solid, the player is thrown up at 4 px/frame;
 - poses `0x4B8`, `0x4B4`, `0x4B0` by a phase 0..191 that advances with vy.
 
+### Type 35: the three flying heads (read 2026-12-23)
+
+VERIFIED by reading, and the frames by rendering them; not compared against the running game.
+
+- One spawn record (level order 0x1E) makes three heads (`0x37DB4`) at x, x-200 and x-450, each with 30 hit points and its
+  own movement script (`0x398F0`, `0x39988`, `0x39A1A`): (frames, vx, vy) at half speed until a negative count.
+- Damage (`0x3A292`): contact codes `0x1C` (power) and `0x2C` (landed on); `0x20`/`0x24` (sides) only while charging.
+- A player whose y is within 64 px above the head's makes it face them, play `0x39FC6`, throw a boomerang (`0x3A1EA`,
+  frames from `0x3A308`; 3 px/frame, -`0x7D0` a frame, 400 frames) 24 px ahead, and turn back with `0x39FD8`.
+- When the third dies, the level's flag object (pointer at `0xFA30`) is switched on (`0x39EC2`).
+- Boss types: 32 (level order 0x33, the last), 34, 35, 36 (0x10, 0x1E, 0x2A).
+
 ### Helmet 1: upside down (read 2026-12-23)
 
 VERIFIED by reading; not compared against the running game.

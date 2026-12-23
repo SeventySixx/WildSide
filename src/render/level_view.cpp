@@ -1,5 +1,6 @@
 #include "render/level_view.hpp"
 #include "render/text.hpp"
+#include "sim/level_sim.hpp"
 #include "sim/items.hpp"
 
 #include <algorithm>
@@ -228,6 +229,7 @@ void draw_enemies(Framebuffer& fb, const Level& level, const World& world, const
             continue;
         }
         if (k.style == EnemyStyle::kDropper && e.state == Enemy::State::kWalking && e.stage == 0) continue;  // not there
+        if (k.style == EnemyStyle::kHead && (e.attack_timer & 2) != 0) continue;  // blinks after a hit
         if (k.style != EnemyStyle::kWalker) {
             const auto& list = set->actions[e.pose % set->actions.size()];
             const bool once = e.pose == static_cast<uint8_t>(EnemyAction::kDie) ||
@@ -380,7 +382,7 @@ void render_level(Framebuffer& fb, const Level& level, const World& world, const
     draw_enemies(fb, level, world, enemies, cam_x, cam_y);
     draw_shots(fb, world, enemies, cam_x, cam_y);
 
-    if (level.next_level >= 0) {
+    if (level.next_level >= 0 && goal_open(world, level)) {
         const int gx = level.goal_x - cam_x, gy = level.goal_y - cam_y;
         fb.fill_rect(gx - 1, gy - 16, 2, 32, kFlagPole);
         fb.fill_rect(gx + 1, gy - 16, 12, 9, kFlagCloth);

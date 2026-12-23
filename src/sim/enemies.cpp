@@ -472,6 +472,14 @@ void sneak(const World& w, Enemy& e, const Level& level, const EnemyKind& k) {
 
 void hit(Enemy& e, const EnemyKind& k) {
     if ((k.flags & kStompImmune) != 0) return;
+    if (k.style == EnemyStyle::kHead) {  // it flinches without stopping
+        if (e.attack_timer != 0) return;
+        if (--e.hits == 0)
+            die(e, k);
+        else
+            e.attack_timer = static_cast<uint16_t>(k.param[kHeadFlash]);
+        return;
+    }
     if (k.style == EnemyStyle::kGuard) {
         if (e.stage == kShieldUp || e.stage == kShieldLow) return;  // the shield takes it
         if (e.stage == kVaulting) {
@@ -774,6 +782,70 @@ void meet_guided(World& w, const Level& level, Shot& s, bool spent) {
     }
 }
 
+// A head of a boss: it follows its script whatever is in the way, and throws at a player level with it.
+void head_step(World& w, Enemy& e, const EnemyKind& k) {
+    if (e.attack_timer != 0) --e.attack_timer;  // the flash of the last hit
+    const size_t base = static_cast<size_t>(kHeadScript * std::min<int>(e.pace, kPathWords / kHeadScript - 1));
+    const int legs = std::clamp<int>(k.path[base], 0, kHeadLegs);
+    if (--e.turn_timer == 0 && legs != 0) {
+        const size_t at = base + 1 + 3 * static_cast<size_t>(e.step % legs);
+        e.turn_timer = static_cast<uint16_t>(std::max(1, static_cast<int>(k.path[at])));
+        e.vx = Fixed::from_raw(k.path[at + 1]);
+        e.vy = Fixed::from_raw(k.path[at + 2]);
+        e.step = static_cast<uint8_t>((e.step + 1) % legs);
+    }
+    e.x += e.vx;
+    e.y += e.vy;
+    if (e.stage == 0) {
+        const int above = e.y.to_int() - w.y.to_int();
+        if (above >= 0 && above <= k.param[kHeadWatch]) {
+            e.right = w.x >= e.x;
+            e.stage = 1;
+            e.timer = 0;
+            set_pose(e, EnemyAction::kAttack);
+        }
+        return;
+    }
+    ++e.timer;
+    if (e.timer == k.param[kHeadThrowAt] && w.shots.size() < kMaxShots) {
+        Shot s;
+        s.kind = e.kind;
+        s.look = static_cast<uint8_t>(EnemyAction::kEffect);
+        s.guide = Shot::kBoomerang;
+        s.heading = e.right ? 0 : 1;
+        s.x = e.x + Fixed::from_int(e.right ? k.param[kHeadShotDx] : -k.param[kHeadShotDx]);
+        s.y = e.y;
+        s.vx = Fixed::from_raw(e.right ? k.param[kHeadShotSpeed] : -k.param[kHeadShotSpeed]);
+        s.box_x = static_cast<int16_t>(k.param[kHeadShotBox]);
+        s.box_y = static_cast<int16_t>(k.param[kHeadShotBox + 1]);
+        s.box_w = static_cast<int16_t>(k.param[kHeadShotBox + 2]);
+        s.box_h = static_cast<int16_t>(k.param[kHeadShotBox + 3]);
+        w.shots.push_back(s);
+    }
+    if (e.timer >= k.param[kHeadPose]) {
+        e.stage = 0;
+        set_pose(e, EnemyAction::kWalk);
+    }
+}
+
+// It flies flat, loses speed until it turns back, and leaves at the edge of the level.
+void boomerang(World& w, const Level& level, Shot& s) {
+    ++s.age;
+    int life = 400;
+    int32_t back = 2000;
+    if (s.kind < level.enemy_kinds.size()) {
+        life = level.enemy_kinds[s.kind].param[kHeadShotLife];
+        back = level.enemy_kinds[s.kind].param[kHeadShotBack];
+    }
+    s.vx += Fixed::from_raw(s.heading != 0 ? back : -back);
+    s.x += s.vx;
+    if (s.age >= life || s.x.to_int() <= 0 || s.x.to_int() > level.width * kBlockSize) {
+        s.box_w = 0;
+        return;
+    }
+    meet_guided(w, level, s, false);
+}
+
 // The orb of a hurler: it steers for the player, bounces off the terrain and can be stomped. It goes when its owner
 // does, or when it leaves the view.
 void home_in(World& w, const Level& level, Shot& s) {
@@ -902,6 +974,10 @@ void fly_shots(World& w, const Level& level) {
         }
         if (s.guide == Shot::kOrb) {
             home_in(w, level, s);
+            continue;
+        }
+        if (s.guide == Shot::kBoomerang) {
+            boomerang(w, level, s);
             continue;
         }
         if (s.guide == Shot::kArrow) {
@@ -1793,7 +1869,7 @@ void touch(World& w, const Level& level, Enemy& e, const EnemyKind& k, Fixed pre
     }
     // A charging player runs the enemy down instead of being hurt (the flag 0xFA6E tested by the enemies' code).
     if (w.charge == kCharged && (k.flags & kStrikeImmune) == 0 && k.style != EnemyStyle::kShy) {
-        if (k.style == EnemyStyle::kGuard)
+        if (k.style == EnemyStyle::kGuard || k.style == EnemyStyle::kHead)
             hit(e, k);
         else
             die(e, k);
@@ -1834,6 +1910,7 @@ bool make_enemy(World& w, const Level& level, size_t spawn, size_t slot, Enemy& 
         e.hits = static_cast<uint16_t>(s.extra_hits + 1);
         e.pace = s.pace;
         e.turn_timer = k.turn_first;
+        if (k.style == EnemyStyle::kHead) e.turn_timer = 1;  // takes the first leg at once
         if (k.style == EnemyStyle::kCharger && k.param[kChargeLeapEvery] != 0)
             e.turn_timer = static_cast<uint16_t>(k.param[kChargeLeapEvery]);
         if (k.style == EnemyStyle::kHurler) e.turn_timer = static_cast<uint16_t>(k.param[kHurlFirst]);
@@ -1873,6 +1950,8 @@ int slots_of(const Spawn& s) { return s.mode > kSpawnAgain ? kGeneratorAlive : 1
 // Enemies are created when the camera comes near their spawn point, and never inside the picture except on arrival.
 void create_nearby(World& w, const Level& level) {
     const auto near = [&](const Spawn& s) {
+        for (const EnemyKind& k : level.enemy_kinds)
+            if (k.kind == s.kind && k.style == EnemyStyle::kHead) return true;  // a boss is there from the start
         const int x = s.x - w.camera_x.to_int(), y = s.y - w.camera_y.to_int();
         if (x < -128 || x > 448 || y < -128 || y > 352) return false;
         return w.arriving || x < -32 || x > 352 || y < -32 || y > 256;
@@ -1915,6 +1994,7 @@ void remove_far(World& w, const Level& level) {
                                    : seen_x < -420 || seen_x > 740 || seen_y < -420 || seen_y > 644;
         // The second walker engine keeps its enemies, wherever they are in the level, while few are about.
         const EnemyStyle style = level.enemy_kinds[e.kind].style;
+        if (style == EnemyStyle::kHead) continue;
         const bool kept = live <= 10 && (style == EnemyStyle::kCharger || style == EnemyStyle::kPursuer ||
                                          style == EnemyStyle::kGuard);
         const bool outside = x <= -32 || y <= -32 || x >= level.width * kBlockSize + 32 ||
@@ -1999,6 +2079,10 @@ void enemies_step(World& w, const Level& level, Fixed prev_x, Fixed prev_y) {
                 }
                 if (k.style == EnemyStyle::kBounder) {
                     bound(e, level, k);
+                    break;
+                }
+                if (k.style == EnemyStyle::kHead) {
+                    head_step(w, e, k);
                     break;
                 }
                 if (k.style == EnemyStyle::kArcher) {

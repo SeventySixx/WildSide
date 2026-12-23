@@ -417,7 +417,7 @@ void check_hurting(World& w, const Level& level) {
 }
 
 void check_goal(World& w, const Level& level) {
-    if (level.next_level < 0) return;
+    if (level.next_level < 0 || !goal_open(w, level)) return;
     const int dx = w.x.to_int() - level.goal_x;
     const int feet = w.y.to_int();
     const int reach = body_of(w, level.physics).half + 8;

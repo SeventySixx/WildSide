@@ -10,6 +10,15 @@ namespace ws {
 
 inline constexpr int kExitFrames = 90;  // time on an exit before it is taken
 
+// The goal of a boss level does not open while a head of the boss is left.
+inline bool goal_open(const World& w, const Level& level) {
+    for (const Enemy& e : w.enemies)
+        if (e.state != Enemy::State::kGone && e.kind < level.enemy_kinds.size() &&
+            level.enemy_kinds[e.kind].style == EnemyStyle::kHead)
+            return false;
+    return true;
+}
+
 // Places the player at the level start.
 // The player died: a life and the helmet are lost (see lose_life in items.hpp). The caller then starts the level over.
 void level_player_died(World& w);

@@ -55,6 +55,7 @@ struct Shot {
     uint16_t life = 0;  // embers: frames left to live, they stay and keep hurting
     static constexpr uint8_t kOrb = 1;      // steers for the player and bounces; lasts while its owner does
     static constexpr uint8_t kArrow = 2;  // turns towards the player one heading at a time; dies on contact
+    static constexpr uint8_t kBoomerang = 3;  // slows down and comes back; `heading` 1: it was thrown leftwards
     uint8_t guide = 0;    // 0: flies straight; both guided kinds can be stomped and struck down
     uint8_t coast = 0;    // orb: frames without steering; arrow: frames to its next turn
     uint8_t heading = 0;  // arrow

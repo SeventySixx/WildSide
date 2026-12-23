@@ -132,8 +132,9 @@ ARCHER = 7  # a fixed archer with turning arrows
 GUARD = 17  # a walker with a shield that leaps forward
 DROPPER = 27  # a stone head that appears over the player and falls
 BOUNDER = 29  # an armoured hopper
+HEADS = 35  # the boss of three flying heads
 BAT, AIRSHIP, DRIFTER, STALKER, GEM = 12, 15, 24, 0, 1
-ENEMIES = (GUARD, DROPPER, BOUNDER, ARCHER, HURLER, SPLITTER, SHY, DRILLER, PURSUER, LEAPER, STALWART, STALKER, GEM, BITER, SPITTER, DRAGON, HOPPER, FLYER, THROWER, NEST, TURRET, BALL, CHARGER, POUNCER, SPIKE, BAT,
+ENEMIES = (HEADS, GUARD, DROPPER, BOUNDER, ARCHER, HURLER, SPLITTER, SHY, DRILLER, PURSUER, LEAPER, STALWART, STALKER, GEM, BITER, SPITTER, DRAGON, HOPPER, FLYER, THROWER, NEST, TURRET, BALL, CHARGER, POUNCER, SPIKE, BAT,
            AIRSHIP, DRIFTER)
 PARAMS = 32  # style specific values per ENMY entry
 PATH_WORDS = 192  # and style specific tables
@@ -203,6 +204,10 @@ def animations(rom, kind):
     if kind == DROPPER:  # walk = falling, attack = appearing, effect = lying, head = fading
         appear, lie, fade, die = (animation(rom, at) for at in (0x3647E, 0x363FE, 0x36456, 0x36468))
         return [[0xB10], [0xB10], die, appear, lie, fade, fade, lie]
+    if kind == HEADS:  # walk = facing out, die = spinning, attack = turning to throw and back, effect = boomerang
+        windup, back = animation(rom, 0x39FC6), animation(rom, 0x39FD8)
+        spin = sum((animation(rom, at) for at in (0x39FEE, 0x3A004, 0x3A016, 0x3A028, 0x3A03A, 0x3A050)), [])
+        return [[0xEE0], [0xEE0], spin, windup + back, animation(rom, 0x3A308), [0xEE0], [0xEE0], [0xEE0]]
     if kind == BOUNDER:  # walk = in the air, walk fast = resting, attack = getting ready, hurt = recoil
         land, rise, hop, hurt, die = (animation(rom, at) for at in (0x367AE, 0x367B4, 0x367BE, 0x367CC, 0x367FA))
         return [hop, land + rise, die, rise, rise, rise, rise, hurt]
@@ -275,6 +280,8 @@ def enemy_hits_and_pace(kind, word):
         return min(word + 2, 64), min(word, 2)
     if kind == DROPPER:  # one blow; the spawn word sets how high it appears and how fast it falls
         return 1, min(word, 2)
+    if kind == HEADS:  # 30 blows each; the pace says which head (set when the spawn is split in three)
+        return 30, word
     if kind == BOUNDER:  # hits 2, 3, 4
         return min(word + 2, 4), 0
     if kind == ARCHER:  # one blow; the spawn word sets how fast its arrows turn
@@ -529,6 +536,31 @@ def dropper_kind(rom, variant):
                           len(sets[3]), len(sets[4]), len(sets[5]))
 
 
+def head_script(rom, at):
+    """A movement script of a boss head (read at 0x39846): (frames, vx, vy) until a negative count, at half speed."""
+    legs = []
+    while s16(rom, at) > 0 and len(legs) < 21:
+        legs.append((s16(rom, at), s16(rom, at + 2) * 0x8000, s16(rom, at + 4) * 0x8000))
+        at += 6
+    words = [len(legs)] + [v for leg in legs for v in leg]
+    return words + [0] * (64 - len(words))
+
+
+def heads_kind(rom, variant):
+    """Type 35 (code 0x37DB4): three heads fly scripts 0x398F0, 0x39988 and 0x39A1A, 30 blows each (stomps, powers,
+    a charge). One level with the player (feet within 64 px above its own) turns, and after the windup 0x39FC6 throws a
+    boomerang (0x3A1EA): 3 px/frame, 0x7D0 taken off each frame, 400 frames."""
+    sets = animations(rom, HEADS)
+    entry = struct.pack("<BBiiHHhhhhHHHH", HEADS, variant, 0, 0, 16, 56, *frame_box(rom, 0xEE0), 0, 0, 1, len(sets[2]))
+    entry += struct.pack("<HHHhhhhh", 0, 0, 0, 0, 0, 0, 0, 0)
+    entry += struct.pack("<BBiiih", 0, 20, 0, 0x4000, 6 << 16, 0)
+    entry += struct.pack("<HHHihhhhhh", 0, 0, 0, 0, 0, 0, 0, 0, 0, 0)
+    path = head_script(rom, 0x398F0) + head_script(rom, 0x39988) + head_script(rom, 0x39A1A)
+    windup = len(animation(rom, 0x39FC6))
+    entry += params(10, 64, windup, len(sets[3]), 24, 3 << 16, 0x7D0, 0x190, *frame_box(rom, 0xE78))
+    return entry + struct.pack(f"<{PATH_WORDS}i", *path, *[0] * (PATH_WORDS - len(path)))
+
+
 def bounder_kind(rom, variant):
     """Type 29 (code 0x364A0): hops at 1 px/frame (vy -2, gravity 0xFA0), rests on the ground and can only be hurt then;
     a hit throws the player up at 3 px/frame."""
@@ -715,6 +747,8 @@ def enemy_kind(rom, kind, variant):
         return guard_kind(rom, variant)
     if kind == DROPPER:
         return dropper_kind(rom, variant)
+    if kind == HEADS:
+        return heads_kind(rom, variant)
     if kind == BOUNDER:
         return bounder_kind(rom, variant)
     if kind == SPIKE:
@@ -891,6 +925,10 @@ def convert(rom, level):
 
     colours = palettes(rom, h)
     slots, spawns = enemies(rom, h)
+    # One record stands for the three heads: they start at x, x - 200 and x - 450 (0x37E34, 0x37ED0).
+    for s in [s for s in spawns if s["type"] == HEADS]:
+        at = spawns.index(s)
+        spawns[at:at + 1] = [dict(s, x=s["x"] - off, word=n, byte1=0xFF) for n, off in enumerate((0, 200, 450))]
     n = len(words)
     start = [v - 0x10000 if v > 0x7FFF else v for v in h["start"] + h["flag"]]
     data = b"WSLV" + struct.pack("<HH", 1, 0)

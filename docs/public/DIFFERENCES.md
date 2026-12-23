@@ -49,7 +49,7 @@ Kinds: **Simplified** (we know what the original does and did something easier),
 
 | Kind | Difference |
 |---|---|
-| Missing | The bosses 32-36. |
+| Missing | The bosses 32, 34 and 36. The three heads of type 35: no hits count for 10 frames after one; the debris of their death is missing; the flag is simply hidden until then. |
 | Simplified | Slopes act as walls or floors for almost every enemy; the original has its own handling. |
 | Simplified | Creation and removal of enemies follow the original, but the camera is our own and "objects active" counts live enemies only (the original also counts shots and effects). |
 | Simplified | Random choices use the engine's generator or the spawn order, not the original's sequence. |
