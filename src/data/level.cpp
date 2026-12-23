@@ -15,7 +15,7 @@ constexpr unsigned kMaxTiles = 2048;
 enum ChunkBit : unsigned {
     kInfo = 1, kPalt = 2, kTile = 4, kBlck = 8, kMapb = 16, kColl = 32, kSpwn = 64, kRequired = 127,
     kPhys = 128,  // optional, as are the four below
-    kTrig = 256, kNext = 512, kExit = 1024, kEnmy = 2048, kHurt = 4096, kHelm = 8192, kScpt = 16384, kBgnd = 32768, kTimd = 65536, kGrow = 131072, kSurf = 262144, kChng = 524288, kSpik = 1048576,
+    kTrig = 256, kNext = 512, kExit = 1024, kEnmy = 2048, kHurt = 4096, kHelm = 8192, kScpt = 16384, kBgnd = 32768, kTimd = 65536, kGrow = 131072, kSurf = 262144, kChng = 524288, kSpik = 1048576, kAnim = 2097152,
 };
 
 // Parses one known chunk. INFO must precede MAPB and COLL.
@@ -232,6 +232,31 @@ bool parse_chunk(unsigned bit, Reader r, Level& out) {
             out.has_surfaces = true;
             return read(out.surfaces.ground) && read(out.surfaces.crawl);
         }
+        case kAnim: {
+            if (!r.has(2)) return false;
+            out.colour_period = r.u8();
+            const unsigned n = r.u8();
+            if (n > 8) return false;
+            out.tile_tracks.resize(n);
+            for (TileTrack& t : out.tile_tracks) {
+                if (!r.has(4)) return false;
+                const size_t tiles = r.u16(), steps = r.u16();
+                if (tiles < 1 || tiles > 64 || steps < 1 || steps > 16 || !r.has(2 * (tiles + steps) + steps * tiles * 64))
+                    return false;
+                t.tiles.resize(tiles);
+                for (uint16_t& v : t.tiles) v = r.u16();
+                t.ticks.resize(steps);
+                for (uint16_t& v : t.ticks) {
+                    v = r.u16();
+                    if (v == 0) return false;
+                }
+                const uint8_t* at = r.take(steps * tiles * 64);
+                t.pixels.assign(at, at + steps * tiles * 64);
+                for (const uint8_t v : t.pixels)
+                    if (v > 15) return false;
+            }
+            return r.left == 0;
+        }
         case kSpik:
             if (r.left != 40) return false;
             out.spike_pictures.resize(20);
@@ -335,8 +360,8 @@ bool parse_chunk(unsigned bit, Reader r, Level& out) {
 }
 
 unsigned chunk_bit(const uint8_t* id) {
-    static constexpr const char* kIds[] = {"INFO", "PALT", "TILE", "BLCK", "MAPB", "COLL", "SPWN", "PHYS", "TRIG", "NEXT", "EXIT", "ENMY", "HURT", "HELM", "SCPT", "BGND", "TIMD", "GROW", "SURF", "CHNG", "SPIK"};
-    for (unsigned i = 0; i < 21; ++i)
+    static constexpr const char* kIds[] = {"INFO", "PALT", "TILE", "BLCK", "MAPB", "COLL", "SPWN", "PHYS", "TRIG", "NEXT", "EXIT", "ENMY", "HURT", "HELM", "SCPT", "BGND", "TIMD", "GROW", "SURF", "CHNG", "SPIK", "ANIM"};
+    for (unsigned i = 0; i < 22; ++i)
         if (std::memcmp(id, kIds[i], 4) == 0) return 1u << i;
     return 0;
 }
@@ -393,6 +418,12 @@ bool load_level(const uint8_t* bytes, size_t size, Level& out, std::string& erro
             error = "tile index out of range";
             return false;
         }
+    for (const TileTrack& t : out.tile_tracks)
+        for (const uint16_t id : t.tiles)
+            if (id >= out.tiles.size()) {
+                error = "tile index out of range";
+                return false;
+            }
     for (uint16_t b : out.map)
         if (b >= out.blocks.size()) {
             error = "block index out of range";

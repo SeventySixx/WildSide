@@ -94,3 +94,8 @@ u16 number of levels, by level number: u8 picture, u8 letters, and for each u8 l
 up right, slope up left, solid, spikes, special); u16 20 and as many frames as in `cards.wsc` (i16 left, i16 top, u16 width,
 u16 height, pixels): BONUS, CONTINUES, "NO HIT", "NO PRIZE", PATH, SCORE, SECONDS!, SPEED, TIME, UNDER, then the digits
 0..9; u16 level count and for each level u8 path bonus in thousands, u8 seconds for the speed bonus (0 = none).
+
+## Level chunk `ANIM` (optional)
+
+u8 frames between turns of colours 7..10 (0 = none), u8 track count; each track: u16 tiles, u16 steps, the tile ids (u16),
+the frames of each step (u16), then steps x tiles pictures of 64 bytes.

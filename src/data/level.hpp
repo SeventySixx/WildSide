@@ -570,6 +570,13 @@ struct Spiker {
     uint8_t count = 0;  // animation loops left
 };
 
+// Tiles that change by themselves: at each step the tiles `tiles` take the next picture.
+struct TileTrack {
+    std::vector<uint16_t> tiles;
+    std::vector<uint16_t> ticks;   // frames each step lasts
+    std::vector<uint8_t> pixels;   // ticks.size() x tiles.size() x 64
+};
+
 struct Level {
     int width = 0;  // in blocks
     int height = 0;
@@ -597,6 +604,8 @@ struct Level {
     std::vector<Spiker> spikers;
     int spike_px = 0, spike_py = 0;      // the player's block when spiked blocks were last looked for
     std::vector<uint16_t> spike_pictures;  // 5 stages x 4 sides (chunk SPIK)
+    uint8_t colour_period = 0;             // frames between turns of colours 7..10; 0 = they stand (chunk ANIM)
+    std::vector<TileTrack> tile_tracks;
     int empty_block = -1;  // the block of a cell with nothing in it, which a growing block may take (chunk GROW)
     std::vector<EnemyKind> enemy_kinds;
     int health = 2;               // hits the player takes before dying

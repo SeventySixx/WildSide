@@ -614,6 +614,28 @@ void test_bonuses() {
     CHECK(ws::level_bonuses(w, 0, 20).bonuses.size() == 2);  // too slow, and no path
 }
 
+void test_scenery() {
+    ws::Level level = make_level({"....", "####"}, 24, 16);
+    level.tiles.resize(2);
+    ws::TileTrack track;
+    track.tiles = {1};
+    track.ticks = {2, 3};
+    track.pixels.assign(128, 1);
+    std::fill(track.pixels.begin() + 64, track.pixels.end(), uint8_t{2});
+    level.tile_tracks.push_back(track);
+    ws::animate_tiles(level, 1);
+    CHECK(level.tiles[1][0] == 1);
+    ws::animate_tiles(level, 2);
+    CHECK(level.tiles[1][63] == 2);
+    ws::animate_tiles(level, 5);
+    CHECK(level.tiles[1][0] == 1);
+    ws::Palette p;
+    p.colors[10] = {9, 0, 0};
+    level.colour_period = 5;
+    CHECK(ws::turned_colours(p, level, 4).colors[10].r == 9);
+    CHECK(ws::turned_colours(p, level, 5).colors[7].r == 9);
+}
+
 void test_surfaces() {
     const std::vector<std::string> rows = {"....................", "....................", "####################"};
     // The speed after walking right for 30 frames on a floor made of `kind`, and what is left 20 frames after letting go.
@@ -2635,6 +2657,7 @@ int main() {
     test_crumbling();
     test_spikers();
     test_bonuses();
+    test_scenery();
     test_cards();
     test_helmet_change();
     test_time_and_bonuses();

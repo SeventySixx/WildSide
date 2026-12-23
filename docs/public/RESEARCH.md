@@ -1267,3 +1267,12 @@ for empty, the two slopes, solid, class 7 and special words (bit 15), tiles at `
 
 The counting moves 40 points a frame into the score, four times as many after every 120 frames. Then the next level
 number; after level `0x33` the ending starts instead (`0xD806`).
+
+## Things that move by themselves (2026-12-23)
+
+VERIFIED by reading the code and rendering; not compared with the running game. Set up at level load (`0x11F7C`):
+- **Kinds 7 and 8** (`0x1222C`): colours 7..10 of line 0 turn one place (7 to 8, ... 10 to 7) every 5 frames in kind 7 and
+  every 8 in kind 8.
+- **Theme 4** (`0x1202A`, not in those kinds): 23 tiles at VRAM `0xF600`, four uncompressed pictures at `[0x7B044]`,
+  `[0x7B048]`, `[0x7B04C]`, `[0x7B050]` (+2). The first 6 tiles and the next 5 change every 9 frames through pictures
+  0..3; the last 12 go through 0, 1, 2, 3, 2, 1 for 25, 30, 30, 20, 15 and 10 frames (table `0x12226`).

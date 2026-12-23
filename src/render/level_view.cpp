@@ -696,6 +696,26 @@ void render_level(Framebuffer& fb, const Level& level, const World& world, const
         for (int i = 0; i < world.health; ++i) fb.fill_rect(4 + 8 * i, 4, 6, 6, kHealth);
 }
 
+void animate_tiles(Level& level, uint32_t frame) {
+    for (const TileTrack& t : level.tile_tracks) {
+        uint32_t total = 0;
+        for (const uint16_t ticks : t.ticks) total += ticks;
+        uint32_t at = frame % total;
+        size_t step = 0;
+        while (at >= t.ticks[step]) at -= t.ticks[step++];
+        const uint8_t* from = t.pixels.data() + step * t.tiles.size() * 64;
+        for (size_t i = 0; i < t.tiles.size(); ++i) std::copy_n(from + 64 * i, 64, level.tiles[t.tiles[i]].begin());
+    }
+}
+
+Palette turned_colours(const Palette& palette, const Level& level, uint32_t frame) {
+    Palette out = palette;
+    if (level.colour_period == 0) return out;
+    const uint32_t turn = frame / level.colour_period % 4;
+    for (uint32_t k = 0; k < 4; ++k) out.colors[7 + k] = palette.colors[7 + (k + 4 - turn) % 4];
+    return out;
+}
+
 void render_banner(Framebuffer& fb, const char* title, const char* line) {
     const int title_w = text_width(title, 4), line_w = text_width(line, 2);
     const int w = std::max(title_w, line_w) + 24;

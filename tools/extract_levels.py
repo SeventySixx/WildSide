@@ -124,6 +124,8 @@ def palettes(rom, h):
     pal[16 + 8] = (0, 0, 0, 255)  # not loaded with the theme; black is our guess
     for k in range(7):
         pal[16 + 9 + k] = colour(bg + 2 + 2 * k)
+    if h["theme"] == 9:  # colours 8, 9 and 10 change places once, as the level is loaded (0x129AE)
+        pal[24], pal[25], pal[26] = pal[26], pal[27], pal[24]
     return pal
 
 

@@ -965,6 +965,27 @@ def chunk(name, payload):
     return name + struct.pack("<I", len(payload)) + payload
 
 
+def animation_chunk(rom, h, animated):
+    """What moves by itself in a level's picture: the four colours that turn in kinds 7 and 8 (0x1222C, every 5 and 8
+    frames) and theme 4's tiles, in three groups with their own pace (0x1202A, durations at 0x12226)."""
+    period = {7: 5, 8: 8}.get(h["kind"], 0)
+    tracks = []
+    if animated:
+        pictures = [u32(rom, 0x7B044 + 4 * i) + 2 for i in range(4)]
+        for first, count, steps in ((0, 6, [(9, 0), (9, 1), (9, 2), (9, 3)]), (6, 5, [(9, 0), (9, 1), (9, 2), (9, 3)]),
+                                    (11, 12, list(zip(rom[0x12226:0x1222C], (0, 1, 2, 3, 2, 1))))):
+            track = struct.pack("<HH", count, len(steps))
+            track += struct.pack(f"<{count}H", *(animated[0x7B0 + first + i] for i in range(count)))
+            track += struct.pack(f"<{len(steps)}H", *(ticks for ticks, _ in steps))
+            for _, picture in steps:
+                at = pictures[picture] + first * 32
+                track += bytes(v for b in rom[at:at + count * 32] for v in (b >> 4, b & 15))
+            tracks.append(track)
+    if not period and not tracks:
+        return None
+    return struct.pack("<BB", period, len(tracks)) + b"".join(tracks)
+
+
 def behaviour(word):
     """What a map word does when hit: 0 nothing, 1 breakable, 2 prize, 3 rubber, 4 ice, 5 riser, 6 grower,
     7 slider,
@@ -1303,9 +1324,23 @@ def convert(rom, level):
     tile_ids = {tiles[0]: 0}
     out_blocks, block_ids = [], {}
 
+    def unpacked(data):
+        return bytes(v for b in data for v in (b >> 4, b & 15))
+
+    # Theme 4 animates 23 tiles of its own (0x1202A): four pictures of them, uncompressed, from [0x7B044..0x7B050].
+    animated = {}  # VRAM tile -> the id set aside for it
+    if h["theme"] == 4 and h["kind"] not in (7, 8):
+        first = u32(rom, 0x7B044) + 2
+        vram[0xF600:0xF600 + 23 * 32] = rom[first:first + 23 * 32]
+        for slot in range(0x7B0, 0x7B0 + 23):
+            animated[slot] = len(tiles)
+            tiles.append(unpacked(vram[slot * 32:slot * 32 + 32]))
+
     def cell(word):
+        if word & 0x7FF in animated:
+            return (word & 0xF800) | animated[word & 0x7FF]
         at = (word & 0x7FF) * 32
-        pixels = bytes(v for b in vram[at:at + 32] for v in (b >> 4, b & 15))
+        pixels = unpacked(vram[at:at + 32])
         if pixels not in tile_ids:
             tile_ids[pixels] = len(tiles)
             tiles.append(pixels)
@@ -1387,6 +1422,9 @@ def convert(rom, level):
     data += chunk(b"GROW", struct.pack("<H", empty_block))
     if spikes:
         data += chunk(b"SPIK", struct.pack("<20H", *spikes))
+    anim = animation_chunk(rom, h, animated)
+    if anim:
+        data += chunk(b"ANIM", anim)
     if timed:
         data += chunk(b"TIMD", struct.pack("<H", len(timed)) + b"".join(timed))
     data += chunk(b"COLL", bytes(SHAPES[(w >> 12) & 7] for w in words))

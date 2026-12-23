@@ -283,6 +283,7 @@ int run_app(const AppOptions& opts) {
     Beeper beeper;
     Screen screen = playing_level && opts.max_frames == 0 && !opts.use_test_replay ? Screen::kTitle : Screen::kPlay;
     unsigned screen_frames = 0;
+    uint32_t scenery_frames = 0;  // for what moves by itself in the picture
     // Between levels, as in the original: the screen fades out (black, or yellow through an exit block), the next level
     // is loaded, and after a death or a flag its card is shown until start is pressed.
     const Cards cards = playing_level && opts.max_frames == 0 ? read_cards(opts.level_path) : Cards{};
@@ -403,6 +404,7 @@ int run_app(const AppOptions& opts) {
         last = now;
 
         while (acc >= kStepNs && running) {
+            ++scenery_frames;
             Input in;
             if (opts.use_test_replay) {
                 in = replay.frames[std::min<size_t>(world.frame, replay.frames.size() - 1)];
@@ -482,6 +484,7 @@ int run_app(const AppOptions& opts) {
             if (opts.max_frames && world.frame >= opts.max_frames) running = false;
         }
 
+        if (playing_level) animate_tiles(level, scenery_frames);
         if (playing_level && screen == Screen::kCard) {
             const int number = level_number(level_path);
             render_card(fb, cards, number, static_cast<int>(screen_frames));
@@ -507,16 +510,17 @@ int run_app(const AppOptions& opts) {
         } else {
             render_scene(fb, assets, world);
         }
+        const Palette moving = playing_level ? turned_colours(palette, level, scenery_frames) : palette;
         if (screen == Screen::kCard) {
             const LevelCard& card = cards.levels[static_cast<size_t>(level_number(level_path))];
             fb.to_rgba(card_palette(cards.pictures[card.picture]), rgba.data());
         } else if (screen == Screen::kFade) {
-            const Palette now_showing = tallied ? tally_palette(palette, tally, tally_at, static_cast<int>(tally_frames)) : palette;
+            const Palette now_showing = tallied ? tally_palette(moving, tally, tally_at, static_cast<int>(tally_frames)) : moving;
             fb.to_rgba(faded(now_showing, fade_to, static_cast<int>(screen_frames)), rgba.data());
         } else if (screen == Screen::kTally) {
-            fb.to_rgba(tally_palette(palette, tally, tally_at, static_cast<int>(tally_frames)), rgba.data());
+            fb.to_rgba(tally_palette(moving, tally, tally_at, static_cast<int>(tally_frames)), rgba.data());
         } else {
-            fb.to_rgba(palette, rgba.data());
+            fb.to_rgba(moving, rgba.data());
         }
         SDL_UpdateTexture(tex, nullptr, rgba.data(), fb.width() * 4);
         SDL_RenderClear(renderer);
@@ -525,7 +529,7 @@ int run_app(const AppOptions& opts) {
     }
 
     int rc = 0;
-    if (!opts.dump_ppm.empty() && !write_ppm(opts.dump_ppm.c_str(), fb, palette)) {
+    if (!opts.dump_ppm.empty() && !write_ppm(opts.dump_ppm.c_str(), fb, turned_colours(palette, level, scenery_frames))) {
         std::fprintf(stderr, "Could not write %s\n", opts.dump_ppm.c_str());
         rc = 1;
     }
