@@ -27,6 +27,7 @@ Unknown chunk ids are skipped. Every chunk below appears once and is required, e
 | `BGND` | optional: u16 width, u16 height (8x8 cells); width x height u16 cells as in `BLCK` (the layer behind the blocks, repeating sideways); height x u8 speed of each row in sixteenths of the camera (0..16); vertically it moves at a quarter of the camera |
 | `TIMD` | optional: u16 count; per group of timed blocks: u16 frames to the first change, u16 state (as in the game, see RESEARCH.md), u16 frames solid, u16 frames gone, u16 block while solid, u16 cell count; per cell u32 map index, u16 block while gone |
 | `SURF` | optional: ground movement by surface: 9 tables of 7 u32 (normal, ice, rubber; each for other helmets, 9, 5), then 3 crawl tables of 5 |
+| `CHNG` | optional: helmet-change animations, for helmets 0..9: u16 n, then n x (u8 flags: 1 helmet's sprite file, 2 helmet above the head; u8 frame in the file's change action) |
 | `GROW` | optional: u16 the block of an empty cell, where growing blocks may put copies |
 | `SCPT` | optional: u32 count, count x i32: movement scripts of bosses (number of legs, then per leg frames, vx, vy); HeadParam in level.hpp holds the offsets |
 | `HELM` | optional: 10 x (u32 jump unit, u32 air acceleration, u32 air top speed), per helmet 0..9; 0 keeps the value of `PHYS` |

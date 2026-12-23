@@ -1202,3 +1202,11 @@ VERIFIED by reading the code, not compared with the running game.
   10 minutes at most. Kind 13 (`0x107F2`, `0xB95C`): adds one to `0xFC48`, the continues.
 - Game over (`0xD252`): with `0xFC48` above 0, a button press takes one and restarts the level with 3 lives, no helmet and no
   diamonds (`0xD3BC`); the score stays.
+
+## Helmet change (2026-12-23)
+
+VERIFIED (code `0x7C1C`, handlers `0x7D44`..`0x7D9D`; not compared with the running game). Each helmet has a script at
+`0x7EE2 + word[0x7EE2 + 2 * helmet]`: steps of a byte of frames, a byte naming the handler and a word with the player's
+frame, ended by `0xFFFF`. Handler 0 shows a helmet-less frame, 4 a frame in the helmet's colours, 8 the helmet's standing
+frame, 12 a helmet-less frame with the helmet item floating 14 px above. The old helmet's script is played backwards, then
+the new one forwards. The player is held still and the clock stops (`0xFA6D`).

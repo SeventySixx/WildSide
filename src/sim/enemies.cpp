@@ -605,7 +605,7 @@ void hit(Enemy& e, const EnemyKind& k) {
 }
 
 void hurt_player(World& w, const Level& level) {
-    if (w.hurt_timer != 0) return;
+    if (w.hurt_timer != 0 || w.change_age < w.change_length) return;
     w.events |= kEventHurt;
     if (w.health <= 1) {
         if (w.helmet != 0) {

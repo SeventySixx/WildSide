@@ -598,8 +598,24 @@ void render_level(Framebuffer& fb, const Level& level, const World& world, const
 
     const int px = world.x.to_int() - cam_x;
     const int py = world.y.to_int() - cam_y;
-    const bool blink = (world.hurt_timer & 4) != 0;
-    if (blink) {
+    int change_helmet = 0;
+    const ChangeStep* change = change_step(world, level, change_helmet);
+    const bool blink = change == nullptr && (world.hurt_timer & 4) != 0;
+    if (change != nullptr && sprites != nullptr) {
+        // The caller passes the sprite file the step asks for (see change_step).
+        const size_t action = size_t{kActions} + ((change->flags & 1) != 0 ? size_t{kPowerActions} : 0);
+        if (action < sprites->actions.size()) {
+            const auto& frames = sprites->actions[action];
+            draw_sprite(fb, sprites->frames[frames[change->frame % frames.size()]], px, py, world.facing_left, kSpriteBase);
+        }
+        if ((change->flags & 2) != 0 && change_helmet >= 1 && change_helmet <= 9) {
+            const int n = change_helmet - 1;
+            const size_t file = n < 4 ? 1 : 2;
+            if (items[file] != nullptr)
+                draw_item(fb, *items[file], static_cast<size_t>(n < 4 ? n : n - 4), 0, px, py - 14,
+                          kHelmetItemBase + 16 * static_cast<int>(file - 1));
+        }
+    } else if (blink) {
         // not drawn this frame
     } else if (sprites != nullptr && world.spinning && !world.on_ground &&
                sprites->actions.size() > size_t{kActions} + static_cast<size_t>(PowerAction::kSpin)) {

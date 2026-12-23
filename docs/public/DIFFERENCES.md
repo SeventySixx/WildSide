@@ -38,7 +38,9 @@ Kinds: **Simplified** (we know what the original does and did something easier),
 | Simplified | Helmet 9: the wall kick does not restrict steering afterwards; the short body is 16 px (the original probes 15); the flutter sound. |
 | Simplified | Helmet 1 upside down: only solid cells hold on the ceiling (no slopes or block reactions there), the top of the level stops the player, and the turning board is not animated. |
 | Missing | Helmet 2 while spinning: ignoring one contact code and the whirlwind's push. The spin turns at a fixed speed (the original's follows the lift). |
-| Missing | The helmet-change animation; the thrown object of helmet 5 and the wave have no art. |
+| Missing | The thrown object of helmet 5 and the wave have no art. |
+| Simplified | Helmet change: the helmet above the head is not mirrored for helmets 3, 6 and 7. |
+| Unverified | Helmet change: what goes on around the player meanwhile (here enemies move and cannot hurt). |
 | Unverified | How each enemy reacts to each power; hurt boxes of the powers against enemy shots. |
 | Unverified | Helmet 8's bolt in the air; whether helmet 5's sweep hits one enemy or all; the run button for helmet 1. |
 

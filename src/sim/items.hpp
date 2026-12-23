@@ -40,6 +40,9 @@ inline constexpr uint32_t kTimeBonus = 181 * 60;       // the clock: three minut
 // Spends a continue after a game over: three lives, no helmet, no diamonds; the score stays. False if there is none.
 bool use_continue(World& w);
 
+// The frame of the helmet change being shown, and whose it is; null when the helmet is not changing.
+const ChangeStep* change_step(const World& w, const Level& level, int& helmet);
+
 // A lost life: the helmet is gone; with the last one `game_over` is set.
 void lose_life(World& w);
 

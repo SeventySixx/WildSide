@@ -74,6 +74,34 @@ POWER_ACTIONS = 9
 HELMETS = tuple(sorted(POWER_ANIMATIONS))
 
 
+def change_scripts(rom):
+    """The helmet-change animations (0x7C1C): per helmet a script of (frames, handler, player frame) steps at 0x7EE2.
+    Returns the helmet-less frames used, {helmet: its frames used} and {helmet: [(flags, frame number) per simulation
+    frame]}, where flags 1 = a frame (and colours) of the helmet, 2 = the helmet floats above the head."""
+    plain, own, steps = [], {}, {}
+    for helmet in HELMETS:
+        at = 0x7EE2 + u16(rom, 0x7EE2 + 2 * helmet)
+        frames, out = [], []
+        while u16(rom, at) != 0xFFFF:
+            ticks, handler, frame = rom[at], rom[at + 1], u16(rom, at + 2)
+            at += 4
+            if handler == 8:  # the helmet's standing frame
+                handler, frame = 4, u16(rom, 0x79B2 + 2 * helmet)
+            ids = frames if handler == 4 else plain
+            if frame not in ids:
+                ids.append(frame)
+            flags = {0: 0, 4: 1, 12: 2}[handler]
+            out += [(flags, ids.index(frame))] * ticks
+        own[helmet], steps[helmet] = frames, out
+    return plain, own, steps
+
+
+def change_chunk(rom):
+    steps = change_scripts(rom)[2]
+    return b"".join(struct.pack("<H", len(steps.get(h, ()))) + bytes(v for step in steps.get(h, ()) for v in step)
+                    for h in range(10))
+
+
 def player_sprites(rom, helmet=0):
     """The player's sprites as a .wss file. Frame ids come from the animation code (docs/public/RESEARCH.md): per helmet
     tables at 0x79B2 (idle), 0x9618 (walk), 0xB3B8 (air) and 0x84A2 (crawl). A helmet file also holds the power animations."""
@@ -94,6 +122,8 @@ def player_sprites(rom, helmet=0):
         powers = POWER_ANIMATIONS[helmet]
         actions += [(powers[i] if isinstance(powers.get(i), list) else animation(rom, powers[i])) if i in powers else idle
                     for i in range(POWER_ACTIONS)]
+    plain, own, _ = change_scripts(rom)
+    actions.append(own[helmet] if helmet else plain)  # the frames of the helmet-change animation
     ptrs, _, _, _ = load_streamed_frames(rom)
     pal = set_palette(rom, ptrs, idle[0])
     for a in actions:
@@ -1311,6 +1341,7 @@ def convert(rom, level):
     if behind:
         data += chunk(b"BGND", behind)
     data += chunk(b"SURF", surfaces(rom))
+    data += chunk(b"CHNG", change_chunk(rom))
     data += chunk(b"GROW", struct.pack("<H", empty_block))
     if timed:
         data += chunk(b"TIMD", struct.pack("<H", len(timed)) + b"".join(timed))

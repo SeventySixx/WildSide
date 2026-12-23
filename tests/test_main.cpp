@@ -509,6 +509,30 @@ void test_time_and_bonuses() {
     CHECK(w.lives == 4 && w.continues == 1 && w.time_left > before + ws::kTimeBonus - 2);
 }
 
+void test_helmet_change() {
+    ws::Level level = make_level({"..........", "..........", "##########"}, 24, 32);
+    level.change[1].assign(3, ws::ChangeStep{});
+    level.change[2].assign(5, ws::ChangeStep{});
+    ws::World w;
+    ws::level_world_init(w, level);
+    run(w, level, 0, 2);
+    ws::set_helmet(w, level, 1);
+    const int x = w.x.to_int();
+    const uint32_t clock = w.time_left;
+    run(w, level, ws::kBtnRight, 3);  // the player holds still and the clock waits
+    CHECK(w.x.to_int() == x && w.time_left == clock);
+    ws::set_helmet(w, level, 2);  // off with the old one, on with the new
+    CHECK(w.change_length == 8);
+    int helmet = 0;
+    CHECK(ws::change_step(w, level, helmet) != nullptr && helmet == 1);
+    run(w, level, 0, 3);
+    CHECK(ws::change_step(w, level, helmet) != nullptr && helmet == 2);
+    run(w, level, 0, 5);
+    CHECK(ws::change_step(w, level, helmet) == nullptr);
+    run(w, level, ws::kBtnRight, 20);
+    CHECK(w.x.to_int() > x);
+}
+
 void test_cards() {
     // A card file with one empty picture, one one-pixel letter and one level.
     std::vector<uint8_t> file = {'W', 'S', 'C', 'D', 1, 0, 1, 0};
@@ -2549,6 +2573,7 @@ int main() {
     test_block_types();
     test_surfaces();
     test_cards();
+    test_helmet_change();
     test_time_and_bonuses();
     test_blocks();
     test_items();

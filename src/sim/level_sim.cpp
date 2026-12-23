@@ -923,7 +923,12 @@ void level_world_init(World& w, const Level& level) {
 void level_world_step(World& w, Input in, Level& level) {
     w.events = 0;
     const Fixed prev_x = w.x, prev_y = w.y;
-    if (w.climbing) {
+    const bool changing = w.change_age < w.change_length;
+    if (changing) {
+        ++w.change_age;
+        w.vx = Fixed{};
+        w.vy = Fixed{};
+    } else if (w.climbing) {
         climb(w, in, level);
     } else if (!try_grab(w, in, level)) {
         control(w, in, level);
@@ -946,7 +951,7 @@ void level_world_step(World& w, Input in, Level& level) {
     }
     w.drilled.clear();
     if (w.on_ground) w.hovered = false;
-    powers_step(w, in, level);
+    if (!changing) powers_step(w, in, level);
     items_step(w, level);
     timed_step(level);
     shards_step(w, level);
@@ -954,7 +959,7 @@ void level_world_step(World& w, Input in, Level& level) {
     check_hurting(w, level);
     check_goal(w, level);
     check_exit(w, level);
-    if (w.time_left > 0 && --w.time_left == 0) w.dead = true;  // 0xBED2
+    if (!changing && w.time_left > 0 && --w.time_left == 0) w.dead = true;  // 0xBED2
     if (!w.climbing) animate(w, in);
     follow_camera(w, level);
     w.rng.next();

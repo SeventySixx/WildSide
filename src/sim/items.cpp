@@ -49,6 +49,11 @@ int max_health(uint8_t helmet, const Level& level) {
 }
 
 void set_helmet(World& w, const Level& level, uint8_t helmet) {
+    if (helmet != w.helmet) {
+        w.change_from = w.helmet;
+        w.change_age = 0;
+        w.change_length = static_cast<uint16_t>(level.change[w.helmet % 10].size() + level.change[helmet % 10].size());
+    }
     w.helmet = helmet;
     w.health = max_health(helmet, level);
     w.pose = 0;
@@ -90,6 +95,19 @@ bool use_continue(World& w) {
     w.game_over = false;
     w.time_left = kTimeLimit;
     return true;
+}
+
+const ChangeStep* change_step(const World& w, const Level& level, int& helmet) {
+    if (w.change_age >= w.change_length) return nullptr;
+    const auto& off = level.change[w.change_from % 10];
+    if (w.change_age < off.size()) {
+        helmet = w.change_from;
+        return &off[off.size() - 1 - w.change_age];
+    }
+    helmet = w.helmet;
+    const auto& on = level.change[w.helmet % 10];
+    const size_t at = w.change_age - off.size();
+    return at < on.size() ? &on[at] : nullptr;
 }
 
 void items_spawn(World& w, uint8_t content, int bx, int by) {

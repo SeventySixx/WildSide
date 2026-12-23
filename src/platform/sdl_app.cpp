@@ -232,12 +232,12 @@ int run_app(const AppOptions& opts) {
                                                            : nullptr;
     };
     if (playing_level) {
-        have_player[0] = read_sprites(opts.level_path, "player.wss", player_sets[0], kActions);
+        have_player[0] = read_sprites(opts.level_path, "player.wss", player_sets[0], kActions + 1);  // and the helmet change
         for (int h = 1; h < 10; ++h) {
             char name[32];
             std::snprintf(name, sizeof name, "player_%d.wss", h);
             have_player[static_cast<size_t>(h)] =
-                read_sprites(opts.level_path, name, player_sets[static_cast<size_t>(h)], kActions + kPowerActions);
+                read_sprites(opts.level_path, name, player_sets[static_cast<size_t>(h)], kActions + kPowerActions + 1);
         }
     }
     std::vector<SpriteSet> enemy_sets;
@@ -434,8 +434,11 @@ int run_app(const AppOptions& opts) {
             const int number = level_number(level_path);
             render_card(fb, cards, number, static_cast<int>(screen_frames));
         } else if (playing_level) {
-            if (world.helmet != shown_helmet) {  // a new helmet brings its own sprites and colours
-                choose_sprites(world.helmet);
+            int change_helmet = 0;
+            const ChangeStep* change = change_step(world, level, change_helmet);
+            const int wanted = change == nullptr ? world.helmet : (change->flags & 1) != 0 ? change_helmet : 0;
+            if (wanted != shown_helmet) {  // a new helmet brings its own sprites and colours
+                choose_sprites(wanted);
                 palette = level_palette(level, sprites, enemy_art, item_art);
             }
             render_level(fb, level, world, sprites, enemy_art, item_art);

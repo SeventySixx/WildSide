@@ -546,6 +546,12 @@ struct Surfaces {
     std::array<std::array<int32_t, 5>, 3> crawl{};
 };
 
+// One frame of the helmet-change animation (chunk CHNG).
+struct ChangeStep {
+    uint8_t flags = 0;  // 1 = a frame of the helmet's sprite file, else of the helmet-less one; 2 = the helmet above
+    uint8_t frame = 0;  // number within that file's change animation
+};
+
 struct Level {
     int width = 0;  // in blocks
     int height = 0;
@@ -564,6 +570,7 @@ struct Level {
     std::vector<Exit> exits;
     Background background;
     std::vector<TimedBlocks> timed;
+    std::array<std::vector<ChangeStep>, 10> change;  // by helmet; empty = helmets change at once
     bool has_surfaces = false;
     Surfaces surfaces;
     std::vector<Shard> shards;
