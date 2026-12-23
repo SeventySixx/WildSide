@@ -11,9 +11,11 @@
 #include "audio/chips.hpp"
 #include "audio/driver.hpp"
 #include "core/fixed.hpp"
+#include "data/intro.hpp"
 #include "data/level.hpp"
 #include "data/sprites.hpp"
 #include "render/card.hpp"
+#include "render/intro.hpp"
 #include "render/level_view.hpp"
 #include "sim/enemies.hpp"
 #include "sim/level_sim.hpp"
@@ -2782,6 +2784,67 @@ void test_boss_face() {
     CHECK(w.enemies[0].state == ws::Enemy::State::kGone);
 }
 
+// An invented timeline: a one-pixel picture, a logo scene of three frames and a scene where the picture moves.
+void test_intro() {
+    std::vector<uint8_t> b;
+    const auto u8 = [&](unsigned v) { b.push_back(static_cast<uint8_t>(v)); };
+    const auto u16 = [&](unsigned v) {
+        u8(v);
+        u8(v >> 8);
+    };
+    const auto u32 = [&](uint32_t v) {
+        u16(v & 0xFFFF);
+        u16(v >> 16);
+    };
+    for (const char c : {'W', 'S', 'I', 'N'}) u8(static_cast<unsigned>(c));
+    u16(1);
+    u16(1);  // one picture, one pixel of colour 1
+    u16(0), u16(0), u16(1), u16(1), u8(1);
+    u16(2);
+    for (int scene = 0; scene < 2; ++scene) {
+        u16(scene == 0 ? 3 : 6);
+        u16(scene == 0 ? 0 : 2);  // fade in
+        u16(scene == 0 ? 0 : 2);  // fade out
+        u8(0), u8(100), u8(0);
+        for (int i = 0; i < 64; ++i) u8(i == 1 ? 200 : 0), u8(0), u8(0);
+        u16(1);
+        u16(0), u16(1), u16(scene == 0 ? 3 : 6);
+        u32(10u << 16), u32(20u << 16), u32(2u << 16), u32(0), u32(1u << 16);
+        u16(1);
+        u16(2), u8(0x77);
+    }
+    ws::Intro intro;
+    std::string error;
+    CHECK(ws::load_intro(b.data(), b.size(), intro, error));
+    CHECK(intro.scenes.size() == 2 && intro.scenes[1].sounds[0].sequence == 0x77);
+    ws::Intro bad;
+    CHECK(!ws::load_intro(b.data(), b.size() - 1, bad, error));
+    CHECK(bad.scenes.empty());
+
+    ws::IntroCursor at;
+    ws::Framebuffer fb;
+    ws::render_intro(fb, intro, at);  // not there yet
+    CHECK(fb.pixels()[20 * 320 + 10] == 0);
+    CHECK(ws::step_intro(intro, at));
+    CHECK(ws::step_intro(intro, at));
+    ws::render_intro(fb, intro, at);  // one frame after it appeared: two pixels on
+    CHECK(fb.pixels()[20 * 320 + 12] == 1);
+    CHECK(ws::step_intro(intro, at));
+    CHECK(at.scene == 1 && at.frame == 0);
+    CHECK(!ws::skip_intro(intro, at));  // past the logo, start leaves for the title
+    at = ws::IntroCursor{};
+    CHECK(ws::skip_intro(intro, at));
+    CHECK(at.scene == 1 && at.frame == 0);
+    CHECK(ws::intro_palette(intro, at).colors[1].r == 0);  // from black
+    CHECK(ws::step_intro(intro, at));
+    CHECK(ws::intro_palette(intro, at).colors[1].r == 100);
+    for (int i = 0; i < 4; ++i) CHECK(ws::step_intro(intro, at));
+    CHECK(ws::intro_palette(intro, at).colors[1].g == 100);  // faded out
+    ws::render_intro(fb, intro, at);
+    CHECK(fb.pixels()[26 * 320 + 18] == 1);  // four frames of speed 2 and gravity 1
+    CHECK(!ws::step_intro(intro, at));
+}
+
 int main() {
     test_fixed();
     test_rng();
@@ -2855,6 +2918,7 @@ int main() {
     test_power_sweep();
     test_power_spin();
     test_power_wave();
+    test_intro();
     if (g_failures) {
         std::printf("%d check(s) FAILED\n", g_failures);
         return 1;

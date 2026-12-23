@@ -1377,3 +1377,22 @@ Title (`0x1B242`): music sequence 3. Plane A is at VRAM 0, plane B at `0xE000`. 
 picture 7 of the table `0x1BFB0`, the lettering four maps (`0x1B70A`) changing every 4 frames, "KID" sprite frame
 `0x1204`, the colours at `0x1C400`. Start opens the menu (map `0x2EAAE`, cursor frame `0x1250`, rows 10 pixels apart,
 sound `0x2D`); without a press for 640 frames the demo starts.
+
+The scenes before the title (2026-12-24, VERIFIED by reading the code and composing every scene from it; not compared
+with the running game; `tools/md_intro.py` is the executable form of these notes):
+
+- Every scene is a state of its own; its last task writes the next state. Order: `0x00`, `0x04`, `0x18`, `0x1C`, `0x20`,
+  `0x24`, `0x28`, `0x10`. Start (`0x1C246`) leaves the logo for the story and the story for the title.
+- Logo: tiles `0x12F30`, four rows of twelve; 11 frames, then 129 in which colours 2..12 turn 21 times.
+- Fades in are 17 steps (`0x1C204`). Text is typed by the task `0x1C7A0` from records (plane, tile base, delay, column,
+  row, letters; `FE n` pause, `FD` new line, `FF` end): `0x1C604`, `0x1C65C`, `0x1C69C`, `0x1C6BE`, `0x1C736`.
+- State `0x18` opens its front picture one pixel per tile and step, in the order of the table `0x1C1F4`.
+- The third scene's figures are records at `0x1AF24` (x, y, frame word; bit 0 = before the front plane), grouped by the
+  four lists at `0x1AF78`.
+- Object byte `+0x10` is the sprite's priority (1 = before the high planes), `+0x16` picks the static frame emitter.
+- State `0x24` shows the pictures of the table `0x1C126` in the order and for the times written in `0x1BC36`; after 416
+  frames pieces fly off (`0x1BE18`, `0x1BE88`). The scene fades to grey (`0xAAA`).
+- State `0x28`: the figure builds up (list `0x1B4D6`, pictures of `0x1BFB0`) over a plane of one colour with the back
+  plane flashing through it (`0x1B37C`, sound `0x77`), a dark frame, then the title slides into place. Its task
+  `0x1BAB0` then is the title's own loop, so a press after 185 frames opens the menu.
+- The byte `0xFC82` (2 at boot, one up at state `0x24`) selects one of three sets of title and story art.

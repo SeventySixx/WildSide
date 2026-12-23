@@ -17,6 +17,7 @@ from extract_sprites import load_streamed_frames, pieces_for, set_palette, md_co
 from md_enigma import decompress as enigma  # noqa: E402
 from md_lz import decompress  # noqa: E402
 from md_entities import enemies, enemy_graphics, static_frame, variant_of  # noqa: E402
+from md_intro import intro  # noqa: E402
 
 # Original collision class -> engine shape. Classes 1 and 3 are not understood and become empty; 7 is
 # solid (and hurting, see the HURT chunk), 2 as hidden.
@@ -1122,7 +1123,10 @@ def title_screen(rom):
     base = u16(rom, 0x1C78A + 2)
     over(back, plane([base + (0x6D if c == 0x20 else c) - 0x41 for c in text], len(text), 1, 200, 200))
     pictures = [(0, 0, 320, 224, back)]
-    pictures += [plane(words(u32(rom, 0x1B70A + 4 * i), 0x433B), 29, 7, 40, 144) for i in range(4)]
+    for i in range(4):  # the top row is cut at 21 cells (0x1B76E), leaving the figure's feet
+        lettering = words(u32(rom, 0x1B70A + 4 * i), 0x433B)
+        lettering[21:29] = [0] * 8
+        pictures.append(plane(lettering, 29, 7, 40, 144))
 
     ptrs, _, _, _ = load_streamed_frames(rom)
 
@@ -1700,6 +1704,8 @@ def main():
         f.write(trap_sprites(rom))
     with open(os.path.join(a.out, "title.wsi"), "wb") as f:
         f.write(title_screen(rom))
+    with open(os.path.join(a.out, "intro.wsi"), "wb") as f:
+        f.write(intro(rom))
     with open(os.path.join(a.out, "sound.wsa"), "wb") as f:
         f.write(sound(rom))
     for kind in ENEMIES + (BOSS_PARTS,):

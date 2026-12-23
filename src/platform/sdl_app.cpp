@@ -12,10 +12,12 @@
 #include "data/cards.hpp"
 #include "data/level.hpp"
 #include "data/sprites.hpp"
+#include "data/intro.hpp"
 #include "data/title.hpp"
 #include "platform/sound.hpp"
 #include "render/card.hpp"
 #include "render/tally.hpp"
+#include "render/intro.hpp"
 #include "render/title.hpp"
 #include "render/framebuffer.hpp"
 #include "render/level_view.hpp"
@@ -127,6 +129,20 @@ Title read_title(const std::string& level_path) {
     return title;
 }
 
+// Without intro.wsi the title screen comes at once.
+Intro read_intro(const std::string& level_path) {
+    Intro intro;
+    size_t size = 0;
+    void* bytes = SDL_LoadFile((folder_of(level_path) + "intro.wsi").c_str(), &size);
+    if (bytes != nullptr) {
+        std::string error;
+        if (!load_intro(static_cast<const uint8_t*>(bytes), size, intro, error))
+            std::fprintf(stderr, "Ignoring intro.wsi: %s\n", error.c_str());
+        SDL_free(bytes);
+    }
+    return intro;
+}
+
 Tally read_tally(const std::string& level_path) {
     Tally tally;
     const std::string path = folder_of(level_path) + "tally.wst";
@@ -186,6 +202,9 @@ EnemyArt read_enemy_art(const std::string& level_path, const Level& level, std::
 }
 
 }  // namespace
+
+// The frame of the arrival from which a press opens the menu rather than only showing the title.
+constexpr unsigned kIntroMenuFrame = 0xB9;
 
 int run_app(const AppOptions& opts) {
     if (!SDL_Init(SDL_INIT_VIDEO | SDL_INIT_GAMEPAD)) {
@@ -255,7 +274,7 @@ int run_app(const AppOptions& opts) {
     }
     // The title screen waits for start (windowed play only; runs with --frames go straight to the game); a game over
     // shows its screen for a while and then starts a new game from the first level.
-    enum class Screen { kTitle, kPlay, kGameOver, kFade, kCard, kTally, kEnding };
+    enum class Screen { kIntro, kTitle, kPlay, kGameOver, kFade, kCard, kTally, kEnding };
     // Runs with --frames are headless checks: no sound.
     GameSound sound(playing_level && opts.max_frames == 0 ? folder_of(opts.level_path) + "sound.wsa" : std::string{});
     Screen screen = playing_level && opts.max_frames == 0 && !opts.use_test_replay ? Screen::kTitle : Screen::kPlay;
@@ -270,7 +289,13 @@ int run_app(const AppOptions& opts) {
     TallyTimes tally_at;
     unsigned tally_frames = 0, tally_rest = 0;
     bool tallied = false;  // the picture that is fading out is the bonus screen
-    const Title title = playing_level && opts.max_frames == 0 ? read_title(opts.level_path) : Title{};
+    // Before the title: the logo and the story (windowed play, or asked for with --intro).
+    const bool before_title = playing_level && (screen == Screen::kTitle || opts.intro);
+    const Intro intro = before_title ? read_intro(opts.level_path) : Intro{};
+    IntroCursor intro_at;
+    if (!intro.scenes.empty()) screen = Screen::kIntro;
+    unsigned intro_steps = 0;  // of a --intro run, which counts them for --frames
+    const Title title = playing_level && (opts.max_frames == 0 || opts.intro) ? read_title(opts.level_path) : Title{};
     bool menu = false;  // the title's menu is open, with the cursor on menu_item
     int menu_item = 0;
     unsigned title_frames = 0;
@@ -388,19 +413,35 @@ int run_app(const AppOptions& opts) {
 
         while (acc >= kStepNs && running) {
             ++scenery_frames;
+            if (opts.intro) ++intro_steps;
             Input in;
             if (opts.use_test_replay) {
                 in = replay.frames[std::min<size_t>(world.frame, replay.frames.size() - 1)];
             } else {
                 in.held = static_cast<uint16_t>(read_keyboard() | read_gamepad(pad));
             }
+            if (opts.intro && opts.max_frames != 0) in.held = 0;  // a headless look at the intro must repeat
             if (opts.auto_special != 0 && world.frame != 0 && world.frame % opts.auto_special == 0)
                 in.held |= kBtnSpecial;
             // start or jump, newly pressed
             const uint16_t fresh = static_cast<uint16_t>(in.held & ~held_before);
             held_before = in.held;
             const bool go = (fresh & (kBtnStart | kBtnJump)) != 0;
-            if (screen == Screen::kTitle) {
+            if (screen == Screen::kIntro) {
+                                if (go) {
+                    if (!skip_intro(intro, intro_at)) {
+                        // Out to the title; a press once the lettering is coming in opens the menu as well (0x1BB52).
+                        menu = intro_at.scene + 1 == intro.scenes.size() && intro_at.frame >= kIntroMenuFrame;
+                        screen = Screen::kTitle;
+                        sound.follow(SoundScene::kQuiet, level_number(level_path), level, world, false);
+                    }
+                } else if (!step_intro(intro, intro_at)) {
+                    screen = Screen::kTitle;
+                } else {
+                    for (const IntroSound& s : intro.scenes[intro_at.scene].sounds)
+                        if (s.frame == intro_at.frame) sound.cue(s.sequence);
+                }
+            } else if (screen == Screen::kTitle) {
                 ++title_frames;
                 if (title.pictures.empty()) {
                     if (go && !show_card(level_path)) screen = Screen::kPlay;
@@ -483,17 +524,21 @@ int run_app(const AppOptions& opts) {
                                          : screen == Screen::kTally  ? SoundScene::kTally
                                          : screen == Screen::kEnding ? SoundScene::kEnding
                                          : screen == Screen::kTitle  ? SoundScene::kTitle
+                                         // the music starts with the story, after the silent logo
+                                         : screen == Screen::kIntro && intro_at.scene > 0 ? SoundScene::kTitle
                                                                      : SoundScene::kQuiet;
                 sound.follow(scene, level_number(level_path), level, world, false);
             }
             acc -= kStepNs;
-            if (opts.max_frames && world.frame >= opts.max_frames) running = false;
+            if (opts.max_frames && (world.frame >= opts.max_frames || intro_steps >= opts.max_frames)) running = false;
         }
 
         sound.pump();
         if (playing_level) animate_scenery(level, scenery_frames);
         const bool titled = screen == Screen::kTitle && !title.pictures.empty();
-        if (titled) {
+        if (screen == Screen::kIntro) {
+            render_intro(fb, intro, intro_at);
+        } else if (titled) {
             render_title(fb, title, title_frames, menu, menu_item);
         } else if (playing_level && screen == Screen::kCard) {
             const int number = level_number(level_path);
@@ -521,7 +566,9 @@ int run_app(const AppOptions& opts) {
             render_scene(fb, assets, world);
         }
         const Palette moving = playing_level ? turned_colours(palette, level, scenery_frames) : palette;
-        if (titled) {
+        if (screen == Screen::kIntro) {
+            fb.to_rgba(intro_palette(intro, intro_at), rgba.data());
+        } else if (titled) {
             fb.to_rgba(title_palette(title), rgba.data());
         } else if (screen == Screen::kCard) {
             const LevelCard& card = cards.levels[static_cast<size_t>(level_number(level_path))];
@@ -541,7 +588,10 @@ int run_app(const AppOptions& opts) {
     }
 
     int rc = 0;
-    if (!opts.dump_ppm.empty() && !write_ppm(opts.dump_ppm.c_str(), fb, turned_colours(palette, level, scenery_frames))) {
+    const Palette last_shown = screen == Screen::kIntro  ? intro_palette(intro, intro_at)
+                               : screen == Screen::kTitle && !title.pictures.empty() ? title_palette(title)
+                                                                        : turned_colours(palette, level, scenery_frames);
+    if (!opts.dump_ppm.empty() && !write_ppm(opts.dump_ppm.c_str(), fb, last_shown)) {
         std::fprintf(stderr, "Could not write %s\n", opts.dump_ppm.c_str());
         rc = 1;
     }

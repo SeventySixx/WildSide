@@ -31,6 +31,7 @@ public:
     // Once a simulation step: `level_number` names the level file being played, `stepped` says the world has just moved.
     void follow(SoundScene scene, int level_number, const Level& level, const World& world, bool stepped);
     void menu_move();  // the cursor of the title's menu
+    void cue(uint8_t sequence);  // a sound a scene asks for
     // Once a displayed frame: keeps the device fed.
     void pump();
 

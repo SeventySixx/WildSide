@@ -158,6 +158,12 @@ Run from the repo root, after `python -I -B tools/convert_levels.py "<rom>"` and
   the Read tool). `python -I -B tools/view_wss.py FILE COUNT ACTION...` shows animation first frames of a `.wss` (`scratch/wss.png`).
 - In play a helmet comes out of prize boxes; `--helmet` gives one from the start for testing.
 
+## The scenes before the title
+
+`wildside --level <file> --intro --frames N --dump out.ppm` plays the logo and story headless and writes frame N
+(they are about 2500 frames, at 60 a second). With `--frames`, `--intro` ignores keyboard and gamepad: a controller
+plugged into the machine otherwise presses buttons in headless runs too.
+
 ## Sound
 
 `tools/z80dis.py <rom> fe976 <from> <to>` disassembles the sound program (keep the output in `scratch/`).

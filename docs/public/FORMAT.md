@@ -124,6 +124,17 @@ column's two streams (coming out, going back), each u16 frames and one picture n
 u16 frames of u8 picture and s16 height from the base; and 15 times u16 picture height, s8 top and s8 bottom correction
 of the ball's box. Pictures are those of `trap.wss` (one animation each).
 
+## Before the title: intro.wsi
+
+`WSIN`, u16 version 1. u16 picture count; per picture s16 left, s16 top, u16 width, u16 height and one byte a pixel
+(0 transparent, below 64). u16 scene count (the first is the maker's logo); per scene u16 length in frames, u16 frames
+of fade from black, u16 frames of fade out, the RGB colour faded to, 64 RGB colours, then:
+
+- u16 element count, in drawing order: u16 picture, u16 first frame, u16 frame after the last, then s32 x, y, speed x,
+  speed y and gravity, all 16.16 fixed point. `n` frames after the first, the element is at `x + vx*n`,
+  `y + vy*n + gravity*n*(n-1)/2`, and its picture is drawn at that point plus the picture's left and top;
+- u16 sound count; per sound u16 frame and u8 sequence of the sound bank.
+
 ## Title screen: title.wsi
 
 `WSTI`, u16 version 1, 64 RGB colours, u16 count (9), then per picture s16 left, s16 top, u16 width, u16 height and one

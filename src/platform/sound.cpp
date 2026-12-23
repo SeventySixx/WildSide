@@ -63,6 +63,10 @@ void GameSound::menu_move() {
     if (original_) play(kSeqMenu);
 }
 
+void GameSound::cue(uint8_t sequence) {
+    if (original_) play(sequence);
+}
+
 // Leaving a level pauses the music (0xB852); arriving in the same one lets it go on, any other start begins it anew.
 void GameSound::follow(SoundScene scene, int level_number, const Level& level, const World& world, bool stepped) {
     if (!original_) {
