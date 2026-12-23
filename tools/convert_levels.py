@@ -14,6 +14,7 @@ sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 from extract_levels import (LEVEL_COUNT, block_map, load_vram, map_words, palettes, parse_header,  # noqa: E402
                             u16, u32)
 from extract_sprites import load_streamed_frames, set_palette  # noqa: E402
+from md_enigma import decompress as enigma  # noqa: E402
 from md_entities import enemies, enemy_graphics, static_frame, variant_of  # noqa: E402
 
 # Original collision class -> engine shape. Classes 1 and 3 are not understood and become empty; 7 is
@@ -956,6 +957,80 @@ def exits(rom, objects, width, height):
     return out
 
 
+# Themes whose background is stored as compressed name tables; the others are maps stamped from pieces.
+PACKED_THEMES = (3, 5, 7, 9)
+
+
+def packed_rows(rom, h, height):
+    """The name table words of a packed theme (0x128BA, 0x303BA): three Enigma streams of 28 rows of 32 words (and a
+    patch of the third for theme 7), put together as 64-wide rows by the list the level header points at."""
+    theme, streams = h["theme"], u32(rom, u32(rom, 0x7B038) + 4 * h["theme"])
+    base = 0x780 if theme == 9 else 0x2780
+    bases = [base, base, 0x7C0 if theme == 3 else base]
+    size = 28 * 32  # words
+    buffer = []
+    for i in range(3):
+        words = enigma(rom, u32(rom, streams + 4 * i), bases[i])[:size]
+        buffer += words + [0] * (size - len(words))
+    if theme == 7:
+        variant = rom[h["header"] + 3] >> 4 in (2, 3)
+        words = enigma(rom, u32(rom, streams + (16 if variant else 12)), 0x27E5 if variant else 0x7E5)
+        at = 2 * size + 0x340 // 2
+        buffer[at:at + len(words)] = words[:len(buffer) - at]
+    rows = u32(rom, h["header"] + 20) + (2 if theme == 5 else 1)
+    out = []
+    for r in range(height):
+        v = rom[rows + r]
+        left = v * 32 if v < 28 else size + v * 32
+        right = size + v * 32
+        row = [buffer[at:at + 32] for at in (left, right)]
+        out += [w for half in row for w in half + [0] * (32 - len(half))]
+    return out
+
+
+def background(rom, h, cell):
+    """The BGND payload: the layer behind the blocks, a quarter of the level plus a screen high; each of its rows
+    scrolls at its own speed (band list of 0x7B040, 0x3043C). Most themes stamp a map out of pieces (0x1280A); the
+    others repeat 512 pixels of compressed rows."""
+    height = h["height"] * 2 // 4 + 21
+    if h["theme"] in PACKED_THEMES:
+        words = packed_rows(rom, h, height)
+        translated = {w: cell(w) for w in set(words)}
+        return (struct.pack("<HH", 64, height) + struct.pack(f"<{len(words)}H", *(translated[w] for w in words))
+                + bytes(row_speeds(rom, h, height)))
+    width = h["width"] * 2 // 4 + 30
+    at, origin_x, origin_y = u32(rom, h["header"] + 20), 0, 0
+    if u16(rom, at) == 0x8000:
+        origin_x, origin_y = s16(rom, at + 2), s16(rom, at + 4)
+        at = u32(rom, at + 6)
+    stamped = bytearray(width * height)
+    pieces = u32(rom, u32(rom, 0x7B038) + 4 * h["theme"])
+    while s16(rom, at) >= 0:
+        piece = u32(rom, pieces + 4 * s16(rom, at))
+        left, top = s16(rom, at + 2) - origin_x, s16(rom, at + 4) - origin_y
+        at += 6
+        columns, rows = u16(rom, piece), u16(rom, piece + 2)
+        for y in range(rows):
+            for x in range(columns):
+                if 0 <= left + x < width and 0 <= top + y < height:
+                    stamped[(top + y) * width + left + x] = rom[piece + 4 + y * columns + x]
+    # byte -> name table word (0x309B8)
+    words = {b: cell(u16(rom, 0x309B8 + 2 * b)) for b in set(stamped)}
+    return (struct.pack("<HH", width, height) + struct.pack(f"<{width * height}H", *(words[b] for b in stamped))
+            + bytes(row_speeds(rom, h, height)))
+
+
+def row_speeds(rom, h, height):
+    """Sixteenths of the camera each row moves by: band n of the game moves by n - 2; bands 0 and 1 by an eighth."""
+    band = rom[u32(rom, 0x4033E) + h["level"]]
+    at = u32(rom, u32(rom, 0x7B040) + 4 * band)
+    speeds = []
+    while len(speeds) < height and rom[at + len(speeds)] != 0xFF:
+        index = rom[at + len(speeds)] >> 3
+        speeds.append(2 if index < 2 else min(index - 2, 16))
+    return speeds + [speeds[-1] if speeds else 0] * (height - len(speeds))
+
+
 def convert(rom, level):
     """Returns (file bytes, number of cells whose collision class is not understood)."""
     h = parse_header(rom, level)
@@ -1003,6 +1078,7 @@ def convert(rom, level):
         # spare bytes: what a prize box holds (word & 15) and flags (bit 0: the first hit only changes the box)
         triggers.append(struct.pack("<IBBHHBB", at, kind, content & 15, block_of(real), block_of(under),
                                     SHAPES[(under >> 12) & 7], 1 if kind == 2 and content & 0x8000 else 0))
+    behind = background(rom, h, cell)
     if len(tiles) > 2048:
         raise ValueError(f"{len(tiles)} tiles do not fit the format")
 
@@ -1024,6 +1100,8 @@ def convert(rom, level):
     data += chunk(b"TILE", struct.pack("<H", len(tiles)) + b"".join(tiles))
     data += chunk(b"BLCK", struct.pack("<H", len(out_blocks)) + b"".join(struct.pack("<4H", *b) for b in out_blocks))
     data += chunk(b"MAPB", struct.pack(f"<{n}H", *level_map))
+    if behind:
+        data += chunk(b"BGND", behind)
     data += chunk(b"COLL", bytes(SHAPES[(w >> 12) & 7] for w in words))
     hurting = [at for at, w in enumerate(words) if (w >> 12) & 7 == 7]
     if hurting:

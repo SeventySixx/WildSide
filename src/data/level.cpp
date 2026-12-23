@@ -15,7 +15,7 @@ constexpr unsigned kMaxTiles = 2048;
 enum ChunkBit : unsigned {
     kInfo = 1, kPalt = 2, kTile = 4, kBlck = 8, kMapb = 16, kColl = 32, kSpwn = 64, kRequired = 127,
     kPhys = 128,  // optional, as are the four below
-    kTrig = 256, kNext = 512, kExit = 1024, kEnmy = 2048, kHurt = 4096, kHelm = 8192, kScpt = 16384,
+    kTrig = 256, kNext = 512, kExit = 1024, kEnmy = 2048, kHurt = 4096, kHelm = 8192, kScpt = 16384, kBgnd = 32768,
 };
 
 // Parses one known chunk. INFO must precede MAPB and COLL.
@@ -168,6 +168,24 @@ bool parse_chunk(unsigned bit, Reader r, Level& out) {
             }
             return true;
         }
+        case kBgnd: {
+            Background& b = out.background;
+            if (!r.has(4)) return false;
+            b.width = r.u16();
+            b.height = r.u16();
+            const size_t n = static_cast<size_t>(b.width) * static_cast<size_t>(b.height);
+            if (b.width < 1 || b.width > 1024 || b.height < 1 || b.height > 1024 ||
+                r.left != n * 2 + static_cast<size_t>(b.height))
+                return false;
+            b.cells.resize(n);
+            for (uint16_t& cell : b.cells) cell = r.u16();
+            b.speed.resize(static_cast<size_t>(b.height));
+            for (uint8_t& speed : b.speed) {
+                speed = r.u8();
+                if (speed > 16) return false;
+            }
+            return true;
+        }
         case kNext:
             if (r.left != 2) return false;
             out.next_level = r.u16();
@@ -262,8 +280,8 @@ bool parse_chunk(unsigned bit, Reader r, Level& out) {
 }
 
 unsigned chunk_bit(const uint8_t* id) {
-    static constexpr const char* kIds[] = {"INFO", "PALT", "TILE", "BLCK", "MAPB", "COLL", "SPWN", "PHYS", "TRIG", "NEXT", "EXIT", "ENMY", "HURT", "HELM", "SCPT"};
-    for (unsigned i = 0; i < 15; ++i)
+    static constexpr const char* kIds[] = {"INFO", "PALT", "TILE", "BLCK", "MAPB", "COLL", "SPWN", "PHYS", "TRIG", "NEXT", "EXIT", "ENMY", "HURT", "HELM", "SCPT", "BGND"};
+    for (unsigned i = 0; i < 16; ++i)
         if (std::memcmp(id, kIds[i], 4) == 0) return 1u << i;
     return 0;
 }
@@ -315,6 +333,11 @@ bool load_level(const uint8_t* bytes, size_t size, Level& out, std::string& erro
                 error = "tile index out of range";
                 return false;
             }
+    for (uint16_t cell : out.background.cells)
+        if ((cell & 0x7FFu) >= out.tiles.size()) {
+            error = "tile index out of range";
+            return false;
+        }
     for (uint16_t b : out.map)
         if (b >= out.blocks.size()) {
             error = "block index out of range";

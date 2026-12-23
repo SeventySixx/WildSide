@@ -15,7 +15,8 @@ Kinds: **Simplified** (we know what the original does and did something easier),
 | Simplified | All slopes are 45 degrees, corner to corner (decision D11). Exact shapes and collision probes are not read. |
 | Simplified | Collision classes 1 and 3 are treated as empty; hidden blocks as not solid. |
 | Missing | Moving blocks; block types 2, 5, 7 and 9; ice and the other special surface; conveyors. |
-| Missing | Background layer. |
+| Missing | Background effects: drifting of the slowest rows, water ripple (theme 9), heat haze (theme 5), the effects picked by the top nibble of the header's theme byte (`0x3009A`) and the animated tiles of theme 4 (`0x1202A`). |
+| Unverified | Colour 8 of line 1, used by some backgrounds, is not loaded with the theme palette; drawn black. |
 | Unverified | Palettes of colour lines 2 and 3 and the per-level palette overrides are not applied. |
 | Missing | Level-end sequences and teleport effects. |
 | Missing | Knock-back when the player is hurt (not known whether the original has it). |

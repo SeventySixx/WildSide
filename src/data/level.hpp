@@ -497,6 +497,14 @@ inline constexpr int kPhysicsFields = 24;
 inline bool short_helmet(int helmet) { return helmet == 5 || helmet == 9; }
 inline int standing_height(const Physics& p, int helmet) { return short_helmet(helmet) ? p.crouch_height : p.height; }
 
+// The layer behind the blocks: a map of 8x8 cells (as in BLCK), a quarter as fine vertically, each row of which
+// scrolls at its own speed: `speed` sixteenths of the camera. Sideways it repeats.
+struct Background {
+    int width = 0, height = 0;  // cells; 0 = no background
+    std::vector<uint16_t> cells;
+    std::vector<uint8_t> speed;  // one per row
+};
+
 struct Level {
     int width = 0;  // in blocks
     int height = 0;
@@ -513,6 +521,7 @@ struct Level {
     std::vector<Trigger> triggers;  // sorted by cell
     std::vector<uint32_t> hurting;  // sorted map indices of the solid cells that hurt on contact
     std::vector<Exit> exits;
+    Background background;
     std::vector<EnemyKind> enemy_kinds;
     int health = 2;               // hits the player takes before dying
     int invulnerable_ticks = 60;  // after being hurt

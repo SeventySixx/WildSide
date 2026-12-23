@@ -204,6 +204,18 @@ void test_level_format() {
     std::vector<uint8_t> bad = file;
     bad[4] = 2;  // version
     CHECK(!ws::load_level(bad.data(), bad.size(), level, error));
+
+    // The background layer: 2 x 1 cells, one row speed.
+    const auto with_background = [&](uint8_t tile, uint8_t speed) {
+        std::vector<uint8_t> out = file;
+        put_chunk(out, "BGND", {2, 0, 1, 0, 1, 0, tile, 0, speed});
+        return ws::load_level(out.data(), out.size(), level, error);
+    };
+    CHECK(with_background(1, 16));
+    CHECK(level.background.width == 2 && level.background.height == 1);
+    CHECK(level.background.cells[0] == 1 && level.background.speed[0] == 16);
+    CHECK(!with_background(2, 16));  // no such tile
+    CHECK(!with_background(1, 17));
 }
 
 void test_level_play() {

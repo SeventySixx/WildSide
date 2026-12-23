@@ -40,6 +40,21 @@ void draw_cell(Framebuffer& fb, const Level& level, uint16_t cell, int x, int y)
     }
 }
 
+// The background: it moves a quarter as fast as the camera vertically, and each row sideways at its own speed.
+void draw_background(Framebuffer& fb, const Level& level, int cam_x, int cam_y) {
+    const Background& b = level.background;
+    if (b.width == 0) return;
+    const int top = std::max(cam_y, 0) / 4;
+    for (int row = top / 8; row < b.height && row * 8 - top < fb.height(); ++row) {
+        const int scrolled = std::max(cam_x, 0) * b.speed[static_cast<size_t>(row)] / 16;
+        for (int i = 0; i * 8 - scrolled % 8 < fb.width(); ++i) {
+            const int column = (scrolled / 8 + i) % b.width;
+            draw_cell(fb, level, b.cells[static_cast<size_t>(row * b.width + column)], i * 8 - scrolled % 8,
+                      row * 8 - top);
+        }
+    }
+}
+
 // Draws the visible cells whose priority bit equals `front`.
 void draw_cells(Framebuffer& fb, const Level& level, int cam_x, int cam_y, bool front) {
     const int first_x = std::max(0, cam_x / kBlockSize);
@@ -479,6 +494,7 @@ void render_level(Framebuffer& fb, const Level& level, const World& world, const
     const int cam_x = world.camera_x.to_int();
     const int cam_y = world.camera_y.to_int();
     fb.clear(0);
+    draw_background(fb, level, cam_x, cam_y);
     draw_cells(fb, level, cam_x, cam_y, false);
 
     // Kinds without behaviour yet: show where they would appear.

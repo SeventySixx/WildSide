@@ -95,6 +95,11 @@ def load_vram(rom, h):
     theme_table = u32(rom, 0x7B01C)
     load(u32(rom, u32(rom, 0x7B018) + 4 * h["kind"]), 0x1780, kind_remap)
     load(u32(rom, theme_table + 4 * h["theme"]), 0xF000, theme_remap)
+    if h["theme"] == 3:  # a fourth block of tiles (0x11EAE)
+        load(u32(rom, theme_table + 0x34), 0xF800, pc_target(rom, 0x11EAE))
+    if h["theme"] == 7:  # and a small one, in two variants (0x11ECC, 0x11EEE)
+        variant = rom[h["header"] + 3] >> 4 in (2, 3)
+        load(u32(rom, theme_table + (0x30 if variant else 0x2C)), 0xFCA0, pc_target(rom, 0x11EEE if variant else 0x11ECC))
     load(u32(rom, 0x7B034), 0x4400)
     load(u32(rom, 0x7B03C), 0xD740)
     return vram
@@ -112,6 +117,7 @@ def palettes(rom, h):
         pal[1 + k] = colour(fg + 2 * k)
     bg = u32(rom, 0x7B018 + s16(rom, u32(rom, 0x7B02C) + 2 * h["theme"]))
     pal[0] = colour(bg)
+    pal[16 + 8] = (0, 0, 0, 255)  # not loaded with the theme; black is our guess
     for k in range(7):
         pal[16 + 9 + k] = colour(bg + 2 + 2 * k)
     return pal

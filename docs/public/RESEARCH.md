@@ -1098,3 +1098,22 @@ VERIFIED by reading the code; not compared against the running game.
 - Enemy type 16 was first noted here; it is built and described with the other enemies above.
 - **Lives. VERIFIED (code `0xB838`):** the death routine decrements `0xFC3E` and, when it reaches zero, leaves for the game over
   routine (`0xD052`). The engine does the same: three lives mean three deaths, then `game_over`.
+
+## Background layer (2026-12-23)
+
+VERIFIED (code, and by rendering one or more levels of every theme with the engine; not compared with the original running):
+
+- Plane B (VRAM `0xE000`, 64 cells wide) holds the background. It moves vertically at a quarter of the camera (`0x3009A`).
+- Its rows are grouped in 32-pixel camera steps into speed bands: the list at `[0x7B040 + 4 * level byte of 0x4033E]`, one byte per
+  row, `0xFF` ends it; byte >> 3 is the band. `0x3043C` computes the bands: 0 and 1 move by an eighth of the camera (plus a
+  drift counter), band `2 + n` by `n` sixteenths.
+- Themes 1, 2, 4, 6, 8, 10: a byte map of `(width * 2) / 4 + 30` x `(height * 2) / 4 + 21` cells (width and height in 16-pixel
+  blocks), built by `0x1280A` from placements at header `+20` (`piece, x, y` words, negative ends; a leading `0x8000` gives an
+  origin and then the pointer to the list). Pieces are `width, height, bytes`, listed per theme at `[0x7B038 + 4 * theme]`.
+  Each byte selects a name table word in the table at `0x309B8`. The map repeats sideways.
+- Themes 3, 5, 7, 9: three Enigma-compressed streams (decompressor `0x134CA`) listed at `[0x7B038 + 4 * theme]`, loaded by
+  `0x128BA` with base `0x2780` (`0x780` for theme 9; the third stream of theme 3 `0x7C0`); theme 7 patches the third with a
+  fourth stream. Each is 28 rows of 32 words. Header `+20` points at one byte per background row (plus 1, theme 5 plus 2)
+  giving the two 32-word halves of a 64-cell row (`0x303BA`).
+- Theme tiles are loaded at VRAM `0xF000` from `[0x7B01C + 4 * theme]`; theme 3 also loads entry 13 at `0xF800`, theme 7 entry
+  11 or 12 at `0xFCA0`.
