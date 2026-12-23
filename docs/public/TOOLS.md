@@ -162,3 +162,7 @@ Run from the repo root, after `python -I -B tools/convert_levels.py "<rom>"` and
 
 `tools/z80dis.py <rom> fe976 <from> <to>` disassembles the sound program (keep the output in `scratch/`).
 `wildside_sound <sound.wsa> <sequence> <seconds> <out.wav>` (built with the project) writes one sequence to a WAV file.
+
+To hear what the game itself plays without a device: `SDL_VIDEODRIVER=dummy SDL_AUDIODRIVER=disk
+SDL_AUDIO_DISK_OUTPUT_FILE=<file>` writes 16-bit stereo at 53267 Hz. Run it from Git Bash with `timeout`; started through
+PowerShell's `Start-Process` the dummy window made every loop iteration take about a second.

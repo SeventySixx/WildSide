@@ -19,6 +19,10 @@ public:
     void start(uint8_t sequence);  // adds its channels to what is playing
     void stop(uint8_t sequence);   // notes already sounding run out
     void stop_all();
+    // What is playing now is held (notes sounding run out); sequences started afterwards play. resume() lets all go on.
+    void pause();
+    void resume();
+    void set_tempo(uint8_t beats);  // beats a minute, for everything that plays
     bool playing(uint8_t sequence) const;
     // Fills `frames` pairs of stereo samples at Chips::kRate, advancing the music.
     void render(int16_t* out, size_t frames);
@@ -31,7 +35,7 @@ private:
 
     // One line of a sequence.
     struct Channel {
-        bool active = false, muted = false, env_each_note = false, steal_own = false;
+        bool active = false, paused = false, muted = false, env_each_note = false, steal_own = false;
         uint8_t sequence = 0, index = 0, patch_number = 0, envelope = 0, priority = 0;
         uint32_t at = 0;                  // next byte in the sequence bank
         uint16_t wait = 0;                // ticks to go before the next event

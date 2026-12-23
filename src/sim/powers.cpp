@@ -348,7 +348,7 @@ void powers_step(World& w, Input in, Level& level) {
     if (w.helmet == 4 && in.pressed(kBtnAction) && special && w.diamonds >= kWaveCost && !wave_flying(w) &&
         w.attacks.size() < kMaxAttacks) {
         w.diamonds -= kWaveCost;
-        w.events |= kEventPower;
+        w.events |= kEventWave;
         w.pose = pose_of(PowerAction::kPoseBeam);
         w.pose_age = 0;
         Attack a;
@@ -360,7 +360,7 @@ void powers_step(World& w, Input in, Level& level) {
     }
     // The special button alone: the free beam.
     if (w.helmet == 4 && pressed && !w.crouching && !wave_flying(w) && w.attacks.size() < kMaxAttacks) {
-        w.events |= kEventPower;
+        w.events |= kEventBeam;
         w.pose = pose_of(PowerAction::kPoseBeam);
         w.pose_age = 0;
         Attack a;

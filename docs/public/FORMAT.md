@@ -112,3 +112,7 @@ point, 14..16 lives, 17..20 diamonds.
 
 `WSAU`, u16 version 1; four blocks (u32 size, bytes): instruments, pitch envelopes, sequences, samples, laid out as in
 RESEARCH.md "The sound driver" (little-endian inside); then 13 u16 FM frequency numbers and 64 u16 square periods.
+
+## Level chunk MUSC
+
+u8 sequence of `sound.wsa` played as the level's music, u8 its tempo in beats a minute.

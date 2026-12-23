@@ -29,7 +29,8 @@ Kinds: **Simplified** (we know what the original does and did something easier),
 | Simplified | Card between levels: the edge each letter flies in from follows from the level, not from a random draw; jump as well as start leaves it; the plane behind the picture is taken to be empty. |
 | Unverified | That the card is shown exactly after a death and a flag, and not through exit blocks (read from the flag `0xFFFFFC29`). |
 | Missing | The ending scene (`0x1D128`: its own pictures, characters and text). After the flag of level `0x33` we show "THE END" with the score and go back to the title. |
-| Missing | The sounds and music in the game: the driver exists (`wildside_sound`) but is not yet connected; the game still beeps. |
+| Missing | The sounds of the enemies, of helmet powers' hits and puffs, of the glide and the pound, of the card; any title music. |
+| Unverified | Which hurt sound belongs to which blow (the original has four, the engine plays `0x61`); the rubber's sound. |
 | Approximated | The sound driver is rewritten: it acts once a picture frame or tick, without the console's processor time, sample stalls or the writes' exact order; the square and noise chip is our own, its level against the FM chip chosen by ear-less guess. |
 | Simplified | Level-end screen: the whole backdrop dissolves (the original's dissolve touches the background tiles); the plan appears over the view without the plane being rewritten first; only the plan dims before the counting. |
 | Unverified | Level-end screen: whether the score and diamond bursts of a box lose the "no prize" bonus (here they do not). |

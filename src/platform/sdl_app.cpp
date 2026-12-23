@@ -12,6 +12,7 @@
 #include "data/cards.hpp"
 #include "data/level.hpp"
 #include "data/sprites.hpp"
+#include "platform/sound.hpp"
 #include "render/card.hpp"
 #include "render/tally.hpp"
 #include "render/framebuffer.hpp"
@@ -58,55 +59,6 @@ uint16_t read_gamepad(SDL_Gamepad* pad) {
     return h;
 }
 
-// Synthesised beeps for the sound events: a short square wave each, queued on an SDL audio stream. No game sound is used.
-// Audio is optional: without a device the game stays silent.
-class Beeper {
-public:
-    Beeper() {
-        if (!SDL_InitSubSystem(SDL_INIT_AUDIO)) return;
-        SDL_AudioSpec spec{};
-        spec.format = SDL_AUDIO_S16;
-        spec.channels = 1;
-        spec.freq = kRate;
-        stream_ = SDL_OpenAudioDeviceStream(SDL_AUDIO_DEVICE_DEFAULT_PLAYBACK, &spec, nullptr, nullptr);
-        if (stream_ != nullptr) SDL_ResumeAudioStreamDevice(stream_);
-    }
-    ~Beeper() { close(); }
-    // Must run before SDL_Quit: destroying the stream afterwards corrupts the heap.
-    void close() {
-        if (stream_ != nullptr) SDL_DestroyAudioStream(stream_);
-        stream_ = nullptr;
-    }
-    Beeper(const Beeper&) = delete;
-    Beeper& operator=(const Beeper&) = delete;
-
-    // A tone sliding from `from` to `to` Hz over `ms` milliseconds.
-    void beep(int from, int to, int ms) {
-        if (stream_ == nullptr || SDL_GetAudioStreamQueued(stream_) > kRate / 2) return;  // never pile up
-        const int n = kRate * ms / 1000;
-        std::vector<int16_t> samples(static_cast<size_t>(n));
-        int phase = 0;
-        for (int i = 0; i < n; ++i) {
-            const int hz = from + (to - from) * i / n;
-            phase = (phase + hz) % kRate;
-            const int level = 2500 * (n - i) / n;  // fades out
-            samples[static_cast<size_t>(i)] = static_cast<int16_t>(phase < kRate / 2 ? level : -level);
-        }
-        SDL_PutAudioStreamData(stream_, samples.data(), n * static_cast<int>(sizeof(int16_t)));
-    }
-
-    void play(uint32_t events) {
-        if (events & kEventJump) beep(300, 600, 90);
-        if (events & kEventBlock) beep(200, 120, 80);
-        if (events & kEventItem) beep(700, 1400, 150);
-        if (events & kEventPower) beep(500, 250, 120);
-        if (events & kEventHurt) beep(400, 80, 250);
-    }
-
-private:
-    static constexpr int kRate = 22050;
-    SDL_AudioStream* stream_ = nullptr;
-};
 
 bool write_ppm(const char* path, const Framebuffer& fb, const Palette& pal) {
     std::vector<uint8_t> rgba(static_cast<size_t>(fb.width()) * static_cast<size_t>(fb.height()) * 4);
@@ -285,7 +237,8 @@ int run_app(const AppOptions& opts) {
     // The title screen waits for start (windowed play only; runs with --frames go straight to the game); a game over
     // shows its screen for a while and then starts a new game from the first level.
     enum class Screen { kTitle, kPlay, kGameOver, kFade, kCard, kTally, kEnding };
-    Beeper beeper;
+    // Runs with --frames are headless checks: no sound.
+    GameSound sound(playing_level && opts.max_frames == 0 ? folder_of(opts.level_path) + "sound.wsa" : std::string{});
     Screen screen = playing_level && opts.max_frames == 0 && !opts.use_test_replay ? Screen::kTitle : Screen::kPlay;
     unsigned screen_frames = 0;
     uint32_t scenery_frames = 0;  // for what moves by itself in the picture
@@ -369,7 +322,7 @@ int run_app(const AppOptions& opts) {
     if (!SDL_CreateWindowAndRenderer("WildSide", fb.width() * opts.scale, fb.height() * opts.scale,
                                      flags, &window, &renderer)) {
         std::fprintf(stderr, "Window creation failed: %s\n", SDL_GetError());
-        beeper.close();
+        sound.close();
         SDL_Quit();
         return 1;
     }
@@ -463,7 +416,8 @@ int run_app(const AppOptions& opts) {
                 }
             } else if (playing_level) {
                 level_world_step(world, in, level);
-                if (opts.max_frames == 0) beeper.play(world.events);
+                if (opts.max_frames == 0)
+                    sound.follow(SoundScene::kPlay, level_number(level_path), level, world, true);
                 // Restarting or changing level resets the world; the session's frame count goes on.
                 const uint32_t elapsed = world.frame;
                 if (opts.max_frames != 0) {
@@ -485,10 +439,19 @@ int run_app(const AppOptions& opts) {
             } else {
                 world_step(world, in);
             }
+            if (playing_level && opts.max_frames == 0) {
+                const SoundScene scene = screen == Screen::kPlay     ? SoundScene::kPlay
+                                         : screen == Screen::kFade   ? SoundScene::kLeaving
+                                         : screen == Screen::kTally  ? SoundScene::kTally
+                                         : screen == Screen::kEnding ? SoundScene::kEnding
+                                                                     : SoundScene::kQuiet;
+                sound.follow(scene, level_number(level_path), level, world, false);
+            }
             acc -= kStepNs;
             if (opts.max_frames && world.frame >= opts.max_frames) running = false;
         }
 
+        sound.pump();
         if (playing_level) animate_scenery(level, scenery_frames);
         if (playing_level && screen == Screen::kCard) {
             const int number = level_number(level_path);
@@ -545,7 +508,7 @@ int run_app(const AppOptions& opts) {
     SDL_DestroyTexture(tex);
     SDL_DestroyRenderer(renderer);
     SDL_DestroyWindow(window);
-    beeper.close();
+    sound.close();
     SDL_Quit();
     return rc;
 }

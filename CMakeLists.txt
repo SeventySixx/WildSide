@@ -54,8 +54,8 @@ wildside_warnings(wildside_sound)
 
 if(WILDSIDE_BUILD_GAME)
     find_package(SDL3 REQUIRED CONFIG)
-    add_library(ws_platform STATIC src/platform/sdl_app.cpp)
-    target_link_libraries(ws_platform PUBLIC ws_core ws_sim ws_render SDL3::SDL3)
+    add_library(ws_platform STATIC src/platform/sdl_app.cpp src/platform/sound.cpp)
+    target_link_libraries(ws_platform PUBLIC ws_core ws_sim ws_render ws_audio SDL3::SDL3)
     wildside_warnings(ws_platform)
 
     add_executable(wildside apps/game/main.cpp)

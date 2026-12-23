@@ -99,6 +99,14 @@ enum SoundEvent : uint32_t {
     kEventHurt = 1u << 2,
     kEventBlock = 1u << 3,
     kEventPower = 1u << 4,
+    kEventPrize = 1u << 5,
+    kEventSlide = 1u << 6,
+    kEventRise = 1u << 7,
+    kEventCrumble = 1u << 8,
+    kEventBounce = 1u << 9,
+    kEventBonus = 1u << 10,
+    kEventBeam = 1u << 11,  // the two of helmet 4; kEventPower is the attack of helmets 3, 5 and 8
+    kEventWave = 1u << 12,
 };
 
 // A hidden block the beam of helmet 4 has shown: it hides again after kPeekFrames unless something changed it.

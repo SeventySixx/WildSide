@@ -198,7 +198,9 @@ void items_step(World& w, const Level& level) {
         if (touched) {
             collect(w, level, it.kind);
             w.took_item = true;
-            w.events |= kEventItem;
+            // a new helmet has its own sound, played while it is put on
+            if (it.kind >= 11 && it.kind <= 13) w.events |= kEventBonus;
+            else if (!is_helmet(it.kind)) w.events |= kEventItem;
         }
         if (touched || gone) {
             w.items.erase(w.items.begin() + static_cast<std::ptrdiff_t>(i));

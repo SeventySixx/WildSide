@@ -608,6 +608,7 @@ struct Level {
     std::vector<TileTrack> tile_tracks;
     // Lines of the background that move sideways: 1 water, 2 hot air, 0 none; from `wave_line` of the background for
     // `wave_lines`, by the offsets of `wave` (chunk ANIM).
+    int music = -1, music_tempo = 0;  // the original's sequence number and beats a minute (chunk MUSC)
     uint8_t wave_kind = 0;
     int wave_line = 0, wave_lines = 0;
     std::vector<int8_t> wave;

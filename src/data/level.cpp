@@ -2,6 +2,7 @@
 
 #include <algorithm>
 #include <cstring>
+#include <iterator>
 
 #include "data/reader.hpp"
 
@@ -15,7 +16,7 @@ constexpr unsigned kMaxTiles = 2048;
 enum ChunkBit : unsigned {
     kInfo = 1, kPalt = 2, kTile = 4, kBlck = 8, kMapb = 16, kColl = 32, kSpwn = 64, kRequired = 127,
     kPhys = 128,  // optional, as are the four below
-    kTrig = 256, kNext = 512, kExit = 1024, kEnmy = 2048, kHurt = 4096, kHelm = 8192, kScpt = 16384, kBgnd = 32768, kTimd = 65536, kGrow = 131072, kSurf = 262144, kChng = 524288, kSpik = 1048576, kAnim = 2097152,
+    kTrig = 256, kNext = 512, kExit = 1024, kEnmy = 2048, kHurt = 4096, kHelm = 8192, kScpt = 16384, kBgnd = 32768, kTimd = 65536, kGrow = 131072, kSurf = 262144, kChng = 524288, kSpik = 1048576, kAnim = 2097152, kMusc = 4194304,
 };
 
 // Parses one known chunk. INFO must precede MAPB and COLL.
@@ -271,6 +272,11 @@ bool parse_chunk(unsigned bit, Reader r, Level& out) {
             }
             return r.left == 0;
         }
+        case kMusc:
+            if (r.left != 2) return false;
+            out.music = r.u8();
+            out.music_tempo = r.u8();
+            return true;
         case kSpik:
             if (r.left != 40) return false;
             out.spike_pictures.resize(20);
@@ -374,8 +380,8 @@ bool parse_chunk(unsigned bit, Reader r, Level& out) {
 }
 
 unsigned chunk_bit(const uint8_t* id) {
-    static constexpr const char* kIds[] = {"INFO", "PALT", "TILE", "BLCK", "MAPB", "COLL", "SPWN", "PHYS", "TRIG", "NEXT", "EXIT", "ENMY", "HURT", "HELM", "SCPT", "BGND", "TIMD", "GROW", "SURF", "CHNG", "SPIK", "ANIM"};
-    for (unsigned i = 0; i < 22; ++i)
+    static constexpr const char* kIds[] = {"INFO", "PALT", "TILE", "BLCK", "MAPB", "COLL", "SPWN", "PHYS", "TRIG", "NEXT", "EXIT", "ENMY", "HURT", "HELM", "SCPT", "BGND", "TIMD", "GROW", "SURF", "CHNG", "SPIK", "ANIM", "MUSC"};
+    for (unsigned i = 0; i < std::size(kIds); ++i)
         if (std::memcmp(id, kIds[i], 4) == 0) return 1u << i;
     return 0;
 }

@@ -1,0 +1,184 @@
+#include "platform/sound.hpp"
+
+#include <algorithm>
+#include <cstdio>
+#include <vector>
+
+#include "audio/driver.hpp"
+
+namespace ws {
+namespace {
+
+// The original's sequence numbers (docs/public/RESEARCH.md, "Which sound is which").
+constexpr uint8_t kSeqEnding = 0x05, kSeqPrize = 0x0D, kSeqBonus = 0x0E, kSeqBreak = 0x11, kSeqSlide = 0x12,
+                  kSeqCrumble = 0x14, kSeqRise = 0x15, kSeqJump = 0x17, kSeqBolt = 0x20, kSeqStrike = 0x23,
+                  kSeqHelmetOff = 0x2A, kSeqDiamond = 0x2D, kSeqDiamondMark = 0x28, kSeqBeam = 0x35, kSeqWave = 0x3B,
+                  kSeqSweep = 0x3E, kSeqBounce = 0x56, kSeqDeath = 0x60, kSeqHurt = 0x61, kSeqTally = 0x74,
+                  kSeqExit = 0x76;
+// Putting on each helmet (table 0x7ED8).
+constexpr uint8_t kSeqHelmet[10] = {kSeqHelmetOff, 0x30, 0x32, 0x2E, 0x31, 0x34, 0x1A, 0x2F, 0x1B, 0x33};
+constexpr int kBeepRate = 22050;
+
+}  // namespace
+
+struct GameSound::Original {
+    SoundBank bank;
+    SoundDriver driver{bank};
+};
+
+GameSound::GameSound(const std::string& bank_path) {
+    if (bank_path.empty()) return;
+    size_t size = 0;
+    void* bytes = SDL_LoadFile(bank_path.c_str(), &size);
+    if (bytes != nullptr) {
+        SoundBank bank;
+        std::string error;
+        if (load_sound_bank(static_cast<const uint8_t*>(bytes), size, bank, error)) {
+            original_ = std::make_unique<Original>();
+            original_->bank = std::move(bank);
+        } else {
+            std::fprintf(stderr, "Ignoring %s: %s\n", bank_path.c_str(), error.c_str());
+        }
+        SDL_free(bytes);
+    }
+    if (!SDL_InitSubSystem(SDL_INIT_AUDIO)) return;
+    SDL_AudioSpec spec{};
+    spec.format = SDL_AUDIO_S16;
+    spec.channels = original_ ? 2 : 1;
+    spec.freq = original_ ? static_cast<int>(Chips::kRate) : kBeepRate;
+    stream_ = SDL_OpenAudioDeviceStream(SDL_AUDIO_DEVICE_DEFAULT_PLAYBACK, &spec, nullptr, nullptr);
+    if (stream_ != nullptr) SDL_ResumeAudioStreamDevice(stream_);
+}
+
+GameSound::~GameSound() { close(); }
+
+void GameSound::close() {
+    if (stream_ != nullptr) SDL_DestroyAudioStream(stream_);
+    stream_ = nullptr;
+}
+
+void GameSound::play(uint8_t sequence) { original_->driver.start(sequence); }
+
+// Leaving a level pauses the music (0xB852); arriving in the same one lets it go on, any other start begins it anew.
+void GameSound::follow(SoundScene scene, int level_number, const Level& level, const World& world, bool stepped) {
+    if (!original_) {
+        if (stepped) beeps(world.events);
+        return;
+    }
+    SoundDriver& driver = original_->driver;
+    if (scene != scene_) {
+        const SoundScene before = scene_;
+        scene_ = scene;
+        switch (scene) {
+            case SoundScene::kPlay:
+                if (music_level_ == level_number) {
+                    driver.resume();
+                } else {
+                    driver.stop_all();
+                    if (level.music >= 0) play(static_cast<uint8_t>(level.music));
+                    music_level_ = level_number;
+                }
+                changing_ = false;
+                diamonds_ = world.diamonds;
+                break;
+            case SoundScene::kLeaving:
+                if (before != SoundScene::kPlay) break;  // the bonus screen keeps its sound while it fades
+                driver.pause();
+                if (world.dead) {
+                    play(kSeqDeath);
+                    music_level_ = -1;
+                } else if (world.to_point) {
+                    play(kSeqExit);
+                }
+                break;
+            case SoundScene::kTally:
+            case SoundScene::kEnding:
+                driver.stop_all();
+                play(scene == SoundScene::kTally ? kSeqTally : kSeqEnding);
+                music_level_ = -1;
+                break;
+            case SoundScene::kQuiet:
+                driver.stop_all();
+                music_level_ = -1;
+                break;
+        }
+    }
+    if (stepped && scene == SoundScene::kPlay) effects(level, world);
+}
+
+void GameSound::effects(const Level& level, const World& world) {
+    // A new helmet's sound plays with the music held, then the music goes on at its level's tempo (0x7CE4, 0x7E14).
+    const bool changing = world.change_age < world.change_length;
+    if (changing != changing_) {
+        changing_ = changing;
+        if (changing) {
+            original_->driver.pause();
+            play(kSeqHelmet[world.helmet % 10]);
+        } else {
+            original_->driver.resume();
+            if (level.music_tempo > 0) original_->driver.set_tempo(static_cast<uint8_t>(level.music_tempo));
+        }
+    }
+    const uint32_t e = world.events;
+    const auto on = [&](uint32_t bit, uint8_t sequence) {
+        if ((e & bit) != 0) play(sequence);
+    };
+    on(kEventJump, kSeqJump);
+    on(kEventItem, kSeqDiamond);
+    if (!world.dead) on(kEventHurt, kSeqHurt);
+    on(kEventBlock, kSeqBreak);
+    on(kEventPrize, kSeqPrize);
+    on(kEventSlide, kSeqSlide);
+    on(kEventRise, kSeqRise);
+    on(kEventCrumble, kSeqCrumble);
+    on(kEventBounce, kSeqBounce);
+    on(kEventBonus, kSeqBonus);
+    on(kEventBeam, kSeqBeam);
+    on(kEventWave, kSeqWave);
+    if ((e & kEventPower) != 0) {
+        if (world.helmet == 3) play(kSeqStrike);
+        if (world.helmet == 5) play(kSeqSweep);
+        if (world.helmet == 8) play(kSeqBolt);
+    }
+    // the 20th and the 50th diamond have a sound (0x109F2)
+    for (const int mark : {20, 50})
+        if (diamonds_ < mark && world.diamonds >= mark) play(kSeqDiamondMark);
+    diamonds_ = world.diamonds;
+}
+
+void GameSound::pump() {
+    if (stream_ == nullptr || !original_) return;
+    // about a twentieth of a second ahead of the device
+    constexpr int kAhead = static_cast<int>(Chips::kRate / 20), kFrameBytes = 2 * sizeof(int16_t);
+    const int want = kAhead - SDL_GetAudioStreamQueued(stream_) / kFrameBytes;
+    if (want <= 0) return;
+    std::vector<int16_t> samples(static_cast<size_t>(want) * 2);
+    original_->driver.render(samples.data(), static_cast<size_t>(want));
+    SDL_PutAudioStreamData(stream_, samples.data(), want * kFrameBytes);
+}
+
+// A tone sliding from `from` to `to` Hz over `ms` milliseconds.
+void GameSound::beep(int from, int to, int ms) {
+    if (stream_ == nullptr || SDL_GetAudioStreamQueued(stream_) > kBeepRate / 2) return;  // never pile up
+    const int n = kBeepRate * ms / 1000;
+    std::vector<int16_t> samples(static_cast<size_t>(n));
+    int phase = 0;
+    for (int i = 0; i < n; ++i) {
+        const int hz = from + (to - from) * i / n;
+        phase = (phase + hz) % kBeepRate;
+        const int level = 2500 * (n - i) / n;  // fades out
+        samples[static_cast<size_t>(i)] = static_cast<int16_t>(phase < kBeepRate / 2 ? level : -level);
+    }
+    SDL_PutAudioStreamData(stream_, samples.data(), n * static_cast<int>(sizeof(int16_t)));
+}
+
+// Without the original's sound: a short tone for each kind of event.
+void GameSound::beeps(uint32_t events) {
+    if (events & kEventJump) beep(300, 600, 90);
+    if (events & (kEventBlock | kEventPrize | kEventSlide | kEventRise | kEventCrumble | kEventBounce)) beep(200, 120, 80);
+    if (events & (kEventItem | kEventBonus)) beep(700, 1400, 150);
+    if (events & (kEventPower | kEventBeam | kEventWave)) beep(500, 250, 120);
+    if (events & kEventHurt) beep(400, 80, 250);
+}
+
+}  // namespace ws

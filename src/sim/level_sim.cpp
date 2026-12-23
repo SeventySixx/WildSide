@@ -520,12 +520,11 @@ void grow(World& w, Level& level, const Trigger block) {
 void head_hit(World& w, Level& level, Trigger& t) {
     switch (t.kind) {
         case Block::kIce: burst(w, level, t, 0); return;
-        case Block::kRiser: rise(level, t); break;
-        case Block::kGrower: grow(w, level, t); break;
-        case Block::kSlider: break;  // only bumps
-        default: react(w, level, t); return;
+        case Block::kRiser: rise(level, t); w.events |= kEventRise; break;
+        case Block::kGrower: grow(w, level, t); break;  // no sound of its own found
+        case Block::kSlider: w.events |= kEventSlide; break;  // only bumps
+        default: react(w, level, t); break;
     }
-    w.events |= kEventBlock;
 }
 
 void break_block(World& w, Level& level, Trigger& t) {
@@ -553,7 +552,7 @@ void set_off(World& w, Level& level, Trigger& t) {
     level.crumbling.push_back({t, level.map[t.cell], 0});
     t.kind = Block::kPlain;  // it cannot be set off twice
     note_change(w, t);
-    w.events |= kEventBlock;
+    w.events |= kEventCrumble;
 }
 
 // Six blinks, then what was behind it (the timer table at 0xECEC).
@@ -738,7 +737,7 @@ void react(World& w, Level& level, Trigger& t) {
         t.kind = Block::kPlain;
     }
     note_change(w, t);
-    w.events |= kEventBlock;
+    w.events |= kind == Block::kPrize ? kEventPrize : kEventBlock;
 }
 
 // Solid cells of class 7 hurt on contact from any side (0x914A and 0x922C set the hit code 0x28 for them): the body, one
@@ -906,6 +905,7 @@ void move_vertically(World& w, Level& level) {
             const bool bounce = !revealed && strike(w, level, first, last, row);
             w.y = Fixed::from_int((row + 1) * kBlockSize + standing_height(level.physics, w.helmet));
             w.vy = bounce ? Fixed::from_raw(-w.vy.raw) : Fixed{};
+            if (bounce) w.events |= kEventBounce;
         }
         return;
     }
@@ -918,6 +918,7 @@ void move_vertically(World& w, Level& level) {
         for (const int side : {x, x - half, x + half}) {
             if (block_kind(level, floor_block(side), row) != Block::kRubber) continue;
             w.vy = Fixed::from_raw(-w.vy.raw);  // bounce
+                w.events |= kEventBounce;
             return;
         }
         // Helmet 3: the sword pointing down breaks the block it lands on and bounces (0xB00A).

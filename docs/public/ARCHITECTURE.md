@@ -19,8 +19,10 @@ tools/ (Python): user ROM ─► converters ─► assets_generated/*.wsl ─►
 | platform | `src/platform` | SDL3 window, texture upload, integer scaling, keyboard/gamepad, fixed-timestep loop | all, SDL3 |
 | apps/game | `apps/game` | CLI parsing, calls `run_app` | platform |
 
-Planned (not yet present): the sound driver connected to the game (today `platform` only synthesises beeps), `game`
-(states, save), a debug viewer.
+The simulation only reports what happened (`World::events`); `platform/sound.cpp` turns that and the change of screens into
+sequences for the driver. Without `sound.wsa` it beeps.
+
+Planned (not yet present): `game` (states, save), a debug viewer.
 Enemies, items and helmet powers live in `sim`. See ROADMAP.
 
 The engine never reads the original ROM: it only knows its own formats. Everything about the original layout (addresses,

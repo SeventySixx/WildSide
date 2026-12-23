@@ -58,6 +58,16 @@ void SoundDriver::stop_all() {
     stop_sample();
 }
 
+void SoundDriver::pause() {
+    for (Channel& ch : channels_) ch.paused = ch.active;
+}
+
+void SoundDriver::resume() {
+    for (Channel& ch : channels_) ch.paused = false;
+}
+
+void SoundDriver::set_tempo(uint8_t beats) { tempo_ = tempo_step(beats); }
+
 bool SoundDriver::playing(uint8_t sequence) const {
     return std::any_of(channels_.begin(), channels_.end(),
                        [&](const Channel& ch) { return ch.active && ch.sequence == sequence; });
@@ -170,7 +180,7 @@ void SoundDriver::tick() {
 
 void SoundDriver::advance(size_t c) {
     Channel& ch = channels_[c];
-    if (!ch.active) return;
+    if (!ch.active || ch.paused) return;
     if (ch.wait > 0 && --ch.wait > 0) return;
     // A run of bytes without a pause is bounded, so that broken data cannot hang the program.
     for (int guard = 0; guard < 4096 && ch.active; ++guard) {

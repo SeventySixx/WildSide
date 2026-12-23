@@ -995,6 +995,13 @@ def animation_chunk(rom, h, animated):
     return data
 
 
+def music(rom, h):
+    """The level's sequence and tempo (0x11FF2, 0x7E14): by its kind, or those of the levels flagged in the header."""
+    if rom[h["header"] + 2] & 0x40:
+        return struct.pack("<BB", 9, rom[0x7ECC + 0x0B])
+    return struct.pack("<BB", rom[0x1201E + h["kind"]], rom[0x7ECC + h["kind"]])
+
+
 def behaviour(word):
     """What a map word does when hit: 0 nothing, 1 breakable, 2 prize, 3 rubber, 4 ice, 5 riser, 6 grower,
     7 slider,
@@ -1458,6 +1465,7 @@ def convert(rom, level):
     start = [v - 0x10000 if v > 0x7FFF else v for v in h["start"] + h["flag"]]
     data = b"WSLV" + struct.pack("<HH", 1, 0)
     data += chunk(b"INFO", struct.pack("<HHhhhh", h["width"], h["height"], *start))
+    data += chunk(b"MUSC", music(rom, h))
     data += chunk(b"PALT", bytes(c for colour in colours[:64] for c in colour[:3]))
     data += chunk(b"TILE", struct.pack("<H", len(tiles)) + b"".join(tiles))
     data += chunk(b"BLCK", struct.pack("<H", len(out_blocks)) + b"".join(struct.pack("<4H", *b) for b in out_blocks))

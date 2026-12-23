@@ -1324,3 +1324,18 @@ Sega's GEMS driver (UNVERIFIED: no name in the ROM).
   length, loop length, two unused. Notes from 48 up pick the record `note - 48`; 8-bit unsigned on the DAC (channel 6).
 - **Timing.** Square envelopes step once a picture frame; the tempo adds `beats * 436 / 256` 256ths of a tick a frame. Note
   lengths, pauses and pitch envelopes count ticks.
+
+## Which sound is which (2026-12-23)
+
+VERIFIED (the calls of `0xE1328` and their surroundings read in the code; the engine's recording of the first level's music
+matches its sequence); not compared with the console. Numbers are sequence numbers.
+
+- **Music** (`0x11FF2`): by level kind from the 12 bytes at `0x1201E`; 9 if bit 6 of the header's byte 2 is set. It is started
+  when the level number changes or after a death. Tempo per kind at `0x7ECC` (entry 11 for those flagged), set again after a
+  helmet change (`0x7E14`).
+- Leaving a level pauses everything (`0xB852`); an exit block then plays `0x76`. Bonus screen `0x74`, ending `0x05`.
+- Jump `0x17`, hurt `0x61`, death `0x60`. Putting a helmet on: music paused, table `0x7ED8` by helmet; taking it off `0x2A`.
+- Blocks: break and ice `0x11`, prize `0x0D`, slider `0x12`, riser `0x15`, crumbling `0x14`, rubber `0x56` (UNVERIFIED which
+  routine is the rubber's).
+- Items: diamond `0x2D`, the 20th and 50th `0x28`, falling bonus `0x0E`.
+- Powers: helmet 3 `0x23`, helmet 4 beam `0x35` and wave `0x3B`, helmet 5 `0x3E`, helmet 8 `0x20`.

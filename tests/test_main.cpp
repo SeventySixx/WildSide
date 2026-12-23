@@ -219,6 +219,11 @@ void test_level_format() {
     CHECK(level.background.cells[0] == 1 && level.background.speed[0] == 16);
     CHECK(!with_background(2, 16));  // no such tile
     CHECK(!with_background(1, 19));
+
+    // the last kind of chunk is read too
+    std::vector<uint8_t> musical = file;
+    put_chunk(musical, "MUSC", {6, 120});
+    CHECK(ws::load_level(musical.data(), musical.size(), level, error) && level.music == 6 && level.music_tempo == 120);
 }
 
 void test_level_play() {
