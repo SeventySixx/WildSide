@@ -216,7 +216,7 @@ void test_level_format() {
     CHECK(level.background.width == 2 && level.background.height == 1);
     CHECK(level.background.cells[0] == 1 && level.background.speed[0] == 16);
     CHECK(!with_background(2, 16));  // no such tile
-    CHECK(!with_background(1, 17));
+    CHECK(!with_background(1, 19));
 }
 
 void test_level_play() {
@@ -623,11 +623,11 @@ void test_scenery() {
     track.pixels.assign(128, 1);
     std::fill(track.pixels.begin() + 64, track.pixels.end(), uint8_t{2});
     level.tile_tracks.push_back(track);
-    ws::animate_tiles(level, 1);
+    ws::animate_scenery(level, 1);
     CHECK(level.tiles[1][0] == 1);
-    ws::animate_tiles(level, 2);
+    ws::animate_scenery(level, 2);
     CHECK(level.tiles[1][63] == 2);
-    ws::animate_tiles(level, 5);
+    ws::animate_scenery(level, 5);
     CHECK(level.tiles[1][0] == 1);
     ws::Palette p;
     p.colors[10] = {9, 0, 0};

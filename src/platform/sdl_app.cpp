@@ -484,7 +484,7 @@ int run_app(const AppOptions& opts) {
             if (opts.max_frames && world.frame >= opts.max_frames) running = false;
         }
 
-        if (playing_level) animate_tiles(level, scenery_frames);
+        if (playing_level) animate_scenery(level, scenery_frames);
         if (playing_level && screen == Screen::kCard) {
             const int number = level_number(level_path);
             render_card(fb, cards, number, static_cast<int>(screen_frames));

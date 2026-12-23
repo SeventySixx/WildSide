@@ -98,4 +98,6 @@ u16 height, pixels): BONUS, CONTINUES, "NO HIT", "NO PRIZE", PATH, SCORE, SECOND
 ## Level chunk `ANIM` (optional)
 
 u8 frames between turns of colours 7..10 (0 = none), u8 track count; each track: u16 tiles, u16 steps, the tile ids (u16),
-the frames of each step (u16), then steps x tiles pictures of 64 bytes.
+the frames of each step (u16), then steps x tiles pictures of 64 bytes. Then u8 wave (0 none, 1 water, 2 hot air); if not
+0: u16 first background line, u16 lines, u16 table size, the signed offsets. In `BGND`, row speeds 17 and 18 are an eighth
+of the camera plus 1 or 1/2 pixel of drift a frame.

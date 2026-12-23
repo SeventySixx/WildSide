@@ -25,9 +25,9 @@ void draw_sprite(Framebuffer& fb, const Frame& f, int x, int y, bool mirrored, i
 void draw_player(Framebuffer& fb, const Level& level, const World& world, const SpriteSet* sprites = nullptr,
                  const ItemArt& items = {});
 
-// What moves by itself in the picture, `frame` frames into the session: animated tiles are written into the level,
-// and the turning colours returned.
-void animate_tiles(Level& level, uint32_t frame);
+// What moves by itself in the picture, `frame` frames into the session: animated tiles are written into the level and
+// the frame noted for the drifting and waving rows; the turning colours are returned separately.
+void animate_scenery(Level& level, uint32_t frame);
 Palette turned_colours(const Palette& palette, const Level& level, uint32_t frame);
 
 Palette level_palette(const Level& level, const SpriteSet* sprites = nullptr, const EnemyArt& enemies = {}, const ItemArt& items = {});

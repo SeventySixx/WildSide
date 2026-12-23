@@ -606,6 +606,12 @@ struct Level {
     std::vector<uint16_t> spike_pictures;  // 5 stages x 4 sides (chunk SPIK)
     uint8_t colour_period = 0;             // frames between turns of colours 7..10; 0 = they stand (chunk ANIM)
     std::vector<TileTrack> tile_tracks;
+    // Lines of the background that move sideways: 1 water, 2 hot air, 0 none; from `wave_line` of the background for
+    // `wave_lines`, by the offsets of `wave` (chunk ANIM).
+    uint8_t wave_kind = 0;
+    int wave_line = 0, wave_lines = 0;
+    std::vector<int8_t> wave;
+    uint32_t scenery_frame = 0;  // set by the renderer: the frame the moving scenery is drawn at
     int empty_block = -1;  // the block of a cell with nothing in it, which a growing block may take (chunk GROW)
     std::vector<EnemyKind> enemy_kinds;
     int health = 2;               // hits the player takes before dying

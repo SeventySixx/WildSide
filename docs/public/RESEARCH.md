@@ -1276,3 +1276,11 @@ VERIFIED by reading the code and rendering; not compared with the running game. 
 - **Theme 4** (`0x1202A`, not in those kinds): 23 tiles at VRAM `0xF600`, four uncompressed pictures at `[0x7B044]`,
   `[0x7B048]`, `[0x7B04C]`, `[0x7B050]` (+2). The first 6 tiles and the next 5 change every 9 frames through pictures
   0..3; the last 12 go through 0, 1, 2, 3, 2, 1 for 25, 30, 30, 20, 15 and 10 frames (table `0x12226`).
+
+## Drift and waves of the background (2026-12-23)
+
+VERIFIED by reading the code; not compared with the running game. A frame counter (`0xFFFFFC24`, `0x30398`) drives:
+- **Bands 0 and 1** (`0x3043C`): camera / 8 plus the counter (band 0) or half of it (band 1).
+- **Theme 9** (`0x305AC`): 64 lines of plane B from the line `8 x` (first byte at header +20) `- camera Y / 4` are shifted
+  by the signed bytes at `0x3061A + ((counter >> 2) & 63)`, one a line.
+- **Theme 5** (`0x3069A`): the same for 16 lines with the bytes at `0x30704 + (counter & 0x30)`.

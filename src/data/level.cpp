@@ -182,7 +182,7 @@ bool parse_chunk(unsigned bit, Reader r, Level& out) {
             b.speed.resize(static_cast<size_t>(b.height));
             for (uint8_t& speed : b.speed) {
                 speed = r.u8();
-                if (speed > 16) return false;
+                if (speed > 18) return false;
             }
             return true;
         }
@@ -254,6 +254,20 @@ bool parse_chunk(unsigned bit, Reader r, Level& out) {
                 t.pixels.assign(at, at + steps * tiles * 64);
                 for (const uint8_t v : t.pixels)
                     if (v > 15) return false;
+            }
+            if (!r.has(1)) return false;
+            out.wave_kind = r.u8();
+            if (out.wave_kind != 0) {
+                if (out.wave_kind > 2 || !r.has(6)) return false;
+                out.wave_line = r.u16();
+                out.wave_lines = r.u16();
+                const size_t size = r.u16();
+                // the phase takes up to 63 entries before the line's own
+                if (out.wave_lines > 64 || size < 64 || size > 256 || !r.has(size)) return false;
+                if (size < (out.wave_kind == 1 ? 63u : 48u) + static_cast<size_t>(out.wave_lines))
+                    return false;
+                out.wave.resize(size);
+                for (int8_t& v : out.wave) v = static_cast<int8_t>(r.u8());
             }
             return r.left == 0;
         }

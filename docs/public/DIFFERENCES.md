@@ -21,7 +21,8 @@ Kinds: **Simplified** (we know what the original does and did something easier),
 | Missing | On ice the walking animation keeps its usual pace; the original holds it constant. |
 | Unverified | Conveyor belts: listed as missing before, but no block or object has been found that acts as one. |
 | Unverified | A timed block that comes back where the player stands: what the original does is not known; here the usual wall and floor rules apply. |
-| Missing | Background effects: drifting of the slowest rows, water ripple (theme 9), heat haze (theme 5) and the effects picked by the top nibble of the header's theme byte (`0x3009A`). |
+| Missing | The background effects picked by the top nibble of the header's theme byte, if any (not found). |
+| Unverified | Drift, water and hot air follow the code read, not compared by eye; at the screen's edge a waving line repeats its last pixel. |
 | Simplified | Animated tiles and turning colours follow the session's frame count, so their phase at the start of a level differs. |
 | Unverified | Colour 8 of line 1, used by some backgrounds, is not loaded with the theme palette; drawn black. |
 | Unverified | Palettes of colour lines 2 and 3 are not applied (no level art seems to use them). |

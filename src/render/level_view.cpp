@@ -58,12 +58,28 @@ void draw_background(Framebuffer& fb, const Level& level, int cam_x, int cam_y) 
     if (b.width == 0) return;
     const int top = std::max(cam_y, 0) / 4;
     for (int row = top / 8; row < b.height && row * 8 - top < fb.height(); ++row) {
-        const int scrolled = std::max(cam_x, 0) * b.speed[static_cast<size_t>(row)] / 16;
+        const int speed = b.speed[static_cast<size_t>(row)];
+        // the two slowest bands also drift on their own
+        const int scrolled = speed <= 16 ? std::max(cam_x, 0) * speed / 16
+                                         : std::max(cam_x, 0) / 8 + static_cast<int>(level.scenery_frame >> (speed - 17));
         for (int i = 0; i * 8 - scrolled % 8 < fb.width(); ++i) {
             const int column = (scrolled / 8 + i) % b.width;
             draw_cell(fb, level, b.cells[static_cast<size_t>(row * b.width + column)], i * 8 - scrolled % 8,
                       row * 8 - top);
         }
+    }
+    if (level.wave_kind == 0) return;
+    // Water goes on every 4 frames, hot air jumps every 16 (0x305AC, 0x3069A).
+    const size_t phase = level.wave_kind == 1 ? (level.scenery_frame >> 2) & 63u : level.scenery_frame & 0x30u;
+    std::vector<uint8_t> row(static_cast<size_t>(fb.width()));
+    for (int i = 0; i < level.wave_lines; ++i) {
+        const int y = level.wave_line - top + i;
+        if (y < 0 || y >= fb.height()) continue;
+        const int shift = level.wave[phase + static_cast<size_t>(i)];
+        const size_t at = static_cast<size_t>(y) * static_cast<size_t>(fb.width());
+        std::copy_n(fb.pixels().begin() + static_cast<std::ptrdiff_t>(at), row.size(), row.begin());
+        for (int x = 0; x < fb.width(); ++x)
+            fb.set_pixel(x, y, row[static_cast<size_t>(std::clamp(x - shift, 0, fb.width() - 1))]);
     }
 }
 
@@ -696,7 +712,8 @@ void render_level(Framebuffer& fb, const Level& level, const World& world, const
         for (int i = 0; i < world.health; ++i) fb.fill_rect(4 + 8 * i, 4, 6, 6, kHealth);
 }
 
-void animate_tiles(Level& level, uint32_t frame) {
+void animate_scenery(Level& level, uint32_t frame) {
+    level.scenery_frame = frame;
     for (const TileTrack& t : level.tile_tracks) {
         uint32_t total = 0;
         for (const uint16_t ticks : t.ticks) total += ticks;

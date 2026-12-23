@@ -981,9 +981,18 @@ def animation_chunk(rom, h, animated):
                 at = pictures[picture] + first * 32
                 track += bytes(v for b in rom[at:at + count * 32] for v in (b >> 4, b & 15))
             tracks.append(track)
-    if not period and not tracks:
+    # The waves of the background: water in theme 9 (64 lines, table 0x3061A) and hot air in theme 5 (16 lines, table
+    # 0x30704), from the line given by the first byte at header +20.
+    wave = {9: (1, 64, 0x3061A, 128), 5: (2, 16, 0x30704, 64)}.get(h["theme"])
+    if not period and not tracks and not wave:
         return None
-    return struct.pack("<BB", period, len(tracks)) + b"".join(tracks)
+    data = struct.pack("<BB", period, len(tracks)) + b"".join(tracks)
+    if wave:
+        kind, lines, table, size = wave
+        data += struct.pack("<BHHH", kind, rom[u32(rom, h["header"] + 20)] * 8, lines, size) + rom[table:table + size]
+    else:
+        data += struct.pack("<B", 0)
+    return data
 
 
 def behaviour(word):
@@ -1084,13 +1093,14 @@ def background(rom, h, cell):
 
 
 def row_speeds(rom, h, height):
-    """Sixteenths of the camera each row moves by: band n of the game moves by n - 2; bands 0 and 1 by an eighth."""
+    """Sixteenths of the camera each row moves by: band n of the game moves by n - 2; bands 0 and 1 are the drifting ones."""
     band = rom[u32(rom, 0x4033E) + h["level"]]
     at = u32(rom, u32(rom, 0x7B040) + 4 * band)
     speeds = []
     while len(speeds) < height and rom[at + len(speeds)] != 0xFF:
         index = rom[at + len(speeds)] >> 3
-        speeds.append(2 if index < 2 else min(index - 2, 16))
+        # 17 and 18: an eighth, and drifting on its own by 1 and 1/2 pixel a frame
+        speeds.append(17 + index if index < 2 else min(index - 2, 16))
     return speeds + [speeds[-1] if speeds else 0] * (height - len(speeds))
 
 
