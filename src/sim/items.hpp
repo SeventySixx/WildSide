@@ -58,7 +58,7 @@ inline constexpr uint32_t kTimeLimit = 3 * 60 * 60;   // frames a level number s
 inline constexpr uint32_t kTimeCap = 10 * 60 * 60;
 inline constexpr uint32_t kTimeBonus = 181 * 60;       // the clock: three minutes and a second (0xFF9A)
 
-// Spends a continue after a game over: three lives, no helmet, no diamonds; the score stays. False if there is none.
+// Spends a continue after a game over: three lives, no helmet, no diamonds, no score. False if there is none.
 bool use_continue(World& w);
 
 // The frame of the helmet change being shown, and whose it is; null when the helmet is not changing.

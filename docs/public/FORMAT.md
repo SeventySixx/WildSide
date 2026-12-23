@@ -135,6 +135,10 @@ of fade from black, u16 frames of fade out, the RGB colour faded to, 64 RGB colo
   `y + vy*n + gravity*n*(n-1)/2`, and its picture is drawn at that point plus the picture's left and top;
 - u16 sound count; per sound u16 frame and u8 sequence of the sound bank.
 
+## Game over screen: over.wss
+
+A sprite file (`WSLS`) with one animation listing its frames: "GAME", "OVER", "CONTINUE", "SCORE" and the digits 0..9.
+
 ## Title screen: title.wsi
 
 `WSTI`, u16 version 1, 64 RGB colours, u16 count (9), then per picture s16 left, s16 top, u16 width, u16 height and one

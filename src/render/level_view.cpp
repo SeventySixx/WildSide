@@ -737,7 +737,7 @@ void draw_traps(Framebuffer& fb, const Level& level, const SpriteSet& set, int c
 
 void render_level(Framebuffer& fb, const Level& level, const World& world, const SpriteSet* sprites,
                   const EnemyArt& enemies, const ItemArt& items, int dissolve,
-                  const SpriteSet* hud, const SpriteSet* traps) {
+                  const SpriteSet* hud, const SpriteSet* traps, bool status) {
     const int cam_x = world.camera_x.to_int();
     const int cam_y = world.camera_y.to_int();
     fb.clear(0);
@@ -774,6 +774,7 @@ void render_level(Framebuffer& fb, const Level& level, const World& world, const
     if (traps != nullptr) draw_traps(fb, level, *traps, cam_x, cam_y);
     draw_attacks(fb, world, sprites, cam_x, cam_y);
     draw_cells(fb, level, cam_x, cam_y, true);
+    if (!status) return;
     if (hud != nullptr) {
         draw_status_bar(fb, level, world, *hud);
         return;

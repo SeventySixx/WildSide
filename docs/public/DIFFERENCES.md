@@ -40,7 +40,7 @@ Kinds: **Simplified** (we know what the original does and did something easier),
 | Unverified | Logo and story are composed from the code read and were not compared with the running game; every scene starts from black. |
 | Missing | The title menu's "start two" and "options" (controller settings): the cursor reaches them and nothing happens. |
 | Missing | The sparkles over the title's lettering (`0x1B68A`). |
-| Missing | The original's game over and continue screen (`0xD052`): ours is a plain banner. |
+| Unverified | Game over screen: which of the level's colours dim, and that the player stays in the picture, follow our reading; the status bar goes at once instead of sliding out. |
 
 ## Player and helmets
 

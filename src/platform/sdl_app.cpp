@@ -18,6 +18,7 @@
 #include "render/card.hpp"
 #include "render/tally.hpp"
 #include "render/intro.hpp"
+#include "render/over.hpp"
 #include "render/title.hpp"
 #include "render/framebuffer.hpp"
 #include "render/level_view.hpp"
@@ -282,6 +283,12 @@ int run_app(const AppOptions& opts) {
     uint32_t scenery_frames = 0;  // for what moves by itself in the picture
     // Between levels, as in the original: the screen fades out (black, or yellow through an exit block), the next level
     // is loaded, and after a death or a flag its card is shown until start is pressed.
+    // The original's game over screen lies over the level as it was left, without its enemies.
+    SpriteSet over_set;
+    const bool have_over = playing_level && opts.max_frames == 0 &&
+                           read_sprites(opts.level_path, "over.wss", over_set, 1) && over_set.frames.size() >= kOverPictures;
+    World left_world;
+    Level left_level;
     const Cards cards = playing_level && opts.max_frames == 0 ? read_cards(opts.level_path) : Cards{};
     // Reaching the flag brings up the screen of bonuses first.
     const Tally tally = playing_level && opts.max_frames == 0 ? read_tally(opts.level_path) : Tally{};
@@ -322,7 +329,10 @@ int run_app(const AppOptions& opts) {
         enemy_art = read_enemy_art(level_path, level, enemy_sets);
         level_world_init(world, level);
         palette = level_palette(level, sprites, enemy_art, item_art);
-        screen = Screen::kTitle;
+        // After a game over the original starts again with its logo.
+        screen = intro.scenes.empty() ? Screen::kTitle : Screen::kIntro;
+        intro_at = IntroCursor{};
+        title_frames = 0;
         menu = false;
         menu_item = 0;
     };
@@ -486,11 +496,15 @@ int run_app(const AppOptions& opts) {
                 ++screen_frames;
                 if (go) screen = Screen::kPlay;
             } else if (screen == Screen::kGameOver) {
-                // With a continue in hand the screen waits longer, and start carries on in the same level.
-                if (go && use_continue(world)) {
+                // With a continue in hand start carries on in the same level; without one it, or time, ends the game.
+                ++screen_frames;
+                const bool offered = world.continues > 0;
+                const int at = static_cast<int>(screen_frames);
+                const bool pressed = go && (!have_over || at >= over_listens(offered));
+                if (pressed && use_continue(world)) {
                     screen = Screen::kPlay;
                     show_card(level_path);
-                } else if (++screen_frames >= (world.continues > 0 ? 600u : 240u)) {
+                } else if ((pressed && have_over) || at >= (have_over ? over_end(offered) : offered ? 600 : 240)) {
                     new_game();
                 }
             } else if (playing_level) {
@@ -509,6 +523,15 @@ int run_app(const AppOptions& opts) {
                     tally_at = tally_times(level, world, bonuses);
                     tally_frames = tally_rest = 0;
                     screen = Screen::kTally;
+                } else if (world.dead && world.lives <= 1 && have_over) {
+                    // The last life: no fade, the screen of the game over comes over the level (0xB838).
+                    left_world = world;
+                    left_level = level;
+                    left_world.enemies.clear();
+                    left_world.shots.clear();
+                    left_world.attacks.clear();
+                    left_world.items.clear();
+                    change_level();
                 } else if (world.dead || world.finished) {
                     fade_to = world.finished && world.to_point ? Rgb{255, 255, 0} : Rgb{};
                     screen = Screen::kFade;
@@ -540,6 +563,9 @@ int run_app(const AppOptions& opts) {
             render_intro(fb, intro, intro_at);
         } else if (titled) {
             render_title(fb, title, title_frames, menu, menu_item);
+        } else if (screen == Screen::kGameOver && have_over) {
+            render_level(fb, left_level, left_world, sprites, enemy_art, item_art, 0, nullptr, nullptr, false);
+            render_over(fb, over_set, static_cast<int>(screen_frames), world.continues, left_world.score);
         } else if (playing_level && screen == Screen::kCard) {
             const int number = level_number(level_path);
             render_card(fb, cards, number, static_cast<int>(screen_frames));
@@ -570,6 +596,8 @@ int run_app(const AppOptions& opts) {
             fb.to_rgba(intro_palette(intro, intro_at), rgba.data());
         } else if (titled) {
             fb.to_rgba(title_palette(title), rgba.data());
+        } else if (screen == Screen::kGameOver && have_over) {
+            fb.to_rgba(over_palette(moving, over_set, static_cast<int>(screen_frames)), rgba.data());
         } else if (screen == Screen::kCard) {
             const LevelCard& card = cards.levels[static_cast<size_t>(level_number(level_path))];
             fb.to_rgba(card_palette(cards.pictures[card.picture]), rgba.data());
@@ -590,6 +618,9 @@ int run_app(const AppOptions& opts) {
     int rc = 0;
     const Palette last_shown = screen == Screen::kIntro  ? intro_palette(intro, intro_at)
                                : screen == Screen::kTitle && !title.pictures.empty() ? title_palette(title)
+                               : screen == Screen::kGameOver && have_over
+                                   ? over_palette(turned_colours(palette, level, scenery_frames), over_set,
+                                                  static_cast<int>(screen_frames))
                                                                         : turned_colours(palette, level, scenery_frames);
     if (!opts.dump_ppm.empty() && !write_ppm(opts.dump_ppm.c_str(), fb, last_shown)) {
         std::fprintf(stderr, "Could not write %s\n", opts.dump_ppm.c_str());

@@ -558,8 +558,10 @@ void test_time_and_bonuses() {
     CHECK(w.dead);
     CHECK(!ws::use_continue(w));
     w.continues = 1;
+    w.score = 700;
     w.lives = 0;
     CHECK(ws::use_continue(w) && w.lives == 3 && w.continues == 0 && w.time_left == ws::kTimeLimit);
+    CHECK(w.score == 0);  // a continue starts the score over
     // A life, a clock and a continue lying on the player are taken.
     ws::level_world_init(w, level);
     for (const uint8_t kind : {uint8_t{11}, uint8_t{12}, uint8_t{13}}) ws::items_spawn(w, kind, 1, 2);

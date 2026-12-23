@@ -1364,6 +1364,19 @@ header byte 3 selects a level effect (`0x145B6`, table `0x145A2`). Effect 1 (`0x
   colours 4..7 turn every 5 frames (`0x14B28`).
 - UNVERIFIED: the condition at `0x14780` (byte `0x19` of an object) that can keep sound `0x1E` from starting.
 
+## The game over screen (2026-12-24)
+
+VERIFIED by reading `0xD052` and composing the screen from it; not compared with the running game.
+
+- After 36 frames the objects other than the player are removed and the level's colours 0..15 and 22..31 go down to
+  0x70/0x100 in steps of 0x10 a frame. Lettering: LZ block at the pointer in `0xA1A52`, colours 33..47 from `0xD02A`,
+  frames `0xF0C` `0xF10` "GAME" "OVER", `0xEF8` "CONTINUE", `0xF2C` "SCORE", digits by the table `0xC550` (seven
+  places, 12 pixels apart). Everything slides in for 28 frames.
+- Without continues: start is read after 60 more frames; it, or 420 frames, leads to state 0 (the logo).
+- With continues: start is read at once for 292 frames; then the lettering leaves to the right for 240 frames, start
+  still being read. A continue restarts the level with three lives, no helmet, no diamonds and **score 0** (`0xD1DA`).
+- `0xFC38` (set by "start two") adds the player's label (`0xFD0`, `0xFD4`/`0xFD8`).
+
 ## Before the game: states and the title screen (2026-12-24)
 
 VERIFIED by reading the code and composing the title screen from it; not compared with the running game. The main loop

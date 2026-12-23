@@ -1294,6 +1294,30 @@ def pictures_file(palette, frames, actions):
     return data
 
 
+def over_sprites(rom):
+    """over.wss, the lettering of the game over screen (0xD052): "GAME", "OVER", "CONTINUE", "SCORE" and the digits
+    (table 0xC550), with colour line 2 as the screen loads it (0xD02A)."""
+    tiles, _ = decompress(rom, u32(rom, 0xA1A52))
+    ptrs = load_streamed_frames(rom)[0]
+    frames = []
+    for frame_id in [0x0F0C, 0x0F10, 0x0EF8, 0x0F2C] + [u16(rom, 0xC550 + 2 * i) for i in range(10)]:
+        record = ptrs[frame_id // 4]
+        x_off, y_off = struct.unpack_from(">bb", rom, record + 2)
+        width, height = u16(rom, record + 4), u16(rom, record + 6)
+        pixels, at = [0] * (width * height), 32 * u16(rom, record)
+        for ox, oy, columns, rows in pieces_for(width, height):
+            for y in range(8 * rows):
+                for x in range(8 * columns):
+                    value = tiles[at + 32 * (x // 8 * rows + y // 8) + 4 * (y % 8) + x % 8 // 2]
+                    value = value >> (0 if x % 2 else 4) & 15
+                    if value and ox + x < width and oy + y < height:
+                        pixels[(oy + y) * width + ox + x] = value
+            at += 32 * columns * rows
+        frames.append((-x_off, y_off - height, width, height, pixels))
+    palette = [(0, 0, 0)] + [md_color(u16(rom, 0xD02A + 2 * i)) for i in range(15)]
+    return pictures_file(palette, frames, [list(range(len(frames)))])
+
+
 def item_sprites(rom):
     """{file name: .wss} of the pick-ups. items.wss is drawn with line 0 of the level's palette, the helmet files
     with palette lines of their own. Actions of items.wss: diamond, bonuses 11..13, the digits "1" and "0" of the
@@ -1700,6 +1724,8 @@ def main():
         f.write(tally(rom))
     with open(os.path.join(a.out, "hud.wss"), "wb") as f:
         f.write(hud(rom))
+    with open(os.path.join(a.out, "over.wss"), "wb") as f:
+        f.write(over_sprites(rom))
     with open(os.path.join(a.out, "trap.wss"), "wb") as f:
         f.write(trap_sprites(rom))
     with open(os.path.join(a.out, "title.wsi"), "wb") as f:

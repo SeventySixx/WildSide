@@ -122,6 +122,7 @@ bool use_continue(World& w) {
     w.lives = 3;
     w.diamonds = 0;
     w.helmet = 0;
+    w.score = 0;  // 0xD1DA
     w.game_over = false;
     w.time_left = kTimeLimit;
     return true;
