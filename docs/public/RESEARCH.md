@@ -784,6 +784,8 @@ points per helmet are the bytes at `0xBDB6` (2, 3, 3, 3, 3, 3, 5, 3, 3, 3 for he
   (`0x8C2A`, flags `0xFAB8`, animation `0x8B36`; object `0x86FA` is created at `0x7730`). Helmets 1, 2, 6, 7 and 9 have no
   C-button handler: their abilities are in movement code (`0x9A20` for helmet 1, `0xAF7A`/`0xA96E` for 6, `0xA72C`.. for 9).
   UNVERIFIED which game name belongs to which number; the objects' own code is not read yet.
+  Names matched by looking at the extracted sprites against common knowledge of the game (UNVERIFIED from the ROM): 1 Skycutter,
+  2 Cyclone, 3 Red Stealth, 4 Eyeclops, 5 Juggernaut, 6 Iron Knight, 7 Berzerker, 8 Maniaxe, 9 Micromax.
 - Down held crawls (`0x8C7A`), except in helmets 5 and 9: that is not an attack.
 Plan for the work (agreed with the user, who asked for all the helmets): (1) read each power's object code and sprites,
 (2) add `World::helmet` and attacker objects with boxes to the simulation, (3) one helmet at a time, (4) pick-ups from prize blocks.
