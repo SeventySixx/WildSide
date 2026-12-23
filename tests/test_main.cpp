@@ -1489,6 +1489,31 @@ void test_power_beam() {
     CHECK(level.shape_at(9, 2) == ws::Shape::kHidden && w.peeks.empty());
 }
 
+// Helmet 7 running long enough goes through breakable blocks; a short run-up or another helmet does not.
+void test_power_charge() {
+    for (const int variant : {0, 1, 2}) {
+        ws::Level level = make_level({"..............................", "..............................",
+                                      "..............................", "##############################"}, 40, 47);
+        for (const int row : {0, 1, 2}) {
+            ws::Trigger t;
+            t.cell = static_cast<uint32_t>(row * 30 + 20);
+            t.kind = ws::Block::kPrize;
+            t.under_shape = ws::Shape::kEmpty;
+            level.shapes[t.cell] = ws::Shape::kSolid;
+            level.triggers.push_back(t);
+        }
+        ws::World w;
+        ws::level_world_init(w, level);
+        w.helmet = variant == 2 ? 6 : 7;
+        run(w, level, 0, 30);
+        if (variant == 1) w.x = ws::Fixed::from_int(20 * 16 - 20);
+        run(w, level, ws::kBtnRight, 200);
+        CHECK((level.shape_at(20, 2) == ws::Shape::kEmpty) == (variant == 0));
+        CHECK((w.x.to_int() > 21 * 16) == (variant == 0));
+        CHECK(w.items.empty());
+    }
+}
+
 // Helmet 3 with the special button held while falling breaks the block it comes down on and bounces.
 void test_power_thrust() {
     for (const uint8_t helmet : {uint8_t{3}, uint8_t{2}}) {
@@ -2224,6 +2249,7 @@ int main() {
     test_power_micro();
     test_power_thrust();
     test_power_beam();
+    test_power_charge();
     test_enemy_dropper();
     test_enemy_bounder();
     test_enemy_pouncer();

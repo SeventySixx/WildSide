@@ -27,7 +27,7 @@ Kinds: **Simplified** (we know what the original does and did something easier),
 | Unverified | Helmet 3 pointing its sword down: the speed from which it starts (any fall here); whether it also hurts enemies. |
 | Unverified | Helmet 4: the beam and the wave are drawn as boxes; whether the wave hits each enemy once or every frame. |
 | Simplified | Helmet 6 on a wall: only solid cells count (slopes and harmful blocks are not told apart); the upward kick's sound and the jump's horizontal push are not reproduced. |
-| Missing | Helmet 7: the faster run and its effect on enemy type 17. |
+| Simplified | Helmet 7's charge: it kills whatever it touches from the side or below (the guard takes a hit), while the original chooses per enemy; charged blocks of type 2 and sliding blocks do not react; the ice-surface condition is missing. |
 | Simplified | Helmet 9: the wall kick does not restrict steering afterwards; the short body is 16 px (the original probes 15); the flutter sound. |
 | Missing | Helmet 2: what the spin does (ignoring one contact code, the whirlwind push). |
 | Missing | The helmet-change animation; the thrown object of helmet 5 and the wave have no art. |

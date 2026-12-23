@@ -15,7 +15,7 @@ enum class Action : uint8_t { kIdle, kWalk, kSkid, kJump, kFall, kCrouch };
 inline constexpr int kActions = 6;
 // A helmet's sprite file holds these animations after the six above, one frame index per simulation frame:
 // the player's poses while a power runs and the objects it sends out. kExtra is the helmet's own movement: the three poses on a wall (6), the
-// flutter (9) or the sword pointing down (3).
+// flutter (9), the sword pointing down (3) or the charging run (7).
 enum class PowerAction : uint8_t { kPoseBolt, kBolt, kPoseStrike, kPoseSweep, kSweep, kPoseBeam, kToss, kSpin, kExtra };
 inline constexpr int kPowerActions = 9;
 // Enemy sprite files hold these actions instead, one frame index per simulation frame.

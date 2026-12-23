@@ -421,6 +421,16 @@ void check_exit(World& w, const Level& level) {
     w.to_y = e->y;
 }
 
+// A charge runs through the breakable blocks and prize boxes of the column it meets; a box gives nothing that way.
+void charge_into(World& w, Level& level, int bx, int top, int bottom) {
+    for (int by = floor_block(top); by <= floor_block(bottom); ++by) {
+        if (block_kind(level, bx, by) != Block::kBreakable && block_kind(level, bx, by) != Block::kPrize) continue;
+        Trigger& t = *level.trigger_at(bx, by);
+        t.kind = Block::kBreakable;
+        react(w, level, t);
+    }
+}
+
 void move_horizontally(World& w, Level& level) {
     const Body body = body_of(w, level.physics);
     const int half = body.half;
@@ -439,6 +449,10 @@ void move_horizontally(World& w, Level& level) {
         // A rubber wall throws the player back.
         const bool rubber = block_kind(level, bx, floor_block(w.y.to_int() - body.height / 2)) == Block::kRubber;
         w.vx = rubber ? Fixed::from_raw(-w.vx.raw) : Fixed{};
+        if (w.charge == kCharged) {
+            charge_into(w, level, bx, w.y.to_int() - body.height + 1, w.y.to_int() - 1);
+            w.charge = 0;
+        }
     } else {
         w.x = next;
     }
@@ -531,6 +545,11 @@ void animate(World& w, Input in) {
         advance = speed >> 11;
     }
     w.action = static_cast<uint8_t>(action);
+    // The charge of helmet 7: 16 frames of running forwards at a pixel per frame or more; jumps keep it.
+    if (w.helmet != 7)
+        w.charge = 0;
+    else if (w.on_ground)
+        w.charge = static_cast<uint8_t>(forward >= (1 << 16) ? std::min(w.charge + 16, int{kCharged}) : 0);
     // 1536 = 6 frames x 256: a whole number of cycles for both 3- and 6-frame animations.
     w.anim_phase = static_cast<uint16_t>((w.anim_phase + advance) % 1536);
 }
@@ -554,6 +573,7 @@ void respawn(World& w, const Level& level) {
     w.anim_phase = 0;
     w.climbing = false;
     w.hovered = false;
+    w.charge = 0;
     powers_reset(w);
 }
 

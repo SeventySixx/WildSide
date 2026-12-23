@@ -414,6 +414,10 @@ void render_level(Framebuffer& fb, const Level& level, const World& world, const
         const auto& pose = sprites->actions[size_t{kActions} + world.pose - 1];
         draw_sprite(fb, sprites->frames[pose[std::min<size_t>(world.pose_age, pose.size() - 1)]], px, py,
                     world.facing_left, kSpriteBase);
+    } else if (sprites != nullptr && world.charge == kCharged && world.on_ground &&
+               sprites->actions.size() > size_t{kActions} + static_cast<size_t>(PowerAction::kExtra)) {
+        const auto& rush = sprites->actions[size_t{kActions} + static_cast<size_t>(PowerAction::kExtra)];
+        draw_sprite(fb, sprites->frames[rush[(world.anim_phase >> 8) % rush.size()]], px, py, world.facing_left, kSpriteBase);
     } else if (sprites != nullptr) {
         const auto& cycle = sprites->actions[world.action % kActions];
         draw_sprite(fb, sprites->frames[cycle[(world.anim_phase >> 8) % cycle.size()]], px, py, world.facing_left,

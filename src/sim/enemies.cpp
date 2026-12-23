@@ -1791,6 +1791,14 @@ void touch(World& w, const Level& level, Enemy& e, const EnemyKind& k, Fixed pre
             return;
         }
     }
+    // A charging player runs the enemy down instead of being hurt (the flag 0xFA6E tested by the enemies' code).
+    if (w.charge == kCharged && (k.flags & kStrikeImmune) == 0 && k.style != EnemyStyle::kShy) {
+        if (k.style == EnemyStyle::kGuard)
+            hit(e, k);
+        else
+            die(e, k);
+        return;
+    }
     if (k.style == EnemyStyle::kPouncer && e.stage == kLeaping) {
         latch(w, e, k);  // touched in the air: it clings instead of hurting
         return;

@@ -944,6 +944,17 @@ VERIFIED (code `0x7678`, `0xA276`-`0xA426`, probe `0x922C`); not compared agains
 - when the cell 24 px up beside the player is no longer solid, the player is thrown up at 4 px/frame;
 - poses `0x4B8`, `0x4B4`, `0x4B0` by a phase 0..191 that advances with vy.
 
+### Helmet 7: the charge (read 2026-12-23)
+
+VERIFIED by reading; not compared against the running game. It replaces the note "no player-side branch at all".
+
+- While walking forwards at 1 px/frame or more (`0x94F4`, helmet 7 only) a counter grows by `0x10` a frame; after 16
+  frames flag `0xFA6E` is set and the run uses frames `0x214`..`0x228` (table `0x9688`). Walking slower clears it; a jump
+  keeps it.
+- Side probe (`0x92DE`, table `0x933E` by block type): types 0 and 1 break (a prize box gives nothing), type 2 runs its
+  handler, type 5 slides; the charge ends at the wall.
+- Enemies test `0xFA6E` in their contact code (some forty places): a side touch kills or counts as a hit, per enemy.
+
 ### Helmet 4: C alone shows hidden blocks (read 2026-12-23)
 
 VERIFIED by reading; not compared against the running game. It corrects the "digging" reading below: cells of class 2 are

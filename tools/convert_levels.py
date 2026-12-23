@@ -55,7 +55,8 @@ POWER_ANIMATIONS = {
     4: {5: 0x8B36},             # pose of the wave (a single frame held)
     6: {8: [0x4B8, 0x4B4, 0x4B0]},  # on a wall (table at 0xA420)
     9: {8: 0x8B6A},  # the flutter
-    1: {}, 7: {},  # no power animation: the power slots repeat the idle frame
+    7: {8: [0x214, 0x218, 0x21C, 0x220, 0x224, 0x228]},  # the charging run (table 0x9688)
+    1: {},  # no power animation: the power slots repeat the idle frame
     2: {7: [0x398, 0x398, 0x39C, 0x39C, 0x3A0, 0x3A0]},  # the spin: 3 frames, 2 ticks each (code at 0xB2A4)
 }
 POWER_ACTIONS = 9
