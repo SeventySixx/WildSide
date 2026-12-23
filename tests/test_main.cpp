@@ -1469,6 +1469,26 @@ void test_power_climb() {
     CHECK(!w.climbing && w.facing_left);  // letting go
 }
 
+// Helmet 4's special button alone shows the hidden blocks ahead for five seconds.
+void test_power_beam() {
+    ws::Level level = make_level({"....................", "....................", "....................", "####################"}, 40, 47);
+    ws::Trigger t;
+    t.cell = 2 * 20 + 9;
+    t.revealed = 1;
+    level.shapes[t.cell] = ws::Shape::kHidden;
+    level.triggers.push_back(t);
+    ws::World w;
+    ws::level_world_init(w, level);
+    w.helmet = 4;
+    run(w, level, 0, 30);
+    run(w, level, ws::kBtnSpecial, 1);
+    run(w, level, 0, 40);
+    CHECK(level.shape_at(9, 2) == ws::Shape::kSolid);
+    CHECK(w.diamonds == 0);
+    run(w, level, 0, ws::kPeekFrames);
+    CHECK(level.shape_at(9, 2) == ws::Shape::kHidden && w.peeks.empty());
+}
+
 // Helmet 3 with the special button held while falling breaks the block it comes down on and bounces.
 void test_power_thrust() {
     for (const uint8_t helmet : {uint8_t{3}, uint8_t{2}}) {
@@ -2109,7 +2129,7 @@ void test_power_wave() {
                                             "....................", "....................", "....................",
                                             "....................", "####################"};
     const uint16_t both = ws::kBtnAction | ws::kBtnSpecial;
-    // Without two diamonds, with the wrong helmet or with one button only: nothing.
+    // Without two diamonds, with the wrong helmet or with one button only: no wave (C alone is the free beam).
     for (const int variant : {0, 1, 2}) {
         ws::Level level = make_level(arena, 40, 111);
         ws::World w;
@@ -2117,7 +2137,7 @@ void test_power_wave() {
         w.diamonds = variant == 0 ? 1 : 5;
         ws::level_world_init(w, level);
         run(w, level, variant == 2 ? ws::kBtnSpecial : both, 3);
-        CHECK(w.attacks.empty() || (variant == 1 && w.attacks.size() == 1));
+        for (const ws::Attack& a : w.attacks) CHECK(a.kind != ws::Attack::Kind::kWave);
         CHECK(w.diamonds == (variant == 0 ? 1 : 5));
     }
     for (const bool left : {false, true}) {
@@ -2203,6 +2223,7 @@ int main() {
     test_power_climb();
     test_power_micro();
     test_power_thrust();
+    test_power_beam();
     test_enemy_dropper();
     test_enemy_bounder();
     test_enemy_pouncer();

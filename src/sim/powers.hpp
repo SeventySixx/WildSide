@@ -11,7 +11,7 @@ namespace ws {
 
 // Runs one frame of the powers: starts a power on a fresh press of the special button, advances the pose and moves
 // the attacks. Called after the enemies have moved.
-void powers_step(World& w, Input in, const Level& level);
+void powers_step(World& w, Input in, Level& level);
 
 // A power keeps the player where he stands (no steering on the ground) while its pose lasts.
 bool power_holds_player(const World& w);

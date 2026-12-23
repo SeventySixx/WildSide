@@ -944,6 +944,16 @@ VERIFIED (code `0x7678`, `0xA276`-`0xA426`, probe `0x922C`); not compared agains
 - when the cell 24 px up beside the player is no longer solid, the player is thrown up at 4 px/frame;
 - poses `0x4B8`, `0x4B4`, `0x4B0` by a phase 0..191 that advances with vy.
 
+### Helmet 4: C alone shows hidden blocks (read 2026-12-23)
+
+VERIFIED by reading; not compared against the running game. It corrects the "digging" reading below: cells of class 2 are
+the **hidden** blocks, not a kind of rock.
+
+- C alone (`0x7750`) starts a beam with the same geometry as the wave (it costs nothing and hurts nothing); A+C is the wave.
+- From the third frame, the column at the tip and the one behind it are processed (`0xE446`): a hidden cell is replaced by
+  its block and put on a list with a timer of `0x12C` (300) frames (`0xE9C2`). When it runs out the cell is hidden again,
+  unless its word changed in the meantime.
+
 ### Helmets 9 and 3 in the air, and per-helmet values (read 2026-12-23)
 
 VERIFIED by reading the code; not compared against the running game.

@@ -301,7 +301,7 @@ void draw_attacks(Framebuffer& fb, const World& world, const SpriteSet* sprites,
         const PowerAction look = a.kind == Attack::Kind::kSweep ? PowerAction::kSweep : PowerAction::kBolt;
         const size_t slot = size_t{kActions} + static_cast<size_t>(look);
         if (sprites == nullptr || sprites->actions.size() <= slot || a.kind == Attack::Kind::kToss ||
-            a.kind == Attack::Kind::kWave) {
+            a.kind == Attack::Kind::kWave || a.kind == Attack::Kind::kBeam) {
             if (a.kind != Attack::Kind::kSweep) fb.fill_rect(x + a.box_x, y + a.box_y, a.box_w, a.box_h, kBolt);
             continue;
         }

@@ -83,6 +83,10 @@ uint64_t world_hash(const World& w) {
     }
     if (w.exit_timer != 0) h.add_u32(w.exit_timer);
     if (w.changes != 0) h.add_u32(w.changes);
+    for (const Peek& p : w.peeks) {
+        h.add_u32(p.cell);
+        h.add_u32(p.age);
+    }
     for (const Enemy& e : w.enemies) {
         h.add_u32(static_cast<uint32_t>(e.state) | (e.right ? 8u : 0u) | (e.falling ? 16u : 0u) |
                   (e.second_leg ? 32u : 0u) |

@@ -109,7 +109,7 @@ void sweep(World& w) {
 
 bool wave_flying(const World& w) {
     for (const Attack& t : w.attacks)
-        if (t.kind == Attack::Kind::kWave) return true;
+        if (t.kind == Attack::Kind::kWave || t.kind == Attack::Kind::kBeam) return true;
     return false;
 }
 
@@ -162,8 +162,37 @@ bool outside_view(const World& w, int x, int y) {
     return x < cx - 16 || x > cx - 16 + kViewWidth + 32 || y < cy - 16 || y > cy - 16 + kViewHeight + 32;
 }
 
+// Shows the hidden blocks in one column of cells, between two heights.
+void peek(World& w, Level& level, int bx, int top, int bottom) {
+    for (int by = floor_block(top); by <= floor_block(bottom); ++by) {
+        if (level.shape_at(bx, by) != Shape::kHidden) continue;
+        Trigger* t = level.trigger_at(bx, by);
+        if (t == nullptr) continue;
+        w.peeks.push_back({t->cell, level.map[t->cell], 0});
+        level.map[t->cell] = t->revealed;
+        level.shapes[t->cell] = Shape::kSolid;
+    }
+}
+
+void peeks_step(World& w, Level& level) {
+    size_t kept = 0;
+    for (size_t i = 0; i < w.peeks.size(); ++i) {
+        Peek p = w.peeks[i];
+        const Trigger* t = level.trigger_at(static_cast<int>(p.cell % static_cast<uint32_t>(level.width)),
+                                            static_cast<int>(p.cell / static_cast<uint32_t>(level.width)));
+        if (t == nullptr || level.map[p.cell] != t->revealed) continue;  // hit meanwhile: it stays
+        if (++p.age >= kPeekFrames) {
+            level.map[p.cell] = p.was;
+            level.shapes[p.cell] = Shape::kHidden;
+            continue;
+        }
+        w.peeks[kept++] = p;
+    }
+    w.peeks.resize(kept);
+}
+
 // The wave of helmet 4. `a.age` is the frame it is on; its geometry is recomputed from the player each frame.
-bool step_wave(World& w, const Level& level, Attack& a) {
+bool step_wave(World& w, Level& level, Attack& a) {
     const int s = a.age++;
     const int ahead = kWaveAhead + kWaveSpeed * s;
     a.x = w.x + Fixed::from_int(a.mirrored ? -ahead : ahead);
@@ -176,7 +205,15 @@ bool step_wave(World& w, const Level& level, Attack& a) {
         const int along = (w.x.to_int() - w.camera_x.to_int()) + (a.mirrored ? -kWaveSpeed * s : kWaveSpeed * s);
         if (a.mirrored ? along <= 2 : along >= 318) return false;
     }
-    enemies_strike(w, level, a.x.to_int() + a.box_x, a.y.to_int() + a.box_y, a.box_w, a.box_h);
+    if (a.kind == Attack::Kind::kWave) {
+        enemies_strike(w, level, a.x.to_int() + a.box_x, a.y.to_int() + a.box_y, a.box_w, a.box_h);
+    } else {
+        // The free beam shows hidden blocks instead: at its tip and, from the third frame, one column behind.
+        const int column = floor_block(a.x.to_int());
+        const int top = a.y.to_int(), bottom = top + a.box_h;
+        peek(w, level, column, top, bottom);
+        if (s >= 2) peek(w, level, column + (a.mirrored ? 1 : -1), top, bottom);
+    }
     return true;
 }
 
@@ -244,10 +281,10 @@ bool step_toss(World& w, const Level& level, Attack& a) {
 }
 
 // Moves one attack. Returns false when it is used up.
-bool step_attack(World& w, const Level& level, Attack& a) {
+bool step_attack(World& w, Level& level, Attack& a) {
     ++a.age;
     if (a.kind == Attack::Kind::kToss) return step_toss(w, level, a);
-    if (a.kind == Attack::Kind::kWave) {
+    if (a.kind == Attack::Kind::kWave || a.kind == Attack::Kind::kBeam) {
         --a.age;  // step_wave counts frames from 0
         return step_wave(w, level, a);
     }
@@ -284,10 +321,11 @@ void powers_reset(World& w) {
     w.attacks.clear();
 }
 
-void powers_step(World& w, Input in, const Level& level) {
+void powers_step(World& w, Input in, Level& level) {
     const bool special = in.pressed(kBtnSpecial);
     const bool pressed = special && !w.prev_special;
     w.prev_special = special;
+    peeks_step(w, level);
 
     size_t kept = 0;
     for (size_t i = 0; i < w.attacks.size(); ++i) {
@@ -311,7 +349,7 @@ void powers_step(World& w, Input in, const Level& level) {
         w.attacks.size() < kMaxAttacks) {
         w.diamonds -= kWaveCost;
         w.events |= kEventPower;
-        w.pose = pose_of(PowerAction::kPoseDig);
+        w.pose = pose_of(PowerAction::kPoseBeam);
         w.pose_age = 0;
         Attack a;
         a.kind = Attack::Kind::kWave;
@@ -320,7 +358,19 @@ void powers_step(World& w, Input in, const Level& level) {
         if (!step_wave(w, level, w.attacks.back())) w.attacks.pop_back();
         return;
     }
-    if (w.pose == pose_of(PowerAction::kPoseDig)) {
+    // The special button alone: the free beam.
+    if (w.helmet == 4 && pressed && !w.crouching && !wave_flying(w) && w.attacks.size() < kMaxAttacks) {
+        w.events |= kEventPower;
+        w.pose = pose_of(PowerAction::kPoseBeam);
+        w.pose_age = 0;
+        Attack a;
+        a.kind = Attack::Kind::kBeam;
+        a.mirrored = w.facing_left;
+        w.attacks.push_back(a);
+        if (!step_wave(w, level, w.attacks.back())) w.attacks.pop_back();
+        return;
+    }
+    if (w.pose == pose_of(PowerAction::kPoseBeam)) {
         if (++w.pose_age >= kWavePoseFrames) {
             w.pose = 0;
             w.pose_age = 0;
