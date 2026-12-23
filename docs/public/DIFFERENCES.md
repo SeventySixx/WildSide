@@ -35,6 +35,7 @@ Kinds: **Simplified** (we know what the original does and did something easier),
 | Simplified | Level-end screen: the whole backdrop dissolves (the original's dissolve touches the background tiles); the plan appears over the view without the plane being rewritten first; only the plan dims before the counting. |
 | Unverified | Level-end screen: whether the score and diamond bursts of a box lose the "no prize" bonus (here they do not). |
 | Missing | Knock-back when the player is hurt (not known whether the original has it). |
+| Missing | The original's title screen and menus; title and game over are plain banners of ours. |
 
 ## Player and helmets
 
@@ -63,7 +64,7 @@ Kinds: **Simplified** (we know what the original does and did something easier),
 | Unverified | Kind 14 gives 4 diamonds; kind 0 is a diamond. Their pictures and the bonuses' take their colours from line 0 of the level palette, so they change with the level kind. |
 | Simplified | The score and diamond bursts fly approximately as in the original; they are not part of its sprite engine (priority, screen limits). |
 | Unverified | The status bar follows the code and tables read, not compared by eye. Under 30 seconds the digits follow the player every frame (the original may move them only once a second). It stays on the level-end screen. Score and helmet number are not shown, as no code showing them was found. |
-| Simplified | Sound is a few synthesised beeps; no music. |
+| Simplified | Without `sound.wsa` the game only beeps. |
 
 ## Enemies: general
 
