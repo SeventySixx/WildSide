@@ -538,6 +538,11 @@ void draw_hud(Framebuffer& fb, const World& world) {
     x = draw_number(fb, x + 7, 14, static_cast<uint32_t>(world.lives)) + 4;
     fb.fill_rect(x, 14, 5, 5, kItemHelmet);
     draw_number(fb, x + 7, 14, world.helmet);
+
+    // time left, top right
+    const uint32_t seconds = (world.time_left + 59) / 60;
+    const std::string time = std::to_string(seconds / 60) + (seconds % 60 < 10 ? ":0" : ":") + std::to_string(seconds % 60);
+    draw_text(fb, fb.width() - 4 - text_width(time.c_str(), 1), 4, time.c_str(), seconds < 30 ? kHealth : kHudText);
 }
 
 }  // namespace

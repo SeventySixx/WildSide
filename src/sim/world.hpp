@@ -154,6 +154,9 @@ struct World {
     uint8_t climb_phase = 0;  // 0..191, three poses of 64
     // Counters and pick-ups; all of them stay when a level starts, a lost life clears the helmet.
     int lives = 3;
+    int continues = 0;       // spent on the game over screen to carry on
+    // Frames of play left; three minutes for each level number, and the player dies when they run out.
+    uint32_t time_left = 3 * 60 * 60;
     bool game_over = false;  // the last life is gone; the caller shows the end screen and starts anew
     uint32_t score = 0;
     std::vector<Item> items;

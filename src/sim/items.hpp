@@ -33,6 +33,13 @@ int max_health(uint8_t helmet, const Level& level);
 // The player puts a helmet on (0 = none): the hit points are full again.
 void set_helmet(World& w, const Level& level, uint8_t helmet);
 
+inline constexpr uint32_t kTimeLimit = 3 * 60 * 60;   // frames a level number starts with (0x6532)
+inline constexpr uint32_t kTimeCap = 10 * 60 * 60;
+inline constexpr uint32_t kTimeBonus = 181 * 60;       // the clock: three minutes and a second (0xFF9A)
+
+// Spends a continue after a game over: three lives, no helmet, no diamonds; the score stays. False if there is none.
+bool use_continue(World& w);
+
 // A lost life: the helmet is gone; with the last one `game_over` is set.
 void lose_life(World& w);
 

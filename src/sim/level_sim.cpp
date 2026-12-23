@@ -905,13 +905,16 @@ void timed_step(Level& level) {
 
 void level_world_init(World& w, const Level& level) {
     const uint8_t helmet = w.helmet;  // the helmet and the diamonds stay when a level starts
-    const int diamonds = w.diamonds, lives = w.lives;
+    const int diamonds = w.diamonds, lives = w.lives, continues = w.continues;
+    const uint32_t time_left = w.time_left;
     const uint32_t score = w.score;
     w = World{};
     w.helmet = helmet;
     w.diamonds = diamonds;
     w.lives = lives;
     w.score = score;
+    w.continues = continues;
+    w.time_left = time_left;
     respawn(w, level);
     enemies_init(w, level);
     follow_camera(w, level);
@@ -951,6 +954,7 @@ void level_world_step(World& w, Input in, Level& level) {
     check_hurting(w, level);
     check_goal(w, level);
     check_exit(w, level);
+    if (w.time_left > 0 && --w.time_left == 0) w.dead = true;  // 0xBED2
     if (!w.climbing) animate(w, in);
     follow_camera(w, level);
     w.rng.next();

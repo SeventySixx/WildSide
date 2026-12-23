@@ -1190,3 +1190,15 @@ was taken (`0xFFFFFC29`), game state 8 then shows a card (`0x19AA8`): the pictur
 nibble) centred on its own background tile, with the name of the level (table `0x1A842`, 10 bytes a level up to `0x49`:
 text, places for each line, act number drawn as strokes) flying in letter by letter from random points of the screen's
 edges, 64 frames. Start goes on to state `0xC`, the level.
+
+## Time limit and the three bonuses (2026-12-23)
+
+VERIFIED by reading the code, not compared with the running game.
+
+- The clock (`0xFC22` minutes, `0xFC20` tens, `0xFC1E` seconds, 60 frames a second at `0xFC1C`) is set to 3:00 when a level
+  is started with `0xFFFFFC36` set (`0x6526`: new game, a different level number, after a death). At 0:00 (`0xBED2`) the
+  player gets contact code 4, which leads to the death routine.
+- Kind 11 (`0x10706`, then `0xFE7A`): a life. Kind 12 (`0x1076C`, then `0xFF1E`): a second and three minutes are added, to
+  10 minutes at most. Kind 13 (`0x107F2`, `0xB95C`): adds one to `0xFC48`, the continues.
+- Game over (`0xD252`): with `0xFC48` above 0, a button press takes one and restarts the level with 3 lives, no helmet and no
+  diamonds (`0xD3BC`); the score stays.

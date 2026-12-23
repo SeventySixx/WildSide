@@ -487,6 +487,28 @@ void test_timed_blocks() {
     CHECK(level.shape_at(2, 0) == ws::Shape::kSolid && level.timed[0].state == 0 && level.timed[0].timer == 20);
 }
 
+void test_time_and_bonuses() {
+    ws::Level level = make_level({"..........", "..........", "##########"}, 24, 32);
+    ws::World w;
+    ws::level_world_init(w, level);
+    CHECK(w.time_left == ws::kTimeLimit);
+    w.time_left = 2;
+    run(w, level, 0, 1);
+    CHECK(!w.dead);
+    run(w, level, 0, 1);
+    CHECK(w.dead);
+    CHECK(!ws::use_continue(w));
+    w.continues = 1;
+    w.lives = 0;
+    CHECK(ws::use_continue(w) && w.lives == 3 && w.continues == 0 && w.time_left == ws::kTimeLimit);
+    // A life, a clock and a continue lying on the player are taken.
+    ws::level_world_init(w, level);
+    for (const uint8_t kind : {uint8_t{11}, uint8_t{12}, uint8_t{13}}) ws::items_spawn(w, kind, 1, 2);
+    const uint32_t before = w.time_left;
+    run(w, level, 0, 1);
+    CHECK(w.lives == 4 && w.continues == 1 && w.time_left > before + ws::kTimeBonus - 2);
+}
+
 void test_cards() {
     // A card file with one empty picture, one one-pixel letter and one level.
     std::vector<uint8_t> file = {'W', 'S', 'C', 'D', 1, 0, 1, 0};
@@ -2527,6 +2549,7 @@ int main() {
     test_block_types();
     test_surfaces();
     test_cards();
+    test_time_and_bonuses();
     test_blocks();
     test_items();
     test_exit();

@@ -17,6 +17,7 @@
 #include "render/level_view.hpp"
 #include "render/placeholder.hpp"
 #include "render/scene.hpp"
+#include "sim/items.hpp"
 #include "sim/level_sim.hpp"
 #include "sim/replay.hpp"
 #include "sim/world.hpp"
@@ -299,8 +300,10 @@ int run_app(const AppOptions& opts) {
                 level = std::move(loaded);
             }
             level_world_init(world, level);
+            world.time_left = kTimeLimit;
         } else if (world.finished) {
             // On to the destination; if its file is missing, this level starts over.
+            const std::string left = level_path;
             const std::string next = level_file(folder_of(level_path), world.to_level);
             Level loaded;
             if (read_level(next, loaded)) {
@@ -316,6 +319,7 @@ int run_app(const AppOptions& opts) {
             enemy_art = read_enemy_art(level_path, level, enemy_sets);
             palette = level_palette(level, sprites, enemy_art, item_art);
             level_world_init(world, level);
+            if (level_path != left) world.time_left = kTimeLimit;
         }
     };
 
@@ -390,7 +394,11 @@ int run_app(const AppOptions& opts) {
                 ++screen_frames;
                 if (go) screen = Screen::kPlay;
             } else if (screen == Screen::kGameOver) {
-                if (++screen_frames >= 240) {
+                // With a continue in hand the screen waits longer, and start carries on in the same level.
+                if (go && use_continue(world)) {
+                    screen = Screen::kPlay;
+                    show_card(level_path);
+                } else if (++screen_frames >= (world.continues > 0 ? 600u : 240u)) {
                     // A new game: the first level, the helmet-less player, the counters start over.
                     level_path = first_level_path;
                     Level loaded;
@@ -432,7 +440,7 @@ int run_app(const AppOptions& opts) {
             }
             render_level(fb, level, world, sprites, enemy_art, item_art);
             if (screen == Screen::kTitle) render_banner(fb, "WILDSIDE", "PRESS START");
-            if (screen == Screen::kGameOver) render_banner(fb, "GAME OVER", "");
+            if (screen == Screen::kGameOver) render_banner(fb, "GAME OVER", world.continues > 0 ? "START TO CONTINUE" : "");
         } else {
             render_scene(fb, assets, world);
         }

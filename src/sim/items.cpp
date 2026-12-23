@@ -25,13 +25,18 @@ int floor_block(int px) { return px >= 0 ? px / kBlockSize : -((-px + kBlockSize
 
 bool is_helmet(uint8_t kind) { return kind >= kContentFirstHelmet && kind <= kContentLastHelmet; }
 
-// Kind 0 and 15 are diamonds; 11..13 are bonuses whose effect is not known: they are picked up and do nothing.
-// Kinds 1 and 14 are never picked up.
+// Kind 0 and 15 are diamonds, 11 an extra life, 12 a clock, 13 a continue. Kinds 1 and 14 are never picked up.
 void collect(World& w, const Level& level, uint8_t kind) {
     if (is_helmet(kind)) {
         set_helmet(w, level, static_cast<uint8_t>(kind - kContentFirstHelmet + 1));
     } else if (kind == 0 || kind == 15) {
         w.diamonds = std::min(kDiamondCap, w.diamonds + 1);
+    } else if (kind == 11) {
+        w.lives = std::min(kLifeCap, w.lives + 1);
+    } else if (kind == 12) {
+        w.time_left = std::min(kTimeCap, w.time_left + kTimeBonus);
+    } else if (kind == 13) {
+        ++w.continues;
     }
 }
 
@@ -74,6 +79,17 @@ void lose_life(World& w) {
     w.helmet = 0;
     if (w.lives > 0) --w.lives;
     w.game_over = w.lives == 0;  // 0xB838: the death routine leaves for the game over screen when the count reaches zero
+}
+
+bool use_continue(World& w) {
+    if (w.continues <= 0) return false;
+    --w.continues;
+    w.lives = 3;
+    w.diamonds = 0;
+    w.helmet = 0;
+    w.game_over = false;
+    w.time_left = kTimeLimit;
+    return true;
 }
 
 void items_spawn(World& w, uint8_t content, int bx, int by) {

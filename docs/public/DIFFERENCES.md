@@ -46,7 +46,9 @@ Kinds: **Simplified** (we know what the original does and did something easier),
 
 | Kind | Difference |
 |---|---|
-| Missing | Effects of prize-box kinds 11, 12, 13 (12 is drawn as a clock); the list of already emptied boxes (`0x10848`). |
+| Missing | The list of already emptied boxes (`0x10848`): a life, clock or continue can be taken again after a death. |
+| Simplified | Life, clock and continue act when touched; the original first flies the first two to the counters. The continue screen is our banner and takes 10 seconds. |
+| Unverified | The warning under 30 seconds (here the time turns red); what stops the clock besides dying. |
 | Unverified | Kind 14 gives 4 diamonds; kind 0 is a diamond. Their pictures and the bonuses' take their colours from line 0 of the level palette, so they change with the level kind. |
 | Simplified | The score and diamond bursts fly approximately as in the original; they are not part of its sprite engine (priority, screen limits). |
 | Simplified | The HUD is our own, not the original's. |
