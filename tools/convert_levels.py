@@ -42,6 +42,15 @@ def physics(rom):
                        crawl_turn)
 
 
+def surfaces(rom):
+    """Ground movement on normal ground, ice and rubber: the tables of 0x9AE0 (each surface: others, helmet 9,
+    helmet 5) and the crawl tables behind the pointers at 0x84FA."""
+    values = [u32(rom, base + 0x1C * group + 4 * i) for base in (0x9C0A, 0x9CCE, 0x9C7A) for group in range(3)
+              for i in range(7)]
+    values += [u32(rom, u32(rom, 0x84FA + 4 * surface) + 4 * i) for surface in range(3) for i in range(5)]
+    return struct.pack("<%dI" % len(values), *values)
+
+
 def helmet_physics(rom):
     """Per helmet 0..9: jump unit (table 0xA49E), acceleration (0xA4B2) and top speed (0xA4C6) in the air."""
     return b"".join(struct.pack("<3I", u16(rom, 0xA49E + 2 * h) * 16, u16(rom, 0xA4B2 + 2 * h), u32(rom, 0xA4C6 + 4 * h))
@@ -927,7 +936,7 @@ def chunk(name, payload):
 
 
 def behaviour(word):
-    """What a map word does when hit: 0 nothing, 1 breakable, 2 prize, 3 rubber, 4 shooter, 5 riser, 6 grower,
+    """What a map word does when hit: 0 nothing, 1 breakable, 2 prize, 3 rubber, 4 ice, 5 riser, 6 grower,
     7 slider (docs/public/RESEARCH.md)."""
     if word & 0x8000 and (word >> 12) & 7 == 6:
         return {0: 1, 1: 2, 6: 3, 2: 4, 7: 5, 9: 6, 5: 7}.get((word >> 8) & 15, 0)
@@ -1100,7 +1109,7 @@ def item_sprites(rom):
         frames.append((0, 0, 16, 16, [shared[at + 32 * (x // 8 * 2 + y // 8) + 4 * (y % 8) + x % 8 // 2]
                                       >> (0 if x % 2 else 4) & 15 for y in range(16) for x in range(16)]))
         actions.append([len(frames) - 1])
-    # the pellets of a shooting block, in the order up, right, down, left (0xEDFA): tiles 0x295 and 0x296, flipped
+    # the shards of a ice block, in the order up, right, down, left (0xEDFA): tiles 0x295 and 0x296, flipped
     for tile, left, top, flip_x, flip_y in ((0x295, -4, -8, False, False), (0x296, 0, -4, True, False),
                                             (0x295, -4, 0, False, True), (0x296, -8, -4, False, False)):
         at = tile * 32 - 0x4400
@@ -1220,6 +1229,7 @@ def convert(rom, level):
     data += chunk(b"MAPB", struct.pack(f"<{n}H", *level_map))
     if behind:
         data += chunk(b"BGND", behind)
+    data += chunk(b"SURF", surfaces(rom))
     data += chunk(b"GROW", struct.pack("<H", empty_block))
     if timed:
         data += chunk(b"TIMD", struct.pack("<H", len(timed)) + b"".join(timed))

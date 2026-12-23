@@ -444,7 +444,7 @@ VERIFIED (read from the disassembly; not yet compared against the running origin
   No gravity on the take-off frame.
 - Gravity (`0xB168`): one value while falling, a smaller one while rising with B held; vy clamped both ways.
 - Ground (`0x9ADC` on): table `0x9C0A` (7 longs: walk max, accel, decel, turn decel, run max, run accel, turn decel); variants
-  for helmets 5 and 9 and surface types `0xFA0A` = 1, 2 (ice and another, UNVERIFIED which). A = run. Walking rightwards uses
+  for helmets 5 and 9 and surface types `0xFA0A` = 1 (ice) and 2 (rubber), see "Surfaces" below. A = run. Walking rightwards uses
   its own, smaller turn deceleration.
 - Air (`0xB084`): accel `0xA4B2`, max `0xA4C6` (per helmet), x1.5 with A; above the max, speed decays slowly; separate friction.
 - Body: half width = byte table `0xB408`; height two blocks (head probe at `0x908C`), one block for helmets 5, 9 and when
@@ -452,8 +452,7 @@ VERIFIED (read from the disassembly; not yet compared against the running origin
 - Crawling (`0x8218`, down held on the ground): half width 14 (set at `0x8228`), one block tall, no jumping. Entry needs room
   at the sides (`0x7A10`); standing needs head room, with a sideways nudge (`0x81B4`); cannot climb slopes (`0x83E6`); falling
   stands the player up. Speeds: per-surface pointers at `0x84FA` to 5 longs (max, accel, overspeed decel, friction, turn).
-- Not covered here: helmets and their powers have their own sections below. Still missing: slopes' exact shape, ice,
-  conveyors (see DIFFERENCES.md).
+- Not covered here: helmets and their powers have their own sections below. See DIFFERENCES.md for what is left.
 
 ## Player animation (helmet-less)
 
@@ -533,7 +532,7 @@ is our reading of `0x3B4B2`.
 Terrain codes written by the object movement routine (`0x16F0`): 4/8 right/left wall, `0xC` floor, `0x10` ceiling,
 `0x14`/`0x18` slopes. Simplifications: slopes are plain floors for it; no culling when many enemies are active.
 
-**Enemy type 14** (code `0x35B44`), a flying shooter, read from disassembly:
+**Enemy type 14** (code `0x35B44`), a flying ice, read from disassembly:
 - flies horizontally, leftwards first, at 0.19 / 0.31 / 0.44 px/frame (spawn word 0..2), turning at walls; one hit kills;
 - aims when the player is level with it (within 24 px, ahead), straight below (within 16 px) or diagonally below; winds
   up, then shoots one bolt sideways, down or diagonally (6 px/frame, 3+3 when diagonal) until it hits something.
@@ -1164,7 +1163,7 @@ While bit 15 is set a 16x16 sprite covers each cell: tile `0x24A` for odd states
 
 VERIFIED (code: head table `0xBB80`, side table `0x933E`; not compared with the running game). All are solid.
 
-- **2, shooter** (3890 cells, `0x10F44`): breaks like type 0 and throws three 8x8 pellets the way the blow went (from below:
+- **2, ice** (3890 cells, `0x10F44`): breaks like type 0 and throws three 8x8 shards the way the blow went (from below:
   up; charged: onwards), unless the next cell that way is solid or sloped (`0x11006`). They start at the centre of the block
   and two points behind it, 4 px a frame (`0xEDFA`); the cell tested advances every 4 frames. A solid cell stops one; a type
   0, 1 or 9 block there breaks, a type 2 breaks and fires on the same way (table `0xEFEA`; type A is activated).
@@ -1173,3 +1172,12 @@ VERIFIED (code: head table `0xBB80`, side table `0x933E`; not compared with the 
 - **7, riser** (930 cells, `0x11364`): hit from below, moves up one cell unless that cell is solid or sloped.
 - **9, grower** (565 cells, `0x11430`): hit from below, copies itself to every empty cell (map word 0) among above, above
   left and above right; if none, it disappears.
+
+## Surfaces (2026-12-23)
+
+VERIFIED (code at `0x8600`, `0x9AE0`, `0x84FA`; not compared with the running game). On the ground (standing, walking,
+crawling) the row under the feet is looked at, across the body: `0xFA0A` = 1 if more than half of the solid cells (classes 6
+and 7) are type 2 blocks (ice), then 2 if at least half are type 6 blocks (rubber). With no solid cell there at all the
+second test also passes, so a slope moves like rubber. Each surface has its own walk/run table (with variants for helmets 9
+and 5) and crawl table: ice accelerates and stops very slowly and has a higher top speed; rubber is slower and grips hard.
+Helmet 1 uses its own routine (`0x9A20`). Nothing else read so far behaves like a conveyor belt (UNVERIFIED that none exists).

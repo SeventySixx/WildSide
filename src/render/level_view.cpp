@@ -478,14 +478,14 @@ void draw_timed(Framebuffer& fb, const Level& level, const ItemArt& art, int cam
     }
 }
 
-// Sliding blocks, and the pellets of shooting ones (tiles 0x295 and 0x296).
+// Sliding blocks, and the shards of shooting ones (tiles 0x295 and 0x296).
 void draw_loose(Framebuffer& fb, const Level& level, const ItemArt& art, int cam_x, int cam_y) {
     for (const Slide& s : level.slides) {
         const auto& block = level.blocks[s.picture];
         for (int q = 0; q < 4; ++q)
             draw_cell(fb, level, block[static_cast<size_t>(q)], s.x - cam_x + (q & 1) * 8, s.y - cam_y + (q >> 1) * 8);
     }
-    for (const Pellet& p : level.pellets) {
+    for (const Shard& p : level.shards) {
         if (art[0] != nullptr)
             draw_item(fb, *art[0], 9u + p.dir, 0, p.x - cam_x, p.y - cam_y, 0);
         else

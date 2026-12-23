@@ -16,7 +16,8 @@ Kinds: **Simplified** (we know what the original does and did something easier),
 | Simplified | Hidden blocks are not solid. Classes 1 and 3 are empty: the floor, wall and slope probes read do not look at them; other code might. |
 | Simplified | Rising (type 7) and growing or vanishing (type 9) blocks change at once; the original animates them over 8 or 16 frames. Blocks have no bump animation. |
 | Unverified | What a sliding block (type 5) does to enemies or items in its way; here nothing. |
-| Missing | Ice and the other special surface; conveyors. |
+| Missing | On ice the walking animation keeps its usual pace; the original holds it constant. |
+| Unverified | Conveyor belts: listed as missing before, but no block or object has been found that acts as one. |
 | Unverified | A timed block that comes back where the player stands: what the original does is not known; here the usual wall and floor rules apply. |
 | Missing | Background effects: drifting of the slowest rows, water ripple (theme 9), heat haze (theme 5), the effects picked by the top nibble of the header's theme byte (`0x3009A`) and the animated tiles of theme 4 (`0x1202A`). |
 | Unverified | Colour 8 of line 1, used by some backgrounds, is not loaded with the theme palette; drawn black. |
@@ -31,7 +32,7 @@ Kinds: **Simplified** (we know what the original does and did something easier),
 | Unverified | Helmet 3 pointing its sword down: the speed from which it starts (any fall here); whether it also hurts enemies. |
 | Unverified | Helmet 4: the beam and the wave are drawn as boxes; whether the wave hits each enemy once or every frame. |
 | Simplified | Helmet 6 on a wall: only solid cells count (slopes and harmful blocks are not told apart); the upward kick's sound and the jump's horizontal push are not reproduced. |
-| Simplified | Helmet 7's charge: it kills whatever it touches from the side or below (the guard takes a hit), while the original chooses per enemy; charged blocks of type 2 and sliding blocks do not react; the ice-surface condition is missing. |
+| Simplified | Helmet 7's charge: it kills whatever it touches from the side or below (the guard takes a hit), while the original chooses per enemy; blocks already sliding do not react to it. |
 | Simplified | Helmet 9: the wall kick does not restrict steering afterwards; the short body is 16 px (the original probes 15); the flutter sound. |
 | Simplified | Helmet 1 upside down: only solid cells hold on the ceiling (no slopes or block reactions there), the top of the level stops the player, and the turning board is not animated. |
 | Missing | Helmet 2 while spinning: ignoring one contact code and the whirlwind's push. The spin turns at a fixed speed (the original's follows the lift). |

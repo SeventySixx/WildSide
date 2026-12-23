@@ -26,6 +26,7 @@ Unknown chunk ids are skipped. Every chunk below appears once and is required, e
 | `EXIT` | optional: u16 count; count x 10 bytes: u32 cell (map index), u16 destination level, i16 x, i16 y (arrival, pixels). Standing on such a solid cell for 90 frames leaves the level |
 | `BGND` | optional: u16 width, u16 height (8x8 cells); width x height u16 cells as in `BLCK` (the layer behind the blocks, repeating sideways); height x u8 speed of each row in sixteenths of the camera (0..16); vertically it moves at a quarter of the camera |
 | `TIMD` | optional: u16 count; per group of timed blocks: u16 frames to the first change, u16 state (as in the game, see RESEARCH.md), u16 frames solid, u16 frames gone, u16 block while solid, u16 cell count; per cell u32 map index, u16 block while gone |
+| `SURF` | optional: ground movement by surface: 9 tables of 7 u32 (normal, ice, rubber; each for other helmets, 9, 5), then 3 crawl tables of 5 |
 | `GROW` | optional: u16 the block of an empty cell, where growing blocks may put copies |
 | `SCPT` | optional: u32 count, count x i32: movement scripts of bosses (number of legs, then per leg frames, vx, vy); HeadParam in level.hpp holds the offsets |
 | `HELM` | optional: 10 x (u32 jump unit, u32 air acceleration, u32 air top speed), per helmet 0..9; 0 keeps the value of `PHYS` |
@@ -63,7 +64,7 @@ The game loads all nine and shows the one the player wears (it changes with a pi
 
 Same layout as `player.wss`, with their own action lists; all optional (a missing file draws boxes).
 
-- `items.wss`, 13 actions (after these seven: two pictures of a vanishing timed block, then the pellet of a shooting block
+- `items.wss`, 13 actions (after these seven: two pictures of a vanishing timed block, then the shard of a ice block
   pointing up, right, down, left): diamond; bonuses of prize kinds 11, 12, 13; digit "1" and digit "0" of the score burst; the small
   diamond of the diamond burst. One frame per tick. Its own palette is unused: the values index line 0 of the level palette.
 - `items_a.wss` (4 actions: helmets 1..4) and `items_b.wss` (5 actions: helmets 5..9), one frame each, with a palette each

@@ -144,6 +144,7 @@ struct World {
     bool arriving = true;  // until enemies are first created: then they may appear in view
     bool hovered = false;     // helmet 9: has stopped at the top of this jump and now floats down
     uint8_t thrust = 0;       // helmet 3 falling with the special button held: the sword points down, 1..127
+    uint8_t surface = 0;      // what is underfoot: 0 normal, 1 ice, 2 rubber
     uint8_t charge = 0;       // helmet 7 running: builds up to kCharged, then it knocks down walls and enemies
     int32_t lift = 0;         // helmet 2 spinning: what is added to vy each frame
     bool flipped = false;     // helmet 1 upside down: gravity pulls up and the ceiling is the ground

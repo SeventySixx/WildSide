@@ -157,8 +157,51 @@ bool wall_beside(const World& w, const Level& level, int from, int to) {
     return false;
 }
 
+// What the ground is made of (0x8600): 1 ice if more than half of the solid cells underfoot are ice blocks, 2 if at
+// least half are rubber - which is also the case with no solid cell there at all, as on a slope.
+int surface_under(const World& w, const Level& level) {
+    const int half = body_of(w, level.physics).half;
+    const int x = w.x.to_int(), row = floor_block(w.y.to_int());
+    int solid = 0, ice = 0, rubber = 0;
+    for (int bx = floor_block(x - half); bx <= floor_block(x + half); ++bx) {
+        if (bx < 0 || bx >= level.width || level.shape_at(bx, row) != Shape::kSolid) continue;
+        ++solid;
+        const uint32_t cell = static_cast<uint32_t>(level.index(bx, row));
+        const auto t = std::lower_bound(level.triggers.begin(), level.triggers.end(), cell,
+                                        [](const Trigger& a, uint32_t c) { return a.cell < c; });
+        if (t == level.triggers.end() || t->cell != cell) continue;
+        ice += t->kind == Block::kIce;
+        rubber += t->kind == Block::kRubber;
+    }
+    if (2 * rubber >= solid) return 2;
+    return 2 * ice > solid ? 1 : 0;
+}
+
+void apply_surface(Physics& p, const Surfaces& s, int surface, int helmet) {
+    const int group = helmet == 9 ? 1 : helmet == 5 ? 2 : 0;
+    const auto& g = s.ground[static_cast<size_t>(surface * 3 + group)];
+    p.walk_max = g[0];
+    p.walk_accel = g[1];
+    p.walk_decel = g[2];
+    p.turn_decel_right = g[3];
+    p.run_max = g[4];
+    p.run_accel = g[5];
+    p.turn_decel = g[6];
+    const auto& c = s.crawl[static_cast<size_t>(surface)];
+    p.crawl_max = c[0];
+    p.crawl_accel = c[1];
+    p.crawl_overspeed_decel = c[2];
+    p.crawl_friction = c[3];
+    p.crawl_turn_decel = c[4];
+}
+
 void control(World& w, Input in, const Level& level) {
     Physics p = level.physics;
+    w.surface = 0;
+    if (level.has_surfaces && w.on_ground) {
+        w.surface = static_cast<uint8_t>(surface_under(w, level));
+        apply_surface(p, level.surfaces, w.surface, w.helmet);
+    }
     if (w.helmet == 1) {
         // Helmet 1 gathers speed slowly: 0x2000 per frame up to 2 pixels per frame, or 0x4000 up to 4 with the run
         // button (0x9A20; that the held flag 0xF814 is the run button is UNVERIFIED).
@@ -382,8 +425,8 @@ bool strike(World& w, Level& level, int first, int last, int by) {
 
 constexpr int kDirX[4] = {0, 1, 0, -1}, kDirY[4] = {-1, 0, 1, 0};
 
-// The three pellets of a shooting block, flying the way the blow went (0x11006): none if the cell there is taken.
-void launch_pellets(Level& level, uint32_t cell, int dir) {
+// The three shards of a ice block, flying the way the blow went (0x11006): none if the cell there is taken.
+void launch_shards(Level& level, uint32_t cell, int dir) {
     const int bx = static_cast<int>(cell % static_cast<uint32_t>(level.width));
     const int by = static_cast<int>(cell / static_cast<uint32_t>(level.width));
     const int nx = bx + kDirX[dir], ny = by + kDirY[dir];
@@ -391,25 +434,25 @@ void launch_pellets(Level& level, uint32_t cell, int dir) {
     const Shape next = level.shape_at(nx, ny);
     if (next == Shape::kSolid || next == Shape::kSlopeUpRight || next == Shape::kSlopeUpLeft) return;
     static constexpr int kOffsets[4][4] = {{-4, 4, 8, 0}, {-4, -4, 0, 8}, {4, -4, -8, 0}, {4, 4, 0, -8}};
-    Pellet p;
+    Shard p;
     p.x = bx * kBlockSize + kBlockSize / 2;
     p.y = by * kBlockSize + kBlockSize / 2;
     p.bx = bx;
     p.by = by;
     p.dir = static_cast<uint8_t>(dir);
     p.timer = -2;
-    level.pellets.push_back(p);
+    level.shards.push_back(p);
     for (int i = 0; i < 2; ++i) {
         p.x += kOffsets[dir][2 * i];
         p.y += kOffsets[dir][2 * i + 1];
         p.timer = -3;
-        level.pellets.push_back(p);
+        level.shards.push_back(p);
     }
 }
 
-// A block that gives way to a charge, a pellet or a blow from above; a shooting one fires `dir`-wards.
+// A block that gives way to a charge, a shard or a blow from above; ice fires `dir`-wards.
 void burst(World& w, Level& level, Trigger& t, int dir) {
-    if (t.kind == Block::kShooter) launch_pellets(level, t.cell, dir);
+    if (t.kind == Block::kIce) launch_shards(level, t.cell, dir);
     break_block(w, level, t);
 }
 
@@ -476,7 +519,7 @@ void grow(World& w, Level& level, const Trigger block) {
 // The player's head (0xBB54).
 void head_hit(World& w, Level& level, Trigger& t) {
     switch (t.kind) {
-        case Block::kShooter: burst(w, level, t, 0); return;
+        case Block::kIce: burst(w, level, t, 0); return;
         case Block::kRiser: rise(level, t); break;
         case Block::kGrower: grow(w, level, t); break;
         case Block::kSlider: break;  // only bumps
@@ -490,11 +533,11 @@ void break_block(World& w, Level& level, Trigger& t) {
     react(w, level, t);
 }
 
-// Pellets fly 4 pixels a frame; the cell they test moves on every 4 (0xEDFA). A solid cell ends them, and a block
+// Shards fly 4 pixels a frame; the cell they test moves on every 4 (0xEDFA). A solid cell ends them, and a block
 // there takes the blow.
-void pellets_step(World& w, Level& level) {
-    for (size_t i = 0; i < level.pellets.size();) {
-        Pellet p = level.pellets[i];
+void shards_step(World& w, Level& level) {
+    for (size_t i = 0; i < level.shards.size();) {
+        Shard p = level.shards[i];
         const int dx = kDirX[p.dir], dy = kDirY[p.dir];
         bool ends = false;
         ++p.timer;
@@ -511,17 +554,17 @@ void pellets_step(World& w, Level& level) {
             if (shape == Shape::kSolid || (slope && p.timer < 2)) {
                 ends = true;
                 const Block kind = block_kind(level, p.bx, p.by);
-                if (kind == Block::kBreakable || kind == Block::kPrize || kind == Block::kShooter || kind == Block::kGrower)
+                if (kind == Block::kBreakable || kind == Block::kPrize || kind == Block::kIce || kind == Block::kGrower)
                     burst(w, level, *level.trigger_at(p.bx, p.by), p.dir);
             }
         }
         if (ends) {
-            level.pellets.erase(level.pellets.begin() + static_cast<std::ptrdiff_t>(i));
+            level.shards.erase(level.shards.begin() + static_cast<std::ptrdiff_t>(i));
             continue;
         }
         p.x += 4 * dx;
         p.y += 4 * dy;
-        level.pellets[i] = p;
+        level.shards[i] = p;
         ++i;
     }
 }
@@ -638,7 +681,7 @@ void charge_into(World& w, Level& level, int bx, int top, int bottom) {
         const Block kind = block_kind(level, bx, by);
         const int dir = bx * kBlockSize > w.x.to_int() ? 1 : -1;
         if (kind == Block::kSlider) slide_off(level, bx, by, dir);
-        if (kind != Block::kBreakable && kind != Block::kPrize && kind != Block::kShooter) continue;
+        if (kind != Block::kBreakable && kind != Block::kPrize && kind != Block::kIce) continue;
         burst(w, level, *level.trigger_at(bx, by), dir > 0 ? 1 : 3);
     }
 }
@@ -675,7 +718,7 @@ void move_horizontally(World& w, Level& level) {
 bool break_under(World& w, Level& level, int x, int row, int32_t bounce) {
     const int bx = floor_block(x);
     const Block kind = block_kind(level, bx, row);
-    if (kind == Block::kShooter)
+    if (kind == Block::kIce)
         burst(w, level, *level.trigger_at(bx, row), 2);
     else if (kind == Block::kBreakable || kind == Block::kPrize)
         strike(w, level, bx, bx, row);
@@ -793,8 +836,11 @@ void animate(World& w, Input in) {
     // The charge of helmet 7: 16 frames of running forwards at a pixel per frame or more; jumps keep it.
     if (w.helmet != 7)
         w.charge = 0;
-    else if (w.on_ground)
-        w.charge = static_cast<uint8_t>(forward >= (1 << 16) ? std::min(w.charge + 16, int{kCharged}) : 0);
+    else if (w.on_ground) {
+        // on ice the charge only builds while a direction is held (0x9512)
+        const bool sliding = w.surface == 1 && !in.pressed(kBtnLeft) && !in.pressed(kBtnRight);
+        w.charge = static_cast<uint8_t>(forward >= (1 << 16) && !sliding ? std::min(w.charge + 16, int{kCharged}) : 0);
+    }
     // 1536 = 6 frames x 256: a whole number of cycles for both 3- and 6-frame animations.
     w.anim_phase = static_cast<uint16_t>((w.anim_phase + advance) % 1536);
 }
@@ -900,7 +946,7 @@ void level_world_step(World& w, Input in, Level& level) {
     powers_step(w, in, level);
     items_step(w, level);
     timed_step(level);
-    pellets_step(w, level);
+    shards_step(w, level);
     slides_step(level);
     check_hurting(w, level);
     check_goal(w, level);

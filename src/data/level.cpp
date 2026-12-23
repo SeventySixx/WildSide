@@ -15,7 +15,7 @@ constexpr unsigned kMaxTiles = 2048;
 enum ChunkBit : unsigned {
     kInfo = 1, kPalt = 2, kTile = 4, kBlck = 8, kMapb = 16, kColl = 32, kSpwn = 64, kRequired = 127,
     kPhys = 128,  // optional, as are the four below
-    kTrig = 256, kNext = 512, kExit = 1024, kEnmy = 2048, kHurt = 4096, kHelm = 8192, kScpt = 16384, kBgnd = 32768, kTimd = 65536, kGrow = 131072,
+    kTrig = 256, kNext = 512, kExit = 1024, kEnmy = 2048, kHurt = 4096, kHelm = 8192, kScpt = 16384, kBgnd = 32768, kTimd = 65536, kGrow = 131072, kSurf = 262144,
 };
 
 // Parses one known chunk. INFO must precede MAPB and COLL.
@@ -206,6 +206,20 @@ bool parse_chunk(unsigned bit, Reader r, Level& out) {
             }
             return r.left == 0;
         }
+        case kSurf: {
+            if (r.left != (9 * 7 + 3 * 5) * 4) return false;
+            const auto read = [&r](auto& tables) {
+                for (auto& table : tables)
+                    for (int32_t& field : table) {
+                        const uint32_t v = r.u32();
+                        if (v > 0x100000) return false;
+                        field = static_cast<int32_t>(v);
+                    }
+                return true;
+            };
+            out.has_surfaces = true;
+            return read(out.surfaces.ground) && read(out.surfaces.crawl);
+        }
         case kGrow:
             if (r.left != 2) return false;
             out.empty_block = r.u16();
@@ -304,8 +318,8 @@ bool parse_chunk(unsigned bit, Reader r, Level& out) {
 }
 
 unsigned chunk_bit(const uint8_t* id) {
-    static constexpr const char* kIds[] = {"INFO", "PALT", "TILE", "BLCK", "MAPB", "COLL", "SPWN", "PHYS", "TRIG", "NEXT", "EXIT", "ENMY", "HURT", "HELM", "SCPT", "BGND", "TIMD", "GROW"};
-    for (unsigned i = 0; i < 18; ++i)
+    static constexpr const char* kIds[] = {"INFO", "PALT", "TILE", "BLCK", "MAPB", "COLL", "SPWN", "PHYS", "TRIG", "NEXT", "EXIT", "ENMY", "HURT", "HELM", "SCPT", "BGND", "TIMD", "GROW", "SURF"};
+    for (unsigned i = 0; i < 19; ++i)
         if (std::memcmp(id, kIds[i], 4) == 0) return 1u << i;
     return 0;
 }

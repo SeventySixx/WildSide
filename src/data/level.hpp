@@ -30,7 +30,7 @@ enum class Block : uint8_t {
     kBreakable = 1,  // breaks when hit from below
     kPrize = 2,      // spent by a hit from below, then breakable
     kRubber = 3,     // bounces the player
-    kShooter = 4,    // breaks and fires three pellets onwards, which break what they hit
+    kIce = 4,        // slippery; breaks into three shards flying onwards, which break what they hit
     kRiser = 5,      // moves up one cell when hit from below
     kGrower = 6,     // hit from below: copies itself into the free cells above, or vanishes if there are none
     kSlider = 7,     // a charge sends the far end of its row sliding
@@ -524,7 +524,7 @@ struct TimedBlocks {
 };
 
 // Things the blocks throw around in play; a level file has none. Positions in pixels.
-struct Pellet {
+struct Shard {
     int x = 0, y = 0;
     int bx = 0, by = 0;  // the cell it is testing
     int timer = 0;       // the cell advances every 4 frames from 0
@@ -535,6 +535,15 @@ struct Slide {
     uint16_t picture = 0;
     int x = 0, y = 0;    // top left
     int dir = 0;         // -1 or 1
+};
+
+// Ground movement by what is underfoot (chunk SURF): 0 normal, 1 ice, 2 rubber.
+struct Surfaces {
+    // [surface * 3 + helmet group (0 others, 1 helmet 9, 2 helmet 5)]: walk max, walk accel, walk decel, turn decel
+    // rightwards, run max, run accel, turn decel
+    std::array<std::array<int32_t, 7>, 9> ground{};
+    // [surface]: crawl max, accel, overspeed decel, friction, turn decel
+    std::array<std::array<int32_t, 5>, 3> crawl{};
 };
 
 struct Level {
@@ -555,7 +564,9 @@ struct Level {
     std::vector<Exit> exits;
     Background background;
     std::vector<TimedBlocks> timed;
-    std::vector<Pellet> pellets;
+    bool has_surfaces = false;
+    Surfaces surfaces;
+    std::vector<Shard> shards;
     std::vector<Slide> slides;
     int empty_block = -1;  // the block of a cell with nothing in it, which a growing block may take (chunk GROW)
     std::vector<EnemyKind> enemy_kinds;

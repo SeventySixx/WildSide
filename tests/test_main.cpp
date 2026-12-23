@@ -486,6 +486,36 @@ void test_timed_blocks() {
     CHECK(level.shape_at(2, 0) == ws::Shape::kSolid && level.timed[0].state == 0 && level.timed[0].timer == 20);
 }
 
+void test_surfaces() {
+    const std::vector<std::string> rows = {"....................", "....................", "####################"};
+    // The speed after walking right for 30 frames on a floor made of `kind`, and what is left 20 frames after letting go.
+    const auto walk = [&](ws::Block kind, int& later) {
+        ws::Level level = make_level(rows, 24, 32);
+        for (int x = 0; x < level.width; ++x) {
+            ws::Trigger t;
+            t.cell = static_cast<uint32_t>(level.index(x, 2));
+            t.kind = kind;
+            level.triggers.push_back(t);
+        }
+        level.has_surfaces = true;
+        for (size_t i = 0; i < 9; ++i)
+            level.surfaces.ground[i] = {i / 3 == 1 ? 4 << 16 : 2 << 16, i / 3 == 1 ? 0x200 : 0x2000, i / 3 == 1 ? 0x100 : 0x2000,
+                                        0x2000, 4 << 16, 0x2000, 0x2000};
+        ws::World w;
+        ws::level_world_init(w, level);
+        run(w, level, 0, 4);
+        run(w, level, ws::kBtnRight, 30);
+        const int speed = w.vx.raw;
+        run(w, level, 0, 20);
+        later = w.vx.raw;
+        return speed;
+    };
+    int ice_left = 0, plain_left = 0;
+    const int ice = walk(ws::Block::kIce, ice_left), plain = walk(ws::Block::kPlain, plain_left);
+    CHECK(ice > 0 && ice < plain);                  // slow to get going
+    CHECK(ice_left > plain_left && plain_left == 0);  // and slow to stop
+}
+
 void test_block_types() {
     // One special block over the player's head, two rows above the floor.
     const std::vector<std::string> rows = {"..........", "..........", "..........", "...#......",
@@ -519,17 +549,17 @@ void test_block_types() {
     jump(w, grower);  // the copies above leave no room: it disappears
     CHECK(grower.shape_at(3, 3) == ws::Shape::kEmpty && grower.trigger_at(3, 3)->kind == ws::Block::kPlain);
 
-    // A shooting block fires upwards and the pellets break what they meet.
-    ws::Level shooter = make(ws::Block::kShooter);
+    // A ice block fires upwards and the shards break what they meet.
+    ws::Level ice = make(ws::Block::kIce);
     ws::Trigger target;
-    target.cell = static_cast<uint32_t>(shooter.index(3, 0));
+    target.cell = static_cast<uint32_t>(ice.index(3, 0));
     target.kind = ws::Block::kBreakable;
-    shooter.map[target.cell] = 1;
-    shooter.shapes[target.cell] = ws::Shape::kSolid;
-    shooter.triggers.insert(shooter.triggers.begin(), target);
-    jump(w, shooter);
-    CHECK(shooter.shape_at(3, 3) == ws::Shape::kEmpty && shooter.shape_at(3, 0) == ws::Shape::kEmpty);
-    CHECK(shooter.pellets.empty());
+    ice.map[target.cell] = 1;
+    ice.shapes[target.cell] = ws::Shape::kSolid;
+    ice.triggers.insert(ice.triggers.begin(), target);
+    jump(w, ice);
+    CHECK(ice.shape_at(3, 3) == ws::Shape::kEmpty && ice.shape_at(3, 0) == ws::Shape::kEmpty);
+    CHECK(ice.shards.empty());
 }
 
 void test_blocks() {
@@ -2473,6 +2503,7 @@ int main() {
     test_sprites();
     test_timed_blocks();
     test_block_types();
+    test_surfaces();
     test_blocks();
     test_items();
     test_exit();
