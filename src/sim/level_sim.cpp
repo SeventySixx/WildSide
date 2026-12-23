@@ -279,6 +279,7 @@ void control(World& w, Input in, const Level& level) {
         w.facing_left = !w.facing_left;
         w.hovered = false;
         w.events |= kEventJump;
+        w.cues.push_back(0x22);
         return;
     }
     if (dir == 0) {
@@ -292,6 +293,7 @@ void control(World& w, Input in, const Level& level) {
     if (!w.on_ground) {
         // Helmet 2: the special button in the air starts a spin, and every further press lifts (0xB214).
         const bool tap = w.helmet == 2 && in.pressed(kBtnSpecial) && !w.prev_special;
+        if (tap) w.cues.push_back(0x1C);
         if (w.spinning) {
             w.lift += 0x400;
             w.lift = tap ? std::max(w.lift - 0x3000, -0x7FFF) : std::min(w.lift, 0x1200);
@@ -351,9 +353,10 @@ void climb(World& w, Input in, const Level& level) {
         return;
     }
     w.climb_accel += 0x80;
-    if (in.pressed(kBtnSpecial) && !w.prev_special)
+    if (in.pressed(kBtnSpecial) && !w.prev_special) {
         w.climb_accel = std::max(w.climb_accel - 0x1800, -0x800);
-    else
+        w.cues.push_back(0x4C);
+    } else
         w.climb_accel = std::min(w.climb_accel, 0x1800);
     w.vy = Fixed::from_raw(std::clamp(w.vy.raw + w.climb_accel, -0x18000, 0x40000));
 
@@ -1063,7 +1066,9 @@ void animate(World& w, Input in) {
     else if (w.on_ground) {
         // on ice the charge only builds while a direction is held (0x9512)
         const bool sliding = w.surface == 1 && !in.pressed(kBtnLeft) && !in.pressed(kBtnRight);
+        const uint8_t before = w.charge;
         w.charge = static_cast<uint8_t>(forward >= (1 << 16) && !sliding ? std::min(w.charge + 16, int{kCharged}) : 0);
+        if (w.charge == kCharged && before != kCharged) w.cues.push_back(0x13);
     }
     // 1536 = 6 frames x 256: a whole number of cycles for both 3- and 6-frame animations.
     w.anim_phase = static_cast<uint16_t>((w.anim_phase + advance) % 1536);
@@ -1146,6 +1151,7 @@ void level_world_init(World& w, const Level& level) {
 
 void level_world_step(World& w, Input in, Level& level) {
     w.events = 0;
+    w.cues.clear();
     const Fixed prev_x = w.x, prev_y = w.y;
     const bool changing = w.change_age < w.change_length;
     if (changing) {

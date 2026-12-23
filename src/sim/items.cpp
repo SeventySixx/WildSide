@@ -33,10 +33,12 @@ void collect(World& w, const Level& level, uint8_t kind) {
         w.diamonds = std::min(kDiamondCap, w.diamonds + 1);
     } else if (kind == 11) {
         w.lives = std::min(kLifeCap, w.lives + 1);
+        w.cues.push_back(0x29);
     } else if (kind == 12) {
         w.time_left = std::min(kTimeCap, w.time_left + kTimeBonus);
     } else if (kind == 13) {
         ++w.continues;
+        w.cues.push_back(0x2C);
     }
 }
 
@@ -77,7 +79,10 @@ bool item_blinks(const Item& item) {
 void add_score(World& w, uint32_t points) {
     const uint32_t before = w.score;
     w.score = std::min(kScoreCap, w.score + points);
-    if (w.score / kLifeEvery != before / kLifeEvery) w.lives = std::min(kLifeCap, w.lives + 1);
+    if (w.score / kLifeEvery != before / kLifeEvery) {
+        w.lives = std::min(kLifeCap, w.lives + 1);
+        w.cues.push_back(0x29);
+    }
 }
 
 void lose_life(World& w) {

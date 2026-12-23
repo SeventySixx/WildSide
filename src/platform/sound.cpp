@@ -137,6 +137,7 @@ void GameSound::effects(const Level& level, const World& world) {
             if (level.music_tempo > 0) original_->driver.set_tempo(static_cast<uint8_t>(level.music_tempo));
         }
     }
+    for (const uint8_t sequence : world.cues) play(sequence);
     const uint32_t e = world.events;
     const auto on = [&](uint32_t bit, uint8_t sequence) {
         if ((e & bit) != 0) play(sequence);

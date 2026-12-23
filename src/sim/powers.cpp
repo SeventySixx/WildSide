@@ -296,13 +296,17 @@ bool step_attack(World& w, Level& level, Attack& a) {
         return a.age <= kSweepFrames;
     }
     if (a.kind == Attack::Kind::kStrike) {
-        if (enemies_strike(w, level, a.x.to_int() + a.box_x, a.y.to_int() + a.box_y, a.box_w, a.box_h)) return false;
+        if (enemies_strike(w, level, a.x.to_int() + a.box_x, a.y.to_int() + a.box_y, a.box_w, a.box_h)) {
+            w.cues.push_back(0x5A);
+            return false;
+        }
         return a.age < kStrikeFrames;
     }
     a.x += a.vx;
     a.y += a.vy;
     if (a.age % kBoltFlipEvery == 0) a.mirrored = !a.mirrored;
     const int x = a.x.to_int(), y = a.y.to_int();
+    if (solid_at(level, x, y)) w.cues.push_back(0x4B);  // a bolt bursts against the wall
     if (solid_at(level, x, y) || outside_view(w, x, y)) return false;
     return !enemies_strike(w, level, x + a.box_x, y + a.box_y, a.box_w, a.box_h);
 }

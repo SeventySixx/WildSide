@@ -104,6 +104,16 @@ enum class EnemyStyle : uint8_t {
     kPillar = 21,   // the column behind the heads of one boss: follows their script and falls apart after them
     kFace = 22,     // the last boss: a face with twelve eyes that closes in on the player and spits little heads
 };
+// What an enemy can be heard doing; a kind lists the original's sequence for each, 0 for silence.
+enum EnemyCue {
+    kCueAttack,  // starts an attack (a nest: its drop splashes; a flyer: starts bombing)
+    kCueShot,    // lets something fly
+    kCueHurt,
+    kCueDie,
+    kCueOut,  // comes out of hiding, appears
+    kCueIn,   // goes back into hiding
+    kEnemyCues = 8
+};
 inline constexpr int kEnemyParams = 32;
 inline constexpr int kPathWords = 192;  // EnemyKind::path
 // Meaning of EnemyKind::param for a hopper (distances in pixels, speeds 16.16, times in frames).
@@ -456,6 +466,7 @@ struct EnemyKind {
     EnemyStyle style = EnemyStyle::kWalker;
     std::array<int32_t, kEnemyParams> param{};  // style specific
     std::array<int32_t, kPathWords> path{};     // style specific tables
+    std::array<uint8_t, kEnemyCues> cues{};     // EnemyCue
 };
 
 // How often eye `eye` has been hit after `blows` blows: 0 as new, 1 forward, 2 back, 3 gone.

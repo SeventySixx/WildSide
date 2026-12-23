@@ -29,7 +29,8 @@ Kinds: **Simplified** (we know what the original does and did something easier),
 | Simplified | Card between levels: the edge each letter flies in from follows from the level, not from a random draw; jump as well as start leaves it; the plane behind the picture is taken to be empty. |
 | Unverified | That the card is shown exactly after a death and a flag, and not through exit blocks (read from the flag `0xFFFFFC29`). |
 | Simplified | The ending (`0x1D128`): where the original draws random numbers (explosions, shaking, the falling pieces) we use a fixed sequence; the letters fade in four steps instead of eight; start or jump can leave it after two seconds. Not compared with the running game. |
-| Missing | The sounds of the enemies, of helmet powers' hits and puffs, of the glide and the pound, of the card. |
+| Unverified | Enemy and helmet sounds: each sequence number comes from the code of its type; when it starts is our reading of the surrounding code and has not been compared by ear. Enemies are heard only when in view. |
+| Missing | Footsteps of type 0, the drill of type 26, the hopper's and the guard's sounds, those of the flying machine's motion, some puffs of helmet powers, the glide, the pound; a sound of the level card, if the original has one (none was identified). |
 | Unverified | The rubber's sound. |
 | Approximated | The sound driver is rewritten: it acts once a picture frame or tick, without the console's processor time, sample stalls or the writes' exact order; the square and noise chip is our own, its level against the FM chip chosen by ear-less guess. |
 | Simplified | Level-end screen: the whole backdrop dissolves (the original's dissolve touches the background tiles); the plan appears over the view without the plane being rewritten first; only the plan dims before the counting. |

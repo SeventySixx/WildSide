@@ -193,6 +193,13 @@ BAT, AIRSHIP, DRIFTER, STALKER, GEM = 12, 15, 24, 0, 1
 ENEMIES = (FACE, PILLAR, PILLAR_HEADS, HEADS, ORB_HEADS, GUARD, DROPPER, BOUNDER, ARCHER, HURLER, SPLITTER, SHY, DRILLER, PURSUER, LEAPER, STALWART, STALKER, GEM, BITER, SPITTER, DRAGON, HOPPER, FLYER, THROWER, NEST, TURRET, BALL, CHARGER, POUNCER, SPIKE, BAT,
            AIRSHIP, DRIFTER)
 PARAMS = 32  # style specific values per ENMY entry
+# The sounds of each type, the calls of 0xE1328 in its code (ws::EnemyCue).
+CUE_ORDER = ("attack", "shot", "hurt", "die", "out", "in", "", "")
+CUES = {TURRET: {"out": 0x54, "in": 0x53, "die": 0x5E}, SPIKE: {"die": 0x5D}, NEST: {"attack": 0x58},
+        ARCHER: {"shot": 0x59}, AIRSHIP: {"attack": 0x3A}, THROWER: {"shot": 0x3A},
+        DROPPER: {"out": 0x60, "die": 0x11}, BOUNDER: {"hurt": 0x5C, "die": 0x26}, BITER: {"attack": 0x1F},
+        SPITTER: {"shot": 0x41}, DRAGON: {"shot": 0x46}, FACE: {"shot": 0x60, "die": 0x48},
+        **{k: {"shot": 0x60, "hurt": 0x5C, "die": 0x48} for k in (HEADS, ORB_HEADS, PILLAR_HEADS)}}
 PATH_WORDS = 192  # and style specific tables
 
 
@@ -931,7 +938,8 @@ def enemy_chunk(rom, slots, spawns):
     head = struct.pack("<HHIH", rom[0xBDB6], 66, (1 << 32) - u32(rom, 0xB6CC), len(kinds))
     entries = [enemy_kind(rom, k, variant_of(rom, slots, art_of(k))) for k in kinds]
     # kinds without tables of their own still take the room for them
-    return head + b"".join(e + bytes(4 * PATH_WORDS) if len(e) == 84 + 4 * PARAMS else e for e in entries)
+    entries = [e + bytes(4 * PATH_WORDS) if len(e) == 84 + 4 * PARAMS else e for e in entries]
+    return head + b"".join(e + bytes(CUES.get(k, {}).get(cue, 0) for cue in CUE_ORDER) for k, e in zip(kinds, entries))
 
 
 def spawn_record(s):

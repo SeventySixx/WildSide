@@ -1340,6 +1340,17 @@ matches its sequence); not compared with the console. Numbers are sequence numbe
 - Items: diamond `0x2D`, the 20th and 50th `0x28`, falling bonus `0x0E`.
 - Powers: helmet 3 `0x23`, helmet 4 beam `0x35` and wave `0x3B`, helmet 5 `0x3E`, helmet 8 `0x20`.
 
+### Enemy and power sounds (2026-12-24)
+VERIFIED that each type's code calls these (the 108 calls of `0xE1328` found by scanning; most are skipped when the
+object's byte `0x19`, taken as "off screen", is set). The moment each one belongs to is our reading: UNVERIFIED.
+
+- Turret: comes out `0x54`, sinks `0x53`, destroyed `0x5E`. Nest drop splashes `0x58`. Archer fires `0x59`. Fireball
+  destroyed `0x5D`. Thrower throws `0x3A`; flying machine starts bombing `0x3A`. Stone head appears `0x60`, destroyed
+  `0x11`. Armoured hopper hit `0x5C`, destroyed `0x26`. Biter bites `0x1F`, spitter spits `0x41`, dragon fires `0x46`.
+  Boss heads throw `0x60`, hit `0x5C`, fall `0x48`; last boss `0x60` and `0x48`.
+- Player: helmet 2 press in the air `0x1C`, helmet 6 kick on the wall `0x4C`, helmet 7 charged `0x13`, helmet 9 wall kick
+  `0x22`, a sword strike that connects `0x5A`, a bolt against a wall `0x4B`, extra life `0x29`, continue `0x2C`.
+
 ### The hurt sound
 VERIFIED (code `0x1CF2..0x1D52`, `0xB610`, `0xB73C`, and every writer of offset `0x3A` found by scanning for it); not
 seen running. What hits the player leaves its type number in the player's `0x3A` (cleared after each hit), and the hurt

@@ -2224,6 +2224,30 @@ void retire(World& w, const Level& level) {
     }
 }
 
+// Turns what has just changed about an enemy into its sounds, if it is in view.
+void voice(World& w, const EnemyKind& k, const Enemy& was, const Enemy& now, size_t shots_before) {
+    const int seen_x = now.x.to_int() - w.camera_x.to_int(), seen_y = now.y.to_int() - w.camera_y.to_int();
+    if (seen_x < -16 || seen_x > 336 || seen_y < -16 || seen_y > 272) return;
+    const auto say = [&](EnemyCue cue) {
+        if (k.cues[cue] != 0) w.cues.push_back(k.cues[cue]);
+    };
+    if ((now.state == Enemy::State::kDying && was.state != Enemy::State::kDying) ||
+        (now.state == Enemy::State::kGone && now.hits < was.hits))
+        say(kCueDie);
+    else if (now.hits < was.hits)
+        say(kCueHurt);
+    if (now.stage != was.stage) {
+        if (k.style == EnemyStyle::kTurret && (now.stage == kRise || now.stage == kRiseTurned)) say(kCueOut);
+        if (k.style == EnemyStyle::kTurret && (now.stage == kSink || now.stage == kSinkAgain)) say(kCueIn);
+        if (k.style == EnemyStyle::kDropper && now.stage == kAppearing) say(kCueOut);
+        if (k.style == EnemyStyle::kNest && !now.crawler && now.stage == kSplashing) say(kCueAttack);
+    }
+    if ((now.state == Enemy::State::kAttacking && was.state != Enemy::State::kAttacking) ||
+        (k.style == EnemyStyle::kPathFlyer && now.side != 0 && was.side == 0))
+        say(kCueAttack);
+    if (w.shots.size() > shots_before) say(kCueShot);
+}
+
 }  // namespace
 
 void enemies_init(World& w, const Level& level) {
@@ -2255,6 +2279,8 @@ void enemies_step(World& w, const Level& level, Fixed prev_x, Fixed prev_y) {
     for (const Enemy& e : w.enemies) alive_crawlers += e.crawler && e.state != Enemy::State::kGone ? 1u : 0u;
     for (Enemy& e : w.enemies) {
         const EnemyKind& k = level.enemy_kinds[e.kind];
+        const Enemy was = e;
+        const size_t shots_before = w.shots.size();
         if (e.pose_age < 0xFFFF) ++e.pose_age;
         switch (e.state) {
             case Enemy::State::kAsleep: {
@@ -2434,6 +2460,7 @@ void enemies_step(World& w, const Level& level, Fixed prev_x, Fixed prev_y) {
         }
         // A stomp ends the attack with it.
         if (e.state == Enemy::State::kAttacking && !w.dead) touch_attack(w, level, e, k);
+        voice(w, k, was, e, shots_before);
     }
     w.enemies.erase(std::remove_if(w.enemies.begin(), w.enemies.end(),
                                    [](const Enemy& e) { return e.crawler && e.state == Enemy::State::kGone; }),
@@ -2479,9 +2506,11 @@ bool enemies_strike(World& w, const Level& level, int left, int top, int width, 
         const int bx = e.x.to_int() + k->box_x, by = e.y.to_int() + k->box_y + sag;
         if (bx >= left + width || bx + k->box_w <= left || by >= top + height || by + k->box_h <= top) continue;
         if ((base.flags & kStrikeImmune) != 0) continue;
+        const Enemy was = e;
         if (base.style == EnemyStyle::kShy) {
-            if (hit_shy(w, e, base)) return true;
-            continue;
+            if (!hit_shy(w, e, base)) continue;
+            voice(w, base, was, e, w.shots.size());
+            return true;
         }
         // Unlike a stomp, a power also beats the kinds that cannot be stomped.
         if ((base.flags & kStompImmune) != 0) {
@@ -2489,6 +2518,7 @@ bool enemies_strike(World& w, const Level& level, int left, int top, int width, 
         } else {
             hit(e, base);
         }
+        voice(w, base, was, e, w.shots.size());
         return true;
     }
     return false;

@@ -344,7 +344,7 @@ bool parse_chunk(unsigned bit, Reader r, Level& out) {
             out.stomp_speed = static_cast<int32_t>(r.u32());
             const unsigned n = r.u16();
             if (out.health < 1 || out.health > 99 || out.stomp_speed < 0 || out.stomp_speed > (32 << 16) || n > 64 ||
-                r.left != size_t{n} * 980)
+                r.left != size_t{n} * 988)
                 return false;
             out.enemy_kinds.resize(n);
             for (EnemyKind& k : out.enemy_kinds) {
@@ -396,6 +396,7 @@ bool parse_chunk(unsigned bit, Reader r, Level& out) {
                     v = static_cast<int32_t>(r.u32());
                     if (v < -(1 << 22) || v > (1 << 22)) return false;
                 }
+                for (uint8_t& v : k.cues) v = r.u8();
                 if (k.attack_ticks != 0 && (k.attack_first < 1 || k.attack_period < 1 || k.attack_w < 1 || k.attack_h < 1))
                     return false;
                 const auto speed_ok = [](int32_t v) { return v >= 0 && v <= (16 << 16); };
