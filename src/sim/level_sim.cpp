@@ -174,6 +174,21 @@ void control(World& w, Input in, const Level& level) {
         if (p.helmet_air_max[h] != 0) p.air_max = p.helmet_air_max[h];
     }
     if (w.on_ground || w.helmet != 9) w.hovered = false;
+    // Helmet 1: the special button in the air turns the board over, which turns gravity over half way (0x98F2).
+    if (w.helmet != 1) {
+        if (w.flipped) w.on_ground = false;
+        w.flipped = false;
+        w.flipping = 0;
+    } else if (w.flipping != 0) {
+        w.flipping = static_cast<uint8_t>(w.flipping + 2);
+        if (w.flipping == 0x11) {
+            w.flipped = !w.flipped;
+            w.on_ground = false;
+        }
+        if (w.flipping >= 0x20) w.flipping = 0;
+    } else if (!w.on_ground && in.pressed(kBtnSpecial) && !w.prev_special) {
+        w.flipping = 1;
+    }
     const bool jump = in.pressed(kBtnJump);
     const bool new_press = jump && !w.prev_jump;
     w.prev_jump = jump;
@@ -188,7 +203,7 @@ void control(World& w, Input in, const Level& level) {
         !fits(level, w.x.to_int(), w.y.to_int(), body_of(w, level.physics)) &&
         fits(level, w.x.to_int(), w.y.to_int(), Body{p.crouch_half_width, p.crouch_height}))
         w.crouching = true;
-    if (w.on_ground) {
+    if (w.on_ground && !w.flipped) {
         const bool down = in.pressed(kBtnDown);
         if (w.crouching && !down) {
             try_stand(w, level);
@@ -205,7 +220,8 @@ void control(World& w, Input in, const Level& level) {
 
     if (w.on_ground && new_press) {
         const int speed = w.vx.raw < 0 ? -w.vx.raw : w.vx.raw;
-        w.vy = Fixed::from_raw(-p.jump_unit * (256 + (speed >> 12)));
+        // Off a ceiling the jump is downwards, 3 pixels per frame and half the speed (0xA7DE).
+        w.vy = Fixed::from_raw(w.flipped ? (3 << 16) + speed / 2 : -p.jump_unit * (256 + (speed >> 12)));
         if (w.latched) w.vy += Fixed::from_int(2);  // a clinging enemy weighs the jump down
         w.vx = Fixed::from_raw((w.vx.raw >> 1) + (w.vx.raw >> 2));
         w.on_ground = false;
@@ -242,6 +258,11 @@ void control(World& w, Input in, const Level& level) {
         if (tap) {
             w.spinning = true;
             w.lift = 0x1200;
+        }
+        if (w.flipped) {
+            const int up = w.vy.raw > 0 && jump ? p.gravity_jump_held : p.gravity;
+            w.vy = Fixed::from_raw(std::clamp(w.vy.raw - up, -p.max_fall, p.max_fall));
+            return;
         }
         int gravity = w.vy.raw < 0 && jump ? p.gravity_jump_held : p.gravity;
         if (w.helmet == 9) {
@@ -452,7 +473,7 @@ void move_horizontally(World& w, Level& level) {
     // A crouching player cannot climb a slope.
     const Shape rising = dir > 0 ? Shape::kSlopeUpRight : Shape::kSlopeUpLeft;
     const bool climb = w.crouching && level.shape_at(floor_block(edge), floor_block(w.y.to_int() - 1)) == rising;
-    const int skip = w.on_ground && !w.crouching ? step_up(level.physics) : 0;
+    const int skip = w.on_ground && !w.crouching && !w.flipped ? step_up(level.physics) : 0;
     if (w.vx != Fixed{} && (climb || wall_at(level, edge, w.y.to_int(), body.height, skip))) {
         const int bx = floor_block(edge);
         const int stop = dir > 0 ? bx * kBlockSize - half - 1 : (bx + 1) * kBlockSize + half;
@@ -478,6 +499,35 @@ bool break_under(World& w, Level& level, int x, int row, int32_t bounce) {
     strike(w, level, bx, bx, row);
     w.vy = Fixed::from_raw(bounce);
     return true;
+}
+
+// Upside down, the ceiling is the ground: only solid cells hold, and the top of the level stops the player.
+void move_on_ceiling(World& w, const Level& level) {
+    const int x = w.x.to_int();
+    const int tall = standing_height(level.physics, w.helmet);
+    const int reach = body_of(w, level.physics).half;
+    const auto blocked = [&](int y) {
+        return solid_at(level, x - reach, y) || solid_at(level, x, y) || solid_at(level, x + reach, y);
+    };
+    if (w.on_ground) {
+        if (!blocked(w.y.to_int() - tall - 1)) w.on_ground = false;
+        return;
+    }
+    const Fixed next = w.y + w.vy;
+    if (w.vy < Fixed{} && blocked(next.to_int() - tall)) {
+        w.y = Fixed::from_int((floor_block(next.to_int() - tall) + 1) * kBlockSize + tall);
+        w.vy = Fixed{};
+        w.on_ground = true;
+    } else if (w.vy > Fixed{} && blocked(next.to_int() - 1)) {
+        w.y = Fixed::from_int(floor_block(next.to_int() - 1) * kBlockSize);
+        w.vy = Fixed{};
+    } else {
+        w.y = next;
+    }
+    if (w.y.to_int() < tall) {
+        w.y = Fixed::from_int(tall);
+        w.vy = Fixed{};
+    }
 }
 
 void move_vertically(World& w, Level& level) {
@@ -545,7 +595,7 @@ void animate(World& w, Input in) {
     Action action = Action::kIdle;
     int advance = 0;
     if (!w.on_ground) {
-        action = w.vy.raw < 0 ? Action::kJump : Action::kFall;
+        action = (w.vy.raw < 0) != w.flipped ? Action::kJump : Action::kFall;
     } else if (w.crouching) {
         action = Action::kCrouch;
         advance = speed >> 11;
@@ -585,6 +635,8 @@ void respawn(World& w, const Level& level) {
     w.climbing = false;
     w.hovered = false;
     w.charge = 0;
+    w.flipped = false;
+    w.flipping = 0;
     powers_reset(w);
 }
 
@@ -616,7 +668,10 @@ void level_world_step(World& w, Input in, Level& level) {
         move_horizontally(w, level);
         const bool thrusting = w.helmet == 3 && !w.on_ground && w.vy > Fixed{} && in.pressed(kBtnSpecial) && w.pose == 0;
         w.thrust = static_cast<uint8_t>(thrusting ? std::min(w.thrust + 0x10, 0x7F) : 0);
-        move_vertically(w, level);
+        if (w.flipped)
+            move_on_ceiling(w, level);
+        else
+            move_vertically(w, level);
     }
     if (w.y.to_int() > level.height * kBlockSize + 4 * kBlockSize) respawn(w, level);
     follow_camera(w, level);  // enemies are created and removed by what the camera sees

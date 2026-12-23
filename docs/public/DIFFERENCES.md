@@ -29,6 +29,7 @@ Kinds: **Simplified** (we know what the original does and did something easier),
 | Simplified | Helmet 6 on a wall: only solid cells count (slopes and harmful blocks are not told apart); the upward kick's sound and the jump's horizontal push are not reproduced. |
 | Simplified | Helmet 7's charge: it kills whatever it touches from the side or below (the guard takes a hit), while the original chooses per enemy; charged blocks of type 2 and sliding blocks do not react; the ice-surface condition is missing. |
 | Simplified | Helmet 9: the wall kick does not restrict steering afterwards; the short body is 16 px (the original probes 15); the flutter sound. |
+| Simplified | Helmet 1 upside down: only solid cells hold on the ceiling (no slopes or block reactions there), the top of the level stops the player, and the turning board is not animated. |
 | Missing | Helmet 2 while spinning: ignoring one contact code and the whirlwind's push. The spin turns at a fixed speed (the original's follows the lift). |
 | Missing | The helmet-change animation; the thrown object of helmet 5 and the wave have no art. |
 | Unverified | How each enemy reacts to each power; hurt boxes of the powers against enemy shots. |

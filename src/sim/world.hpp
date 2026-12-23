@@ -139,6 +139,8 @@ struct World {
     uint8_t thrust = 0;       // helmet 3 falling with the special button held: the sword points down, 1..127
     uint8_t charge = 0;       // helmet 7 running: builds up to kCharged, then it knocks down walls and enemies
     int32_t lift = 0;         // helmet 2 spinning: what is added to vy each frame
+    bool flipped = false;     // helmet 1 upside down: gravity pulls up and the ceiling is the ground
+    uint8_t flipping = 0;     // the board turning over (1..31), 0 = not
     bool climbing = false;    // helmet 6: hanging on the wall the player faces
     int32_t climb_accel = 0;  // 16.16, added to the vertical speed each frame
     uint8_t climb_phase = 0;  // 0..191, three poses of 64

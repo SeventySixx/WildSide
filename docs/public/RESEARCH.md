@@ -944,6 +944,16 @@ VERIFIED (code `0x7678`, `0xA276`-`0xA426`, probe `0x922C`); not compared agains
 - when the cell 24 px up beside the player is no longer solid, the player is thrown up at 4 px/frame;
 - poses `0x4B8`, `0x4B4`, `0x4B0` by a phase 0..191 that advances with vy.
 
+### Helmet 1: upside down (read 2026-12-23)
+
+VERIFIED by reading; not compared against the running game.
+
+- **C** in the air (`0xA864`, `0xAD26`) starts a turn counted in `0xFA69`: it grows by 2 a frame from 1, at `0x11` flag
+  `0xFA6A` is inverted and the sprite is flipped vertically (`0x991A`), and it ends at `0x20`.
+- With `0xFA6A` set gravity is negated: vy -= `0x4000` a frame, or `0x2000` while jump is held (`0xB19C`), down to
+  `-0x78000`. Jump then throws the player downwards at 3 px/frame plus half the speed (`0xA7DE`).
+- Landing on the floor or dismounting clears it (`0xDB26`).
+
 ### Helmet 2: the spin flies (read 2026-12-23)
 
 VERIFIED by reading; not compared against the running game. It corrects the note that the jump starts the spin.

@@ -1514,6 +1514,29 @@ void test_power_charge() {
     }
 }
 
+// Helmet 1 turns over in the air and rides the ceiling; jumping leaves it downwards.
+void test_power_flip() {
+    ws::Level level = make_level({"####################", "....................", "....................",
+                                  "....................", "....................", "####################"}, 40, 79);
+    ws::World w;
+    ws::level_world_init(w, level);
+    w.helmet = 1;
+    run(w, level, 0, 30);
+    const int ground = w.y.to_int();
+    run(w, level, ws::kBtnJump, 1);
+    run(w, level, ws::kBtnSpecial, 1);
+    run(w, level, 0, 60);
+    CHECK(w.flipped && w.on_ground && w.y.to_int() < ground);
+    const int ceiling = w.y.to_int();
+    run(w, level, ws::kBtnRight, 30);
+    CHECK(w.on_ground && w.y.to_int() == ceiling && w.x.to_int() > 40);
+    run(w, level, ws::kBtnJump, 3);
+    CHECK(!w.on_ground && w.y.to_int() > ceiling);
+    run(w, level, ws::kBtnSpecial, 1);
+    run(w, level, 0, 60);
+    CHECK(!w.flipped && w.on_ground && w.y.to_int() == ground);
+}
+
 // Helmet 3 with the special button held while falling breaks the block it comes down on and bounces.
 void test_power_thrust() {
     for (const uint8_t helmet : {uint8_t{3}, uint8_t{2}}) {
@@ -2243,6 +2266,7 @@ int main() {
     test_power_thrust();
     test_power_beam();
     test_power_charge();
+    test_power_flip();
     test_enemy_dropper();
     test_enemy_bounder();
     test_enemy_pouncer();

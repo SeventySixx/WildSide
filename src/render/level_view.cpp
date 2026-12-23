@@ -418,6 +418,11 @@ void render_level(Framebuffer& fb, const Level& level, const World& world, const
                sprites->actions.size() > size_t{kActions} + static_cast<size_t>(PowerAction::kExtra)) {
         const auto& rush = sprites->actions[size_t{kActions} + static_cast<size_t>(PowerAction::kExtra)];
         draw_sprite(fb, sprites->frames[rush[(world.anim_phase >> 8) % rush.size()]], px, py, world.facing_left, kSpriteBase);
+    } else if (sprites != nullptr && world.flipped) {
+        // Upside down: the frame turned half a turn around the head.
+        const auto& cycle = sprites->actions[world.action % kActions];
+        draw_turned(fb, sprites->frames[cycle[(world.anim_phase >> 8) % cycle.size()]], px,
+                    py - standing_height(level.physics, world.helmet), !world.facing_left, 2, kSpriteBase);
     } else if (sprites != nullptr) {
         const auto& cycle = sprites->actions[world.action % kActions];
         draw_sprite(fb, sprites->frames[cycle[(world.anim_phase >> 8) % cycle.size()]], px, py, world.facing_left,
