@@ -15,7 +15,7 @@ constexpr unsigned kMaxTiles = 2048;
 enum ChunkBit : unsigned {
     kInfo = 1, kPalt = 2, kTile = 4, kBlck = 8, kMapb = 16, kColl = 32, kSpwn = 64, kRequired = 127,
     kPhys = 128,  // optional, as are the four below
-    kTrig = 256, kNext = 512, kExit = 1024, kEnmy = 2048, kHurt = 4096, kHelm = 8192, kScpt = 16384, kBgnd = 32768,
+    kTrig = 256, kNext = 512, kExit = 1024, kEnmy = 2048, kHurt = 4096, kHelm = 8192, kScpt = 16384, kBgnd = 32768, kTimd = 65536,
 };
 
 // Parses one known chunk. INFO must precede MAPB and COLL.
@@ -186,6 +186,26 @@ bool parse_chunk(unsigned bit, Reader r, Level& out) {
             }
             return true;
         }
+        case kTimd: {
+            if (!r.has(2)) return false;
+            out.timed.resize(r.u16());
+            for (TimedBlocks& t : out.timed) {
+                if (!r.has(12)) return false;
+                t.timer = r.u16();
+                t.state = r.u16();
+                t.on = r.u16();
+                t.off = r.u16();
+                t.block = r.u16();
+                const unsigned n = r.u16();
+                if (n < 1 || !r.has(size_t{n} * 6)) return false;  // a wait of 0 wraps round: 65536 frames, as in the game
+                t.cells.resize(n);
+                for (TimedCell& cell : t.cells) {
+                    cell.cell = r.u32();
+                    cell.hidden = r.u16();
+                }
+            }
+            return r.left == 0;
+        }
         case kNext:
             if (r.left != 2) return false;
             out.next_level = r.u16();
@@ -280,8 +300,8 @@ bool parse_chunk(unsigned bit, Reader r, Level& out) {
 }
 
 unsigned chunk_bit(const uint8_t* id) {
-    static constexpr const char* kIds[] = {"INFO", "PALT", "TILE", "BLCK", "MAPB", "COLL", "SPWN", "PHYS", "TRIG", "NEXT", "EXIT", "ENMY", "HURT", "HELM", "SCPT", "BGND"};
-    for (unsigned i = 0; i < 16; ++i)
+    static constexpr const char* kIds[] = {"INFO", "PALT", "TILE", "BLCK", "MAPB", "COLL", "SPWN", "PHYS", "TRIG", "NEXT", "EXIT", "ENMY", "HURT", "HELM", "SCPT", "BGND", "TIMD"};
+    for (unsigned i = 0; i < 17; ++i)
         if (std::memcmp(id, kIds[i], 4) == 0) return 1u << i;
     return 0;
 }
@@ -356,6 +376,12 @@ bool load_level(const uint8_t* bytes, size_t size, Level& out, std::string& erro
             error = "trigger out of range";
             return false;
         }
+    for (const TimedBlocks& t : out.timed)
+        for (const TimedCell& cell : t.cells)
+            if (cell.cell >= out.map.size() || cell.hidden >= out.blocks.size() || t.block >= out.blocks.size()) {
+                error = "timed block out of range";
+                return false;
+            }
     for (const Exit& e : out.exits)
         if (e.cell >= out.map.size()) {
             error = "exit out of range";

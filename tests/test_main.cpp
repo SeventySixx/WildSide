@@ -459,6 +459,33 @@ void test_items() {
     CHECK(w.items.empty());
 }
 
+void test_timed_blocks() {
+    // One block over the floor: solid for 20 frames, gone for 30, after a first wait of 10.
+    ws::Level level = make_level({"....", "....", "####"}, 8, 32);
+    ws::TimedBlocks blocks;
+    blocks.timer = 10;
+    blocks.on = 20;
+    blocks.off = 30;
+    blocks.block = 1;
+    blocks.cells.push_back({static_cast<uint32_t>(level.index(2, 0)), 0});
+    level.map[level.index(2, 0)] = 1;
+    level.shapes[level.index(2, 0)] = ws::Shape::kSolid;
+    level.timed.push_back(blocks);
+    ws::World w;
+    ws::level_world_init(w, level);
+    run(w, level, 0, 9);
+    CHECK(level.shape_at(2, 0) == ws::Shape::kSolid);
+    run(w, level, 0, 1);
+    CHECK(level.shape_at(2, 0) == ws::Shape::kEmpty && level.map[level.index(2, 0)] == 0);
+    CHECK(level.timed[0].state == 0x8001);
+    run(w, level, 0, 4);
+    CHECK(level.timed[0].state == 3 && level.timed[0].timer == 30);
+    run(w, level, 0, 33);
+    CHECK(level.shape_at(2, 0) == ws::Shape::kEmpty);
+    run(w, level, 0, 1);  // 2 + 2 + 30 + 2 + 2 frames after it vanished
+    CHECK(level.shape_at(2, 0) == ws::Shape::kSolid && level.timed[0].state == 0 && level.timed[0].timer == 20);
+}
+
 void test_blocks() {
     // A breakable, a prize, a hidden and a rubber cell, each two rows above the floor.
     const std::vector<std::string> rows = {
@@ -2398,6 +2425,7 @@ int main() {
     test_level_format();
     test_level_play();
     test_sprites();
+    test_timed_blocks();
     test_blocks();
     test_items();
     test_exit();

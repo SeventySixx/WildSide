@@ -464,6 +464,20 @@ void draw_burst(Framebuffer& fb, const Item& it, const SpriteSet& set, int cam_x
     }
 }
 
+// Timed blocks on their way out or back: a small picture over each cell (tiles 0x24A and 0x24E, sprite of 0xF9CC).
+void draw_timed(Framebuffer& fb, const Level& level, const ItemArt& art, int cam_x, int cam_y) {
+    if (art[0] == nullptr) return;
+    for (const TimedBlocks& t : level.timed) {
+        if ((t.state & 0x8000u) == 0) continue;
+        for (const TimedCell& cell : t.cells) {
+            const int x = static_cast<int>(cell.cell % static_cast<uint32_t>(level.width)) * kBlockSize - cam_x;
+            const int y = static_cast<int>(cell.cell / static_cast<uint32_t>(level.width)) * kBlockSize - cam_y;
+            if (x > -kBlockSize && y > -kBlockSize && x < fb.width() && y < fb.height())
+                draw_item(fb, *art[0], (t.state & 1u) != 0 ? 7 : 8, 0, x, y, 0);
+        }
+    }
+}
+
 // Without its picture a pick-up is a box, coloured by what it is.
 void draw_items(Framebuffer& fb, const World& world, const ItemArt& art, int cam_x, int cam_y) {
     for (const Item& it : world.items) {
@@ -607,6 +621,7 @@ void render_level(Framebuffer& fb, const Level& level, const World& world, const
         draw_box(fb, level, world, px, py);
     }
 
+    draw_timed(fb, level, items, cam_x, cam_y);
     draw_items(fb, world, items, cam_x, cam_y);
     draw_attacks(fb, world, sprites, cam_x, cam_y);
     draw_cells(fb, level, cam_x, cam_y, true);

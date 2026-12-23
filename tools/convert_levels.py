@@ -1092,6 +1092,13 @@ def item_sprites(rom):
         actions.append(ticks)
     actions += [[static(f)] for f in (0x11B0, 0x11AC)]
     actions.append([n for step in range(4) for n in [diamond(0x11A8, step)] * 6])
+    # the two pictures of a vanishing timed block: 16x16 sprites of tiles 0x24A and 0x24E (loaded at VRAM 0x4400)
+    shared, _ = decompress(rom, u32(rom, 0x7B034))
+    for tile in (0x24A, 0x24E):
+        at = tile * 32 - 0x4400
+        frames.append((0, 0, 16, 16, [shared[at + 32 * (x // 8 * 2 + y // 8) + 4 * (y % 8) + x % 8 // 2]
+                                      >> (0 if x % 2 else 4) & 15 for y in range(16) for x in range(16)]))
+        actions.append([len(frames) - 1])
     grey = [(i * 17, i * 17, i * 17) for i in range(16)]
     files = {"items": pictures_file(grey, frames, actions)}
 
@@ -1164,6 +1171,21 @@ def convert(rom, level):
         # spare bytes: what a prize box holds (word & 15) and flags (bit 0: the first hit only changes the box)
         triggers.append(struct.pack("<IBBHHBB", at, kind, content & 15, block_of(real), block_of(under),
                                     SHAPES[(under >> 12) & 7], 1 if kind == 2 and content & 0x8000 else 0))
+    timed = []
+    for o in objects:
+        if o["type"] != 3:
+            continue
+        count, vertical, delay, mode, on, off = o["fields"]
+        cells = []
+        for i in range(count):
+            x, y = (o["x"], o["y"] + i) if vertical else (o["x"] + i, o["y"])
+            if 0 <= x < h["width"] and 0 <= y < h["height"]:
+                at = y * h["width"] + x
+                cells.append(struct.pack("<IH", at, block_of(blocks[at])))
+        if cells:
+            state = mode if mode in (0, 3) else 0x8000 | mode
+            timed.append(struct.pack("<HHHHHH", max(delay, 1), state, on, off, block_of(0xE304), len(cells))
+                         + b"".join(cells))
     behind = background(rom, h, cell)
     if len(tiles) > 2048:
         raise ValueError(f"{len(tiles)} tiles do not fit the format")
@@ -1188,6 +1210,8 @@ def convert(rom, level):
     data += chunk(b"MAPB", struct.pack(f"<{n}H", *level_map))
     if behind:
         data += chunk(b"BGND", behind)
+    if timed:
+        data += chunk(b"TIMD", struct.pack("<H", len(timed)) + b"".join(timed))
     data += chunk(b"COLL", bytes(SHAPES[(w >> 12) & 7] for w in words))
     hurting = [at for at, w in enumerate(words) if (w >> 12) & 7 == 7]
     if hurting:

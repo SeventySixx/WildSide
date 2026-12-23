@@ -505,6 +505,20 @@ struct Background {
     std::vector<uint8_t> speed;  // one per row
 };
 
+// A run of blocks that vanishes and comes back on its own clock (level object 3; runtime 0xF730). The level file
+// gives the starting state; `timer` and `state` then change in play, like the map.
+struct TimedCell {
+    uint32_t cell = 0;    // map index
+    uint16_t hidden = 0;  // block shown (and no collision) while it is gone
+};
+struct TimedBlocks {
+    uint16_t timer = 0;  // frames until the next change
+    uint16_t state = 0;  // as the game: 0 solid, 3 gone; bit 15 set = in between, drawn with a small picture
+    uint16_t on = 0, off = 0;  // 0 = 65536 frames, the counter wraps
+    uint16_t block = 0;  // block shown while solid
+    std::vector<TimedCell> cells;
+};
+
 struct Level {
     int width = 0;  // in blocks
     int height = 0;
@@ -522,6 +536,7 @@ struct Level {
     std::vector<uint32_t> hurting;  // sorted map indices of the solid cells that hurt on contact
     std::vector<Exit> exits;
     Background background;
+    std::vector<TimedBlocks> timed;
     std::vector<EnemyKind> enemy_kinds;
     int health = 2;               // hits the player takes before dying
     int invulnerable_ticks = 60;  // after being hurt

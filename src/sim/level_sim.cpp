@@ -644,6 +644,35 @@ void respawn(World& w, const Level& level) {
 
 void level_player_died(World& w) { lose_life(w); }
 
+// Blocks on a clock (0xF730): solid for `on` frames, two short steps, gone for `off`, two short steps, and back.
+void timed_step(Level& level) {
+    for (TimedBlocks& t : level.timed) {
+        if (--t.timer != 0) continue;
+        bool place_them = false, remove_them = false;
+        t.timer = 2;
+        if (t.state == 0) {
+            t.state = 0x8001;
+            remove_them = true;
+        } else if (t.state == 0x8000 || t.state == 0x8001 || t.state == 0x8004) {
+            ++t.state;
+        } else if (t.state == 0x8002) {
+            t.state = 3;
+            t.timer = t.off;
+        } else if (t.state < 0x8000) {
+            t.state = 0x8004;
+        } else {
+            t.state = 0;
+            t.timer = t.on;
+            place_them = true;
+        }
+        if (!place_them && !remove_them) continue;
+        for (const TimedCell& cell : t.cells) {
+            level.map[cell.cell] = place_them ? t.block : cell.hidden;
+            level.shapes[cell.cell] = place_them ? Shape::kSolid : Shape::kEmpty;
+        }
+    }
+}
+
 void level_world_init(World& w, const Level& level) {
     const uint8_t helmet = w.helmet;  // the helmet and the diamonds stay when a level starts
     const int diamonds = w.diamonds, lives = w.lives;
@@ -686,6 +715,7 @@ void level_world_step(World& w, Input in, Level& level) {
     if (w.on_ground) w.hovered = false;
     powers_step(w, in, level);
     items_step(w, level);
+    timed_step(level);
     check_hurting(w, level);
     check_goal(w, level);
     check_exit(w, level);

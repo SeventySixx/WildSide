@@ -1142,3 +1142,20 @@ line constant at `0xFFFFFA24` with a direction flag at `0xFFFFFA26`; while on a 
 (class 4) or `y = constant + x` (class 5). With `y` the last free pixel row, the surface inside a cell is `top + 15 - k`
 (class 4) and `top + k` (class 5), `k` = x within the cell: the same as the engine's. The solid probes `0x914A` and `0x922C` test
 only classes 6 and 7, so a slope is neither a wall nor a ceiling.
+
+## Timed blocks (2026-12-23)
+
+VERIFIED (code `0x124A6` builder, `0xF730` runtime; not compared with the running game). Level object type 3 is not a moving
+platform: it is a run of blocks (word `0xE304`) that vanishes and returns. Fields: count, direction, first wait (8 bits),
+starting state (3 bits), frames solid (8), frames gone (8); 352 groups in 64 levels, 347 starting solid. The records (16
+bytes each, list at `0xFFFFF8DA`) count down every frame, on screen or not:
+
+| State | At the end of the wait | Next wait |
+|---|---|---|
+| 0 (solid) | cells replaced by the bare layout block (no collision), state `0x8001` | 2 |
+| `0x8001`, then `0x8002` | next state; `0x8002` goes to 3 | 2, then "gone" |
+| 3 (gone) | state `0x8004` | 2 |
+| `0x8004`, then `0x8005` | next state; `0x8005` writes `0xE304` and goes to 0 | 2, then "solid" |
+
+A wait of 0 (one group in level `0x3B` stays 0 frames "solid") wraps the 16-bit counter: 65536 frames.
+While bit 15 is set a 16x16 sprite covers each cell: tile `0x24A` for odd states, `0x24E` for even (palette line 0).
