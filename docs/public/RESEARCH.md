@@ -1334,8 +1334,24 @@ matches its sequence); not compared with the console. Numbers are sequence numbe
   when the level number changes or after a death. Tempo per kind at `0x7ECC` (entry 11 for those flagged), set again after a
   helmet change (`0x7E14`).
 - Leaving a level pauses everything (`0xB852`); an exit block then plays `0x76`. Bonus screen `0x74`, ending `0x05`.
-- Jump `0x17`, hurt `0x61`, death `0x60`. Putting a helmet on: music paused, table `0x7ED8` by helmet; taking it off `0x2A`.
+- Jump `0x17`, hurt `0x61` (see below), death `0x60`. Putting a helmet on: music paused, table `0x7ED8` by helmet; taking it off `0x2A`.
 - Blocks: break and ice `0x11`, prize `0x0D`, slider `0x12`, riser `0x15`, crumbling `0x14`, rubber `0x56` (UNVERIFIED which
   routine is the rubber's).
 - Items: diamond `0x2D`, the 20th and 50th `0x28`, falling bonus `0x0E`.
 - Powers: helmet 3 `0x23`, helmet 4 beam `0x35` and wave `0x3B`, helmet 5 `0x3E`, helmet 8 `0x20`.
+
+### The hurt sound
+VERIFIED (code `0x1CF2..0x1D52`, `0xB610`, `0xB73C`, and every writer of offset `0x3A` found by scanning for it); not
+seen running. What hits the player leaves its type number in the player's `0x3A` (cleared after each hit), and the hurt
+routine picks the sound by it: `0x40` plays `0x6C`, `0x50` plays `0x6B`, `0x30` would play `0x6D`, anything else `0x61`.
+
+- Enemies and their shots have types `0x01..0x24`, and harmful blocks leave 0: all `0x61`.
+- `0x40` and `0x50` are set only by the timed traps of the levels whose header effect is 1 (below), at `0x14A9E` and
+  `0x14B16`.
+- `0x30` is set only together with hit code 4, which kills at once (`0xB66C`): `0x6D` is never reached from these.
+
+### Level effect 1: timed traps
+VERIFIED (code and data): the high nibble of header byte 3 selects a level effect (`0x145B6`, table `0x145A2`). Effect 1
+(`0x14C36`) is in levels `0x05`, `0x3C` and `0x65`. It starts traps (`0x14730`) from a list of (x, y, length) records
+(pointers at `0x14C26`; bit 15 of the length picks the second kind), with sound `0x1E` while they act. Their appearance
+and exact motion are UNVERIFIED. The engine does not have them.

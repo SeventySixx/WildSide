@@ -21,7 +21,7 @@ Kinds: **Simplified** (we know what the original does and did something easier),
 | Missing | On ice the walking animation keeps its usual pace; the original holds it constant. |
 | Unverified | Conveyor belts: listed as missing before, but no block or object has been found that acts as one. |
 | Unverified | A timed block that comes back where the player stands: what the original does is not known; here the usual wall and floor rules apply. |
-| Missing | The background effects picked by the top nibble of the header's theme byte, if any (not found). |
+| Missing | The timed traps of levels `0x05`, `0x3C` and `0x65` (level effect 1), with their two hurt sounds. |
 | Unverified | Drift, water and hot air follow the code read, not compared by eye; at the screen's edge a waving line repeats its last pixel. |
 | Simplified | Animated tiles and turning colours follow the session's frame count, so their phase at the start of a level differs. |
 | Unverified | Colour 8 of line 1, used by some backgrounds, is not loaded with the theme palette; drawn black. |
@@ -30,7 +30,7 @@ Kinds: **Simplified** (we know what the original does and did something easier),
 | Unverified | That the card is shown exactly after a death and a flag, and not through exit blocks (read from the flag `0xFFFFFC29`). |
 | Missing | The ending scene (`0x1D128`: its own pictures, characters and text). After the flag of level `0x33` we show "THE END" with the score and go back to the title. |
 | Missing | The sounds of the enemies, of helmet powers' hits and puffs, of the glide and the pound, of the card; any title music. |
-| Unverified | Which hurt sound belongs to which blow (the original has four, the engine plays `0x61`); the rubber's sound. |
+| Unverified | The rubber's sound. |
 | Approximated | The sound driver is rewritten: it acts once a picture frame or tick, without the console's processor time, sample stalls or the writes' exact order; the square and noise chip is our own, its level against the FM chip chosen by ear-less guess. |
 | Simplified | Level-end screen: the whole backdrop dissolves (the original's dissolve touches the background tiles); the plan appears over the view without the plane being rewritten first; only the plan dims before the counting. |
 | Unverified | Level-end screen: whether the score and diamond bursts of a box lose the "no prize" bonus (here they do not). |
