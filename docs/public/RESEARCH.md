@@ -1295,3 +1295,9 @@ VERIFIED by reading the code and rendering with the engine; not compared with th
 - Hit points (`0xBDC0`): one 8x8 cell each from (16, 36), tiles `0x22D` (full) and `0x22F` (lost), written from `0x12C3C`.
 - Under 30 seconds (`0xBF12`, `0xBD38`) minutes and colon are hidden and the two digits hang 44 pixels above the player
   (x - 7 and x + 1).
+
+## Exit blocks: no visual effect of their own (2026-12-23)
+
+VERIFIED by reading the code, not compared with the running game. While the player stands on the block only a counter runs
+(`0xFA70`, its only users are `0xA70E` and `0xB43A`). Leaving (`0xBC80`) plays sound `0x76` (`0xB858`) and fades to yellow
+(`0x2898`), both before the destination is loaded; the fade is all there is to see. The engine does the fade.

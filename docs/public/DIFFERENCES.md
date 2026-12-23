@@ -29,7 +29,7 @@ Kinds: **Simplified** (we know what the original does and did something easier),
 | Simplified | Card between levels: the edge each letter flies in from follows from the level, not from a random draw; jump as well as start leaves it; the plane behind the picture is taken to be empty. |
 | Unverified | That the card is shown exactly after a death and a flag, and not through exit blocks (read from the flag `0xFFFFFC29`). |
 | Missing | The ending scene (`0x1D128`: its own pictures, characters and text). After the flag of level `0x33` we show "THE END" with the score and go back to the title. |
-| Missing | Teleport effects, the sounds of the level-end screen and of the card. |
+| Missing | The sounds of exit blocks (`0x76`), of the level-end screen and of the card. |
 | Simplified | Level-end screen: the whole backdrop dissolves (the original's dissolve touches the background tiles); the plan appears over the view without the plane being rewritten first; only the plan dims before the counting. |
 | Unverified | Level-end screen: whether the score and diamond bursts of a box lose the "no prize" bonus (here they do not). |
 | Missing | Knock-back when the player is hurt (not known whether the original has it). |
