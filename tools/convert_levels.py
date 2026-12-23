@@ -13,7 +13,7 @@ import sys
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 from extract_levels import (LEVEL_COUNT, block_map, load_vram, map_words, palettes, parse_header,  # noqa: E402
                             u16, u32)
-from extract_sprites import load_streamed_frames, set_palette, md_color  # noqa: E402
+from extract_sprites import load_streamed_frames, pieces_for, set_palette, md_color  # noqa: E402
 from md_enigma import decompress as enigma  # noqa: E402
 from md_lz import decompress  # noqa: E402
 from md_entities import enemies, enemy_graphics, static_frame, variant_of  # noqa: E402
@@ -1073,6 +1073,89 @@ def trap_sprites(rom):
     return pictures_file([(0, 0, 0)] * 16, frames, [[n] for n in range(len(frames))])
 
 
+def title_screen(rom):
+    """title.wsi, the title screen (state 0x2C, 0x1B242): the pictures the game composes in video memory, cut out."""
+    vram = bytearray(0x10000)
+
+    def load(source, to, remap=None):
+        data, _ = decompress(rom, source)
+        if remap:
+            data = bytes(remap[b >> 4] << 4 | remap[b & 15] for b in data)
+        vram[to:to + len(data)] = data
+
+    # the routines 0x1B2A4 and 0x1B576; the second remaps the colours of the large figure's tiles
+    for source, to in ((0x2A756, 0x1820), (0x26E3D, 0x21E0), (0x2A961, 0x6620), (0x1DA86, 0xFA60), (0x24985, 0x9A60),
+                       (0x26036, 0xA360), (0x2A479, 0xA980)):
+        load(source, to)
+    load(0x22080, 0x6760, rom[0x1B4F4:0x1B504])
+    vram[0xF000:0xF040] = rom[0x1B32C:0x1B36C]  # the trade mark sign
+
+    def plane(words, columns, rows, left, top, opaque=False):
+        """A picture (left, top, width, height, pixels) from a block of name table words."""
+        width, height = 8 * columns, 8 * rows
+        pixels = [0] * (width * height)
+        for i, word in enumerate(words[:columns * rows]):
+            line = 16 * ((word >> 13) & 3)
+            for y in range(8):
+                for x in range(8):
+                    sx, sy = 7 - x if word & 0x0800 else x, 7 - y if word & 0x1000 else y
+                    value = vram[32 * (word & 0x7FF) + 4 * sy + sx // 2] >> (0 if sx % 2 else 4) & 15
+                    if value:
+                        pixels[(i // columns * 8 + y) * width + i % columns * 8 + x] = line + value
+        return left, top, width, height, pixels
+
+    def over(back, picture):
+        left, top, width, height, pixels = picture
+        for i, value in enumerate(pixels):
+            if value:
+                back[(top + i // width) * 320 + left + i % width] = value
+
+    def words(source, base):
+        return enigma(rom, source, base)
+
+    back = [0] * (320 * 224)
+    over(back, plane([w for w in words(0x2F840, 0x331) for _ in range(40)], 40, 28, 0, 0))  # one tile a row
+    entry = 0x1BFB0 + 6 * 7  # the figure: picture 7 of the table, at column 21, row 1
+    wide, art = u16(rom, entry + 4), words(u32(rom, entry), 0x210F)
+    over(back, plane([art[y * wide + x] for y in range(20) for x in range(min(wide, 18))], min(wide, 18), 20, 168, 8))
+    text = rom[0x1C78A + 10:rom.index(0xFF, 0x1C78A + 10)]  # "(c) 1992 SEGA" at column 25, row 25
+    base = u16(rom, 0x1C78A + 2)
+    over(back, plane([base + (0x6D if c == 0x20 else c) - 0x41 for c in text], len(text), 1, 200, 200))
+    pictures = [(0, 0, 320, 224, back)]
+    pictures += [plane(words(u32(rom, 0x1B70A + 4 * i), 0x433B), 29, 7, 40, 144) for i in range(4)]
+
+    ptrs, _, _, _ = load_streamed_frames(rom)
+
+    def sprite(frame_id, x, y, tile):
+        """A frame whose tiles are in video memory, drawn with colour line 2 at object position x, y."""
+        record = ptrs[frame_id // 4]
+        x_off, y_off = struct.unpack_from(">bb", rom, record + 2)
+        width, height = u16(rom, record + 4), u16(rom, record + 6)
+        pixels, at = [0] * (width * height), tile + u16(rom, record)
+        for ox, oy, columns, rows in pieces_for(width, height):
+            for py in range(8 * rows):
+                for px in range(8 * columns):
+                    value = vram[32 * (at + px // 8 * rows + py // 8) + 4 * (py % 8) + px % 8 // 2]
+                    value = value >> (0 if px % 2 else 4) & 15
+                    if value and ox + px < width and oy + py < height:
+                        pixels[(oy + py) * width + ox + px] = 32 + value
+            at += columns * rows
+        return x - x_off, y + y_off - height, width, height, pixels
+
+    pictures.append(sprite(0x1204, 0x2E, 0xA5, 0x4D3))  # "KID"
+    pictures.append(sprite(0x10A8, 0x10C, 0x94, 0x4BD))  # the trade mark sign
+    pictures.append(plane(words(0x2EAAE, 0x451B), 13, 5, 32, 32))  # the menu's box
+    pictures.append(sprite(0x1250, 0x28, 0x30, 0x54B))  # its cursor, on the first item
+
+    data = b"WSTI" + struct.pack("<H", 1)
+    for i in range(64):  # 51 colours are loaded (0x1C4B2)
+        data += bytes(md_color(u16(rom, 0x1C400 + 2 * i))[:3] if i < 51 else (0, 0, 0))
+    data += struct.pack("<H", len(pictures))
+    for left, top, width, height, pixels in pictures:
+        data += struct.pack("<hhHH", left, top, width, height) + bytes(pixels)
+    return data
+
+
 def music(rom, h):
     """The level's sequence and tempo (0x11FF2, 0x7E14): by its kind, or those of the levels flagged in the header."""
     if rom[h["header"] + 2] & 0x40:
@@ -1615,6 +1698,8 @@ def main():
         f.write(hud(rom))
     with open(os.path.join(a.out, "trap.wss"), "wb") as f:
         f.write(trap_sprites(rom))
+    with open(os.path.join(a.out, "title.wsi"), "wb") as f:
+        f.write(title_screen(rom))
     with open(os.path.join(a.out, "sound.wsa"), "wb") as f:
         f.write(sound(rom))
     for kind in ENEMIES + (BOSS_PARTS,):

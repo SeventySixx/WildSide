@@ -12,9 +12,11 @@
 #include "data/cards.hpp"
 #include "data/level.hpp"
 #include "data/sprites.hpp"
+#include "data/title.hpp"
 #include "platform/sound.hpp"
 #include "render/card.hpp"
 #include "render/tally.hpp"
+#include "render/title.hpp"
 #include "render/framebuffer.hpp"
 #include "render/level_view.hpp"
 #include "render/placeholder.hpp"
@@ -109,6 +111,20 @@ Cards read_cards(const std::string& level_path) {
         std::fprintf(stderr, "Ignoring %s: %s\n", path.c_str(), error.c_str());
     SDL_free(bytes);
     return cards;
+}
+
+// Without title.wsi the engine's own banner stands in for the title screen.
+Title read_title(const std::string& level_path) {
+    Title title;
+    size_t size = 0;
+    void* bytes = SDL_LoadFile((folder_of(level_path) + "title.wsi").c_str(), &size);
+    if (bytes != nullptr) {
+        std::string error;
+        if (!load_title(static_cast<const uint8_t*>(bytes), size, title, error))
+            std::fprintf(stderr, "Ignoring title.wsi: %s\n", error.c_str());
+        SDL_free(bytes);
+    }
+    return title;
 }
 
 Tally read_tally(const std::string& level_path) {
@@ -254,6 +270,10 @@ int run_app(const AppOptions& opts) {
     TallyTimes tally_at;
     unsigned tally_frames = 0, tally_rest = 0;
     bool tallied = false;  // the picture that is fading out is the bonus screen
+    const Title title = playing_level && opts.max_frames == 0 ? read_title(opts.level_path) : Title{};
+    bool menu = false;  // the title's menu is open, with the cursor on menu_item
+    int menu_item = 0;
+    unsigned title_frames = 0;
     constexpr int kLastLevel = 0x33;  // its flag ends the game (0xD806); the numbers above it are side areas
     Rgb fade_to;
     uint16_t held_before = 0;
@@ -278,6 +298,8 @@ int run_app(const AppOptions& opts) {
         level_world_init(world, level);
         palette = level_palette(level, sprites, enemy_art, item_art);
         screen = Screen::kTitle;
+        menu = false;
+        menu_item = 0;
     };
 
     // What leaving a level does: a lost life, or the destination loaded.
@@ -379,7 +401,20 @@ int run_app(const AppOptions& opts) {
             held_before = in.held;
             const bool go = (fresh & (kBtnStart | kBtnJump)) != 0;
             if (screen == Screen::kTitle) {
-                if (go && !show_card(level_path)) screen = Screen::kPlay;
+                ++title_frames;
+                if (title.pictures.empty()) {
+                    if (go && !show_card(level_path)) screen = Screen::kPlay;
+                } else if (!menu) {
+                    menu = go;
+                } else if ((fresh & kBtnUp) != 0 && menu_item > 0) {
+                    --menu_item;
+                    sound.menu_move();
+                } else if ((fresh & kBtnDown) != 0 && menu_item < kTitleItems - 1) {
+                    ++menu_item;
+                    sound.menu_move();
+                } else if (go && menu_item == 0 && !show_card(level_path)) {
+                    screen = Screen::kPlay;  // two players and options are not built
+                }
             } else if (screen == Screen::kFade) {
                 if (++screen_frames >= kFadeFrames) {
                     const bool card = world.dead || !world.to_point;
@@ -447,6 +482,7 @@ int run_app(const AppOptions& opts) {
                                          : screen == Screen::kFade   ? SoundScene::kLeaving
                                          : screen == Screen::kTally  ? SoundScene::kTally
                                          : screen == Screen::kEnding ? SoundScene::kEnding
+                                         : screen == Screen::kTitle  ? SoundScene::kTitle
                                                                      : SoundScene::kQuiet;
                 sound.follow(scene, level_number(level_path), level, world, false);
             }
@@ -456,7 +492,10 @@ int run_app(const AppOptions& opts) {
 
         sound.pump();
         if (playing_level) animate_scenery(level, scenery_frames);
-        if (playing_level && screen == Screen::kCard) {
+        const bool titled = screen == Screen::kTitle && !title.pictures.empty();
+        if (titled) {
+            render_title(fb, title, title_frames, menu, menu_item);
+        } else if (playing_level && screen == Screen::kCard) {
             const int number = level_number(level_path);
             render_card(fb, cards, number, static_cast<int>(screen_frames));
         } else if (playing_level) {
@@ -482,7 +521,9 @@ int run_app(const AppOptions& opts) {
             render_scene(fb, assets, world);
         }
         const Palette moving = playing_level ? turned_colours(palette, level, scenery_frames) : palette;
-        if (screen == Screen::kCard) {
+        if (titled) {
+            fb.to_rgba(title_palette(title), rgba.data());
+        } else if (screen == Screen::kCard) {
             const LevelCard& card = cards.levels[static_cast<size_t>(level_number(level_path))];
             fb.to_rgba(card_palette(cards.pictures[card.picture]), rgba.data());
         } else if (screen == Screen::kFade) {

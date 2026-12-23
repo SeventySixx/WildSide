@@ -10,7 +10,7 @@ namespace ws {
 namespace {
 
 // The original's sequence numbers (docs/public/RESEARCH.md, "Which sound is which").
-constexpr uint8_t kSeqEnding = 0x05, kSeqPrize = 0x0D, kSeqBonus = 0x0E, kSeqBreak = 0x11, kSeqSlide = 0x12,
+constexpr uint8_t kSeqTitle = 0x03, kSeqMenu = 0x2D, kSeqEnding = 0x05, kSeqPrize = 0x0D, kSeqBonus = 0x0E, kSeqBreak = 0x11, kSeqSlide = 0x12,
                   kSeqCrumble = 0x14, kSeqRise = 0x15, kSeqJump = 0x17, kSeqBolt = 0x20, kSeqStrike = 0x23,
                   kSeqHelmetOff = 0x2A, kSeqDiamond = 0x2D, kSeqDiamondMark = 0x28, kSeqBeam = 0x35, kSeqWave = 0x3B,
                   kSeqSweep = 0x3E, kSeqBounce = 0x56, kSeqDeath = 0x60, kSeqHurt = 0x61, kSeqTally = 0x74,
@@ -59,6 +59,10 @@ void GameSound::close() {
 
 void GameSound::play(uint8_t sequence) { original_->driver.start(sequence); }
 
+void GameSound::menu_move() {
+    if (original_) play(kSeqMenu);
+}
+
 // Leaving a level pauses the music (0xB852); arriving in the same one lets it go on, any other start begins it anew.
 void GameSound::follow(SoundScene scene, int level_number, const Level& level, const World& world, bool stepped) {
     if (!original_) {
@@ -95,6 +99,11 @@ void GameSound::follow(SoundScene scene, int level_number, const Level& level, c
             case SoundScene::kEnding:
                 driver.stop_all();
                 play(scene == SoundScene::kTally ? kSeqTally : kSeqEnding);
+                music_level_ = -1;
+                break;
+            case SoundScene::kTitle:
+                driver.stop_all();
+                play(kSeqTitle);
                 music_level_ = -1;
                 break;
             case SoundScene::kQuiet:

@@ -123,3 +123,9 @@ u16 count; per trap u16 x, u16 base y, u8 ball (0/1), u16 length in segments, u1
 column's two streams (coming out, going back), each u16 frames and one picture number (u8) per frame; the ball's flight,
 u16 frames of u8 picture and s16 height from the base; and 15 times u16 picture height, s8 top and s8 bottom correction
 of the ball's box. Pictures are those of `trap.wss` (one animation each).
+
+## Title screen: title.wsi
+
+`WSTI`, u16 version 1, 64 RGB colours, u16 count (9), then per picture s16 left, s16 top, u16 width, u16 height and one
+byte a pixel (0 transparent, below 64). Pictures: backdrop, four of the lettering, "KID", trade mark sign, menu box,
+cursor on its first item.

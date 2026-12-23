@@ -16,7 +16,7 @@ namespace ws {
 
 // What the screen shows, as far as the sound is concerned. kLeaving is a level fading out, kQuiet the screens without
 // sound of their own (title, card, game over).
-enum class SoundScene { kQuiet, kPlay, kLeaving, kTally, kEnding };
+enum class SoundScene { kQuiet, kTitle, kPlay, kLeaving, kTally, kEnding };
 
 class GameSound {
 public:
@@ -30,6 +30,7 @@ public:
 
     // Once a simulation step: `level_number` names the level file being played, `stepped` says the world has just moved.
     void follow(SoundScene scene, int level_number, const Level& level, const World& world, bool stepped);
+    void menu_move();  // the cursor of the title's menu
     // Once a displayed frame: keeps the device fed.
     void pump();
 

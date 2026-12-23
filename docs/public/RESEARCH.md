@@ -1363,3 +1363,17 @@ header byte 3 selects a level effect (`0x145B6`, table `0x145A2`). Effect 1 (`0x
 - Sprite tables `0x145CA`..`0x14696`, tiles packed at `0x983D2`, eight colours (`[0x7B0D4]`) at the start of line 1;
   colours 4..7 turn every 5 frames (`0x14B28`).
 - UNVERIFIED: the condition at `0x14780` (byte `0x19` of an object) that can keep sound `0x1E` from starting.
+
+## Before the game: states and the title screen (2026-12-24)
+
+VERIFIED by reading the code and composing the title screen from it; not compared with the running game. The main loop
+(`0x6E2`) runs the state in `0xFFFFFBCA`; table `0x11962` gives each state's setup routine:
+`0x00` Sega logo (`0x12DD0`), `0x04` `0x18` `0x20` `0x24` `0x1C` `0x28` the story and the lettering sliding in, in that
+order (`0x1AE48` ... `0x1B160`), `0x2C` title (`0x1B242`), `0x10` demo play (`0x11996`), `0x14` options (`0x1CA06`),
+`0x08` game, `0x30` ending (`0x1D128`). Start skips the story to the title.
+
+Title (`0x1B242`): music sequence 3. Plane A is at VRAM 0, plane B at `0xE000`. Tiles are unpacked by `0x1B2A4` and
+`0x1B576` (other sets for two further languages, byte `0xFC82`); the backdrop is one word per row (`0x2F840`), the figure
+picture 7 of the table `0x1BFB0`, the lettering four maps (`0x1B70A`) changing every 4 frames, "KID" sprite frame
+`0x1204`, the colours at `0x1C400`. Start opens the menu (map `0x2EAAE`, cursor frame `0x1250`, rows 10 pixels apart,
+sound `0x2D`); without a press for 640 frames the demo starts.
