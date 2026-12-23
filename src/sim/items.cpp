@@ -15,19 +15,21 @@ constexpr uint32_t kScoreCap = 9999999;
 constexpr uint32_t kLifeEvery = 50000;
 constexpr uint32_t kScoreItem = 10000;
 constexpr int kBurstDiamonds = 4;
+// Each diamond of a burst is counted when it reaches the counter, 120 frames after it left (0x108CA), one a frame.
+constexpr int kBurstFlight = 120;
+constexpr int kScoreBurstLife = 180;  // long enough for the last digit to leave the screen
+
+bool is_burst(uint8_t kind) { return kind == kContentScore || kind == kContentDiamonds; }
 
 int floor_block(int px) { return px >= 0 ? px / kBlockSize : -((-px + kBlockSize - 1) / kBlockSize); }
 
 bool is_helmet(uint8_t kind) { return kind >= kContentFirstHelmet && kind <= kContentLastHelmet; }
 
 // Kind 0 and 15 are diamonds; 11..13 are bonuses whose effect is not known: they are picked up and do nothing.
+// Kinds 1 and 14 are never picked up.
 void collect(World& w, const Level& level, uint8_t kind) {
     if (is_helmet(kind)) {
         set_helmet(w, level, static_cast<uint8_t>(kind - kContentFirstHelmet + 1));
-    } else if (kind == kContentScore) {
-        add_score(w, kScoreItem);
-    } else if (kind == kContentDiamonds) {
-        w.diamonds = std::min(kDiamondCap, w.diamonds + kBurstDiamonds);
     } else if (kind == 0 || kind == 15) {
         w.diamonds = std::min(kDiamondCap, w.diamonds + 1);
     }
@@ -49,12 +51,15 @@ void set_helmet(World& w, const Level& level, uint8_t helmet) {
 }
 
 uint16_t item_life(uint8_t kind) {
-    // 500 frames for a diamond (0x10368), 800 for helmets (0x10CC2) and bonuses 11..13 (0x10C8A); kinds 1 and 14 are UNVERIFIED.
-    return kind == 0 || kind == 15 || kind == kContentScore || kind == kContentDiamonds ? 500 : 800;
+    // 500 frames for a diamond (0x10368), 800 for helmets (0x10CC2) and bonuses 11..13 (0x10C8A).
+    if (kind == kContentDiamonds) return kBurstFlight + kBurstDiamonds - 1;
+    if (kind == kContentScore) return kScoreBurstLife;
+    return kind == 0 || kind == 15 ? 500 : 800;
 }
 
 bool item_blinks(const Item& item) {
     // The picture flickers for the last 200 frames of a diamond (0x103A0) and the last 300 of the others (0x10726).
+    if (is_burst(item.kind)) return false;
     const uint16_t left = static_cast<uint16_t>(item_life(item.kind) - item.age);
     return left <= (item.kind == 0 || item.kind == 15 ? 200 : 300) && (item.age & 2) != 0;
 }
@@ -77,9 +82,16 @@ void items_spawn(World& w, uint8_t content, int bx, int by) {
         w.items.erase(std::remove_if(w.items.begin(), w.items.end(), [](const Item& i) { return is_helmet(i.kind); }),
                       w.items.end());
     }
-    if (w.items.size() >= kMaxItems) return;
+    content &= 15;
+    // The score burst counts at once (0x10A90); both bursts need no touch.
+    if (content == kContentScore) add_score(w, kScoreItem);
+    if (is_burst(content)) w.events |= kEventItem;
+    if (w.items.size() >= kMaxItems) {
+        if (content == kContentDiamonds) w.diamonds = std::min(kDiamondCap, w.diamonds + kBurstDiamonds);
+        return;
+    }
     Item it;
-    it.kind = content & 15;
+    it.kind = content;
     it.x = Fixed::from_int(bx * kBlockSize + kBlockSize / 2);
     it.y = Fixed::from_int(by * kBlockSize);
     w.items.push_back(it);
@@ -93,6 +105,15 @@ void items_step(World& w, const Level& level) {
     for (size_t i = 0; i < w.items.size();) {
         Item& it = w.items[i];
         ++it.age;
+        if (is_burst(it.kind)) {
+            if (it.kind == kContentDiamonds && it.age >= kBurstFlight)
+                w.diamonds = std::min(kDiamondCap, w.diamonds + 1);
+            if (it.age >= item_life(it.kind))
+                w.items.erase(w.items.begin() + static_cast<std::ptrdiff_t>(i));
+            else
+                ++i;
+            continue;
+        }
         // Falls through open cells, rests on solid ones.
         const int fx = floor_block(it.x.to_int());
         const int below = floor_block(it.y.to_int());

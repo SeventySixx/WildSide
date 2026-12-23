@@ -13,8 +13,9 @@ import sys
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 from extract_levels import (LEVEL_COUNT, block_map, load_vram, map_words, palettes, parse_header,  # noqa: E402
                             u16, u32)
-from extract_sprites import load_streamed_frames, set_palette  # noqa: E402
+from extract_sprites import load_streamed_frames, set_palette, md_color  # noqa: E402
 from md_enigma import decompress as enigma  # noqa: E402
+from md_lz import decompress  # noqa: E402
 from md_entities import enemies, enemy_graphics, static_frame, variant_of  # noqa: E402
 
 # Original collision class -> engine shape. Classes 1 and 3 are not understood and become empty; 7 is
@@ -1031,6 +1032,91 @@ def row_speeds(rom, h, height):
     return speeds + [speeds[-1] if speeds else 0] * (height - len(speeds))
 
 
+# The pick-ups (kinds 2..10 of 0x102F0): the streamed frame and colour table of each helmet, 1..9.
+HELMET_ITEMS = [(0x138, 0xA0B1A), (0x3A4, 0xA0D8E), (0x2D4, 0xA0CBA), (0x340, 0xA0D2A), (0x498, 0xA0E16),
+                (0x4BC, 0xA0EA6), (0x25C, 0xA0C0A), (0xB8, 0xA0A9A), (0x19C, 0xA0B7A)]
+# Helmets per file: each file's colours must fit one palette line (15 colours).
+HELMET_GROUPS = (("items_a", range(0, 4)), ("items_b", range(4, 9)))
+
+
+def pictures_file(palette, frames, actions):
+    """A .wss file from (left, top, width, height, pixels) frames and one list of frame numbers per action."""
+    data = b"WSLS" + struct.pack("<HH", 1, 0) + bytes(c for colour in palette for c in colour[:3])
+    data += struct.pack("<H", len(frames))
+    for left, top, w, h, pixels in frames:
+        data += struct.pack("<hhHH", left, top, w, h) + bytes(pixels)
+    for a in actions:
+        data += struct.pack(f"<{len(a) + 1}H", len(a), *a)
+    return data
+
+
+def item_sprites(rom):
+    """{file name: .wss} of the pick-ups. items.wss is drawn with line 0 of the level's palette, the helmet files
+    with palette lines of their own. Actions of items.wss: diamond, bonuses 11..13, the digits "1" and "0" of the
+    score burst, the small diamond of the diamond burst."""
+    frames, actions = [], []
+
+    def picture(record, data, at):
+        """A frame record that points at tiles elsewhere (tile, x, y, width, height), its tiles read from data[at:]."""
+        x_off, y_off = struct.unpack_from(">bb", rom, record + 2)
+        w, h = u16(rom, record + 4), u16(rom, record + 6)
+        rows = (h + 7) // 8  # the tiles of a hardware sprite run down its columns
+        pixels = [data[at + 32 * (x // 8 * rows + y // 8) + 4 * (y % 8) + x % 8 // 2] >> (0 if x % 2 else 4) & 15
+                  for y in range(h) for x in range(w)]
+        frames.append((-x_off, y_off - h, w, h, pixels))
+        return len(frames) - 1
+
+    # tiles of the static records come from the block loaded to VRAM 0xD740
+    block, _ = decompress(rom, u32(rom, 0x7B03C))
+    ptrs, streamed, _, _ = load_streamed_frames(rom)
+
+    def static(frame_id):
+        record = ptrs[frame_id // 4]
+        return picture(record, block, u16(rom, record) * 32 - 0xD740)
+
+    def diamond(frame_id, step):
+        """The diamonds' tiles are rewritten by the interrupt (0x5D4A): 0xDD40 from the list at 0x7B0AC, 6 ticks each."""
+        record = ptrs[frame_id // 4]
+        return picture(record, rom, u32(rom, 0x7B0AC + 4 * step) + 2 + u16(rom, record) * 32 - 0xDD40)
+
+    actions.append([n for step in range(4) for n in [diamond(0x1064, step)] * 6])
+    # bonuses: their tiles are copied from the ROM by the interrupt, (ticks, offset) pairs picking from a list
+    for frame_id, steps, table in ((0x1130, 0x4570, 0x457A), (0x1124, 0x45C4, 0x45CE), (0x1128, 0x4506, 0x451C)):
+        ticks, seen, at = [], {}, steps
+        while rom[at] != 0xFF:
+            source = u32(rom, table + rom[at + 1])
+            if source not in seen:
+                seen[source] = picture(ptrs[frame_id // 4], rom, source)
+            ticks += [seen[source]] * rom[at]
+            at += 2
+        actions.append(ticks)
+    actions += [[static(f)] for f in (0x11B0, 0x11AC)]
+    actions.append([n for step in range(4) for n in [diamond(0x11A8, step)] * 6])
+    grey = [(i * 17, i * 17, i * 17) for i in range(16)]
+    files = {"items": pictures_file(grey, frames, actions)}
+
+    by_record = {ptrs[fid // 4]: f for fid, f in streamed.items()}
+    for name, group in HELMET_GROUPS:
+        palette, frames = [(0, 0, 0)], []
+        for i in group:
+            frame_id, table = HELMET_ITEMS[i]
+            own = [tuple(c[:3]) for c in set_palette(rom, ptrs, frame_id)]
+            colours = u32(rom, table)
+            own[13:16] = [md_color(u16(rom, colours + 2 * k))[:3] for k in range(3)]
+            f = by_record[ptrs[frame_id // 4]]
+            remap = {0: 0}
+            for v in sorted(set(f["img"]) - {0}):
+                if own[v] not in palette:
+                    palette.append(own[v])
+                remap[v] = palette.index(own[v])
+            frames.append((-f["x_off"], f["y_off"] - f["height"], f["w"], f["h"], [remap[v] for v in f["img"]]))
+        if len(palette) > 16:
+            raise ValueError("helmet colours do not fit a palette line")
+        files[name] = pictures_file(palette + [(0, 0, 0)] * (16 - len(palette)), frames,
+                                    [[n] for n in range(len(frames))])
+    return files
+
+
 def convert(rom, level):
     """Returns (file bytes, number of cells whose collision class is not understood)."""
     h = parse_header(rom, level)
@@ -1140,6 +1226,9 @@ def main():
     for helmet in HELMETS:
         with open(os.path.join(a.out, f"player_{helmet}.wss"), "wb") as f:
             f.write(player_sprites(rom, helmet))
+    for name, data in item_sprites(rom).items():
+        with open(os.path.join(a.out, f"{name}.wss"), "wb") as f:
+            f.write(data)
     for kind in ENEMIES + (BOSS_PARTS,):
         for variant in range(3):
             with open(os.path.join(a.out, f"enemy_{kind:02x}_{variant:x}.wss"), "wb") as f:

@@ -40,9 +40,9 @@ Kinds: **Simplified** (we know what the original does and did something easier),
 
 | Kind | Difference |
 |---|---|
-| Missing | Art of the items: they are coloured boxes. |
-| Missing | Effects of prize-box kinds 11, 12, 13; the list of already emptied boxes (`0x10848`). |
-| Unverified | Kind 14 gives 4 diamonds; kind 0 is a diamond. |
+| Missing | Effects of prize-box kinds 11, 12, 13 (12 is drawn as a clock); the list of already emptied boxes (`0x10848`). |
+| Unverified | Kind 14 gives 4 diamonds; kind 0 is a diamond. Their pictures and the bonuses' take their colours from line 0 of the level palette, so they change with the level kind. |
+| Simplified | The score and diamond bursts fly approximately as in the original; they are not part of its sprite engine (priority, screen limits). |
 | Simplified | The HUD is our own, not the original's. |
 | Simplified | Sound is a few synthesised beeps; no music. |
 

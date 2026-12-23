@@ -207,7 +207,15 @@ int run_app(const AppOptions& opts) {
     std::vector<SpriteSet> enemy_sets;
     EnemyArt enemy_art;
     if (playing_level) enemy_art = read_enemy_art(opts.level_path, level, enemy_sets);
-    Palette palette = playing_level ? level_palette(level, sprites, enemy_art) : assets.palette;
+    std::array<SpriteSet, 3> item_sets;
+    ItemArt item_art{};
+    if (playing_level) {
+        static constexpr const char* kNames[3] = {"items.wss", "items_a.wss", "items_b.wss"};
+        static constexpr int kActionsOf[3] = {7, 4, 5};
+        for (size_t i = 0; i < 3; ++i)
+            if (read_sprites(opts.level_path, kNames[i], item_sets[i], kActionsOf[i])) item_art[i] = &item_sets[i];
+    }
+    Palette palette = playing_level ? level_palette(level, sprites, enemy_art, item_art) : assets.palette;
     std::string level_path = opts.level_path;
     World world;
     world.helmet = static_cast<uint8_t>(std::clamp(opts.helmet, 0, 9));
@@ -215,7 +223,7 @@ int run_app(const AppOptions& opts) {
     if (playing_level) {
         level_world_init(world, level);
         choose_sprites(world.helmet);
-        palette = level_palette(level, sprites, enemy_art);
+        palette = level_palette(level, sprites, enemy_art, item_art);
     } else {
         world_init(world);
     }
@@ -292,7 +300,7 @@ int run_app(const AppOptions& opts) {
                     world.helmet = static_cast<uint8_t>(std::clamp(opts.helmet, 0, 9));
                     enemy_art = read_enemy_art(level_path, level, enemy_sets);
                     level_world_init(world, level);
-                    palette = level_palette(level, sprites, enemy_art);
+                    palette = level_palette(level, sprites, enemy_art, item_art);
                     screen = Screen::kTitle;
                 }
             } else if (playing_level) {
@@ -329,7 +337,7 @@ int run_app(const AppOptions& opts) {
                     }
                     level = std::move(loaded);
                     enemy_art = read_enemy_art(level_path, level, enemy_sets);
-                    palette = level_palette(level, sprites, enemy_art);
+                    palette = level_palette(level, sprites, enemy_art, item_art);
                     level_world_init(world, level);
                 }
                 world.frame = elapsed;
@@ -343,9 +351,9 @@ int run_app(const AppOptions& opts) {
         if (playing_level) {
             if (world.helmet != shown_helmet) {  // a new helmet brings its own sprites and colours
                 choose_sprites(world.helmet);
-                palette = level_palette(level, sprites, enemy_art);
+                palette = level_palette(level, sprites, enemy_art, item_art);
             }
-            render_level(fb, level, world, sprites, enemy_art);
+            render_level(fb, level, world, sprites, enemy_art, item_art);
             if (screen == Screen::kTitle) render_banner(fb, "WILDSIDE", "PRESS START");
             if (screen == Screen::kGameOver) render_banner(fb, "GAME OVER", "");
         } else {

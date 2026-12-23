@@ -57,6 +57,15 @@ frame index per simulation frame, in the order of `PowerAction` (sprites.hpp): p
 strike, pose of the sweep, the sweep, pose of the dig, the toss, the spin (the loop of a spinning jump), the helmet's own movement (three poses on a wall, the flutter, or the sword pointing down). A helmet without a power in a slot repeats its idle frame there.
 The game loads all nine and shows the one the player wears (it changes with a pick-up); a missing file falls back to `player.wss`.
 
+# Pick-up pictures (`items.wss`, `items_a.wss`, `items_b.wss`)
+
+Same layout as `player.wss`, with their own action lists; all optional (a missing file draws boxes).
+
+- `items.wss`, 7 actions: diamond; bonuses of prize kinds 11, 12, 13; digit "1" and digit "0" of the score burst; the small
+  diamond of the diamond burst. One frame per tick. Its own palette is unused: the values index line 0 of the level palette.
+- `items_a.wss` (4 actions: helmets 1..4) and `items_b.wss` (5 actions: helmets 5..9), one frame each, with a palette each
+  (drawn as palette lines 2 and 3, which level art does not use).
+
 # Enemy sprites (`enemy_KK_V.wss`)
 
 Same layout as `player.wss` (KK = kind, V = colour variant, both hexadecimal) with eight animations instead of six: walk (the legs of a two-piece

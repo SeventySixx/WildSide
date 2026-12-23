@@ -82,7 +82,8 @@ struct Attack {
 };
 inline constexpr size_t kMaxAttacks = 16;
 
-// Something that came out of a prize box and waits to be picked up (src/sim/items.hpp). `kind` is the content of the box.
+// Something that came out of a prize box (src/sim/items.hpp): it waits to be picked up, or (score and diamond bursts) is
+// only on its way to the counters. `kind` is the content of the box.
 struct Item {
     uint8_t kind = 0;
     uint16_t age = 0;

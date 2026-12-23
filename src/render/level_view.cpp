@@ -25,6 +25,7 @@ constexpr uint8_t kItemOther = 75;
 constexpr uint8_t kHudText = 76;
 constexpr int kSpriteBase = 80;  // palette entries of the player sprite
 constexpr int kEnemyBase = 96;   // then 16 per enemy kind
+constexpr int kHelmetItemBase = 32;  // palette lines 2 and 3, which no level art uses: the two helmet files
 constexpr size_t kEnemyPalettes = 10;
 
 void draw_cell(Framebuffer& fb, const Level& level, uint16_t cell, int x, int y) {
@@ -436,15 +437,61 @@ void draw_attacks(Framebuffer& fb, const World& world, const SpriteSet* sprites,
     }
 }
 
-// The art of the pick-ups is not known: each is a box, coloured by what it is.
-void draw_items(Framebuffer& fb, const World& world, int cam_x, int cam_y) {
+void draw_item(Framebuffer& fb, const SpriteSet& set, size_t action, unsigned step, int x, int y, int base) {
+    const auto& frames = set.actions[action];
+    draw_sprite(fb, set.frames[frames[step % frames.size()]], x, y, false, base);
+}
+
+// Score and diamond bursts: pieces fly out for 8 frames, hang, and at 88 leave: the digits of "10000" to the left, the
+// diamonds to the counter (0x10A90, 0x108CA). Where they are follows from the age alone.
+void draw_burst(Framebuffer& fb, const Item& it, const SpriteSet& set, int cam_x, int cam_y) {
+    const bool score = it.kind == kContentScore;
+    for (int i = 0; i < (score ? 5 : 4); ++i) {
+        const int t = it.age - i * (score ? 6 : 1);
+        if (t < 0 || (!score && t >= 120)) continue;
+        const int out = std::min(t, 8);
+        const int vx = score ? -16 + 8 * i : -20, vy = score ? -20 : -36 + 9 * i;  // pixels in the 8 frames
+        int x = it.x.to_int() - cam_x + vx * out / 8, y = it.y.to_int() - cam_y + vy * out / 8;
+        if (t >= 88) {
+            if (score) {
+                x -= 6 * (t - 88);
+            } else {
+                x += (294 - x) * (t - 87) / 32;
+                y += (48 - y) * (t - 87) / 32;
+            }
+        }
+        draw_item(fb, set, score ? (i == 0 ? 4 : 5) : 6, it.age, x, y, 0);
+    }
+}
+
+// Without its picture a pick-up is a box, coloured by what it is.
+void draw_items(Framebuffer& fb, const World& world, const ItemArt& art, int cam_x, int cam_y) {
     for (const Item& it : world.items) {
         if (item_blinks(it)) continue;
-        const uint8_t colour = it.kind == 0 || it.kind == 15 || it.kind == 14 ? kItemDiamond
-                               : it.kind == 1                                  ? kItemScore
-                               : it.kind >= 2 && it.kind <= 10                 ? kItemHelmet
-                                                                               : kItemOther;
-        fb.fill_rect(it.x.to_int() - cam_x - 6, it.y.to_int() - cam_y - 13, 12, 12, colour);
+        const int x = it.x.to_int() - cam_x, y = it.y.to_int() - cam_y;
+        const bool helmet = it.kind >= kContentFirstHelmet && it.kind <= kContentLastHelmet;
+        if (helmet) {
+            const int n = it.kind - kContentFirstHelmet;  // 0..8
+            const size_t file = n < 4 ? 1 : 2;
+            if (art[file] != nullptr) {
+                draw_item(fb, *art[file], static_cast<size_t>(n < 4 ? n : n - 4), 0, x, y,
+                          kHelmetItemBase + 16 * static_cast<int>(file - 1));
+                continue;
+            }
+        } else if (art[0] != nullptr) {
+            if (it.kind == kContentScore || it.kind == kContentDiamonds)
+                draw_burst(fb, it, *art[0], cam_x, cam_y);
+            else if (it.kind >= 11 && it.kind <= 13)
+                draw_item(fb, *art[0], it.kind - 10u, it.age, x, y, 0);
+            else
+                draw_item(fb, *art[0], 0, it.age, x, y, 0);
+            continue;
+        }
+        const uint8_t colour = helmet                        ? kItemHelmet
+                               : it.kind == kContentScore    ? kItemScore
+                               : it.kind >= 11 && it.kind <= 13 ? kItemOther
+                                                             : kItemDiamond;
+        fb.fill_rect(x - 6, y - 13, 12, 12, colour);
     }
 }
 
@@ -466,7 +513,7 @@ void draw_hud(Framebuffer& fb, const World& world) {
 
 }  // namespace
 
-Palette level_palette(const Level& level, const SpriteSet* sprites, const EnemyArt& enemies) {
+Palette level_palette(const Level& level, const SpriteSet* sprites, const EnemyArt& enemies, const ItemArt& items) {
     Palette pal;
     for (size_t i = 0; i < level.palette.size(); ++i)
         pal.colors[i] = Rgb{level.palette[i].r, level.palette[i].g, level.palette[i].b};
@@ -483,6 +530,9 @@ Palette level_palette(const Level& level, const SpriteSet* sprites, const EnemyA
     pal.colors[kItemHelmet] = Rgb{255, 120, 40};
     pal.colors[kItemOther] = Rgb{200, 200, 200};
     pal.colors[kHudText] = Rgb{255, 255, 255};
+    for (int i = 0; i < 2; ++i)
+        if (items[static_cast<size_t>(i + 1)] != nullptr)
+            set_colours(pal, kHelmetItemBase + 16 * i, *items[static_cast<size_t>(i + 1)]);
     if (sprites != nullptr) set_colours(pal, kSpriteBase, *sprites);
     for (size_t i = 0; i < enemies.size() && i < kEnemyPalettes; ++i)
         if (enemies[i] != nullptr) set_colours(pal, kEnemyBase + 16 * static_cast<int>(i), *enemies[i]);
@@ -490,7 +540,7 @@ Palette level_palette(const Level& level, const SpriteSet* sprites, const EnemyA
 }
 
 void render_level(Framebuffer& fb, const Level& level, const World& world, const SpriteSet* sprites,
-                  const EnemyArt& enemies) {
+                  const EnemyArt& enemies, const ItemArt& items) {
     const int cam_x = world.camera_x.to_int();
     const int cam_y = world.camera_y.to_int();
     fb.clear(0);
@@ -557,7 +607,7 @@ void render_level(Framebuffer& fb, const Level& level, const World& world, const
         draw_box(fb, level, world, px, py);
     }
 
-    draw_items(fb, world, cam_x, cam_y);
+    draw_items(fb, world, items, cam_x, cam_y);
     draw_attacks(fb, world, sprites, cam_x, cam_y);
     draw_cells(fb, level, cam_x, cam_y, true);
     draw_hud(fb, world);

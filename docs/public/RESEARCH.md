@@ -930,7 +930,7 @@ when the same box has already been emptied (a list of collected boxes per level;
 - Pick-up by overlap of the player's box with a 16x16 box. Kind 0/15 = 1 diamond (cap 99), 1 = 10000 points, 2..10 = helmet 1..9
   (UNVERIFIED mapping), 14 = 4 diamonds (UNVERIFIED), 11..13 = taken, no effect.
 - A death in the app (`level_player_died`) costs a life and the helmet; with no life left the counters start over (a game over screen
-  follows; it is the engine's own). Art of the items is not extracted: boxes. A tiny HUD shows diamonds, lives and the helmet number.
+  follows; it is the engine's own). A tiny HUD shows diamonds, lives and the helmet number.
 
 ### Helmet 6 on a wall (read 2026-12-23)
 
@@ -1098,6 +1098,22 @@ VERIFIED by reading the code; not compared against the running game.
 - Enemy type 16 was first noted here; it is built and described with the other enemies above.
 - **Lives. VERIFIED (code `0xB838`):** the death routine decrements `0xFC3E` and, when it reaches zero, leaves for the game over
   routine (`0xD052`). The engine does the same: three lives mean three deaths, then `game_over`.
+
+## Pick-up pictures and bursts (2026-12-23)
+
+VERIFIED (code, and by rendering with the engine; not compared with the original running). This replaces the earlier notes
+that the art was not found and that kinds 1 and 14 are items lying around.
+
+- **Helmets** (kinds 2..10) show one streamed frame each: `0x138, 0x3A4, 0x2D4, 0x340, 0x498, 0x4BC, 0x25C, 0xB8, 0x19C`, in
+  palette line 3, whose colours 13..15 are the three words the routine copies to `0xFFFF4ED2`.
+- **Diamonds** are static records (tiles `0x6F2`, small `0x6ED`) whose tiles the interrupt rewrites: 514 bytes to VRAM `0xDD40`
+  from the list at `0x7B0AC`, four pictures of 6 frames each (table `0x461C`, `0x5D4A`). Palette line 0.
+- **Bonuses 11..13** likewise: 128 bytes from the ROM to VRAM `0x4620/0x46A0/0x4720`, (ticks, offset) tables `0x4570`, `0x45C4`,
+  `0x4506` into the lists `0x457A`, `0x45CE`, `0x451C`.
+- **Kind 1 and kind 14 are never picked up.** `0x10A90` adds 10000 at once and throws the five digits of "10000" (static frames
+  `0x11B0`, `0x11AC`; table `0x10BF4`), one every 6 frames: 8 frames of flight, a pause, then from frame 88 of each they leave to
+  the left at 6 px a frame. `0x108CA` throws four small diamonds (`0x11A8`, velocities `0x10A52`), one a frame, which from their
+  frame 88 fly to screen point (294, 48) in 32 frames; each counts one diamond as it arrives.
 
 ## Background layer (2026-12-23)
 
