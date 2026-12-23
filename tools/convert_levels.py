@@ -47,10 +47,11 @@ POWER_ANIMATIONS = {
     3: {2: 0x8B3C},             # pose of the strike
     5: {3: 0x8BD8, 4: 0x8BA2},  # pose of the sweep, the sweep
     4: {5: 0x8B36},             # pose of the wave (a single frame held)
-    1: {}, 6: {}, 7: {}, 9: {},  # no power animation: the power slots repeat the idle frame
+    6: {8: [0x4B8, 0x4B4, 0x4B0]},  # on a wall (table at 0xA420)
+    1: {}, 7: {}, 9: {},  # no power animation: the power slots repeat the idle frame
     2: {7: [0x398, 0x398, 0x39C, 0x39C, 0x3A0, 0x3A0]},  # the spin: 3 frames, 2 ticks each (code at 0xB2A4)
 }
-POWER_ACTIONS = 8
+POWER_ACTIONS = 9
 HELMETS = tuple(sorted(POWER_ANIMATIONS))
 
 

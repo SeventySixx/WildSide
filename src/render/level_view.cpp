@@ -396,6 +396,11 @@ void render_level(Framebuffer& fb, const Level& level, const World& world, const
         // The spin of helmet 2 replaces the jump and fall frames.
         const auto& spin = sprites->actions[size_t{kActions} + static_cast<size_t>(PowerAction::kSpin)];
         draw_sprite(fb, sprites->frames[spin[world.pose_age % spin.size()]], px, py, world.facing_left, kSpriteBase);
+    } else if (sprites != nullptr && world.climbing &&
+               sprites->actions.size() > size_t{kActions} + static_cast<size_t>(PowerAction::kClimb)) {
+        const auto& poses = sprites->actions[size_t{kActions} + static_cast<size_t>(PowerAction::kClimb)];
+        draw_sprite(fb, sprites->frames[poses[(world.climb_phase / 64u) % poses.size()]], px, py, world.facing_left,
+                    kSpriteBase);
     } else if (sprites != nullptr && world.pose != 0 && sprites->actions.size() >= size_t{kActions} + world.pose) {
         // A power's pose: one frame per simulation frame, the last one held.
         const auto& pose = sprites->actions[size_t{kActions} + world.pose - 1];

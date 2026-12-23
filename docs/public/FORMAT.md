@@ -51,7 +51,7 @@ Facing left mirrors a frame about the actor position. No bytes may follow the la
 
 **Helmet files `player_N.wss`** (N = helmet 1..9, same layout) hold the six animations above for that helmet, then 8 more, one
 frame index per simulation frame, in the order of `PowerAction` (sprites.hpp): pose of the bolt power, the bolt, pose of the
-strike, pose of the sweep, the sweep, pose of the dig, the toss, the spin (the loop of a spinning jump). A helmet without a power in a slot repeats its idle frame there.
+strike, pose of the sweep, the sweep, pose of the dig, the toss, the spin (the loop of a spinning jump), the climb (three poses on a wall). A helmet without a power in a slot repeats its idle frame there.
 The game loads all nine and shows the one the player wears (it changes with a pick-up); a missing file falls back to `player.wss`.
 
 # Enemy sprites (`enemy_KK_V.wss`)

@@ -207,6 +207,75 @@ void control(World& w, Input in, const Level& level) {
     }
 }
 
+// Helmet 6 on a wall (docs/public/RESEARCH.md, "Helmet 6"): it slides down slowly, each press of the special button gives
+// an upward kick, jump leaps off, the opposite direction lets go and the top of the wall throws the player over it.
+bool wall_beside(const World& w, const Level& level, int from, int to) {
+    const int x = w.x.to_int() + (w.facing_left ? -1 : 1) * (level.physics.half_width + 1);
+    if (x < 0 || x >= level.width * kBlockSize) return false;
+    for (int row = floor_block(from); row <= floor_block(to); ++row)
+        if (level.shape_at(floor_block(x), row) == Shape::kSolid) return true;
+    return false;
+}
+
+bool try_grab(World& w, Input in, const Level& level) {
+    if (w.helmet != 6 || w.crouching || !in.pressed(kBtnSpecial) || w.prev_special) return false;
+    if (!wall_beside(w, level, w.y.to_int() - level.physics.height + 1, w.y.to_int())) return false;
+    w.climbing = true;
+    w.on_ground = false;
+    w.vx = Fixed{};
+    w.vy = Fixed::from_raw(-0x4000);
+    w.climb_accel = 0;
+    w.climb_phase = 0;
+    return true;
+}
+
+void climb(World& w, Input in, const Level& level) {
+    const Physics& p = level.physics;
+    const bool jump = in.pressed(kBtnJump);
+    const bool new_jump = jump && !w.prev_jump;
+    w.prev_jump = jump;
+    const bool away = in.pressed(w.facing_left ? kBtnRight : kBtnLeft);
+    const bool hurt = w.hurt_timer != 0 && w.hurt_timer == level.invulnerable_ticks;
+    if (w.helmet != 6 || hurt || away || new_jump) {
+        w.climbing = false;
+        if (away) w.facing_left = !w.facing_left;
+        if (new_jump) {
+            w.vy = Fixed::from_raw(-p.jump_unit * 256);
+            w.events |= kEventJump;
+        }
+        return;
+    }
+    w.climb_accel += 0x80;
+    if (in.pressed(kBtnSpecial) && !w.prev_special)
+        w.climb_accel = std::max(w.climb_accel - 0x1800, -0x800);
+    else
+        w.climb_accel = std::min(w.climb_accel, 0x1800);
+    w.vy = Fixed::from_raw(std::clamp(w.vy.raw + w.climb_accel, -0x18000, 0x40000));
+
+    const int x = w.x.to_int(), before = w.y.to_int();
+    w.y += w.vy;
+    const int after = w.y.to_int();
+    if (w.vy < Fixed{} && solid_at(level, x, after - p.height)) {
+        w.y = Fixed::from_int((floor_block(after - p.height) + 1) * kBlockSize + p.height);
+        w.vy = Fixed{};
+    } else if (w.vy > Fixed{}) {
+        const int top = ground_in(level, x, p.half_width, before - 4, after, before);
+        if (top != kNoSurface) {
+            w.y = Fixed::from_int(top);
+            w.vy = Fixed{};
+            w.on_ground = true;
+            w.climbing = false;
+            return;
+        }
+    }
+    if (!wall_beside(w, level, w.y.to_int() - 24, w.y.to_int() - 24)) {  // over the top
+        w.climbing = false;
+        w.vy = Fixed::from_int(-4);
+        return;
+    }
+    w.climb_phase = static_cast<uint8_t>((w.climb_phase + (w.vy.raw >> 13) + 192) % 192);
+}
+
 void note_change(World& w, const Trigger& t) {
     w.changes = (w.changes ^ (t.cell * 8 + static_cast<uint32_t>(t.kind) + 1)) * 16777619u;
 }
@@ -447,6 +516,7 @@ void respawn(World& w, const Level& level) {
     w.facing_left = false;
     w.action = 0;
     w.anim_phase = 0;
+    w.climbing = false;
     powers_reset(w);
 }
 
@@ -471,9 +541,13 @@ void level_world_init(World& w, const Level& level) {
 void level_world_step(World& w, Input in, Level& level) {
     w.events = 0;
     const Fixed prev_x = w.x, prev_y = w.y;
-    control(w, in, level);
-    move_horizontally(w, level);
-    move_vertically(w, level);
+    if (w.climbing) {
+        climb(w, in, level);
+    } else if (!try_grab(w, in, level)) {
+        control(w, in, level);
+        move_horizontally(w, level);
+        move_vertically(w, level);
+    }
     if (w.y.to_int() > level.height * kBlockSize + 4 * kBlockSize) respawn(w, level);
     follow_camera(w, level);  // enemies are created and removed by what the camera sees
     enemies_step(w, level, prev_x, prev_y);
@@ -489,7 +563,7 @@ void level_world_step(World& w, Input in, Level& level) {
     check_hurting(w, level);
     check_goal(w, level);
     check_exit(w, level);
-    animate(w, in);
+    if (!w.climbing) animate(w, in);
     follow_camera(w, level);
     w.rng.next();
     ++w.frame;

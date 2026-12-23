@@ -26,7 +26,7 @@ Kinds: **Simplified** (we know what the original does and did something easier),
 |---|---|
 | Missing | Helmet 3: the downward blow that breaks the block under the feet. |
 | Missing | Helmet 4: digging (C alone). The wave is drawn as a box; whether it hits once or every frame is unverified. |
-| Missing | Helmet 6: climbing walls. |
+| Simplified | Helmet 6 on a wall: only solid cells count (slopes and harmful blocks are not told apart); the upward kick's sound and the jump's horizontal push are not reproduced. |
 | Missing | Helmet 7: the faster run and its effect on enemy type 17. |
 | Missing | Helmet 9: short body and glide. |
 | Missing | Helmet 2: what the spin does (ignoring one contact code, the whirlwind push). |

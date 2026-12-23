@@ -125,6 +125,9 @@ struct World {
     bool spinning = false;  // helmet 2: a jump from the ground is a spin until the player lands
     std::vector<Attack> attacks;
     bool arriving = true;  // until enemies are first created: then they may appear in view
+    bool climbing = false;    // helmet 6: hanging on the wall the player faces
+    int32_t climb_accel = 0;  // 16.16, added to the vertical speed each frame
+    uint8_t climb_phase = 0;  // 0..191, three poses of 64
     // Counters and pick-ups; all of them stay when a level starts, a lost life clears the helmet.
     int lives = 3;
     bool game_over = false;  // the last life is gone; the caller shows the end screen and starts anew

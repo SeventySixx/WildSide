@@ -932,6 +932,18 @@ when the same box has already been emptied (a list of collected boxes per level;
 - A death in the app (`level_player_died`) costs a life and the helmet; with no life left the counters start over (a game over screen
   follows; it is the engine's own). Art of the items is not extracted: boxes. A tiny HUD shows diamonds, lives and the helmet number.
 
+### Helmet 6 on a wall (read 2026-12-23)
+
+VERIFIED (code `0x7678`, `0xA276`-`0xA426`, probe `0x922C`); not compared against the running game.
+
+- the special button, pressed with a solid cell 1 px beyond the player's half width, anywhere along the body, grabs the
+  wall: vy = -0.25 px/frame;
+- every frame an acceleration grows by `0x80` (at most `0x1800`); a fresh press takes `0x1800` from it (not below
+  `-0x800`); it is added to vy, held within -1.5..4 px/frame;
+- jump leaps off; the direction away from the wall turns round and lets go; being hurt lets go;
+- when the cell 24 px up beside the player is no longer solid, the player is thrown up at 4 px/frame;
+- poses `0x4B8`, `0x4B4`, `0x4B0` by a phase 0..191 that advances with vy.
+
 ### Hit points per helmet and helmet 6, 1 (2026-12-22)
 - **Hit points. VERIFIED (code `0xB700..0xB740`, table `0xBDB6`):** the maximum is a byte per helmet 0..9 = 2, 3, 3, 3, 3, 3, 3, 5, 3, 3
   (plus a bonus word `0xFC4A`, always cleared in what was read). A hit clamps the current points (`0xFC40`) to 1..max, then
@@ -947,7 +959,7 @@ when the same box has already been emptied (a list of collected boxes per level;
 - **Engine, as built:** `max_health()` and `set_helmet()` in `items.cpp`; the hurt rule in `enemies.cpp`; helmet 6's pound in
   `move_vertically`; helmet 1's slower ground speeds in `control()` (walk 0x2000 up to 2 px/frame, run button 0x4000 up to 4;
   that the run button is the original's held flag is UNVERIFIED). Not built: helmet 9's short body and glide, helmet 7 (no
-  player-side rule exists), helmet 6's wall climb, helmet 3's downward blow, helmet 4's dig, the spin's side effects, the
+  player-side rule exists), helmet 3's downward blow, helmet 4's dig, the spin's side effects, the
   helmet-change animation.
 
 ### Pick-up checks (2026-12-22)

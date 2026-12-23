@@ -1435,6 +1435,40 @@ void test_enemy_spawning() {
     CHECK(made == ws::kGeneratorAlive);
 }
 
+// Helmet 6 climbs a wall with repeated presses and is thrown over its top.
+void test_power_climb() {
+    ws::Level level = make_level({"....................", "..........#.........", "..........#.........",
+                                  "..........#.........", "..........#.........", "..........#.........",
+                                  "..........#.........", "####################"}, 40, 111);
+    ws::World w;
+    ws::level_world_init(w, level);
+    w.helmet = 6;
+    run(w, level, 0, 2);
+    run(w, level, ws::kBtnRight, 120);  // up against the wall
+    CHECK(w.on_ground);
+    const int ground = w.y.to_int();
+    run(w, level, ws::kBtnSpecial, 1);
+    CHECK(w.climbing);
+    run(w, level, 0, 1);
+    for (int i = 0; i < 20 && w.climbing; ++i) {
+        run(w, level, ws::kBtnSpecial, 1);
+        run(w, level, 0, 5);
+        if (i == 6) CHECK(w.climbing && w.y.to_int() < ground);
+    }
+    for (int i = 0; i < 40 && w.climbing; ++i) {
+        run(w, level, ws::kBtnSpecial, 1);
+        run(w, level, 0, 5);
+    }
+    CHECK(!w.climbing && w.y.to_int() < 40);  // over the top
+    ws::level_world_init(w, level);
+    w.helmet = 6;
+    run(w, level, 0, 2);
+    run(w, level, ws::kBtnRight, 120);
+    run(w, level, ws::kBtnSpecial, 1);
+    run(w, level, ws::kBtnLeft, 1);
+    CHECK(!w.climbing && w.facing_left);  // letting go
+}
+
 // A guard raises its shield against a player above, can be hurt otherwise, and leaps forward.
 void test_enemy_guard() {
     ws::Level level = make_level({"....................", "....................", "....................",
@@ -2116,6 +2150,7 @@ int main() {
     test_enemy_archer();
     test_enemy_guard();
     test_enemy_spawning();
+    test_power_climb();
     test_enemy_dropper();
     test_enemy_bounder();
     test_enemy_pouncer();
