@@ -8,6 +8,7 @@
 #include <string>
 #include <vector>
 
+#include "audio/chips.hpp"
 #include "core/fixed.hpp"
 #include "data/level.hpp"
 #include "data/sprites.hpp"
@@ -612,6 +613,41 @@ void test_bonuses() {
     while (b.count(w)) ++frames;
     CHECK(w.score == 27350 && frames > 120 && frames < 600);
     CHECK(ws::level_bonuses(w, 0, 20).bonuses.size() == 2);  // too slow, and no path
+}
+
+// Zero crossings of the left channel over a tenth of a second.
+int crossings(ws::Chips& chips) {
+    std::vector<int16_t> out(ws::Chips::kRate / 10 * 2);
+    chips.render(out.data(), out.size() / 2);
+    int n = 0;
+    for (size_t i = 2; i < out.size(); i += 2) n += (out[i - 2] < 0) != (out[i] < 0) ? 1 : 0;
+    return n;
+}
+
+void test_sound_chips() {
+    ws::Chips chips;
+    CHECK(crossings(chips) == 0);
+    // the square chip: period 254 is 440 Hz
+    chips.write_psg(0x80 | (254 & 15));
+    chips.write_psg(254 >> 4);
+    chips.write_psg(0x90);  // full volume
+    int n = crossings(chips);
+    CHECK(n >= 86 && n <= 89);
+    chips.write_psg(0x9F);
+    // the FM chip: one operator of channel 1 as a plain sine
+    for (const uint8_t op : {uint8_t{0}, uint8_t{4}, uint8_t{8}, uint8_t{12}}) {
+        chips.write_fm(0, static_cast<uint8_t>(0x30 + op), 0x01);
+        chips.write_fm(0, static_cast<uint8_t>(0x40 + op), op == 0 ? 0x00 : 0x7F);
+        chips.write_fm(0, static_cast<uint8_t>(0x50 + op), 0x1F);
+        chips.write_fm(0, static_cast<uint8_t>(0x80 + op), 0x0F);
+    }
+    chips.write_fm(0, 0xB0, 0x07);
+    chips.write_fm(0, 0xB4, 0xC0);
+    chips.write_fm(0, 0xA4, 0x22);
+    chips.write_fm(0, 0xA0, 0x69);
+    chips.write_fm(0, 0x28, 0xF0);
+    n = crossings(chips);
+    CHECK(n > 40);
 }
 
 void test_status_bar() {
@@ -2679,6 +2715,7 @@ int main() {
     test_crumbling();
     test_spikers();
     test_bonuses();
+    test_sound_chips();
     test_status_bar();
     test_scenery();
     test_cards();

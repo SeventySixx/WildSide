@@ -36,3 +36,9 @@ Rejected: an interpreter for data-described enemy scripts (more uniform, much mo
 - Sound: the simulation sets `World::events` (not hashed); the platform layer turns them into synthesised beeps on an SDL audio
   stream. No sound from the original is used or extracted; an event that finds no audio device is silent.
 - Text is a built-in 3x5 pixel font (`render/text.cpp`); no font files.
+
+## D14: the sound is rewritten, the FM chip comes from ymfm (2026-12-23, chosen by the user)
+A sequencer of our own in `src/audio` is to play the four sound banks that the converter takes from the user's ROM, on the
+two chips of the console. The YM2612 is synthesised by ymfm (BSD 3-Clause, the needed files copied to `third_party/ymfm`),
+the SN76489 by our own few lines. The simulation does not depend on audio.
+Rejected: running the original Z80 program on an emulated processor (emulation); playing recordings made by the user.

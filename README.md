@@ -23,6 +23,7 @@ approximate: see `docs/public/DIFFERENCES.md`.
 
 - CMake >= 3.21, a C++20 compiler (clang/gcc/MSVC), Ninja (recommended)
 - SDL3 (only for the game executable; tests do not need it)
+- ymfm (FM synthesis, BSD 3-Clause) is included in `third_party/ymfm`
 
 ## Build
 

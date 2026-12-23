@@ -39,6 +39,15 @@ add_library(ws_render STATIC src/render/framebuffer.cpp src/render/placeholder.c
 target_link_libraries(ws_render PUBLIC ws_core ws_sim)
 wildside_warnings(ws_render)
 
+# ymfm: third-party FM synthesis (third_party/ymfm), built without our warnings.
+add_library(ymfm STATIC third_party/ymfm/ymfm_opn.cpp third_party/ymfm/ymfm_adpcm.cpp third_party/ymfm/ymfm_ssg.cpp)
+target_include_directories(ymfm SYSTEM PUBLIC third_party/ymfm)
+
+# audio: the sound chips and, later, the sound driver. No SDL; the simulation does not depend on it.
+add_library(ws_audio STATIC src/audio/chips.cpp)
+target_link_libraries(ws_audio PUBLIC ws_core PRIVATE ymfm)
+wildside_warnings(ws_audio)
+
 if(WILDSIDE_BUILD_GAME)
     find_package(SDL3 REQUIRED CONFIG)
     add_library(ws_platform STATIC src/platform/sdl_app.cpp)
@@ -57,7 +66,7 @@ endif()
 if(WILDSIDE_BUILD_TESTS)
     enable_testing()
     add_executable(ws_tests tests/test_main.cpp)
-    target_link_libraries(ws_tests PRIVATE ws_core ws_data ws_sim ws_render)
+    target_link_libraries(ws_tests PRIVATE ws_core ws_data ws_sim ws_render ws_audio)
     wildside_warnings(ws_tests)
     add_test(NAME ws_tests COMMAND ws_tests)
 endif()
