@@ -1204,6 +1204,30 @@ def item_sprites(rom):
     return files
 
 
+def hud(rom):
+    """hud.wss, the status bar (0x1427C, 0xBD0A-0xBFA4): 8x8 pictures 0..9, colon, "x", a hit point and a lost one; then
+    the 16x16 pictures of the lives (0x4590) and of the diamonds (0x5D4A). All in the level's first colour line.
+    Animation 0 is the lives' picture tick by tick, animation 1 the diamonds'."""
+    block, _ = decompress(rom, u32(rom, 0x7B03C))
+
+    def picture16(tiles, at, size):
+        def pixel(x, y):
+            tile = x // 8 * (size // 8) + y // 8
+            return tiles[at + 32 * tile + 4 * (y % 8) + x % 8 // 2] >> (0 if x % 2 else 4) & 15
+        return (0, 0, size, size, [pixel(x, y) for y in range(size) for x in range(size)])
+
+    frames = [picture16(block, (0x6BA + i) * 32 - 0xD740, 8) for i in range(12)]
+    frames += [picture16(rom, 0x12C3C + 32 * i, 8) for i in (0, 2)]
+    frames += [picture16(rom, u32(rom, 0x457A + 4 * i), 16) for i in range(3)]
+    frames += [picture16(rom, u32(rom, 0x7B0AC + 4 * step) + 2 + 0x6F2 * 32 - 0xDD40, 16) for step in range(4)]
+    lives, at = [], 0x4570  # (ticks, picture) pairs
+    while rom[at] != 0xFF:
+        lives += [14 + rom[at + 1] // 4] * rom[at]
+        at += 2
+    diamonds = [17 + step for step in range(4) for _ in range(6)]
+    return pictures_file([(0, 0, 0)] * 16, frames, [lives, diamonds])
+
+
 def tally(rom):
     """tally.wst, the screen at the end of a level (0xC048, 0xD468): the 16x16 blocks of the plan (tiles at 0xCAB2, the
     six kinds at 0xC2C2), their colours (0xD00C), the words (tiles at [0xA1A52]) and digits (ids at 0xC550) and each
@@ -1482,6 +1506,8 @@ def main():
         f.write(cards(rom))
     with open(os.path.join(a.out, "tally.wst"), "wb") as f:
         f.write(tally(rom))
+    with open(os.path.join(a.out, "hud.wss"), "wb") as f:
+        f.write(hud(rom))
     for kind in ENEMIES + (BOSS_PARTS,):
         for variant in range(3):
             with open(os.path.join(a.out, f"enemy_{kind:02x}_{variant:x}.wss"), "wb") as f:

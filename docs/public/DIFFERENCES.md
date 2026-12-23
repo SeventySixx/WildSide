@@ -60,7 +60,7 @@ Kinds: **Simplified** (we know what the original does and did something easier),
 | Unverified | The warning under 30 seconds (here the time turns red); what stops the clock besides dying. |
 | Unverified | Kind 14 gives 4 diamonds; kind 0 is a diamond. Their pictures and the bonuses' take their colours from line 0 of the level palette, so they change with the level kind. |
 | Simplified | The score and diamond bursts fly approximately as in the original; they are not part of its sprite engine (priority, screen limits). |
-| Simplified | The HUD is our own, not the original's. |
+| Unverified | The status bar follows the code and tables read, not compared by eye. Under 30 seconds the digits follow the player every frame (the original may move them only once a second). It stays on the level-end screen. Score and helmet number are not shown, as no code showing them was found. |
 | Simplified | Sound is a few synthesised beeps; no music. |
 
 ## Enemies: general

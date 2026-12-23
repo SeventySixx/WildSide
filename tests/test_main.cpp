@@ -614,6 +614,28 @@ void test_bonuses() {
     CHECK(ws::level_bonuses(w, 0, 20).bonuses.size() == 2);  // too slow, and no path
 }
 
+void test_status_bar() {
+    ws::Level level = make_level({"....", "####"}, 24, 16);
+    ws::World w;
+    w.time_left = 155 * 60;  // 2:35
+    w.lives = 7;
+    w.diamonds = 42;
+    w.health = 1;
+    ws::SpriteSet hud;
+    hud.frames.resize(ws::kHudPictures + 1);
+    for (size_t i = 0; i < hud.frames.size(); ++i)  // picture n is a dot of colour n + 1
+        hud.frames[i] = ws::Frame{0, 0, 1, 1, {static_cast<uint8_t>(i % 15 + 1)}};
+    hud.actions = {{0}, {0}};
+    ws::Framebuffer fb(320, 224);
+    ws::render_level(fb, level, w, nullptr, {}, {}, 0, &hud);
+    const auto shows = [&](int x, int y, size_t picture) {
+        return fb.pixels()[static_cast<size_t>(y * 320 + x)] == picture % 15 + 1;
+    };
+    CHECK(shows(16, 16, 2) && shows(24, 16, ws::kHudColon) && shows(29, 16, 3) && shows(37, 16, 5));
+    CHECK(shows(272, 16, 7) && shows(280, 16, ws::kHudTimes) && shows(272, 36, 4) && shows(280, 36, 2));
+    CHECK(shows(16, 36, ws::kHudPoint));
+}
+
 void test_scenery() {
     ws::Level level = make_level({"....", "####"}, 24, 16);
     level.tiles.resize(2);
@@ -2657,6 +2679,7 @@ int main() {
     test_crumbling();
     test_spikers();
     test_bonuses();
+    test_status_bar();
     test_scenery();
     test_cards();
     test_helmet_change();

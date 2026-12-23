@@ -265,6 +265,11 @@ int run_app(const AppOptions& opts) {
         for (size_t i = 0; i < 3; ++i)
             if (read_sprites(opts.level_path, kNames[i], item_sets[i], kActionsOf[i])) item_art[i] = &item_sets[i];
     }
+    SpriteSet hud_set;
+    const SpriteSet* hud = nullptr;  // without hud.wss the engine's own status bar is drawn
+    if (playing_level && read_sprites(opts.level_path, "hud.wss", hud_set, kHudActions) &&
+        hud_set.frames.size() >= kHudPictures)
+        hud = &hud_set;
     Palette palette = playing_level ? level_palette(level, sprites, enemy_art, item_art) : assets.palette;
     std::string level_path = opts.level_path;
     World world;
@@ -497,9 +502,9 @@ int run_app(const AppOptions& opts) {
                 palette = level_palette(level, sprites, enemy_art, item_art);
             }
             if (screen == Screen::kTally || (screen == Screen::kFade && tallied))
-                render_tally(fb, level, world, sprites, tally, bonuses, static_cast<int>(tally_frames));
+                render_tally(fb, level, world, sprites, tally, bonuses, static_cast<int>(tally_frames), hud);
             else
-                render_level(fb, level, world, sprites, enemy_art, item_art);
+                render_level(fb, level, world, sprites, enemy_art, item_art, 0, hud);
             if (screen == Screen::kTitle) render_banner(fb, "WILDSIDE", "PRESS START");
             if (screen == Screen::kEnding) {
                 char line[32];

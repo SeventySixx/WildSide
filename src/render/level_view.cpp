@@ -559,7 +559,50 @@ int draw_number(Framebuffer& fb, int x, int y, uint32_t value) {
     return draw_text(fb, x, y, text.c_str(), kHudText);
 }
 
-// Diamonds, lives and the helmet number, top left under the hit points.
+// A status bar picture at (x, y), in the level's first colour line.
+void draw_hud_picture(Framebuffer& fb, const SpriteSet& hud, size_t n, int x, int y) {
+    draw_sprite(fb, hud.frames[n], x, y, false, 0);
+}
+
+// The original's status bar (0x1427C, 0xBD0A-0xBFA4): the time top left, lives and diamonds top right, the hit points
+// below the time. Under 30 seconds the seconds hang over the player's head instead.
+void draw_status_bar(Framebuffer& fb, const Level& level, const World& world, const SpriteSet& hud) {
+    const auto digit = [&](uint32_t d, int x, int y) { draw_hud_picture(fb, hud, kHudDigit + d % 10, x, y); };
+    const uint32_t seconds = (world.time_left + 59) / 60;
+    if (seconds >= 30) {
+        digit(std::min(seconds / 60, 9u), 16, 16);
+        draw_hud_picture(fb, hud, kHudColon, 24, 16);
+        digit(seconds % 60 / 10, 29, 16);
+        digit(seconds % 60, 37, 16);
+    } else {
+        const int x = world.x.to_int() - world.camera_x.to_int();
+        const int y = world.y.to_int() - world.camera_y.to_int() - 44;
+        digit(seconds / 10, x - 7, y);
+        digit(seconds, x + 1, y);
+    }
+
+    const int full = std::clamp(world.health, 0, max_health(world.helmet, level));
+    for (int i = 0; i < max_health(world.helmet, level); ++i)
+        draw_hud_picture(fb, hud, i < full ? kHudPoint : kHudPointLost, 16 + 8 * i, 36);
+
+    // a single digit is followed by "x"
+    const auto count = [&](int value, int y) {
+        const uint32_t n = static_cast<uint32_t>(std::clamp(value, 0, 99));
+        digit(n < 10 ? n : n / 10, 272, y);
+        if (n < 10) draw_hud_picture(fb, hud, kHudTimes, 280, y);
+        else digit(n, 280, y);
+    };
+    count(world.lives, 16);
+    count(world.diamonds, 36);
+    const auto icon = [&](size_t action, int x, int y) {
+        const auto& ticks = hud.actions[action];
+        draw_hud_picture(fb, hud, ticks[level.scenery_frame % ticks.size()], x, y);
+    };
+    icon(0, 289, 13);
+    icon(1, 288, 34);
+}
+
+// Without the original's pictures: diamonds, lives and the helmet number, top left under the hit points.
 void draw_hud(Framebuffer& fb, const World& world) {
     int x = 4;
     fb.fill_rect(x, 14, 5, 5, kItemDiamond);
@@ -670,7 +713,8 @@ void draw_player(Framebuffer& fb, const Level& level, const World& world, const 
 }
 
 void render_level(Framebuffer& fb, const Level& level, const World& world, const SpriteSet* sprites,
-                  const EnemyArt& enemies, const ItemArt& items, int dissolve) {
+                  const EnemyArt& enemies, const ItemArt& items, int dissolve,
+                  const SpriteSet* hud) {
     const int cam_x = world.camera_x.to_int();
     const int cam_y = world.camera_y.to_int();
     fb.clear(0);
@@ -706,6 +750,10 @@ void render_level(Framebuffer& fb, const Level& level, const World& world, const
     draw_items(fb, world, items, cam_x, cam_y);
     draw_attacks(fb, world, sprites, cam_x, cam_y);
     draw_cells(fb, level, cam_x, cam_y, true);
+    if (hud != nullptr) {
+        draw_status_bar(fb, level, world, *hud);
+        return;
+    }
     draw_hud(fb, world);
 
     if (!world.enemies.empty())

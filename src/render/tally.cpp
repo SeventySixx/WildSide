@@ -94,14 +94,15 @@ Palette tally_palette(const Palette& level, const Tally& tally, const TallyTimes
 }
 
 void render_tally(Framebuffer& fb, const Level& level, const World& world, const SpriteSet* sprites, const Tally& tally,
-                  const BonusCount& bonuses, int frame) {
+                  const BonusCount& bonuses, int frame,
+                  const SpriteSet* hud) {
     // Everything but the player is gone.
     World alone = world;
     alone.enemies.clear();
     alone.shots.clear();
     alone.items.clear();
     const TallyTimes times = tally_times(level, world, bonuses);
-    render_level(fb, level, alone, sprites, {}, {}, std::min(16, frame / 2));
+    render_level(fb, level, alone, sprites, {}, {}, std::min(16, frame / 2), hud);
     const int cam_x = world.camera_x.to_int(), cam_y = world.camera_y.to_int();
     for_plan(level, world, frame - times.plan, [&](int bx, int by, PlanBlock block) {
         const auto& pixels = tally.blocks[static_cast<size_t>(block)];

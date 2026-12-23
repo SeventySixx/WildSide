@@ -1284,3 +1284,14 @@ VERIFIED by reading the code; not compared with the running game. A frame counte
 - **Theme 9** (`0x305AC`): 64 lines of plane B from the line `8 x` (first byte at header +20) `- camera Y / 4` are shifted
   by the signed bytes at `0x3061A + ((counter >> 2) & 63)`, one a line.
 - **Theme 5** (`0x3069A`): the same for 16 lines with the bytes at `0x30704 + (counter & 0x30)`.
+
+## Status bar (2026-12-23)
+
+VERIFIED by reading the code and rendering with the engine; not compared with the running game.
+- Ten fixed sprites from the table at `0x1427C` (copied by `0x14244`); tiles of the level's first colour line.
+- Digits, colon and "x": tiles `0x6BA..0x6C5` of the block at `[0x7B03C]`. A value below 10 is followed by "x" (`0xBF82`).
+- Time at y 16, x 16, 24, 29, 37 (`0xBD8E`); lives at (272, 16) with their picture at (289, 13); diamonds at (272, 36) with
+  theirs at (288, 34). Lives' picture: tiles `0x231`, (ticks, offset) pairs at `0x4570` into the list at `0x457A`.
+- Hit points (`0xBDC0`): one 8x8 cell each from (16, 36), tiles `0x22D` (full) and `0x22F` (lost), written from `0x12C3C`.
+- Under 30 seconds (`0xBF12`, `0xBD38`) minutes and colon are hidden and the two digits hang 44 pixels above the player
+  (x - 7 and x + 1).

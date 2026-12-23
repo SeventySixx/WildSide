@@ -101,3 +101,9 @@ u8 frames between turns of colours 7..10 (0 = none), u8 track count; each track:
 the frames of each step (u16), then steps x tiles pictures of 64 bytes. Then u8 wave (0 none, 1 water, 2 hot air); if not
 0: u16 first background line, u16 lines, u16 table size, the signed offsets. In `BGND`, row speeds 17 and 18 are an eighth
 of the camera plus 1 or 1/2 pixel of drift a frame.
+
+## hud.wss
+
+The status bar as a `.wss` file (palette unused: the pictures are in the level's first colour line) with two animations: the
+lives' picture and the diamonds' picture, tick by tick. Pictures: 0..9 digits, 10 colon, 11 "x", 12 hit point, 13 lost hit
+point, 14..16 lives, 17..20 diamonds.
