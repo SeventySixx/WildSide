@@ -100,6 +100,33 @@ void draw_turned(Framebuffer& fb, const Frame& f, int x, int y, bool mirrored, i
     }
 }
 
+// The two eyes of a boss head, each looking at the player in one of eight directions (0 up, then anticlockwise).
+void draw_eyes(Framebuffer& fb, const Level& level, const World& world, const EnemyArt& art, const Enemy& e,
+               const EnemyKind& k, int turned, int x, int y) {
+    for (size_t i = 0; i < level.enemy_kinds.size() && i < kEnemyPalettes && i < art.size(); ++i) {
+        if (level.enemy_kinds[i].kind != kBossParts || art[i] == nullptr) continue;
+        const auto& looks = art[i]->actions[static_cast<size_t>(EnemyAction::kWalk)];
+        if (looks.size() < 8) return;
+        const int at = std::clamp(turned, 0, 4);
+        for (const int eye : {0, 5}) {
+            int dx = k.param[static_cast<size_t>(kHeadEyes + eye + at)];
+            if (e.right) dx = -dx;
+            const int ex = e.x.to_int() + dx, ey = e.y.to_int() + k.param[kHeadEyeY];
+            const int px = world.x.to_int(), py = world.y.to_int();
+            int look;
+            if (py > ey + 4)
+                look = px < ex - 4 ? 3 : px > ex + 4 ? 5 : 4;
+            else if (py < ey - 4)
+                look = px < ex - 4 ? 1 : px > ex + 4 ? 7 : 0;
+            else
+                look = px < ex - 8 ? 2 : 6;
+            draw_sprite(fb, art[i]->frames[looks[static_cast<size_t>(look)]], x + dx, y + k.param[kHeadEyeY], false,
+                        kEnemyBase + 16 * static_cast<int>(i));
+        }
+        return;
+    }
+}
+
 void draw_enemies(Framebuffer& fb, const Level& level, const World& world, const EnemyArt& art, int cam_x, int cam_y) {
     for (const Enemy& e : world.enemies) {
         const EnemyKind& k = level.enemy_kinds[e.kind];
@@ -237,6 +264,9 @@ void draw_enemies(Framebuffer& fb, const Level& level, const World& world, const
             const size_t step = once
                                     ? std::min<size_t>(e.pose_age, list.size() - 1)
                                     : e.pose_age % list.size();
+            if (k.style == EnemyStyle::kHead && e.state != Enemy::State::kDying)  // seen through the empty sockets
+                draw_eyes(fb, level, world, art, e, k, static_cast<int>(list[step]) -
+                          static_cast<int>(set->actions[static_cast<size_t>(EnemyAction::kWalk)][0]), x, y);
             draw_sprite(fb, set->frames[list[step]], x, y, e.right, kEnemyBase + 16 * e.kind);
             continue;
         }

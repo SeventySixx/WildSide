@@ -206,21 +206,28 @@ enum GuardParam {
     kGuardKnock,      // downwards speed after a blow in the air
 };
 
-// Meaning of EnemyKind::param for a boss head. EnemyKind::path holds, for head n (Enemy::pace), at kHeadScript * n:
-// the number of legs, then per leg (frames, vx, vy) in 16.16; the legs repeat.
+// Meaning of EnemyKind::param for a boss head. Its movement is a script in Level::scripts: the number of legs, then
+// per leg (frames, vx, vy) in 16.16; the legs repeat. Its eyes (and the orb of type 36) are drawn with the art of the
+// level's kind kBossParts.
 enum HeadParam {
     kHeadFlash,     // frames after a hit during which no other counts
     kHeadWatch,     // it attacks a player whose feet are between its own and this far above
     kHeadThrowAt,   // frames from the start of an attack to the throw
     kHeadPose,      // length of the whole attack pose
-    kHeadShotDx,    // the boomerang starts this far ahead
+    kHeadShotDx,    // the thrown thing starts this far ahead
     kHeadShotSpeed, // 16.16
-    kHeadShotBack,  // taken from its speed each frame: it comes back
+    kHeadShotBack,  // boomerang: taken from its speed each frame, so that it comes back
     kHeadShotLife,
     kHeadShotBox,   // x, y, width, height
+    kHeadThrows = kHeadShotBox + 4,  // 0: a boomerang; 1: an orb that stops and stays
+    kHeadShotFlight,                 // orb: frames before it stops
+    kHeadRestBox,                    // orb: x, y, width, height once stopped
+    kHeadEyeY = kHeadRestBox + 4,    // eyes: height from the head's position
+    kHeadEyes,                       // 5 offsets of one eye, then 5 of the other, by how far the head is turned
+    kHeadScripts = kHeadEyes + 10,   // 3 offsets into Level::scripts, by Enemy::pace
 };
-inline constexpr int kHeadScript = 64;
-inline constexpr int kHeadLegs = (kHeadScript - 1) / 3;
+static_assert(kHeadScripts + 3 <= kEnemyParams);
+inline constexpr uint8_t kBossParts = 33;
 
 // Meaning of EnemyKind::param for a walker (all 0: a plain one). The side boxes are a pair of parts, mirrored ahead and
 // behind, that hurt to touch; they are drawn (action kAttack, kEffect when dying) kSideAt pixels out.
@@ -453,6 +460,7 @@ struct Level {
     std::vector<uint16_t> map;                    // width * height block indices
     std::vector<Shape> shapes;                    // width * height
     std::vector<Spawn> spawns;
+    std::vector<int32_t> scripts;  // movement scripts of bosses (chunk SCPT)
     Physics physics;
     std::vector<Trigger> triggers;  // sorted by cell
     std::vector<uint32_t> hurting;  // sorted map indices of the solid cells that hurt on contact

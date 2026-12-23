@@ -783,15 +783,16 @@ void meet_guided(World& w, const Level& level, Shot& s, bool spent) {
 }
 
 // A head of a boss: it follows its script whatever is in the way, and throws at a player level with it.
-void head_step(World& w, Enemy& e, const EnemyKind& k) {
+void head_step(World& w, Enemy& e, const Level& level, const EnemyKind& k) {
     if (e.attack_timer != 0) --e.attack_timer;  // the flash of the last hit
-    const size_t base = static_cast<size_t>(kHeadScript * std::min<int>(e.pace, kPathWords / kHeadScript - 1));
-    const int legs = std::clamp<int>(k.path[base], 0, kHeadLegs);
-    if (--e.turn_timer == 0 && legs != 0) {
+    const std::vector<int32_t>& script = level.scripts;
+    const auto base = static_cast<size_t>(k.param[static_cast<size_t>(kHeadScripts + std::min<int>(e.pace, 2))]);
+    const int legs = base < script.size() ? std::clamp<int>(script[base], 0, 255) : 0;
+    if (--e.turn_timer == 0 && legs != 0 && base + 3 * static_cast<size_t>(legs) < script.size()) {
         const size_t at = base + 1 + 3 * static_cast<size_t>(e.step % legs);
-        e.turn_timer = static_cast<uint16_t>(std::max(1, static_cast<int>(k.path[at])));
-        e.vx = Fixed::from_raw(k.path[at + 1]);
-        e.vy = Fixed::from_raw(k.path[at + 2]);
+        e.turn_timer = static_cast<uint16_t>(std::clamp<int32_t>(script[at], 1, 0xFFFF));
+        e.vx = Fixed::from_raw(script[at + 1]);
+        e.vy = Fixed::from_raw(script[at + 2]);
         e.step = static_cast<uint8_t>((e.step + 1) % legs);
     }
     e.x += e.vx;
@@ -820,6 +821,14 @@ void head_step(World& w, Enemy& e, const EnemyKind& k) {
         s.box_y = static_cast<int16_t>(k.param[kHeadShotBox + 1]);
         s.box_w = static_cast<int16_t>(k.param[kHeadShotBox + 2]);
         s.box_h = static_cast<int16_t>(k.param[kHeadShotBox + 3]);
+        if (k.param[kHeadThrows] != 0) {
+            s.guide = Shot::kOrbTrap;
+            s.look = static_cast<uint8_t>(EnemyAction::kAttack);
+            s.coast = static_cast<uint8_t>(k.param[kHeadShotFlight]);
+            s.owner = static_cast<uint16_t>(&e - w.enemies.data());
+            for (size_t i = 0; i < level.enemy_kinds.size(); ++i)
+                if (level.enemy_kinds[i].kind == kBossParts) s.kind = static_cast<uint8_t>(i);
+        }
         w.shots.push_back(s);
     }
     if (e.timer >= k.param[kHeadPose]) {
@@ -840,6 +849,30 @@ void boomerang(World& w, const Level& level, Shot& s) {
     s.vx += Fixed::from_raw(s.heading != 0 ? back : -back);
     s.x += s.vx;
     if (s.age >= life || s.x.to_int() <= 0 || s.x.to_int() > level.width * kBlockSize) {
+        s.box_w = 0;
+        return;
+    }
+    meet_guided(w, level, s, false);
+}
+
+// The orb of a boss: it flies, stops and stays in the way; a stomp or a power removes it.
+void orb_trap(World& w, const Level& level, Shot& s) {
+    ++s.age;
+    if (s.owner >= w.enemies.size()) {
+        s.box_w = 0;
+        return;
+    }
+    const EnemyKind& k = level.enemy_kinds[w.enemies[s.owner].kind];
+    if (s.age <= s.coast) {
+        s.x += s.vx;
+    } else if (s.look != static_cast<uint8_t>(EnemyAction::kEffect)) {
+        s.look = static_cast<uint8_t>(EnemyAction::kEffect);
+        s.box_x = static_cast<int16_t>(k.param[kHeadRestBox]);
+        s.box_y = static_cast<int16_t>(k.param[kHeadRestBox + 1]);
+        s.box_w = static_cast<int16_t>(k.param[kHeadRestBox + 2]);
+        s.box_h = static_cast<int16_t>(k.param[kHeadRestBox + 3]);
+    }
+    if (s.age >= k.param[kHeadShotLife]) {
         s.box_w = 0;
         return;
     }
@@ -974,6 +1007,10 @@ void fly_shots(World& w, const Level& level) {
         }
         if (s.guide == Shot::kOrb) {
             home_in(w, level, s);
+            continue;
+        }
+        if (s.guide == Shot::kOrbTrap) {
+            orb_trap(w, level, s);
             continue;
         }
         if (s.guide == Shot::kBoomerang) {
@@ -2082,7 +2119,7 @@ void enemies_step(World& w, const Level& level, Fixed prev_x, Fixed prev_y) {
                     break;
                 }
                 if (k.style == EnemyStyle::kHead) {
-                    head_step(w, e, k);
+                    head_step(w, e, level, k);
                     break;
                 }
                 if (k.style == EnemyStyle::kArcher) {

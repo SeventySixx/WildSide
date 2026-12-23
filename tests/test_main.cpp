@@ -1550,11 +1550,7 @@ void test_boss_head() {
     k.box_h = 56;
     k.die_ticks = 20;
     k.param = {10, 64, 20, 40, 24, 3 << 16, 0x7D0, 400, -12, -12, 24, 22};
-    k.path[0] = 2;
-    k.path[1] = 50;
-    k.path[3] = -0x8000;
-    k.path[4] = 50;
-    k.path[6] = 0x8000;
+    level.scripts = {2, 50, 0, -0x8000, 50, 0, 0x8000};
     level.enemy_kinds.push_back(k);
     ws::Spawn sp;
     sp.kind = 35;
@@ -1580,6 +1576,24 @@ void test_boss_head() {
         }
     }
     CHECK(left < 150 && last > left + 40);  // it went out and came back
+    // The other head's orb flies, stops where it is and goes after a while.
+    ws::Level other = level;
+    other.enemy_kinds[0].param[ws::kHeadThrows] = 1;
+    other.enemy_kinds[0].param[ws::kHeadShotFlight] = 30;
+    other.enemy_kinds[0].param[ws::kHeadShotLife] = 80;
+    other.enemy_kinds[0].param[ws::kHeadRestBox + 2] = 32;
+    other.enemy_kinds[0].param[ws::kHeadRestBox + 3] = 32;
+    ws::World v;
+    ws::level_world_init(v, other);
+    int frames = 0;
+    while (v.shots.empty() && frames++ < 200) run(v, other, 0, 1);
+    CHECK(!v.shots.empty() && v.shots[0].guide == ws::Shot::kOrbTrap);
+    run(v, other, 0, 40);
+    const int rest = v.shots[0].x.to_int();
+    run(v, other, 0, 10);
+    CHECK(v.shots[0].x.to_int() == rest && v.shots[0].box_w == 32);
+    run(v, other, 0, 35);
+    CHECK(v.shots.empty() || v.shots[0].x.to_int() != rest);
     w.enemies[0].state = ws::Enemy::State::kGone;
     CHECK(ws::goal_open(w, level));
     run(w, level, 0, 2);

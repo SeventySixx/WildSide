@@ -956,6 +956,18 @@ VERIFIED by reading, and the frames by rendering them; not compared against the 
 - When the third dies, the level's flag object (pointer at `0xFA30`) is switched on (`0x39EC2`).
 - Boss types: 32 (level order 0x33, the last), 34, 35, 36 (0x10, 0x1E, 0x2A).
 
+### Type 36 and the eyes of the heads (read 2026-12-23)
+
+VERIFIED by reading, and the frames by rendering them; not compared against the running game.
+
+- Type 36 (`0x37C14`) is the same three heads (`0x39478`, `0x39598`, `0x396BE` with `D2 = 1`) at the spawn, 100 left and
+  150 up, and 300 up, with scripts `0x39AB2`, `0x39C2E`, `0x39D80`. Instead of a boomerang they throw an orb (`0x3A0D2`):
+  3 px/frame for 50 frames, then at rest for 200; a power or a stomp pops it.
+- Each head of both types has two eyes (`0x38C92`.., `0x39022`..): frames `0xE20`..`0xE3C`, one per direction towards the
+  player (`0x37A22`), placed 37 px up and sideways by the tables at `0x39416`/`0x3946E` (negated when facing right).
+- Their art (and the orb's) is in the graphics block of type **33**, not the head's: object class `0x21` selects it
+  (`0x32146`).
+
 ### Helmet 1: upside down (read 2026-12-23)
 
 VERIFIED by reading; not compared against the running game.
