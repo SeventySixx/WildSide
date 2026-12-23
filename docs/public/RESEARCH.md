@@ -1133,3 +1133,12 @@ VERIFIED (code, and by rendering one or more levels of every theme with the engi
   giving the two 32-word halves of a 64-cell row (`0x303BA`).
 - Theme tiles are loaded at VRAM `0xF000` from `[0x7B01C + 4 * theme]`; theme 3 also loads entry 13 at `0xF800`, theme 7 entry
   11 or 12 at `0xFCA0`.
+
+## Slope shape (2026-12-23)
+
+VERIFIED (code `0x9386..0x9428` and `0xA254..0xA274`; not compared with the running game): slopes are 45 degrees, corner to
+corner. The routine looks at the cell of the player's position (else the one below) for class `0x4000` or `0x5000` and stores a
+line constant at `0xFFFFFA24` with a direction flag at `0xFFFFFA26`; while on a slope the position is `y = constant - x`
+(class 4) or `y = constant + x` (class 5). With `y` the last free pixel row, the surface inside a cell is `top + 15 - k`
+(class 4) and `top + k` (class 5), `k` = x within the cell: the same as the engine's. The solid probes `0x914A` and `0x922C` test
+only classes 6 and 7, so a slope is neither a wall nor a ceiling.

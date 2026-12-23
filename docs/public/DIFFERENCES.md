@@ -12,8 +12,8 @@ Kinds: **Simplified** (we know what the original does and did something easier),
 
 | Kind | Difference |
 |---|---|
-| Simplified | All slopes are 45 degrees, corner to corner (decision D11). Exact shapes and collision probes are not read. |
-| Simplified | Collision classes 1 and 3 are treated as empty; hidden blocks as not solid. |
+| Unverified | Collision probes: which points of the body test walls, ceiling, ground and slopes is our own choice (the slope shape itself is the original's). The two sides of the body resting on solid blocks may differ. |
+| Simplified | Hidden blocks are not solid. Classes 1 and 3 are empty: the floor, wall and slope probes read do not look at them; other code might. |
 | Missing | Moving blocks; block types 2, 5, 7 and 9; ice and the other special surface; conveyors. |
 | Missing | Background effects: drifting of the slowest rows, water ripple (theme 9), heat haze (theme 5), the effects picked by the top nibble of the header's theme byte (`0x3009A`) and the animated tiles of theme 4 (`0x1202A`). |
 | Unverified | Colour 8 of line 1, used by some backgrounds, is not loaded with the theme palette; drawn black. |

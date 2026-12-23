@@ -21,7 +21,8 @@ Format: ID — decision — why — status.
 - **D10** — Converter + own level format (`.wsl`): tools read the user's ROM and write `assets_generated/`; the engine reads only
   its own format. — Engine stays independent of the original, testable with invented data. — Approved 2026-12-21.
 - **D11** — Slopes are 45 degrees, corner to corner; collision classes 1 and 3 are treated as empty, 7 as solid, hidden blocks
-  as not solid. — Placeholder until the original collision code is fully read. — ASSUMPTION, to revisit.
+  as not solid. — The slope shape and class 7 were later verified in the code (RESEARCH.md, "Slope shape"); the rest is still
+  an assumption.
 
 ## D12: enemies are C++ state machines (2026-12-21, chosen by the user)
 Each original enemy type is rewritten as readable C++ (`sim/enemies.cpp`), with its numbers in the level file (`ENMY`).
