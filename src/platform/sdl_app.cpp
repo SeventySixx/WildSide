@@ -279,7 +279,7 @@ int run_app(const AppOptions& opts) {
     }
     // The title screen waits for start (windowed play only; runs with --frames go straight to the game); a game over
     // shows its screen for a while and then starts a new game from the first level.
-    enum class Screen { kTitle, kPlay, kGameOver, kFade, kCard, kTally };
+    enum class Screen { kTitle, kPlay, kGameOver, kFade, kCard, kTally, kEnding };
     Beeper beeper;
     Screen screen = playing_level && opts.max_frames == 0 && !opts.use_test_replay ? Screen::kTitle : Screen::kPlay;
     unsigned screen_frames = 0;
@@ -292,6 +292,7 @@ int run_app(const AppOptions& opts) {
     TallyTimes tally_at;
     unsigned tally_frames = 0, tally_rest = 0;
     bool tallied = false;  // the picture that is fading out is the bonus screen
+    constexpr int kLastLevel = 0x33;  // its flag ends the game (0xD806); the numbers above it are side areas
     Rgb fade_to;
     uint16_t held_before = 0;
     const auto show_card = [&](const std::string& path) {
@@ -303,6 +304,19 @@ int run_app(const AppOptions& opts) {
     };
     const std::string first_level_path = opts.level_path;
     const Replay replay = make_test_replay(opts.max_frames ? opts.max_frames : 1);
+
+    // A new game: the first level, the helmet-less player, the counters start over.
+    const auto new_game = [&]() {
+        level_path = first_level_path;
+        Level loaded;
+        if (read_level(level_path, loaded)) level = std::move(loaded);
+        world = World{};
+        world.helmet = static_cast<uint8_t>(std::clamp(opts.helmet, 0, 9));
+        enemy_art = read_enemy_art(level_path, level, enemy_sets);
+        level_world_init(world, level);
+        palette = level_palette(level, sprites, enemy_art, item_art);
+        screen = Screen::kTitle;
+    };
 
     // What leaving a level does: a lost life, or the destination loaded.
     const auto change_level = [&]() {
@@ -407,12 +421,20 @@ int run_app(const AppOptions& opts) {
                 if (++screen_frames >= kFadeFrames) {
                     const bool card = world.dead || !world.to_point;
                     screen = Screen::kPlay;
+                    if (tallied && level_number(level_path) == kLastLevel) {
+                        screen = Screen::kEnding;
+                        screen_frames = 0;
+                    } else {
+                        const uint32_t elapsed = world.frame;
+                        change_level();
+                        world.frame = elapsed;
+                        if (screen == Screen::kPlay && card) show_card(level_path);
+                    }
                     tallied = false;
-                    const uint32_t elapsed = world.frame;
-                    change_level();
-                    world.frame = elapsed;
-                    if (screen == Screen::kPlay && card) show_card(level_path);
                 }
+            } else if (screen == Screen::kEnding) {
+                // Ours: the original plays a scene here. Start or jump after two seconds goes back to the title.
+                if ((++screen_frames > 120 && go) || screen_frames >= 1200) new_game();
             } else if (screen == Screen::kTally) {
                 ++tally_frames;
                 if (tally_frames >= static_cast<unsigned>(tally_at.count) && !bonuses.count(world) && ++tally_rest >= 60) {
@@ -430,16 +452,7 @@ int run_app(const AppOptions& opts) {
                     screen = Screen::kPlay;
                     show_card(level_path);
                 } else if (++screen_frames >= (world.continues > 0 ? 600u : 240u)) {
-                    // A new game: the first level, the helmet-less player, the counters start over.
-                    level_path = first_level_path;
-                    Level loaded;
-                    if (read_level(level_path, loaded)) level = std::move(loaded);
-                    world = World{};
-                    world.helmet = static_cast<uint8_t>(std::clamp(opts.helmet, 0, 9));
-                    enemy_art = read_enemy_art(level_path, level, enemy_sets);
-                    level_world_init(world, level);
-                    palette = level_palette(level, sprites, enemy_art, item_art);
-                    screen = Screen::kTitle;
+                    new_game();
                 }
             } else if (playing_level) {
                 level_world_step(world, in, level);
@@ -485,6 +498,11 @@ int run_app(const AppOptions& opts) {
             else
                 render_level(fb, level, world, sprites, enemy_art, item_art);
             if (screen == Screen::kTitle) render_banner(fb, "WILDSIDE", "PRESS START");
+            if (screen == Screen::kEnding) {
+                char line[32];
+                std::snprintf(line, sizeof line, "SCORE %u", world.score);
+                render_banner(fb, "THE END", line);
+            }
             if (screen == Screen::kGameOver) render_banner(fb, "GAME OVER", world.continues > 0 ? "START TO CONTINUE" : "");
         } else {
             render_scene(fb, assets, world);
