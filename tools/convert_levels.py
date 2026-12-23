@@ -1142,6 +1142,87 @@ def item_sprites(rom):
     return files
 
 
+def cards(rom):
+    """cards.wsc, the cards between levels (state 8, 0x19AA8): a picture for each level kind (art, Enigma map and size
+    in tables at 0x19A7C, 0x155A8 and 0x19C32), the letters (art 0x19C68, frame ids at 0x1AC2A) and, for each level,
+    where the letters of its name come to rest (table 0x1A842)."""
+    def colours(at):
+        return bytes(c for k in range(16) for c in md_color(u16(rom, at + 2 * k))[:3])
+
+    letter_colours = colours(0x19C48)
+    pictures = []
+    for kind in range(11):
+        pixels = bytearray(320 * 224)
+        palette = bytes(48)
+        if kind:
+            art, _ = decompress(rom, u32(rom, 0x19A7C + 4 * kind))
+            w, h = rom[0x19C32 + 2 * kind], rom[0x19C33 + 2 * kind]
+            cells = enigma(rom, u32(rom, 0x155A8 + 4 * kind), 0x2FB)
+            left, top = (40 - w) // 2, (28 - h) // 2
+            for cy in range(28):
+                for cx in range(40):
+                    inside = left <= cx < left + w and top <= cy < top + h
+                    word = cells[(cy - top) * w + cx - left] if inside else 0x2FB
+                    at = ((word & 0x7FF) - 0x2FB) * 32
+                    for y in range(8):
+                        for x in range(8):
+                            sx, sy = 7 - x if word & 0x800 else x, 7 - y if word & 0x1000 else y
+                            byte = art[at + 4 * sy + sx // 2] if 0 <= at < len(art) else 0
+                            pixels[(cy * 8 + y) * 320 + cx * 8 + x] = byte >> (0 if sx % 2 else 4) & 15
+            palette = colours(u32(rom, 0x14FAE + 4 * kind))
+        pictures.append(palette + letter_colours + bytes(pixels))
+
+    letters, _ = decompress(rom, 0x19C68)
+    ptrs = load_streamed_frames(rom)[0]
+    glyphs, numbers = [], {}
+
+    def glyph(c):
+        if c not in numbers:
+            record = ptrs[u16(rom, 0x1AC2A + 2 * c) // 4]
+            x_off, y_off = struct.unpack_from(">bb", rom, record + 2)
+            w, h = u16(rom, record + 4), u16(rom, record + 6)
+            rows, at = (h + 7) // 8, u16(rom, record) * 32
+            pixels = bytes(letters[at + 32 * (x // 8 * rows + y // 8) + 4 * (y % 8) + x % 8 // 2]
+                           >> (0 if x % 2 else 4) & 15 for y in range(h) for x in range(w))
+            numbers[c] = len(glyphs)
+            glyphs.append(struct.pack("<hhHH", -x_off, y_off - h, w, h) + pixels)
+        return numbers[c]
+
+    levels = []
+    for level in range(LEVEL_COUNT):
+        entry = 0x1A842 + 10 * min(level, 0x49)
+        text, places, acts = u32(rom, entry), u32(rom, entry + 4), u16(rom, entry + 8)
+        placed = []
+
+        def place():
+            nonlocal places
+            x, y = u16(rom, places), u16(rom, places + 2)
+            places += 4
+            return x, y
+
+        x, y = place()
+        while rom[text] != 0xFF:
+            byte = rom[text]
+            text += 1
+            if byte == 0:
+                x, y = place()
+                continue
+            if byte == 0x84:  # a space
+                x += 16
+                continue
+            c = (byte - 0x61) & 0xFF
+            placed.append((glyph(c), x, y - 8 if c == 0x22 else y))
+            x += {8: 8, 0x1B: 0x28, 0x1C: 0x20, 0x1D: 0x18, 0x1E: 0x18, 0x22: 8}.get(c, 16)
+        if acts:  # the act number, in strokes
+            x, y = place()
+            placed += [(glyph(26), x + 16 * k, y) for k in range(acts)]
+        kind = parse_header(rom, level)["kind"] & 15
+        levels.append(struct.pack("<BB", kind, len(placed)) + b"".join(struct.pack("<Bhh", *p) for p in placed))
+
+    return (b"WSCD" + struct.pack("<HH", 1, len(pictures)) + b"".join(pictures) +
+            struct.pack("<H", len(glyphs)) + b"".join(glyphs) + struct.pack("<H", len(levels)) + b"".join(levels))
+
+
 def convert(rom, level):
     """Returns (file bytes, number of cells whose collision class is not understood)."""
     h = parse_header(rom, level)
@@ -1274,6 +1355,8 @@ def main():
     for name, data in item_sprites(rom).items():
         with open(os.path.join(a.out, f"{name}.wss"), "wb") as f:
             f.write(data)
+    with open(os.path.join(a.out, "cards.wsc"), "wb") as f:
+        f.write(cards(rom))
     for kind in ENEMIES + (BOSS_PARTS,):
         for variant in range(3):
             with open(os.path.join(a.out, f"enemy_{kind:02x}_{variant:x}.wss"), "wb") as f:

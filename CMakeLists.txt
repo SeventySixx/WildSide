@@ -23,7 +23,7 @@ target_include_directories(ws_core INTERFACE src)
 target_compile_features(ws_core INTERFACE cxx_std_20)
 
 # data: the engine's own file formats (parsing from memory, no file or device access).
-add_library(ws_data STATIC src/data/level.cpp src/data/sprites.cpp)
+add_library(ws_data STATIC src/data/level.cpp src/data/sprites.cpp src/data/cards.cpp)
 target_link_libraries(ws_data PUBLIC ws_core)
 wildside_warnings(ws_data)
 
@@ -34,7 +34,8 @@ wildside_warnings(ws_sim)
 
 # render: software indexed-colour renderer. No SDL.
 add_library(ws_render STATIC src/render/framebuffer.cpp src/render/placeholder.cpp src/render/text.cpp
-                             src/render/scene.cpp src/render/level_view.cpp)
+                             src/render/scene.cpp src/render/level_view.cpp
+                             src/render/card.cpp)
 target_link_libraries(ws_render PUBLIC ws_core ws_sim)
 wildside_warnings(ws_render)
 

@@ -1181,3 +1181,12 @@ and 7) are type 2 blocks (ice), then 2 if at least half are type 6 blocks (rubbe
 second test also passes, so a slope moves like rubber. Each surface has its own walk/run table (with variants for helmets 9
 and 5) and crawl table: ice accelerates and stops very slowly and has a higher top speed; rubber is slower and grips hard.
 Helmet 1 uses its own routine (`0x9A20`). Nothing else read so far behaves like a conveyor belt (UNVERIFIED that none exists).
+
+## Between levels (2026-12-23)
+
+VERIFIED by reading the code, not compared with the running game. Leaving a level first fades all colours in 16 steps to
+the colour in `0xFFFFFBCC` (`0x2898`): black after a death, `0x0EE` (yellow) through an exit block. Unless an exit block
+was taken (`0xFFFFFC29`), game state 8 then shows a card (`0x19AA8`): the picture of the level's kind (header byte 2, low
+nibble) centred on its own background tile, with the name of the level (table `0x1A842`, 10 bytes a level up to `0x49`:
+text, places for each line, act number drawn as strokes) flying in letter by letter from random points of the screen's
+edges, 64 frames. Start goes on to state `0xC`, the level.

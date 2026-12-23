@@ -79,3 +79,9 @@ Styles other than the walker use the animation slots for their own poses; the ho
 The thrower (see ThrowerParam): walk legs, running legs, transforming, head turning and throwing, projectile, head, running head, staggered head. It takes speed, offset and box of its projectile from the shot fields.
 The nest (see NestParam): crawl, hatch, die, drip, falling drop, splash, puddle sizes, (unused). Its box and die time are those of the creatures.
 The turret (see TurretParam): out, rising, die, shooting, projectile, lamp, sinking, hurt.
+
+## `cards.wsc` (cards between levels)
+
+`WSCD`, u16 version 1, u16 number of pictures; each: 32 RGB colours (16 of the picture, 16 of the letters) and 320 x 224
+pixels (0..15). Then u16 number of letters, each as a `.wss` frame (i16 left, i16 top, u16 width, u16 height, pixels). Then
+u16 number of levels, by level number: u8 picture, u8 letters, and for each u8 letter, i16 x, i16 y where it comes to rest.

@@ -1,0 +1,20 @@
+// The card between levels: the picture of the level's kind, and its name flying in from the edges.
+#pragma once
+
+#include "data/cards.hpp"
+#include "render/framebuffer.hpp"
+
+namespace ws {
+
+inline constexpr int kCardFlight = 64;  // frames until every letter is in place
+
+// Where a letter is `frame` frames after the card appears. The original picks an edge and a point on it at random;
+// here they follow from the level and the letter's place in the name.
+void card_letter_position(const CardLetter& letter, int level, int index, int frame, int& x, int& y);
+
+// The colours the card needs, in entries 0..31.
+Palette card_palette(const CardPicture& picture);
+
+void render_card(Framebuffer& fb, const Cards& cards, int level, int frame);
+
+}  // namespace ws

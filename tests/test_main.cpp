@@ -11,6 +11,7 @@
 #include "core/fixed.hpp"
 #include "data/level.hpp"
 #include "data/sprites.hpp"
+#include "render/card.hpp"
 #include "render/level_view.hpp"
 #include "sim/enemies.hpp"
 #include "sim/level_sim.hpp"
@@ -484,6 +485,27 @@ void test_timed_blocks() {
     CHECK(level.shape_at(2, 0) == ws::Shape::kEmpty);
     run(w, level, 0, 1);  // 2 + 2 + 30 + 2 + 2 frames after it vanished
     CHECK(level.shape_at(2, 0) == ws::Shape::kSolid && level.timed[0].state == 0 && level.timed[0].timer == 20);
+}
+
+void test_cards() {
+    // A card file with one empty picture, one one-pixel letter and one level.
+    std::vector<uint8_t> file = {'W', 'S', 'C', 'D', 1, 0, 1, 0};
+    file.insert(file.end(), 32 * 3 + ws::kCardWidth * ws::kCardHeight, 0);
+    const uint8_t rest[] = {1, 0, 0, 0, 0, 0, 1, 0, 1, 0, 5, 1, 0, 0, 1, 0, 100, 0, 50, 0};
+    file.insert(file.end(), std::begin(rest), std::end(rest));
+    ws::Cards cards;
+    std::string error;
+    CHECK(ws::load_cards(file.data(), file.size(), cards, error));
+    CHECK(!ws::load_cards(file.data(), file.size() - 1, cards, error));
+    CHECK(ws::load_cards(file.data(), file.size(), cards, error));
+    int x = 0, y = 0;
+    ws::card_letter_position(cards.levels[0].letters[0], 0, 0, 0, x, y);
+    CHECK(x < 0 || x >= ws::kCardWidth || y < 0 || y >= ws::kCardHeight);  // comes in from outside
+    ws::card_letter_position(cards.levels[0].letters[0], 0, 0, ws::kCardFlight, x, y);
+    CHECK(x == 100 && y == 50);
+    ws::Framebuffer fb;
+    ws::render_card(fb, cards, 0, 1000);
+    CHECK(fb.pixels()[50 * 320 + 100] == 21);
 }
 
 void test_surfaces() {
@@ -2504,6 +2526,7 @@ int main() {
     test_timed_blocks();
     test_block_types();
     test_surfaces();
+    test_cards();
     test_blocks();
     test_items();
     test_exit();

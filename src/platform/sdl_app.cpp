@@ -9,8 +9,10 @@
 #include <utility>
 #include <vector>
 
+#include "data/cards.hpp"
 #include "data/level.hpp"
 #include "data/sprites.hpp"
+#include "render/card.hpp"
 #include "render/framebuffer.hpp"
 #include "render/level_view.hpp"
 #include "render/placeholder.hpp"
@@ -141,6 +143,39 @@ std::string level_file(const std::string& folder, int number) {
     return folder + name;
 }
 
+// The cards between levels sit next to the level files; without them one level follows the other at once.
+Cards read_cards(const std::string& level_path) {
+    Cards cards;
+    const std::string path = folder_of(level_path) + "cards.wsc";
+    size_t size = 0;
+    void* bytes = SDL_LoadFile(path.c_str(), &size);
+    if (!bytes) return cards;
+    std::string error;
+    if (!load_cards(static_cast<const uint8_t*>(bytes), size, cards, error))
+        std::fprintf(stderr, "Ignoring %s: %s\n", path.c_str(), error.c_str());
+    SDL_free(bytes);
+    return cards;
+}
+
+// The number in a level file's name (level_XX.wsl), or -1.
+int level_number(const std::string& path) {
+    const std::string name = path.substr(folder_of(path).size());
+    unsigned number = 0;
+    return std::sscanf(name.c_str(), "level_%x.wsl", &number) == 1 ? static_cast<int>(number) : -1;
+}
+
+// `palette` part way (0..kFadeFrames) towards one colour.
+constexpr int kFadeFrames = 16;
+Palette faded(const Palette& palette, Rgb to, int step) {
+    Palette out = palette;
+    for (Rgb& c : out.colors) {
+        c.r = static_cast<uint8_t>(c.r + (to.r - c.r) * step / kFadeFrames);
+        c.g = static_cast<uint8_t>(c.g + (to.g - c.g) * step / kFadeFrames);
+        c.b = static_cast<uint8_t>(c.b + (to.b - c.b) * step / kFadeFrames);
+    }
+    return out;
+}
+
 // A sprite file sitting next to the level file. They are optional.
 bool read_sprites(const std::string& level_path, const std::string& name, SpriteSet& sprites, int actions) {
     const std::string path = folder_of(level_path) + name;
@@ -229,12 +264,60 @@ int run_app(const AppOptions& opts) {
     }
     // The title screen waits for start (windowed play only; runs with --frames go straight to the game); a game over
     // shows its screen for a while and then starts a new game from the first level.
-    enum class Screen { kTitle, kPlay, kGameOver };
+    enum class Screen { kTitle, kPlay, kGameOver, kFade, kCard };
     Beeper beeper;
     Screen screen = playing_level && opts.max_frames == 0 && !opts.use_test_replay ? Screen::kTitle : Screen::kPlay;
     unsigned screen_frames = 0;
+    // Between levels, as in the original: the screen fades out (black, or yellow through an exit block), the next level
+    // is loaded, and after a death or a flag its card is shown until start is pressed.
+    const Cards cards = playing_level && opts.max_frames == 0 ? read_cards(opts.level_path) : Cards{};
+    Rgb fade_to;
+    uint16_t held_before = 0;
+    const auto show_card = [&](const std::string& path) {
+        const int number = level_number(path);
+        if (number < 0 || static_cast<size_t>(number) >= cards.levels.size()) return false;
+        screen = Screen::kCard;
+        screen_frames = 0;
+        return true;
+    };
     const std::string first_level_path = opts.level_path;
     const Replay replay = make_test_replay(opts.max_frames ? opts.max_frames : 1);
+
+    // What leaving a level does: a lost life, or the destination loaded.
+    const auto change_level = [&]() {
+        if (world.dead) {
+            // A life and the helmet are lost; the level starts over.
+            level_player_died(world);
+            if (world.game_over) {
+                screen = Screen::kGameOver;
+                screen_frames = 0;
+            }
+            Level loaded;
+            if (read_level(level_path, loaded)) {
+                loaded.start_x = level.start_x;
+                loaded.start_y = level.start_y;
+                level = std::move(loaded);
+            }
+            level_world_init(world, level);
+        } else if (world.finished) {
+            // On to the destination; if its file is missing, this level starts over.
+            const std::string next = level_file(folder_of(level_path), world.to_level);
+            Level loaded;
+            if (read_level(next, loaded)) {
+                level_path = next;
+                if (world.to_point) {
+                    loaded.start_x = world.to_x;
+                    loaded.start_y = world.to_y;
+                }
+            } else if (!read_level(level_path, loaded)) {
+                loaded = level;
+            }
+            level = std::move(loaded);
+            enemy_art = read_enemy_art(level_path, level, enemy_sets);
+            palette = level_palette(level, sprites, enemy_art, item_art);
+            level_world_init(world, level);
+        }
+    };
 
     SDL_Window* window = nullptr;
     SDL_Renderer* renderer = nullptr;
@@ -288,8 +371,24 @@ int run_app(const AppOptions& opts) {
             }
             if (opts.auto_special != 0 && world.frame != 0 && world.frame % opts.auto_special == 0)
                 in.held |= kBtnSpecial;
+            // start or jump, newly pressed
+            const uint16_t fresh = static_cast<uint16_t>(in.held & ~held_before);
+            held_before = in.held;
+            const bool go = (fresh & (kBtnStart | kBtnJump)) != 0;
             if (screen == Screen::kTitle) {
-                if (in.pressed(kBtnStart) || in.pressed(kBtnJump)) screen = Screen::kPlay;
+                if (go && !show_card(level_path)) screen = Screen::kPlay;
+            } else if (screen == Screen::kFade) {
+                if (++screen_frames >= kFadeFrames) {
+                    const bool card = world.dead || !world.to_point;
+                    screen = Screen::kPlay;
+                    const uint32_t elapsed = world.frame;
+                    change_level();
+                    world.frame = elapsed;
+                    if (screen == Screen::kPlay && card) show_card(level_path);
+                }
+            } else if (screen == Screen::kCard) {
+                ++screen_frames;
+                if (go) screen = Screen::kPlay;
             } else if (screen == Screen::kGameOver) {
                 if (++screen_frames >= 240) {
                     // A new game: the first level, the helmet-less player, the counters start over.
@@ -308,37 +407,12 @@ int run_app(const AppOptions& opts) {
                 if (opts.max_frames == 0) beeper.play(world.events);
                 // Restarting or changing level resets the world; the session's frame count goes on.
                 const uint32_t elapsed = world.frame;
-                if (world.dead) {
-                    // A life and the helmet are lost; the level starts over.
-                    level_player_died(world);
-                    if (world.game_over) {
-                        screen = Screen::kGameOver;
-                        screen_frames = 0;
-                    }
-                    Level loaded;
-                    if (read_level(level_path, loaded)) {
-                        loaded.start_x = level.start_x;
-                        loaded.start_y = level.start_y;
-                        level = std::move(loaded);
-                    }
-                    level_world_init(world, level);
-                } else if (world.finished) {
-                    // On to the destination; if its file is missing, this level starts over.
-                    const std::string next = level_file(folder_of(level_path), world.to_level);
-                    Level loaded;
-                    if (read_level(next, loaded)) {
-                        level_path = next;
-                        if (world.to_point) {
-                            loaded.start_x = world.to_x;
-                            loaded.start_y = world.to_y;
-                        }
-                    } else if (!read_level(level_path, loaded)) {
-                        loaded = level;
-                    }
-                    level = std::move(loaded);
-                    enemy_art = read_enemy_art(level_path, level, enemy_sets);
-                    palette = level_palette(level, sprites, enemy_art, item_art);
-                    level_world_init(world, level);
+                if (opts.max_frames != 0) {
+                    change_level();
+                } else if (world.dead || world.finished) {
+                    fade_to = world.finished && world.to_point ? Rgb{255, 255, 0} : Rgb{};
+                    screen = Screen::kFade;
+                    screen_frames = 0;
                 }
                 world.frame = elapsed;
             } else {
@@ -348,7 +422,10 @@ int run_app(const AppOptions& opts) {
             if (opts.max_frames && world.frame >= opts.max_frames) running = false;
         }
 
-        if (playing_level) {
+        if (playing_level && screen == Screen::kCard) {
+            const int number = level_number(level_path);
+            render_card(fb, cards, number, static_cast<int>(screen_frames));
+        } else if (playing_level) {
             if (world.helmet != shown_helmet) {  // a new helmet brings its own sprites and colours
                 choose_sprites(world.helmet);
                 palette = level_palette(level, sprites, enemy_art, item_art);
@@ -359,7 +436,14 @@ int run_app(const AppOptions& opts) {
         } else {
             render_scene(fb, assets, world);
         }
-        fb.to_rgba(palette, rgba.data());
+        if (screen == Screen::kCard) {
+            const LevelCard& card = cards.levels[static_cast<size_t>(level_number(level_path))];
+            fb.to_rgba(card_palette(cards.pictures[card.picture]), rgba.data());
+        } else if (screen == Screen::kFade) {
+            fb.to_rgba(faded(palette, fade_to, static_cast<int>(screen_frames)), rgba.data());
+        } else {
+            fb.to_rgba(palette, rgba.data());
+        }
         SDL_UpdateTexture(tex, nullptr, rgba.data(), fb.width() * 4);
         SDL_RenderClear(renderer);
         SDL_RenderTexture(renderer, tex, nullptr, nullptr);
