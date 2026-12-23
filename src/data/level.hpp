@@ -595,6 +595,7 @@ struct Level {
     std::vector<Slide> slides;
     std::vector<Crumble> crumbling;
     std::vector<Spiker> spikers;
+    int spike_px = 0, spike_py = 0;      // the player's block when spiked blocks were last looked for
     std::vector<uint16_t> spike_pictures;  // 5 stages x 4 sides (chunk SPIK)
     int empty_block = -1;  // the block of a cell with nothing in it, which a growing block may take (chunk GROW)
     std::vector<EnemyKind> enemy_kinds;

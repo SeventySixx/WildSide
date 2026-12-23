@@ -1230,7 +1230,9 @@ touch alone does it.
 
 VERIFIED (code `0xF096`, `0xF2B6`, `0xF568`, `0x1F52`; not compared with the running game). Words `0xEC2D..0xEC3C`; the low
 byte minus `0x2D` is a mask of sides (bit 0 up, 1 right, 2 down, 3 left). A block starts when it enters a window of 3 columns
-each side of the player's block, 5 rows above and 2 below. States advance every 3 frames: spikes come out, loop four
+each side of the player's block, 5 rows above and 2 below (only the column or row that has just come in is looked at, so a
+block already inside, as at the start of a level, sleeps until it is left and reached again; the remembered block starts at
+0, UNVERIFIED). States advance every 3 frames: spikes come out, loop four
 pictures up to 10 times while the player is near (4 columns, 6 rows above, 3 below), go in, wait 50 frames, and then either
 start over or sleep. While fully out (states 2..5) each side has two hurt rectangles, 8 and 12 pixels deep (builder
 `0xF568`, tested by `0x1F52`, contact code `0x28` as for an enemy). Pictures are the special-table blocks `0x3D..0x50`

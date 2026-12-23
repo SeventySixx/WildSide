@@ -578,7 +578,7 @@ void test_crumbling() {
 
 void test_spikers() {
     // A spiked block at foot level, spikes to the left, the player just beside it.
-    ws::Level level = make_level({"..........", "...#......", "##########"}, 36, 32);
+    ws::Level level = make_level({"..........", "...#......", "##########"}, 112, 32);
     level.has_surfaces = false;
     ws::Trigger t;
     t.cell = static_cast<uint32_t>(level.index(3, 1));
@@ -589,6 +589,11 @@ void test_spikers() {
     ws::level_world_init(w, level);
     const int before = w.health;
     run(w, level, 0, 2);
+    CHECK(level.spikers.empty());  // it was never seen coming in
+    w.x = ws::Fixed::from_int(96);
+    run(w, level, 0, 1);  // its column enters the window
+    w.x = ws::Fixed::from_int(36);
+    run(w, level, 0, 1);
     CHECK(level.spikers.size() == 1 && w.health == before);
     run(w, level, 0, 8);
     CHECK(w.health == before - 1);

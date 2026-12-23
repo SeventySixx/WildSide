@@ -350,6 +350,8 @@ int run_app(const AppOptions& opts) {
     bool running = true;
 
     while (running) {
+        // A run with --frames ends at a game over: nothing counts frames there.
+        if (opts.max_frames != 0 && screen == Screen::kGameOver) running = false;
         SDL_Event ev;
         while (SDL_PollEvent(&ev)) {
             if (ev.type == SDL_EVENT_QUIT) running = false;

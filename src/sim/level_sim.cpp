@@ -653,21 +653,30 @@ void slides_step(Level& level) {
     }
 }
 
-// Spiked blocks wake when the player is near (0xF096), put their spikes out, and in, and wait 50 frames (0xF2CE).
+void wake_spiker(Level& level, int bx, int by) {
+    if (bx < 0 || by < 0 || bx >= level.width || by >= level.height || block_kind(level, bx, by) != Block::kSpiker) return;
+    const uint32_t cell = static_cast<uint32_t>(level.index(bx, by));
+    if (std::any_of(level.spikers.begin(), level.spikers.end(), [cell](const Spiker& s) { return s.cell == cell; })) return;
+    Spiker s;
+    s.cell = cell;
+    s.sides = level.trigger_at(bx, by)->content;
+    level.spikers.push_back(s);
+}
+
+// Spiked blocks wake as they come into the window around the player, a column or a row at a time (0xF096): one that
+// is inside it already, as at the start of a level, sleeps until he goes away and back, put their spikes out, and in, and wait 50 frames (0xF2CE).
 // The spikes hurt like an enemy while fully out; their boxes are two rectangles a side (0xF568).
 void spikers_step(World& w, Level& level) {
     const int px = floor_block(w.x.to_int()), py = floor_block(w.y.to_int());
-    for (int by = std::max(0, py - 5); by <= std::min(level.height - 1, py + 2); ++by) {
-        for (int bx = std::max(0, px - 3); bx <= std::min(level.width - 1, px + 3); ++bx) {
-            if (block_kind(level, bx, by) != Block::kSpiker) continue;
-            const uint32_t cell = static_cast<uint32_t>(level.index(bx, by));
-            if (std::any_of(level.spikers.begin(), level.spikers.end(), [cell](const Spiker& s) { return s.cell == cell; }))
-                continue;
-            Spiker s;
-            s.cell = cell;
-            s.sides = level.trigger_at(bx, by)->content;
-            level.spikers.push_back(s);
-        }
+    if (px != level.spike_px) {
+        const int column = px > level.spike_px ? std::min(px + 3, level.width - 1) : std::max(px - 3, 0);
+        for (int by = py - 5; by <= py + 2; ++by) wake_spiker(level, column, by);
+        level.spike_px = px;
+    }
+    if (py != level.spike_py) {
+        const int row = py > level.spike_py ? std::min(py + 2, level.height - 1) : std::max(py - 5, 0);
+        for (int bx = px - 3; bx <= px + 3; ++bx) wake_spiker(level, bx, row);
+        level.spike_py = py;
     }
     struct Box {
         int left, right, top, bottom;
