@@ -420,6 +420,7 @@ void hit_hopper(Enemy& e, const EnemyKind& k) {
 // Flinching and beaten throwers, and a charger shot down in mid leap, can be neither hit nor hurt anyone.
 bool harmless(const Enemy& e, const EnemyKind& k) {
     if (k.style == EnemyStyle::kPillar) return true;
+    if (k.style == EnemyStyle::kFace) return e.stage != 0;
     if (k.style == EnemyStyle::kGuard) return e.stage == kShotDown;
     if (k.style == EnemyStyle::kDropper) return e.stage != kPlunging && e.stage != kLying;
     if (k.style == EnemyStyle::kBounder) return e.stage == kRecoiling;
@@ -495,6 +496,10 @@ void hit(Enemy& e, const EnemyKind& k) {
             e.timer = k.hurt_ticks;
             set_pose(e, EnemyAction::kHurt);
         }
+        return;
+    }
+    if (k.style == EnemyStyle::kFace) {  // counted here, acted on in face_step
+        if (e.stage == 0 && e.step <= kFaceBlows) ++e.step;
         return;
     }
     if (k.style == EnemyStyle::kDropper) {  // in the air the blow only bounces off
@@ -812,6 +817,141 @@ void pillar_step(const World& w, Enemy& e, const Level& level, const EnemyKind& 
     if (++e.timer >= 300) e.state = Enemy::State::kGone;  // long out of sight
 }
 
+enum FaceJaw : uint8_t { kJawIdle, kJawSlow, kJawFast };
+
+int face_jaw_length(const EnemyKind& k, uint8_t jaw) {
+    const auto p = [&](int i) { return k.param[static_cast<size_t>(kFaceJaw + i)]; };
+    const int idle = p(0) + p(1) + p(2);
+    return jaw == kJawIdle ? idle : jaw == kJawSlow ? p(3) + idle : p(4) + p(5) + p(6) + p(7);
+}
+
+Shot face_shot(const EnemyKind& k, uint8_t kind, uint8_t guide, EnemyAction look, int box, Fixed x, Fixed y) {
+    Shot s;
+    s.kind = kind;
+    s.guide = guide;
+    s.look = static_cast<uint8_t>(look);
+    s.x = x;
+    s.y = y;
+    s.box_x = static_cast<int16_t>(k.param[static_cast<size_t>(box)]);
+    s.box_y = static_cast<int16_t>(k.param[static_cast<size_t>(box + 1)]);
+    s.box_w = static_cast<int16_t>(k.param[static_cast<size_t>(box + 2)]);
+    s.box_h = static_cast<int16_t>(k.param[static_cast<size_t>(box + 3)]);
+    return s;
+}
+
+// An eye drops out of its socket and a little face looks out of it.
+void face_lose_eye(World& w, Enemy& e, const Level& level, const EnemyKind& k, int eye) {
+    const bool left = eye < kFaceEyes / 2;
+    const Fixed x = e.x + Fixed::from_int(left ? -kFaceEyeDx : kFaceEyeDx);
+    const Fixed y = e.y + Fixed::from_int(kFaceEyeTop + kFaceEyeStep * (eye % (kFaceEyes / 2)));
+    e.attack_timer = static_cast<uint16_t>(k.param[kFacePeek]);
+    if (w.shots.size() < kMaxShots) {
+        Shot s = face_shot(k, e.kind, Shot::kPeek, EnemyAction::kHead, kFaceSpitBox, x, y);
+        s.owner = static_cast<uint16_t>(k.param[kFacePeek]);  // how long it stays
+        w.shots.push_back(s);
+    }
+    for (size_t i = 0; i < level.enemy_kinds.size(); ++i) {
+        if (level.enemy_kinds[i].kind != kBossParts || w.shots.size() >= kMaxShots) continue;
+        Shot s = face_shot(k, static_cast<uint8_t>(i), Shot::kEyeball, EnemyAction::kWalk, kFaceSpitBox, x, y);
+        s.vx = Fixed::from_raw(w.x >= x ? -0x7FFF : 0x7FFF);  // away from the player
+        s.vy = Fixed::from_int(-4);
+        w.shots.push_back(s);
+    }
+}
+
+// The last boss: it closes in on the player through everything, and spits from its mouth.
+void face_step(World& w, Enemy& e, const Level& level, const EnemyKind& k) {
+    while (e.side < std::min<int>(e.step, kFaceBlows)) {
+        const int eye = k.path[static_cast<size_t>(e.side)];
+        ++e.side;
+        if (eye >= 0 && eye < kFaceEyes && face_eye_hits(k, eye, e.side) == 3) face_lose_eye(w, e, level, k, eye);
+    }
+    if (e.stage == 0 && e.step > kFaceBlows) {
+        e.stage = 1;
+        e.timer = static_cast<uint16_t>(k.param[kFaceShake]);
+    }
+    if (e.stage != 0 && --e.timer == 0) {
+        if (e.stage == 2) {
+            e.state = Enemy::State::kGone;
+            return;
+        }
+        e.stage = 2;
+        e.timer = static_cast<uint16_t>(k.param[kFaceBreak]);
+    }
+    e.vx = Fixed::from_raw(e.x > w.x ? -k.speed : k.speed);
+    e.vy = Fixed::from_raw(e.y.to_int() + k.param[kFaceAnchor] > w.y.to_int() ? -k.param[kFaceRise] : k.param[kFaceFall]);
+    if (e.step < k.param[kFaceSideAfter]) e.vx = Fixed{};
+    if (e.attack_timer != 0) {
+        --e.attack_timer;
+        e.vx = e.vy = Fixed{};
+    }
+    e.x += e.vx;
+    e.y += e.vy;
+    if (e.stage != 0 || e.pose_age < face_jaw_length(k, e.pose)) return;
+    if (w.shots.size() < kMaxShots)
+        w.shots.push_back(face_shot(k, e.kind, Shot::kSpit, EnemyAction::kDie, kFaceSpitBox, e.x, e.y + Fixed::from_int(31)));
+    if (--e.hits == 0) e.hits = 10;  // every tenth mouthful starts the count again
+    e.pose = e.hits >= 6 && e.hits < 10 ? kJawSlow : kJawFast;
+    e.pose_age = 0;
+}
+
+void draw_near(Fixed& v, Fixed from, Fixed to, int32_t step) {
+    v = Fixed::from_raw(v.raw + (from < to ? step : -step));
+}
+
+// A little head of the last boss, or what it fires. A shot it lets off goes to `fired`.
+void face_fly(World& w, const Level& level, Shot& s, std::vector<Shot>& fired) {
+    const EnemyKind& k = level.enemy_kinds[s.kind];
+    ++s.age;
+    s.mirrored = w.x >= s.x;
+    int32_t accel = k.param[kFaceDartAccel];
+    if (s.guide == Shot::kSpit) {
+        const int grow = k.param[kFaceGrow], chase = k.param[kFaceChase];
+        accel = k.param[kFaceAccel];
+        if (s.age <= grow) {
+            s.vy += Fixed::from_raw(k.param[kFaceGrowGravity]);
+            accel = 0;
+            if (s.age == grow) s.vy = Fixed{};
+        } else if (s.age > grow + chase) {
+            s.vx = s.vy = Fixed{};
+            accel = 0;
+            s.look = static_cast<uint8_t>(EnemyAction::kAttack);
+            if (s.age >= grow + chase + k.param[kFaceCharge]) {
+                fired.push_back(face_shot(k, s.kind, Shot::kDart, EnemyAction::kEffect, kFaceDartBox,
+                                          s.x + Fixed::from_int(s.mirrored ? 5 : -5), s.y + Fixed::from_int(8)));
+                s.box_w = 0;
+                return;
+            }
+        }
+    } else if (s.age >= k.param[kFaceDartLife]) {
+        s.box_w = 0;
+        return;
+    }
+    if (accel != 0 && !(s.guide == Shot::kSpit && s.age == k.param[kFaceGrow])) {
+        draw_near(s.vx, s.x, w.x, accel);
+        draw_near(s.vy, s.y, w.y, accel);
+    }
+    s.x += s.vx;
+    s.y += s.vy;
+    meet_guided(w, level, s, false);
+}
+
+// The harmless leftovers of an eye.
+void face_leftover(const World& w, const Level& level, Shot& s) {
+    ++s.age;
+    if (s.guide == Shot::kPeek) {
+        if (s.age >= s.owner) s.box_w = 0;
+        return;
+    }
+    s.vy += Fixed::from_raw(0xBB8);
+    s.x += s.vx;
+    s.y += s.vy;
+    const int dx = w.x.to_int() - s.x.to_int(), dy = w.y.to_int() - s.y.to_int();
+    s.frame = static_cast<uint16_t>(dy > 4 ? (dx < -4 ? 3 : dx > 4 ? 5 : 4) : dy < -4 ? (dx < -4 ? 1 : dx > 4 ? 7 : 0)
+                                                                                 : (dx < -8 ? 2 : 6));
+    if (s.age >= 200 || s.y.to_int() > level.height * kBlockSize + 64) s.box_w = 0;
+}
+
 // A head of a boss: it follows its script whatever is in the way, and throws at a player level with it.
 void head_step(World& w, Enemy& e, const Level& level, const EnemyKind& k) {
     if (e.attack_timer != 0) --e.attack_timer;  // the flash of the last hit
@@ -1017,6 +1157,7 @@ void shoot_arrows(World& w, Enemy& e, const EnemyKind& k) {
 
 // Projectiles fly straight until they meet a wall or the player, or are well out of view.
 void fly_shots(World& w, const Level& level) {
+    std::vector<Shot> fired;  // added afterwards: the list must not move while it is walked
     for (Shot& s : w.shots) {
         if (s.life != 0) {  // an ember: stays put, hurts, and burns out
             ++s.age;
@@ -1041,6 +1182,14 @@ void fly_shots(World& w, const Level& level) {
             steer_arrow(w, level, s);
             continue;
         }
+        if (s.guide == Shot::kSpit || s.guide == Shot::kDart) {
+            face_fly(w, level, s, fired);
+            continue;
+        }
+        if (s.guide == Shot::kPeek || s.guide == Shot::kEyeball) {
+            face_leftover(w, level, s);
+            continue;
+        }
         s.x += s.vx;
         s.y += s.vy;
         ++s.age;
@@ -1057,6 +1206,8 @@ void fly_shots(World& w, const Level& level) {
     }
     w.shots.erase(std::remove_if(w.shots.begin(), w.shots.end(), [](const Shot& s) { return s.box_w == 0; }),
                   w.shots.end());
+    for (const Shot& s : fired)
+        if (w.shots.size() < kMaxShots) w.shots.push_back(s);
 }
 
 enum FlyStage : uint8_t { kCruising, kAimSide, kAimDown, kAimDiagonal };
@@ -2008,7 +2159,8 @@ int slots_of(const Spawn& s) { return s.mode > kSpawnAgain ? kGeneratorAlive : 1
 void create_nearby(World& w, const Level& level) {
     const auto near = [&](const Spawn& s) {
         for (const EnemyKind& k : level.enemy_kinds)
-            if (k.kind == s.kind && (k.style == EnemyStyle::kHead || k.style == EnemyStyle::kPillar)) return true;  // a boss
+            if (k.kind == s.kind && (k.style == EnemyStyle::kHead || k.style == EnemyStyle::kPillar || k.style == EnemyStyle::kFace))
+                return true;  // a boss
         const int x = s.x - w.camera_x.to_int(), y = s.y - w.camera_y.to_int();
         if (x < -128 || x > 448 || y < -128 || y > 352) return false;
         return w.arriving || x < -32 || x > 352 || y < -32 || y > 256;
@@ -2051,7 +2203,7 @@ void remove_far(World& w, const Level& level) {
                                    : seen_x < -420 || seen_x > 740 || seen_y < -420 || seen_y > 644;
         // The second walker engine keeps its enemies, wherever they are in the level, while few are about.
         const EnemyStyle style = level.enemy_kinds[e.kind].style;
-        if (style == EnemyStyle::kHead || style == EnemyStyle::kPillar) continue;
+        if (style == EnemyStyle::kHead || style == EnemyStyle::kPillar || style == EnemyStyle::kFace) continue;
         const bool kept = live <= 10 && (style == EnemyStyle::kCharger || style == EnemyStyle::kPursuer ||
                                          style == EnemyStyle::kGuard);
         const bool outside = x <= -32 || y <= -32 || x >= level.width * kBlockSize + 32 ||
@@ -2140,6 +2292,10 @@ void enemies_step(World& w, const Level& level, Fixed prev_x, Fixed prev_y) {
                 }
                 if (k.style == EnemyStyle::kHead) {
                     head_step(w, e, level, k);
+                    break;
+                }
+                if (k.style == EnemyStyle::kFace) {
+                    face_step(w, e, level, k);
                     break;
                 }
                 if (k.style == EnemyStyle::kPillar) {
@@ -2290,7 +2446,7 @@ void enemies_step(World& w, const Level& level, Fixed prev_x, Fixed prev_y) {
 bool enemies_strike(World& w, const Level& level, int left, int top, int width, int height) {
     for (Shot& s : w.shots) {  // an orb or an arrow can be struck down
         const int sx = s.x.to_int() + s.box_x, sy = s.y.to_int() + s.box_y;
-        if (s.guide == 0 || s.box_w == 0 || sx >= left + width || sx + s.box_w <= left || sy >= top + height ||
+        if (s.guide == 0 || s.guide == Shot::kPeek || s.guide == Shot::kEyeball || s.box_w == 0 || sx >= left + width || sx + s.box_w <= left || sy >= top + height ||
             sy + s.box_h <= top)
             continue;
         s.box_w = 0;  // removed with the next flight of the shots

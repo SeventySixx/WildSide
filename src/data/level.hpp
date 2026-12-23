@@ -96,6 +96,7 @@ enum class EnemyStyle : uint8_t {
     kGuard = 19,    // walks, raises or lowers its shield against blows, and leaps forward now and then
     kHead = 20,     // one of the flying heads of a boss: follows a script, throws boomerangs, opens the goal when all die
     kPillar = 21,   // the column behind the heads of one boss: follows their script and falls apart after them
+    kFace = 22,     // the last boss: a face with twelve eyes that closes in on the player and spits little heads
 };
 inline constexpr int kEnemyParams = 32;
 inline constexpr int kPathWords = 192;  // EnemyKind::path
@@ -238,6 +239,34 @@ enum PillarParam {
     kPillarScript,                                      // offset into Level::scripts
 };
 static_assert(kPillarScript < kEnemyParams);
+
+// Meaning of EnemyKind::param for the face (frames; speeds and accelerations 16.16). `speed` is its sideways speed.
+// EnemyKind::path holds, for each blow, the eye it lands on (0..5 left, top to bottom, 6..11 right); an eye's first
+// blow brings it forward, the second puts it back, the third knocks it out. The blow after the last one kills.
+enum FaceParam {
+    kFaceRise,        // upwards and
+    kFaceFall,        // downwards speed towards the player
+    kFaceAnchor,      // it moves down while the player's feet are below its position plus this
+    kFaceSideAfter,   // blows before it also moves sideways
+    kFaceShake,       // length of the death: shaking,
+    kFaceBreak,       // then flying apart
+    kFaceJaw,         // mouth: shut, half, open; then the pose before the next one (slow);
+    kFaceSpitBox = kFaceJaw + 8,  // ... and fast: that pose, shut, half, open. Box of a little head,
+    kFaceDartBox = kFaceSpitBox + 4,  // of what it fires,
+    kFaceGrow = kFaceDartBox + 4,     // the little head falls this long
+    kFaceGrowGravity,
+    kFaceChase,      // then follows the player
+    kFaceAccel,
+    kFaceCharge,     // then stops and fires
+    kFaceDartAccel,
+    kFaceDartLife,
+    kFacePeek,       // length of the little face in an emptied socket; the boss stands still meanwhile
+};
+static_assert(kFacePeek < kEnemyParams);
+inline constexpr int kFaceEyes = 12;
+inline constexpr int kFaceBlows = 36;  // on eyes
+inline constexpr int kFaceEyeDx = 12, kFaceEyeTop = -86, kFaceEyeStep = 16;  // where the eyes are, from its position
+
 inline constexpr uint8_t kBossParts = 33;
 
 // Meaning of EnemyKind::param for a walker (all 0: a plain one). The side boxes are a pair of parts, mirrored ahead and
@@ -422,6 +451,14 @@ struct EnemyKind {
     std::array<int32_t, kEnemyParams> param{};  // style specific
     std::array<int32_t, kPathWords> path{};     // style specific tables
 };
+
+// How often eye `eye` has been hit after `blows` blows: 0 as new, 1 forward, 2 back, 3 gone.
+inline int face_eye_hits(const EnemyKind& k, int eye, int blows) {
+    int hits = 0;
+    for (int i = 0; i < blows && i < kFaceBlows; ++i)
+        if (k.path[static_cast<size_t>(i)] == eye) ++hits;
+    return hits;
+}
 
 // Player movement parameters. Speeds and accelerations are 16.16 pixels per frame (per frame). The
 // defaults are the engine's own; a level file may override them (PHYS chunk).

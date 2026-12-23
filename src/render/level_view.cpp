@@ -100,6 +100,73 @@ void draw_turned(Framebuffer& fb, const Frame& f, int x, int y, bool mirrored, i
     }
 }
 
+// Which of eight ways an eye at (ex, ey) looks to see the player (0 up, then anticlockwise).
+int eye_look(const World& world, int ex, int ey) {
+    const int px = world.x.to_int(), py = world.y.to_int();
+    if (py > ey + 4) return px < ex - 4 ? 3 : px > ex + 4 ? 5 : 4;
+    if (py < ey - 4) return px < ex - 4 ? 1 : px > ex + 4 ? 7 : 0;
+    return px < ex - 8 ? 2 : 6;
+}
+
+// The last boss: red flesh, the eyes behind the face, the two halves of the face, eyes pushed forward and the mouth.
+// When it dies it shakes, then comes apart.
+void draw_face(Framebuffer& fb, const Level& level, const World& world, const EnemyArt& art, const Enemy& e,
+               const EnemyKind& k, int x, int y) {
+    const SpriteSet& set = *art[e.kind];
+    const auto& pieces = set.actions[static_cast<size_t>(EnemyAction::kWalk)];
+    const auto& mouths = set.actions[static_cast<size_t>(EnemyAction::kWalkFast)];
+    if (pieces.size() < 2 || mouths.size() < 4) return;
+    const int palette = kEnemyBase + 16 * e.kind;
+    int side = 0, strip = 0, sag = 0;  // how far the halves, the flesh and the mouth have strayed
+    int jaw = 0;
+    const auto p = [&](int i) { return k.param[static_cast<size_t>(kFaceJaw + i)]; };
+    if (e.stage == 1) {  // to and fro, harder towards the end
+        const int left = e.timer;
+        const int amp = left > 350 ? 3 : left > 250 ? 5 : left > 150 ? 6 : left > 100 ? 8 : 9;
+        const int swing = (left & 2) != 0 ? amp : 0;
+        side = strip = sag = swing;
+    } else if (e.stage == 2) {
+        const int t = k.param[kFaceBreak] - e.timer;
+        side = strip = static_cast<int>((int64_t{0x26D18} * t) >> 16);
+        sag = static_cast<int>((int64_t{0x13880} * t) >> 16);
+        jaw = 3;
+    }
+    if (e.stage != 2) {
+        int t = e.pose_age;
+        if (e.pose == 2) {
+            t -= p(4);
+            jaw = t < 0 ? 3 : t < p(5) ? 0 : t < p(5) + p(6) ? 1 : 2;
+        } else {
+            if (e.pose == 1) t -= p(3);
+            jaw = t < 0 ? 3 : t < p(0) ? 0 : t < p(0) + p(1) ? 1 : 2;
+        }
+    }
+    draw_sprite(fb, set.frames[pieces[1]], x - 11 - strip, y - 3, false, palette);
+    draw_sprite(fb, set.frames[pieces[1]], x + 12 + strip, y - 3, false, palette);
+    const auto eyes = [&](bool forward) {
+        for (size_t i = 0; i < level.enemy_kinds.size() && i < kEnemyPalettes && i < art.size(); ++i) {
+            if (level.enemy_kinds[i].kind != kBossParts || art[i] == nullptr) continue;
+            const auto& looks = art[i]->actions[static_cast<size_t>(EnemyAction::kWalk)];
+            if (looks.size() < 8) return;
+            for (int eye = 0; eye < kFaceEyes; ++eye) {
+                const int hits = face_eye_hits(k, eye, e.side);
+                if (hits >= 3 || (hits == 1) != forward) continue;
+                const int dx = eye < kFaceEyes / 2 ? -kFaceEyeDx : kFaceEyeDx;
+                const int dy = kFaceEyeTop + kFaceEyeStep * (eye % (kFaceEyes / 2));
+                const int look = eye_look(world, e.x.to_int() + dx, e.y.to_int() + dy);
+                draw_sprite(fb, art[i]->frames[looks[static_cast<size_t>(look)]], x + dx, y + dy, false,
+                            kEnemyBase + 16 * static_cast<int>(i));
+            }
+            return;
+        }
+    };
+    eyes(false);
+    draw_sprite(fb, set.frames[pieces[0]], x - side, y, false, palette);
+    draw_sprite(fb, set.frames[pieces[0]], x + side, y, true, palette);
+    eyes(true);
+    draw_sprite(fb, set.frames[mouths[static_cast<size_t>(jaw)]], x, y + 31 + sag, false, palette);
+}
+
 // The two eyes of a boss head, each looking at the player in one of eight directions (0 up, then anticlockwise).
 void draw_eyes(Framebuffer& fb, const Level& level, const World& world, const EnemyArt& art, const Enemy& e,
                const EnemyKind& k, int turned, int x, int y) {
@@ -112,14 +179,7 @@ void draw_eyes(Framebuffer& fb, const Level& level, const World& world, const En
             int dx = k.param[static_cast<size_t>(kHeadEyes + eye + at)];
             if (e.right) dx = -dx;
             const int ex = e.x.to_int() + dx, ey = e.y.to_int() + k.param[kHeadEyeY];
-            const int px = world.x.to_int(), py = world.y.to_int();
-            int look;
-            if (py > ey + 4)
-                look = px < ex - 4 ? 3 : px > ex + 4 ? 5 : 4;
-            else if (py < ey - 4)
-                look = px < ex - 4 ? 1 : px > ex + 4 ? 7 : 0;
-            else
-                look = px < ex - 8 ? 2 : 6;
+            const int look = eye_look(world, ex, ey);
             draw_sprite(fb, art[i]->frames[looks[static_cast<size_t>(look)]], x + dx, y + k.param[kHeadEyeY], false,
                         kEnemyBase + 16 * static_cast<int>(i));
         }
@@ -135,6 +195,10 @@ void draw_enemies(Framebuffer& fb, const Level& level, const World& world, const
         const SpriteSet* set = e.kind < art.size() && e.kind < kEnemyPalettes ? art[e.kind] : nullptr;
         if (set == nullptr) {
             fb.fill_rect(x + k.box_x, y + k.box_y, k.box_w, k.box_h, kSpawnMarker);
+            continue;
+        }
+        if (k.style == EnemyStyle::kFace) {
+            draw_face(fb, level, world, art, e, k, x, y);
             continue;
         }
         if (k.style == EnemyStyle::kPillar) {
@@ -332,7 +396,8 @@ void draw_shots(Framebuffer& fb, const World& world, const EnemyArt& art, int ca
             continue;
         }
         const auto& list = set->actions[s.look % set->actions.size()];
-        const size_t step = s.guide == Shot::kArrow ? s.frame : s.age;
+        size_t step = s.guide == Shot::kArrow || s.guide == Shot::kEyeball ? s.frame : s.age;
+        if (s.guide == Shot::kSpit || s.guide == Shot::kPeek) step = std::min(step, list.size() - 1);
         draw_sprite(fb, set->frames[list[step % list.size()]], x, y, s.mirrored, kEnemyBase + 16 * s.kind);
     }
 }

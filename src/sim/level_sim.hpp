@@ -10,12 +10,13 @@ namespace ws {
 
 inline constexpr int kExitFrames = 90;  // time on an exit before it is taken
 
-// The goal of a boss level does not open while a head of the boss is left.
+// The goal of a boss level does not open while a head of the boss is left, or while the last boss holds together.
 inline bool goal_open(const World& w, const Level& level) {
-    for (const Enemy& e : w.enemies)
-        if (e.state != Enemy::State::kGone && e.kind < level.enemy_kinds.size() &&
-            level.enemy_kinds[e.kind].style == EnemyStyle::kHead)
-            return false;
+    for (const Enemy& e : w.enemies) {
+        if (e.state == Enemy::State::kGone || e.kind >= level.enemy_kinds.size()) continue;
+        const EnemyStyle style = level.enemy_kinds[e.kind].style;
+        if (style == EnemyStyle::kHead || (style == EnemyStyle::kFace && e.stage < 2)) return false;
+    }
     return true;
 }
 

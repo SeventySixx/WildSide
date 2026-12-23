@@ -2305,6 +2305,67 @@ void test_power_wave() {
     }
 }
 
+// The last boss: only blows on it count, eyes drop out on their third, and it falls apart after the blow that follows.
+void test_boss_face() {
+    ws::Level level = make_level({"....................", "....................", "....................",
+                                  "....................", "....................", "####################"}, 40, 79);
+    ws::EnemyKind k;
+    k.kind = 32;
+    k.style = ws::EnemyStyle::kFace;
+    k.flags = ws::kStrikeImmune;
+    k.speed = 0x8000;
+    k.box_x = -31;
+    k.box_y = -112;
+    k.box_w = 62;
+    k.box_h = 112;
+    k.param = {0x5000, 0x4800, -9, 4, 30, 20, 20, 5, 5, 10, 5, 5, 5, 5, -8, -8, 14, 14, -4, -4, 6, 6,
+               5, 0x2710, 20, 0x7D0, 10, 0xFA0, 10, 40};
+    for (int i = 0; i < ws::kFaceBlows; ++i) k.path[static_cast<size_t>(i)] = i % ws::kFaceEyes;
+    level.enemy_kinds.push_back(k);
+    ws::EnemyKind parts;
+    parts.kind = ws::kBossParts;
+    level.enemy_kinds.push_back(parts);
+    ws::Spawn sp;
+    sp.kind = 32;
+    sp.x = 240;
+    sp.y = -40;
+    sp.extra_hits = 9;
+    level.spawns.push_back(sp);
+    level.health = 99;
+    level.next_level = 1;
+    level.goal_x = 40;
+    level.goal_y = 72;
+    ws::World w;
+    ws::level_world_init(w, level);
+    run(w, level, 0, 30);
+    CHECK(w.enemies.size() == 1 && !w.finished && w.enemies[0].y.to_int() > -40);
+    CHECK(w.enemies[0].x.to_int() == 240);  // no sideways movement before the fourth blow
+    int spits = 0;
+    for (int i = 0; i < 40; ++i) {
+        run(w, level, 0, 1);
+        for (const ws::Shot& s : w.shots) spits += s.guide == ws::Shot::kSpit ? 1 : 0;
+    }
+    CHECK(spits > 0);
+    w.enemies[0].step = 25;  // the first eye has had three blows
+    run(w, level, 0, 1);
+    int peeks = 0, eyes = 0;
+    for (const ws::Shot& s : w.shots) {
+        peeks += s.guide == ws::Shot::kPeek ? 1 : 0;
+        eyes += s.guide == ws::Shot::kEyeball ? 1 : 0;
+    }
+    CHECK(peeks == 1 && eyes == 1);
+    const int stopped = w.enemies[0].y.raw;
+    run(w, level, 0, 5);
+    CHECK(w.enemies[0].y.raw == stopped);  // it stands still while the little face looks out
+    w.enemies[0].step = ws::kFaceBlows + 1;
+    run(w, level, 0, 2);
+    CHECK(w.enemies[0].stage == 1 && !ws::goal_open(w, level));
+    run(w, level, 0, 30);
+    CHECK(w.enemies[0].stage == 2 && ws::goal_open(w, level));
+    run(w, level, 0, 30);
+    CHECK(w.enemies[0].state == ws::Enemy::State::kGone);
+}
+
 int main() {
     test_fixed();
     test_rng();
@@ -2351,6 +2412,7 @@ int main() {
     test_power_charge();
     test_power_flip();
     test_boss_head();
+    test_boss_face();
     test_enemy_dropper();
     test_enemy_bounder();
     test_enemy_pouncer();

@@ -57,7 +57,11 @@ struct Shot {
     static constexpr uint8_t kArrow = 2;  // turns towards the player one heading at a time; dies on contact
     static constexpr uint8_t kBoomerang = 3;  // slows down and comes back; `heading` 1: it was thrown leftwards
     static constexpr uint8_t kOrbTrap = 4;    // of a boss: flies `coast` frames, then stays where it is for a while
-    uint8_t guide = 0;    // 0: flies straight; both guided kinds can be stomped and struck down
+    static constexpr uint8_t kSpit = 5;     // the last boss's little head: falls, follows, stops and fires
+    static constexpr uint8_t kDart = 6;     // what the little head fires: follows the player for a while
+    static constexpr uint8_t kPeek = 7;     // harmless: the little face in an emptied socket
+    static constexpr uint8_t kEyeball = 8;  // harmless: an eye falling out; `frame` is where it looks
+    uint8_t guide = 0;    // 0: flies straight; guided ones (but the harmless two) can be stomped and struck down
     uint8_t coast = 0;    // orb: frames without steering; arrow: frames to its next turn
     uint8_t heading = 0;  // arrow
     uint16_t frame = 0;   // arrow: index into its frames

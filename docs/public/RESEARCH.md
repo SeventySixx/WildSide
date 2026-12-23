@@ -979,6 +979,26 @@ VERIFIED by reading, and the frames by rendering them; not compared against the 
 - When the third head dies each piece flies off with its own speeds (up 6..8, sideways 0.5..0.875 px/frame, gravity
   `0x1B58`) until it is below the view.
 
+### Type 32: the last boss (read 2026-12-23)
+
+VERIFIED by reading, and the frames by rendering them; not compared against the running game.
+
+- `0x373C0`: two mirrored halves of a face (frame `0xDF0`), a mouth (`0xDF4`..`0xE04`) 31 px below, red strips
+  (`0xE18`) behind, and twelve eyes (`0xE20`..) at x -/+ 12, y -86 + 16 n. It ignores the terrain.
+- Each frame every part gets the same velocity: 0.5 px sideways towards the player (only after 4 blows), down
+  `0x4800` or up `0x5000` so that the mouth stays about 40 px below his feet. It stands still while `0xFB4F` is set.
+- Only landing on it counts (contact `0x2C`, `0x37708`). The word table `0x3795E` names the eye each of 36 blows
+  lands on: an eye's first blow brings it in front of the face (sort key +2), the second puts it back, the third
+  knocks it out (`0x37332`, a falling eye; `0x3729E`, a little face in the socket for about 300 frames, which sets
+  `0xFB4F`). The 37th blow kills.
+- Mouth (`0x37B8A`: shut 150, half 10, open 40): at its end a little head is spat (`0x370D2`) and a counter from 10
+  goes down; above 5 the next comes after `0x37B98` (45 frames) and the shut mouth again, else after a fast cycle.
+- The little head falls (`0x2710` a frame) while it grows, follows the player for 120 frames (`0x7D0` a frame,
+  unlimited), stops for 100 and fires a dart (`0x37002`: follows with `0xFA0` a frame for 60). Stomps and powers
+  remove both.
+- Death: 450 frames of shaking, harder towards the end; then the goal is switched on and the halves part at
+  `0x26D18` and the mouth drops at `0x13880` a frame for 200 frames.
+
 ### Helmet 1: upside down (read 2026-12-23)
 
 VERIFIED by reading; not compared against the running game.
