@@ -56,6 +56,7 @@ player standing still (`tools/compare_enemies.py`). Nothing else has been.
 | Simplified | The plain kid's climb onto a ledge moves him at once; the climbing picture (`0x8BB4`) and its short pause are not shown. |
 | Unverified | Helmet 1 running off a ledge: it could not be compared. |
 | Unverified | Helmet 8's bolt in the air; whether helmet 5's sweep hits one enemy or all. |
+| Different | Random choices are our own: the headings of the flying machine and the whirlwind (types 15, 24) and the speed added to a fireball's bounce (type 25) do not follow the original frame by frame. |
 
 ## Items, HUD, sound
 
