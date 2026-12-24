@@ -53,8 +53,10 @@ bool solid_at(const Level& level, int x, int y) {
 
 // Ground under the body: the centre follows slopes and steps; the two sides only rest on solid
 // blocks that are no higher than `support`.
-int ground_in(const Level& level, int x, int half, int from, int to, int support) {
+int ground_in(const Level& level, int x, int half, int from, int to, int support, bool slopes = true) {
     int best = surface_in(level, x, from, to);
+    // In the air only solid cells are landed on this way; slopes have their own rule (catch_slope).
+    if (!slopes && best != kNoSurface && !solid_at(level, x, best)) best = kNoSurface;
     for (const int side : {x - half, x + half}) {
         for (int by = floor_block(support); by <= floor_block(to); ++by) {
             const int top = by * kBlockSize;
@@ -255,6 +257,22 @@ int slope_speed(const Slopes& s, int group, int v, bool run, int held) {
     return v >= idle ? std::max(v - idle_accel, idle) : std::min(v + idle_accel, idle);
 }
 
+// The speed for one frame on a slope whose way uphill is `up`.
+void walk_slope(World& w, Input in, const Level& level, int up) {
+    const int v = w.vx.raw * up;
+    const int dir = static_cast<int>(in.pressed(kBtnRight)) - static_cast<int>(in.pressed(kBtnLeft));
+    int next = 0;
+    if (w.helmet == 3 || w.helmet == 4 || w.helmet == 8) {  // no footing: they slide down
+        next = std::min(v - 0x1000, -0x1000);
+    } else {
+        // up and down on the pad also walk up and down a slope
+        const int way = dir != 0 ? dir * up
+                                 : static_cast<int>(in.pressed(kBtnUp)) - static_cast<int>(in.pressed(kBtnDown));
+        next = slope_speed(level.slopes, w.helmet == 9 ? 1 : 0, v, in.pressed(kBtnAction), way);
+    }
+    w.vx = Fixed::from_raw(std::clamp(next, -(4 << 16), 4 << 16) * up);
+}
+
 void control(World& w, Input in, const Level& level) {
     Physics p = level.physics;
     w.surface = 0;
@@ -322,6 +340,9 @@ void control(World& w, Input in, const Level& level) {
     }
 
     if (w.on_ground && new_press) {
+        // On a slope the pace of this frame is set before the jump is taken from it (0x9F18).
+        if (const int up = level.has_slopes && !w.flipped && w.helmet != 1 ? uphill(w, level) : 0; up != 0)
+            walk_slope(w, in, level, up);
         const int speed = w.vx.raw < 0 ? -w.vx.raw : w.vx.raw;
         // Off a ceiling the jump is downwards, 3 pixels per frame and half the speed (0xA7DE).
         w.vy = Fixed::from_raw(w.flipped ? (3 << 16) + speed / 2 : -p.jump_unit * (256 + (speed >> 12)));
@@ -344,10 +365,10 @@ void control(World& w, Input in, const Level& level) {
         w.cues.push_back(0x22);
         return;
     }
-    // Helmet 1 is a board that never stands still: on the ground it goes the way it faces, and only the opposite
+    // Helmet 1 is a board that never stands still: on the ground and in the air (0xB092) it goes the way it faces, and only the opposite
     // direction turns it round (0x9A20). 0x2000 a frame up to 2 pixels per frame, or 0x4000 up to 4 with run held;
     // above 2 without run it loses 0x2000 a frame, from exactly 2 as well.
-    if (w.helmet == 1 && w.on_ground) {
+    if (w.helmet == 1) {
         if (dir != 0) w.facing_left = dir < 0;
         const int way = w.facing_left ? -1 : 1;
         int v = w.vx.raw * way;
@@ -359,17 +380,7 @@ void control(World& w, Input in, const Level& level) {
             v = std::min(v + 0x2000, 2 << 16);
         w.vx = Fixed::from_raw(v * way);
     } else if (const int up = level.has_slopes && w.on_ground && !w.flipped ? uphill(w, level) : 0; up != 0) {
-        const int v = w.vx.raw * up;
-        int next = 0;
-        if (w.helmet == 3 || w.helmet == 4 || w.helmet == 8) {  // no footing: they slide down
-            next = std::min(v - 0x1000, -0x1000);
-        } else {
-            // up and down on the pad also walk up and down a slope
-            const int way = dir != 0 ? dir * up
-                                     : static_cast<int>(in.pressed(kBtnUp)) - static_cast<int>(in.pressed(kBtnDown));
-            next = slope_speed(level.slopes, w.helmet == 9 ? 1 : 0, v, run, way);
-        }
-        w.vx = Fixed::from_raw(std::clamp(next, -(4 << 16), 4 << 16) * up);
+        walk_slope(w, in, level, up);
     } else if (!w.on_ground && dir != 0 && dir == w.against_wall &&
                wall_at(level, w.x.to_int() + dir * (body_of(w, p).half + 1), w.y.to_int(), body_of(w, p).height, 0)) {
         w.vx = Fixed{};  // pushing into the wall he has bumped into does not speed him up again (0xAAA0)
@@ -1123,13 +1134,30 @@ void move_horizontally(World& w, Level& level) {
         // A rubber wall throws the player back.
         const bool rubber = block_kind(level, bx, floor_block(w.y.to_int() - body.height / 2)) == Block::kRubber;
         w.vx = rubber ? Fixed::from_raw(-w.vx.raw) : Fixed{};
-        if (!w.on_ground && !rubber) w.against_wall = static_cast<int8_t>(dir);
+        if (!w.on_ground && !rubber) {
+            w.against_wall = static_cast<int8_t>(dir);
+            if (w.helmet == 9) w.kicked = true;  // any wall in the air sets it floating, not only a kick (0xA9E4)
+        }
         if (w.charge == kCharged) {
             charge_into(w, level, bx, w.y.to_int() - body.height + 1, w.y.to_int() - 1);
             w.charge = 0;
         }
     } else {
         w.x = next;
+    }
+    // Helmets 1, 3, 4, 5 and 8 cannot walk up onto a slope from the flat: they stop at its foot (0x8E98).
+    const bool no_climb = w.helmet == 1 || w.helmet == 3 || w.helmet == 4 || w.helmet == 5 || w.helmet == 8;
+    if (w.on_ground && no_climb && w.vx != Fixed{}) {
+        const int row = floor_block(w.y.to_int() - 1);
+        const auto slope = [&](int x) {
+            const Shape s = level.shape_at(floor_block(x), row);
+            return s == Shape::kSlopeUpRight || s == Shape::kSlopeUpLeft;
+        };
+        if (slope(w.x.to_int()) && !slope((w.x - w.vx).to_int())) {
+            const int cell = floor_block(w.x.to_int()) * kBlockSize;
+            w.x = Fixed::from_raw(Fixed::from_int(dir > 0 ? cell - 1 : cell + kBlockSize).raw | (w.x.raw & 0xFFFF));
+            if (w.helmet != 1) w.vx = Fixed{};
+        }
     }
     const Fixed inside = fx_clamp(w.x, Fixed::from_int(half), Fixed::from_int(level.width * kBlockSize - half - 1));
     if (inside != w.x) w.vx = Fixed{};
@@ -1200,14 +1228,72 @@ void leave_ground(World& w) {
     w.crouching = false;
 }
 
-void move_vertically(World& w, Level& level) {
+// Falling onto a slope (0x16F0, 0xB9A2): what meets it is the lower corner of the body on the side of the slope's low
+// end, not the middle. Rising, it is only caught if it goes towards the slope faster than it climbs. Returns true if
+// this took care of the frame's movement.
+bool catch_slope(World& w, Input in, const Level& level) {
+    const int half = level.physics.half_width;
+    const Fixed nx = w.x + w.vx, ny = w.y + w.vy;
+    const int x = nx.to_int(), feet = ny.to_int() - 1;  // the lowest pixel of the body
+    for (const int up : {1, -1}) {
+        if (w.vy.raw < 0 && w.vx.raw * up < -w.vy.raw) continue;
+        const Shape shape = up > 0 ? Shape::kSlopeUpRight : Shape::kSlopeUpLeft;
+        const int corner = x + up * half;
+        const int column = floor_block(corner), k = corner - column * kBlockSize;
+        for (int row = floor_block(feet - standing_height(level.physics, w.helmet) + 1); row <= floor_block(feet); ++row) {
+            if (level.shape_at(column, row) == Shape::kSolid) break;
+            if (level.shape_at(column, row) != shape) continue;
+            const int top = row * kBlockSize;
+            if (feet < top + (up > 0 ? kBlockSize - 1 - k : k)) break;
+            if (w.helmet == 1 || w.helmet == 5) {  // these are thrown back off it
+                w.x = nx;
+                w.y = Fixed::from_int(top + (up > 0 ? kBlockSize - 1 - k : k) + 1);
+                w.vx = Fixed::from_int(-2 * up);
+                w.vy = Fixed::from_int(-2);
+                return true;
+            }
+            // the slope's line carried on to under the middle of the body
+            const int in_cell = x - column * kBlockSize;
+            const int line = top + (up > 0 ? kBlockSize - 1 - in_cell : in_cell);
+            const Shape under = level.shape_at(floor_block(x), floor_block(line));
+            w.x = nx;
+            if (under == shape) {
+                w.on_ground = true;
+                w.vy = Fixed{};
+                walk_slope(w, in, level, up);  // and it walks on in the same frame
+                w.x += w.vx;
+                w.y = Fixed::from_int(line + (x - w.x.to_int()) * up + 1);
+                return true;
+            }
+            if (under != Shape::kSolid) {  // the middle is still beside it: the low end stops him like a wall
+                const int cell = floor_block(x) * kBlockSize;
+                const int stop = up > 0 ? cell + kBlockSize - 1 - half : cell + half;
+                w.x = Fixed::from_raw(Fixed::from_int(stop).raw | (nx.raw & 0xFFFF));
+                w.vx = Fixed{};
+                if (level.shape_at(floor_block(stop), floor_block(line)) != Shape::kSolid) {
+                    w.y = ny;
+                    return true;
+                }
+            }
+            w.on_ground = true;
+            w.vy = Fixed{};
+            w.y = Fixed::from_int(floor_block(line) * kBlockSize);
+            return true;
+        }
+    }
+    return false;
+}
+
+// Returns true if a slope took the whole of the frame's movement.
+bool move_vertically(World& w, Input in, Level& level) {
     const int x = w.x.to_int();
     const int before = w.y.to_int();
     if (w.on_ground) {
         const int top = floor_under(w, level);
         if (top != kNoSurface) w.y = Fixed::from_int(top);
-        return;
+        return false;
     }
+    if (level.has_slopes && catch_slope(w, in, level)) return true;
     w.y += w.vy;
     const int after = w.y.to_int();
     if (w.vy < Fixed{}) {
@@ -1216,7 +1302,7 @@ void move_vertically(World& w, Level& level) {
         if (head < 0) {
             w.y = Fixed::from_int(standing_height(level.physics, w.helmet));
             w.vy = Fixed{};
-            return;
+            return false;
         }
         const int reach = level.physics.half_width - 1;
         const int first = floor_block(x - reach), last = floor_block(x + reach);
@@ -1231,11 +1317,12 @@ void move_vertically(World& w, Level& level) {
             w.vy = bounce ? Fixed::from_raw(-w.vy.raw) : Fixed{};
             if (bounce) w.events |= kEventBounce;
         }
-        return;
+        return false;
     }
     // A few pixels of tolerance above the old position catch a rising slope entered sideways.
     // The floor has to be passed, not only reached: a fall that ends exactly level with it lands a frame later.
-    const int top = ground_in(level, x, level.physics.half_width, before - 4, after - 1, before);
+    const int top =
+        ground_in(level, x, level.physics.half_width, before - 4, after - 1, before, !level.has_slopes);
     if (top != kNoSurface) {
         w.y = Fixed::from_int(top);
         const int half = level.physics.half_width;
@@ -1244,18 +1331,19 @@ void move_vertically(World& w, Level& level) {
             if (block_kind(level, floor_block(side), row) != Block::kRubber) continue;
             w.vy = Fixed::from_raw(-w.vy.raw);  // bounce
                 w.events |= kEventBounce;
-            return;
+            return false;
         }
         // Helmet 3: the sword pointing down breaks the block it lands on and bounces (0xB00A).
-        if (w.thrust != 0 && break_under(w, level, x, row, -0x38000)) return;
+        if (w.thrust != 0 && break_under(w, level, x, row, -0x38000)) return false;
         // Helmet 6: landing at 4.5 pixels per frame or faster breaks the block underneath like a hit from below would
         // (0xAF7A) and bounces the player half a pixel per frame up.
         if (w.helmet == 6 && w.vy.raw >= 0x48000) {
-            if (break_under(w, level, x, row, -0x8000)) return;
+            if (break_under(w, level, x, row, -0x8000)) return false;
         }
         w.vy = Fixed{};
         w.on_ground = true;
     }
+    return false;
 }
 
 // Chooses the animation from the movement state. The cycle advances with the distance covered.
@@ -1453,12 +1541,13 @@ void level_world_step(World& w, Input in, Level& level) {
         if (grounded && !w.changing_stance) move_horizontally(w, level);
         const bool thrusting = w.helmet == 3 && !w.on_ground && w.vy > Fixed{} && in.pressed(kBtnSpecial) && w.pose == 0;
         w.thrust = static_cast<uint8_t>(thrusting ? std::min(w.thrust + 0x10, 0x7F) : 0);
+        bool caught = false;
         if (w.flipped)
             move_on_ceiling(w, level);
         else
-            move_vertically(w, level);
+            caught = move_vertically(w, in, level);
         // In the air vertical comes first, as in the original: the frame that lands does not move sideways.
-        if (!grounded && !w.on_ground) move_horizontally(w, level);
+        if (!grounded && !w.on_ground && !caught) move_horizontally(w, level);
     }
     if (w.y.to_int() > level.height * kBlockSize + 4 * kBlockSize) respawn(w, level);
     follow_camera(w, level, in.pressed(kBtnDown));  // enemies are created and removed by what the camera sees

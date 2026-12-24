@@ -1149,7 +1149,11 @@ void test_helmet_speed() {
         ws::level_world_init(w, level);
         run(w, level, 0, 5);
         run(w, level, ws::kBtnRight | (run_button ? ws::kBtnAction : 0), 40);
-        CHECK(w.vx.raw == (run_button ? 4 : 2) * 65536);
+        // without run it loses 0x2000 as soon as it is at 2, so it alternates between the two
+        if (run_button)
+            CHECK(w.vx.raw == 4 * 65536);
+        else
+            CHECK(w.vx.raw == 2 * 65536 || w.vx.raw == 2 * 65536 - 0x2000);
     }
 }
 

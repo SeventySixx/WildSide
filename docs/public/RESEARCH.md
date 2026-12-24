@@ -1599,7 +1599,19 @@ and none: 0-1 px apart). Speeds are along x; on a slope the vertical speed equal
 - The lowest pixel of the body is on row `16 - k` of a cell rising to the right and `1 + k` of one rising to the left,
   counted from the cell's top (`k` = x within the cell). The engine stands one pixel below it, as on flat ground.
 
-UNVERIFIED: landing on a slope from the air. The original takes hold of it a few pixels above the surface; the rule was
-not found.
+Landing from the air. VERIFIED (code `0x16F0`, `0x1A94`, `0xB9A2`; compared with the running game): slopes are not
+floors for the falling check, which knows solid cells only. The collision looks at the lower corner of the body (x +/- 5
+on a player box 10 x 31) on the side of the slope's low end; at or below the line it catches him, always when falling,
+and rising only if he goes towards the slope faster than he climbs. Then, by what is under the middle: the same slope,
+he stands and walks on in the same frame (x moves twice); solid, he stands on it; open, the low end stops him like a
+wall. Helmets 1 and 5 are thrown back (-2, -2 px/frame).
+
+VERIFIED (code `0x8E98`, compared with helmets 1, 3, 4, 8): helmets 1, 3, 4, 5 and 8 cannot walk up onto a slope from
+the flat.
+
+VERIFIED (code `0xA8DE`, `0xA9E4`, compared): helmet 9 floats after any bump into a wall in the air, not only after
+a kick.
+
+VERIFIED (code `0xB092` calls `0x9A20`, compared): the board of helmet 1 steers in the air as on the ground.
 - A wall stops the player by taking back the whole pixels only: the fraction of x stays (`0x8F6E`). After such a bump
   in the air, holding towards the wall gives no speed while it is still beside him (`0xAAA0`). VERIFIED, compared.
