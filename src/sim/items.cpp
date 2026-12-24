@@ -57,6 +57,8 @@ void set_helmet(World& w, const Level& level, uint8_t helmet) {
         w.change_from = w.helmet;
         w.change_age = 0;
         w.change_length = static_cast<uint16_t>(level.change[w.helmet % 10].size() + level.change[helmet % 10].size());
+    } else {
+        w.vx = Fixed{};  // the same helmet again is put on anew: he starts over from standing still
     }
     w.helmet = helmet;
     w.health = max_health(helmet, level);

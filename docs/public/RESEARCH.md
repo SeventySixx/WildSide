@@ -1709,6 +1709,11 @@ VERIFIED (disassembly of 0xAA88..0xAD64, 0xAF10; level `06` frame by frame): aft
 something solid is still beside the body and the player is not pushing away. When the wall ends and he is still pushing
 towards it he is first set one pixel on, without speed (`0xAD34`), and steers again from the next frame.
 
+## The same helmet again (2026-12-24)
+
+VERIFIED (writing `0xFBD0`/`0xFBCF` as a pickup does, walking and crawling): taking the helmet already worn refills the
+hit points and sets the horizontal speed back to 0.
+
 ## Shards hurt the player (2026-12-24)
 
 VERIFIED (disassembly of 0x219C; level `4d`, frame by frame): a shard of a crumbling block whose point gets strictly inside
