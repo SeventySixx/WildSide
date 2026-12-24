@@ -1560,7 +1560,9 @@ bool move_vertically(World& w, Input in, Level& level) {
         // Helmet 6: landing at 4.5 pixels per frame or faster breaks the block underneath like a hit from below would
         // (0xAF7A) and bounces the player half a pixel per frame up.
         if (w.helmet == 6 && w.vy.raw >= 0x48000) {
-            if (break_under(w, level, x, row, -0x8000)) return false;
+            // The middle block, or failing that one under an edge of the body (0xBBE2).
+            for (const int side : {x, x - half, x + half})
+                if (break_under(w, level, side, row, -0x8000)) return false;
         }
         w.vy = Fixed{};
         w.on_ground = true;
