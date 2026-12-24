@@ -178,3 +178,20 @@ PowerShell's `Start-Process` the dummy window made every loop iteration take abo
   (for reading what leads to many calls of one routine). Calls themselves are quicker to find by scanning the ROM for
   `4E B9` + the address.
 - `wildside --ending` / `--intro` with `--frames N --dump x.ppm` render any moment of those scenes headless.
+
+## Running the original headless (`tools/emu.py`, added 2026-12-24)
+
+A libretro frontend in Python (standard library only) around Genesis Plus GX. The core is **not** in the repository (its
+licence is non-commercial): put `genesis_plus_gx_libretro.dll` (64-bit, from the libretro buildbot,
+`nightly/windows/x86_64/latest/`) in `<PROJECT_ROOT>/toolchain/gpgx/`. No window, over 2000 frames a second.
+
+```
+python -I -B tools/emu.py "<rom>" "boot; warp 0x21; wait 60; right 120; shot scratch/w.ppm; u16 0xfffc40"
+python -I -B tools/compare_levels.py "<rom>" 00 21      # original and engine side by side, scratch/compare/
+```
+
+As a module it gives the pad, work RAM (read and write), save states, `boot()`, `warp(level)`, `player()` and
+`objects(type)`. Useful addresses: player object pointer `0xFFF85E` (+0x1A x, +0x1E y, +0x26 vx, +0x2A vy), level
+`0xFFFC44`, helmet `0xFFFC46`, hit points `0xFFFC40`, lives `0xFFFC3E`; enemy objects carry their type at +0x3A.
+Put an enemy or the player where a test needs them by writing the position words. Pictures and states come from the ROM:
+keep them in `scratch/`.
