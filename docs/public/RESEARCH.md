@@ -480,7 +480,10 @@ VERIFIED by reading the code, not compared with the running original.
 - Type 1 (`0x1002E`) prize box: bumps, releases its content (not studied), turns into word `0xE001` (breakable rock).
 - Type 6: rubber; the vertical probe `0x914A` reports it and the vertical speed is negated, on landing too.
 - Types 2, 5, 7, 9 (`0x10F44`, `0x110D0`, `0x11364`, `0x11430`): not reimplemented (they stay plain solid blocks).
-- Hidden cells are revealed while moving up into them (`0xDFB0`). The exact trigger rows are not reproduced.
+- Hidden cells are revealed while moving up into them (`0xDFB0`). VERIFIED (code, then poking a hidden word in RAM and
+  jumping): the row looked at is that of the pixel two above the head, and only when the head enters it from the row
+  below, so a hidden block flush above a standing player is passed through unrevealed. Columns: the player's x - 4 to
+  x + 3; helmet 5: x - 16 to x + 15 with a height of 16; helmet 9: x - 2 to x + 1 with a height of 16.
 - Level order: byte list `[0x4033E]` maps position to header; the converter's file numbers are positions. Finishing a level adds
   1 (`0xD806`), except at position `0x33` (special sequence, not studied).
 - 48 of 106 levels have no flag (header position outside the map): they are left through exit blocks.
@@ -1671,6 +1674,11 @@ they cannot agree frame by frame.
 VERIFIED (disassembly of 0x219C; level `4d`, frame by frame): a shard of a crumbling block whose point gets strictly inside
 the player's box is spent and hurts him on the following frame. That the shards of a broken ice block do the same is
 UNVERIFIED (assumed: they are the same kind of object in the engine).
+
+## Nothing else moves while a helmet goes on (2026-12-24)
+
+VERIFIED (emulator, level `55`): for the roughly 60 frames of the change after picking up a helmet the enemies stand still.
+Whether platforms, timed blocks and shards stop too is UNVERIFIED (the engine lets them go on).
 
 ## Platforms that are not in the map (2026-12-24)
 

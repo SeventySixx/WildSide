@@ -1502,9 +1502,13 @@ bool move_vertically(World& w, Input in, Level& level) {
         const int reach = level.physics.half_width - 1;
         const int first = floor_block(x - reach), last = floor_block(x + reach);
         int row = floor_block(head);
-        // Hidden blocks are looked for two pixels higher than a visible ceiling stops the head (0xDFB0).
-        const int above = floor_block(head - 2);
-        const bool revealed = reveal(w, level, first, last, above);
+        // Hidden blocks (0xDFB0) are looked for two pixels higher than a visible ceiling stops the head, only in a row
+        // the head is just entering, and across a width of its own for two of the helmets.
+        const bool low = w.helmet == 5 || w.helmet == 9;
+        const int wide = w.helmet == 5 ? 16 : w.helmet == 9 ? 2 : 4, tall = (low ? 16 : 32) + 2;
+        const int above = floor_block(after - tall);
+        const bool revealed = above < floor_block(before - tall) &&
+                              reveal(w, level, floor_block(x - wide), floor_block(x + wide - 1), above);
         if (revealed) row = above;
         if (revealed || solid_at(level, x - reach, head) || solid_at(level, x, head) || solid_at(level, x + reach, head)) {
             const bool bounce = !revealed && strike(w, level, first, last, row);
@@ -1764,7 +1768,7 @@ void level_world_step(World& w, Input in, Level& level) {
     if (!w.dead) meet_platforms(w, level);
     if (w.y.to_int() > level.height * kBlockSize + 4 * kBlockSize) respawn(w, level);
     follow_camera(w, level, in.pressed(kBtnDown));  // enemies are created and removed by what the camera sees
-    enemies_step(w, level, prev_x, prev_y);
+    if (!changing) enemies_step(w, level, prev_x, prev_y);  // they wait while a helmet goes on
     for (const uint32_t cell : w.drilled) {
         const int bx = static_cast<int>(cell % static_cast<uint32_t>(level.width));
         const int by = static_cast<int>(cell / static_cast<uint32_t>(level.width));

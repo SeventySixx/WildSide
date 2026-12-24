@@ -89,6 +89,10 @@ int main(int argc, char** argv) {
                                  e.x.to_int(), e.y.to_int() - 1, static_cast<int>(e.state));
                 }
             }
+            if (argc > 5)
+                for (const auto& s : w.shots)
+                    std::fprintf(stderr, "f%d shot %d at %d %d age %d\n", frame, static_cast<int>(s.guide), s.x.to_int(),
+                                 s.y.to_int(), static_cast<int>(s.age));
             // the original's y is the lowest pixel of the body
             std::printf("%d %d %d %.3f %.3f %d\n", frame, w.x.to_int(), w.y.to_int() - 1, w.vx.raw / 65536.0,
                         w.vy.raw / 65536.0, w.health);

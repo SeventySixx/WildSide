@@ -1048,7 +1048,7 @@ void test_block_types() {
 void test_blocks() {
     // A breakable, a prize, a hidden and a rubber cell, each two rows above the floor.
     const std::vector<std::string> rows = {
-        "....................", "..#...#...h.........", "....................", "....................",
+        "..........h.........", "..#...#.....h.......", "....................", "....................",
         "###############.####"};
     ws::Level level = make_level(rows, 40, 64);
     level.blocks.push_back(level.blocks[0]);  // block 2 stands for a spent prize
@@ -1060,9 +1060,10 @@ void test_blocks() {
         t.revealed = 1;
         level.triggers.push_back(t);
     };
+    add(10, 0, ws::Block::kPlain);  // hidden, with room below it
     add(2, 1, ws::Block::kBreakable);
     add(6, 1, ws::Block::kPrize);
-    add(10, 1, ws::Block::kPlain);
+    add(12, 1, ws::Block::kPlain);  // hidden, flush above the head
     add(15, 4, ws::Block::kRubber);
     level.shapes[level.index(15, 4)] = ws::Shape::kSolid;
 
@@ -1083,9 +1084,11 @@ void test_blocks() {
     CHECK(level.map[level.index(6, 1)] == 2 && level.shape_at(6, 1) == ws::Shape::kSolid);
     jump_at(104);
     CHECK(level.shape_at(6, 1) == ws::Shape::kEmpty);
-    CHECK(level.shape_at(10, 1) == ws::Shape::kHidden);
+    CHECK(level.shape_at(10, 0) == ws::Shape::kHidden);
     jump_at(168);
-    CHECK(level.shape_at(10, 1) == ws::Shape::kSolid);
+    CHECK(level.shape_at(10, 0) == ws::Shape::kSolid);
+    jump_at(200);
+    CHECK(level.shape_at(12, 1) == ws::Shape::kHidden);  // the head never enters its row, as in the original (0xDFB0)
     CHECK(w.changes != 0);
 
     // Dropping onto rubber bounces back up.
