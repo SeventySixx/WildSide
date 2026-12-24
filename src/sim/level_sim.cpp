@@ -1158,7 +1158,11 @@ void level_world_init(World& w, const Level& level) {
     const int diamonds = w.diamonds, lives = w.lives, continues = w.continues;
     const uint32_t time_left = w.time_left;
     const uint32_t score = w.score;
+    const uint16_t place = w.place;
+    std::vector<uint32_t> emptied = std::move(w.emptied);
     w = World{};
+    w.place = place;
+    w.emptied = std::move(emptied);
     w.helmet = helmet;
     w.diamonds = diamonds;
     w.lives = lives;

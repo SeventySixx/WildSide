@@ -657,6 +657,20 @@ void test_demos() {
     CHECK(demos.empty());
 }
 
+void test_emptied_boxes() {
+    ws::World w;
+    w.place = 3;
+    ws::items_spawn(w, 11, 4, 5);  // an extra life
+    ws::items_spawn(w, 11, 4, 5);  // the same box again, after a death
+    CHECK(w.items.size() == 2 && w.items[0].kind == 11 && w.items[1].kind == 0);
+    w.place = 4;
+    ws::items_spawn(w, 11, 4, 5);  // the same cell of another level
+    CHECK(w.items.back().kind == 11);
+    ws::Level level = make_level({"..........", "##########"}, 24, 32);
+    ws::level_world_init(w, level);
+    CHECK(w.emptied.size() == 2 && w.place == 4);
+}
+
 void test_bumps() {
     int dy = 0;
     CHECK(ws::bump_offset(ws::Bump::Kind::kBox, 0, dy) && dy == -2);
@@ -2977,6 +2991,7 @@ int main() {
     test_power_wave();
     test_intro();
     test_bumps();
+    test_emptied_boxes();
     test_controls();
     test_demos();
     if (g_failures) {

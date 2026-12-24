@@ -11,6 +11,7 @@ constexpr int32_t kGravity = 0x1388;  // per frame, 16.16 (read from the item co
 constexpr int kHalf = 8;      // the item's box is 16x16 on its feet
 constexpr int kDiamondCap = 99;
 constexpr int kLifeCap = 99;
+constexpr size_t kEmptiedKept = 40;  // the original's list is this long, the oldest forgotten first
 constexpr uint32_t kScoreCap = 9999999;
 constexpr uint32_t kLifeEvery = 50000;
 constexpr uint32_t kScoreItem = 10000;
@@ -153,6 +154,16 @@ void items_spawn(World& w, uint8_t content, int bx, int by) {
                       w.items.end());
     }
     content &= 15;
+    if (content >= 11 && content <= 13) {
+        const uint32_t key = static_cast<uint32_t>(w.place) << 24 | static_cast<uint32_t>(content) << 20 |
+                             static_cast<uint32_t>(by) << 10 | static_cast<uint32_t>(bx);
+        if (std::find(w.emptied.begin(), w.emptied.end(), key) != w.emptied.end()) {
+            content = 0;
+        } else {
+            if (w.emptied.size() >= kEmptiedKept) w.emptied.erase(w.emptied.begin());
+            w.emptied.push_back(key);
+        }
+    }
     // The score burst counts at once (0x10A90); both bursts need no touch.
     if (content == kContentScore) add_score(w, kScoreItem);
     if (is_burst(content)) w.events |= kEventItem;

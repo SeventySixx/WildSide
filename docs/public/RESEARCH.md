@@ -923,7 +923,8 @@ helmet (`0xFC46`) and sets the hit points back to 2. The diamond counter is clea
 **Kind 14 (`0x108CA`). UNVERIFIED:** starts four flying objects (the table at `0x108AC` lists four indices, then a terminator); each
 is read as one diamond. Kinds 11, 12, 13 (`0x10706`, `0x1076C`, `0x107F2`) are falling bonuses that play a sound when taken (12 also
 counts in `0xFB55`); what they give is not known. Each routine first calls `0x10848`, which turns the item into a plain kind-0 one
-when the same box has already been emptied (a list of collected boxes per level; not reproduced).
+when the same box has already been emptied (a list of up to 40 per player, by place and level, filled when the box is
+opened; reproduced in the engine).
 
 ### Prize contents: what the engine does
 - The converter writes the content (word & 15) and the two-hit flag into `TRIG`; a hit on a two-hit box shows `0xE102`, the next releases.

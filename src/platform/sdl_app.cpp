@@ -664,6 +664,7 @@ int run_app(const AppOptions& opts) {
                     }
                 }
             } else if (playing_level) {
+                world.place = static_cast<uint16_t>(std::max(level_number(level_path), 0));
                 Input pressed_now = in;
                 if (opts.max_frames == 0) pressed_now.held = apply_controls(controls, in.held);
                 level_world_step(world, pressed_now, level);
