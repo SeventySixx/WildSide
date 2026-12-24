@@ -173,7 +173,6 @@ struct World {
     int32_t riding = 0;        // the platform underfoot, 1-based; 0 none
     int32_t landing_vy = 0;    // how fast the player came down on it
     bool stalled = false;     // bumped into a wall in the air: no steering on the next frame
-    bool smashed = false;  // the wall of that bump was just charged: the original still sees it for a frame
     bool changing_stance = false;  // getting down or up this frame: the player does not move
     bool kicked = false;      // helmet 9: left a wall with a kick, the only way into the float
     bool hovered = false;     // helmet 9: has stopped at the top of this jump and now floats down

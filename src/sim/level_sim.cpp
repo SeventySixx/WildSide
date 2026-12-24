@@ -395,8 +395,8 @@ void control(World& w, Input in, const Level& level) {
         // Pushing into the wall he has bumped into gives no speed while some of it is still beside him (0xAAA0, 0xAF10).
         // Past its end he is first set one pixel on (0xAD34).
         const int beside = w.x.to_int() + dir * (body_of(w, p).half + 1), y = (w.y + w.vy).to_int();
-        if (!w.smashed && (!wall_at(level, beside, y, body_of(w, p).height, 0) ||
-                           rubber_at(const_cast<Level&>(level), beside, y, body_of(w, p).height, 0))) {
+        if (!wall_at(level, beside, y, body_of(w, p).height, 0) ||
+            rubber_at(const_cast<Level&>(level), beside, y, body_of(w, p).height, 0)) {
             w.x += Fixed::from_int(dir);
             w.against_wall = 0;
         }
@@ -1183,9 +1183,9 @@ void move_horizontally(World& w, Level& level) {
             if (w.helmet == 9) w.kicked = true;  // any wall in the air sets it floating, not only a kick (0xA9E4)
         }
         if (w.charge == kCharged) {
-            charge_into(w, level, bx, w.y.to_int() - body.height + 1, w.y.to_int() - 1);
+            // In the air the charge breaks nothing: it only ends (0x92E4).
+            if (w.on_ground) charge_into(w, level, bx, w.y.to_int() - body.height + 1, w.y.to_int() - 1);
             w.charge = 0;
-            w.smashed = !w.on_ground;
         }
     } else {
         // Pushing at a wall he already touches leaves him with no speed, before any pixel is crossed.
@@ -1810,7 +1810,7 @@ void level_world_step(World& w, Input in, Level& level) {
         const Block kind = block_kind(level, bx, by);
         if (kind == Block::kBreakable || kind == Block::kPrize) react(w, level, *level.trigger_at(bx, by));
     }
-    if (was_stalled) w.stalled = w.smashed = false;
+    if (was_stalled) w.stalled = false;
     if (w.against_wall != 0 && !w.on_ground) {
         const int held = static_cast<int>(in.pressed(kBtnRight)) - static_cast<int>(in.pressed(kBtnLeft));
         const int beside = w.x.to_int() + w.against_wall * (body_of(w, level.physics).half + 1);

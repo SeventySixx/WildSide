@@ -1059,6 +1059,7 @@ VERIFIED by reading; not compared against the running game. It replaces the note
   keeps it.
 - Side probe (`0x92DE`, table `0x933E` by block type): types 0 and 1 break (a prize box gives nothing), type 2 runs its
   handler, type 5 slides; the charge ends at the wall.
+- In the air (state 3) the charge breaks nothing: it only ends at the wall (`0x92E4`, `0x932E`). VERIFIED, level `02`.
 - Enemies test `0xFA6E` in their contact code (some forty places): a side touch kills or counts as a hit, per enemy.
 
 ### Helmet 4: C alone shows hidden blocks (read 2026-12-23)
@@ -1706,8 +1707,7 @@ message and cannot be stomped until a frame passes without touching.
 
 VERIFIED (disassembly of 0xAA88..0xAD64, 0xAF10; level `06` frame by frame): after a bump in the air the state lasts while
 something solid is still beside the body and the player is not pushing away. When the wall ends and he is still pushing
-towards it he is first set one pixel on, without speed (`0xAD34`), and steers again from the next frame. A block broken by
-a charge still counts for one frame.
+towards it he is first set one pixel on, without speed (`0xAD34`), and steers again from the next frame.
 
 ## Shards hurt the player (2026-12-24)
 
