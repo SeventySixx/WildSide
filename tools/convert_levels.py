@@ -488,6 +488,11 @@ def ball_kind(rom, variant):
     return entry + params()
 
 
+def walker_fall(rom):
+    """(gravity, fastest fall) of the walkers on the engine at 0x3E392, which fall faster than the other enemies."""
+    return u32(rom, 0x3E784), u32(rom, 0x3E78A)
+
+
 def charger_kind(rom, variant):
     sets = animations(rom, CHARGER)
     s0 = u32(rom, 0x3C76E)
@@ -498,7 +503,7 @@ def charger_kind(rom, variant):
                         u16(rom, 0x3C77E), *frame_box(rom, 0x61C), turns & 0xFFFF, turns >> 16,
                         len(animation(rom, 0x3C6D0)), len(sets[2]))
     entry += struct.pack("<HHHhhhhh", 0, 0, 0, 0, 0, 0, 0, 0)
-    entry += struct.pack("<BBiiih", 0, 7, speeds[2], u32(rom, 0x3C24C), u32(rom, 0x3C252), 0)
+    entry += struct.pack("<BBiiih", 0, 7, speeds[2], *walker_fall(rom), 0)
     entry += struct.pack("<HHHihhhhhh", 0, 0, 0, 0, 0, 0, 0, 0, 0, 0)
     # rushes at 3, 3 and 4 px/frame; starts within 96 px, ends beyond 112; 120 frames between rushes
     return entry + params(rush << 16, rush << 16, (rush + 1) << 16, 0x60, 0x70, 0x78, 1)
@@ -511,7 +516,7 @@ def stalwart_kind(rom, variant):
     entry = struct.pack("<BBiiHHhhhhHHHH", STALWART, variant, 0x8000, 0x18000, 9, 16, *frame_box(rom, 0x978), 0, 0,
                         len(sets[7]), len(sets[2]))
     entry += struct.pack("<HHHhhhhh", 0, 0, 0, 0, 0, 0, 0, 0)
-    entry += struct.pack("<BBiiih", 8, 7, 0x28000, u32(rom, 0x3C24C), u32(rom, 0x3C252), 0)
+    entry += struct.pack("<BBiiih", 8, 7, 0x28000, *walker_fall(rom), 0)
     entry += struct.pack("<HHHihhhhhh", 0, 0, 0, 0, 0, 0, 0, 0, 0, 0)
     return entry + params(3 << 16, 3 << 16, 4 << 16, 0x60, 0x70, 0x78, 0, 0x20)
 
@@ -524,7 +529,7 @@ def leaper_kind(rom, variant):
     entry = struct.pack("<BBiiHHhhhhHHHH", LEAPER, variant, 0x8000, 0x8000, 14, 27, *frame_box(rom, 0x5D0), 0, 0,
                         len(sets[7]), len(sets[2]))
     entry += struct.pack("<HHHhhhhh", 0, 0, 0, 0, 0, 0, 0, 0)
-    entry += struct.pack("<BBiiih", 0, 7, 0x8000, u32(rom, 0x3C24C), u32(rom, 0x3C252), 0)
+    entry += struct.pack("<BBiiih", 0, 7, 0x8000, *walker_fall(rom), 0)
     entry += struct.pack("<HHHihhhhhh", 0, 0, 0, 0, 0, 0, 0, 0, 0, 0)
     return entry + params(3 << 16, 3 << 16, 3 << 16, 0x60, 0x70, 0x78, 0, 0,
                           0x12C, 0x30, 6, 0x30000, 0x28000, 0x200, 0x1800)
@@ -537,7 +542,7 @@ def pursuer_kind(rom, variant):
     entry = struct.pack("<BBiiHHhhhhHHHH", PURSUER, variant, 0x18000, 0x18000, 9, 22, *frame_box(rom, 0xA3C), 0, 0,
                         len(sets[7]), len(sets[2]))
     entry += struct.pack("<HHHhhhhh", 0, 0, 0, 0, 0, 0, 0, 0)
-    entry += struct.pack("<BBiiih", 0, 12, 0x18000, u32(rom, 0x3C24C), u32(rom, 0x3C252), 0)
+    entry += struct.pack("<BBiiih", 0, 12, 0x18000, *walker_fall(rom), 0)
     entry += struct.pack("<HHHihhhhhh", 0, 0, 0, 0, 0, 0, 0, 0, 0, 0)
     return entry + params(0xAA, 0x24, 0x20, 0x30, 0x38000, len(sets[3]), *frame_box(rom, 0xA54), 6, 21, *frame_box(rom, 0xA58))
 
@@ -588,7 +593,7 @@ def hurler_kind(rom, variant):
     entry = struct.pack("<BBiiHHhhhhHHHH", HURLER, variant, 0x18000, 0x28000, 20, 47, *frame_box(rom, 0xAA0), 0, 0,
                         len(sets[7]), len(sets[2]))
     entry += struct.pack("<HHHhhhhh", 0, 0, 0, 0, 0, 0, 0, 0)
-    entry += struct.pack("<BBiiih", 0, 15, 0x28000, u32(rom, 0x3C24C), u32(rom, 0x3C252), 0)
+    entry += struct.pack("<BBiiih", 0, 15, 0x28000, *walker_fall(rom), 0)
     entry += struct.pack("<HHHihhhhhh", 0, 0, 0, 0, 0, 0, 0, 0, 0, 0)
     return entry + params(0x40, 0xA0, 60, 180, len(sets[3]), sets[3].index(0xA98), 10, -24, 6 << 16, 0x2000, 6 << 16,
                           16, 16, *frame_box(rom, 0xA6C))
@@ -602,7 +607,7 @@ def guard_kind(rom, variant):
     entry = struct.pack("<BBiiHHhhhhHHHH", GUARD, variant, 0x8000, 0x10000, 11, 29, *frame_box(rom, 0xA0C), 0, 0,
                         len(sets[7]), len(sets[2]))
     entry += struct.pack("<HHHhhhhh", 0, 0, 0, 0, 0, 0, 0, 0)
-    entry += struct.pack("<BBiiih", 0, 19, 0x18000, u32(rom, 0x3C24C), u32(rom, 0x3C252), 0)
+    entry += struct.pack("<BBiiih", 0, 19, 0x18000, *walker_fall(rom), 0)
     entry += struct.pack("<HHHihhhhhh", 0, 0, 0, 0, 0, 0, 0, 0, 0, 0)
     return entry + params(300, 50, 0x80, 0x20, 0x50, 0x10, 0x60, 0x30, 4, 0x5A, 0x10000, 0x18000, 0x48000, 0x2800,
                           0x38000)

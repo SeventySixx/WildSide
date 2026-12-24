@@ -1628,3 +1628,18 @@ VERIFIED in the emulator (frame by frame from the start of levels `29`, `52`, `5
 - a wall overlapping the body at the start pushes him out sideways (level `29`).
 
 UNVERIFIED: whether the goal flag of those two levels is shifted in the same way.
+
+## Enemies compared with the emulator (2026-12-24)
+
+VERIFIED with `tools/compare_enemies.py` and by tracing single objects:
+
+- the ball (type 6) and the fireball (type 25) turn their speed round on the frame after they touch a surface, after
+  gravity, and are first put against it (one pixel short of a floor), so a ball gains height as it bounces. The bottom of
+  the level holds a ball up. A ball placed above a floor starts falling from the spawn point;
+- walkers on the engine at `0x3E392` (types 4, 8, 16, 19, the hurler, the guard) fall with gravity `0x4000` and a limit
+  of 24 px a frame (`0x3E682`), twice the gravity of the other walkers;
+- the bosses made of heads are created, like other enemies, only when the view comes near their record;
+- a spawn point on a cell corner counts as on the floor when any part of the body has floor under it.
+
+Where positions still differ: types 15 and 24 pick headings at random and type 25 adds random speed to each bounce, so
+they cannot agree frame by frame.
