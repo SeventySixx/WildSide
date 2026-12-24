@@ -1694,6 +1694,12 @@ levels `01`, `02`, `05`, `06`): the half width comes from the byte table `0xB408
 every block between the two edges of the body, not at a few points. Helmets 1 and 5 do not walk down slopes: they stay
 level while anything solid is under them.
 
+## The big walkers in the air (2026-12-24)
+
+VERIFIED (code `0x3E682..0x3E750`; compared with the running game on levels `07` and `46`): the walker at `0x3E392`
+calls no behaviour code while it falls, so no throw count, rush or strike moves on; a wall met in the fall clears its
+sideways speed until it lands.
+
 ## Platforms that are not in the map (2026-12-24)
 
 VERIFIED (disassembly of 0x2366, 0x23EA, 0x2574, 0x2744, 0x40D2 and 0x8D72; then compared frame by frame with the

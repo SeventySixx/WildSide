@@ -23,6 +23,7 @@ struct Enemy {
     uint8_t kind = 0;  // index into Level::enemy_kinds
     bool right = false, falling = false, second_leg = false;
     bool stopped = false;  // hit once, stays where it is
+    bool pinned = false;   // ran into a wall while falling: no more sideways movement until it lands
     uint8_t pace = 0;
     bool head_right = false;  // throwers turn their head on its own
     uint8_t side = 0;          // nest: puddle size; creature: surface it clings to (quarter turns)

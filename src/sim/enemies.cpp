@@ -82,7 +82,11 @@ void walk(Enemy& e, const Level& level, const EnemyKind& k) {
         return;
     }
 
-    if (!blocked(level, k, next.to_int(), feet, e.right)) e.x = next;
+    // The walker shared by these (0x3E392) loses its sideways speed for the whole fall at the first wall (0x3E6EA).
+    const bool pins = k.style == EnemyStyle::kCharger || k.style == EnemyStyle::kPursuer ||
+                      k.style == EnemyStyle::kHurler || k.style == EnemyStyle::kGuard;
+    if (blocked(level, k, next.to_int(), feet, e.right)) e.pinned = e.pinned || pins;
+    else if (!e.pinned) e.x = next;
     const Fixed fallen = e.y + e.vy;
     for (int row = block_of(feet + 1); row <= block_of(fallen.to_int() + 1); ++row) {
         const int top = row * kBlockSize;
@@ -90,6 +94,7 @@ void walk(Enemy& e, const Level& level, const EnemyKind& k) {
         e.y = Fixed::from_int(top - 1);
         e.vy = Fixed{};
         e.falling = false;
+        e.pinned = false;
         return;
     }
     e.y = fallen;
@@ -277,6 +282,10 @@ void leap(Enemy& e, const Level& level, const EnemyKind& k) {
 void charge(const World& w, Enemy& e, const Level& level, const EnemyKind& k) {
     if (e.stage >= kCrouching) {
         leap(e, level, k);
+        return;
+    }
+    if (e.falling) {  // the walker asks for nothing new in the air
+        walk(e, level, k);
         return;
     }
     const int dx = w.x.to_int() - e.x.to_int();
