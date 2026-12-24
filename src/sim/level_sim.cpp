@@ -370,6 +370,9 @@ void control(World& w, Input in, const Level& level) {
             next = slope_speed(level.slopes, w.helmet == 9 ? 1 : 0, v, run, way);
         }
         w.vx = Fixed::from_raw(std::clamp(next, -(4 << 16), 4 << 16) * up);
+    } else if (!w.on_ground && dir != 0 && dir == w.against_wall &&
+               wall_at(level, w.x.to_int() + dir * (body_of(w, p).half + 1), w.y.to_int(), body_of(w, p).height, 0)) {
+        w.vx = Fixed{};  // pushing into the wall he has bumped into does not speed him up again (0xAAA0)
     } else if (dir == 0) {
         w.vx = Fixed::from_raw(approach_zero(w.vx.raw, w.on_ground ? p.walk_decel : p.air_friction));
     } else {
@@ -1115,10 +1118,12 @@ void move_horizontally(World& w, Level& level) {
     if (w.vx != Fixed{} && (climb || wall_at(level, edge, w.y.to_int(), body.height, skip))) {
         const int bx = floor_block(edge);
         const int stop = dir > 0 ? bx * kBlockSize - half - 1 : (bx + 1) * kBlockSize + half;
-        w.x = Fixed::from_int(stop);
+        // Only the whole pixels are taken back: the fraction stays, so the next push reaches the wall at once (0x8F6E).
+        w.x = Fixed::from_raw(Fixed::from_int(stop).raw | (next.raw & 0xFFFF));
         // A rubber wall throws the player back.
         const bool rubber = block_kind(level, bx, floor_block(w.y.to_int() - body.height / 2)) == Block::kRubber;
         w.vx = rubber ? Fixed::from_raw(-w.vx.raw) : Fixed{};
+        if (!w.on_ground && !rubber) w.against_wall = static_cast<int8_t>(dir);
         if (w.charge == kCharged) {
             charge_into(w, level, bx, w.y.to_int() - body.height + 1, w.y.to_int() - 1);
             w.charge = 0;
@@ -1465,7 +1470,10 @@ void level_world_step(World& w, Input in, Level& level) {
         if (kind == Block::kBreakable || kind == Block::kPrize) react(w, level, *level.trigger_at(bx, by));
     }
     w.drilled.clear();
-    if (w.on_ground) w.hovered = w.kicked = false;
+    if (w.on_ground) {
+        w.hovered = w.kicked = false;
+        w.against_wall = 0;
+    }
     if (!changing) powers_step(w, in, level);
     items_step(w, level);
     timed_step(level);

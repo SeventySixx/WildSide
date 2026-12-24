@@ -1599,3 +1599,5 @@ and none: 0-1 px apart). Speeds are along x; on a slope the vertical speed equal
 
 UNVERIFIED: landing on a slope from the air. The original takes hold of it a few pixels above the surface; the rule was
 not found.
+- A wall stops the player by taking back the whole pixels only: the fraction of x stays (`0x8F6E`). After such a bump
+  in the air, holding towards the wall gives no speed while it is still beside him (`0xAAA0`). VERIFIED, compared.
