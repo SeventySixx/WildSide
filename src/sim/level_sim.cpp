@@ -1138,7 +1138,9 @@ void move_horizontally(World& w, Level& level) {
     const Shape rising = dir > 0 ? Shape::kSlopeUpRight : Shape::kSlopeUpLeft;
     const bool climb = w.crouching && level.shape_at(floor_block(edge), floor_block(w.y.to_int() - 1)) == rising;
     const int skip = w.on_ground && !w.crouching && !w.flipped ? step_up(level.physics) : 0;
-    if (w.vx != Fixed{} && (climb || wall_at(level, edge, w.y.to_int(), body.height, skip))) {
+    // The edges of the map are no walls: they only hold the position, and drop its fraction (0x8F90).
+    const bool in_map = edge >= 0 && edge < level.width * kBlockSize;
+    if (w.vx != Fixed{} && (climb || (in_map && wall_at(level, edge, w.y.to_int(), body.height, skip)))) {
         const int bx = floor_block(edge);
         const int stop = dir > 0 ? bx * kBlockSize - half - 1 : (bx + 1) * kBlockSize + half;
         // Only the whole pixels are taken back: the fraction stays, so the next push reaches the wall at once (0x8F6E).
@@ -1157,6 +1159,7 @@ void move_horizontally(World& w, Level& level) {
     } else {
         // Pushing at a wall he already touches leaves him with no speed, before any pixel is crossed.
         const bool pushing = w.on_ground && w.helmet != 1 && w.vx != Fixed{} && next.to_int() == w.x.to_int() &&
+                             edge + dir >= 0 && edge + dir < level.width * kBlockSize &&  // not the map's edge
                              wall_at(level, edge + dir, w.y.to_int(), body.height, skip) &&
                              !rubber_at(level, edge + dir, w.y.to_int(), body.height, skip);
         w.x = next;
@@ -1177,8 +1180,10 @@ void move_horizontally(World& w, Level& level) {
         }
     }
     const Fixed inside = fx_clamp(w.x, Fixed::from_int(half), Fixed::from_int(level.width * kBlockSize - half - 1));
-    if (inside != w.x) w.vx = Fixed{};
-    w.x = inside;
+    if (inside.to_int() != w.x.to_int()) {
+        w.vx = Fixed{};
+        w.x = inside;
+    }
 }
 
 // Hits the block under the player as a blow from below would, if it is one that gives way, and throws him up.
