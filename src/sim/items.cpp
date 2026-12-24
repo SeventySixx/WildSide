@@ -8,6 +8,7 @@ namespace ws {
 namespace {
 
 constexpr int32_t kGravity = 0x1388;  // per frame, 16.16 (read from the item code)
+constexpr uint8_t kBoxFrames = 34;  // the box bounces before the item appears (measured)
 constexpr int kHalf = 8;      // the item's box is 16x16 on its feet
 constexpr int kDiamondCap = 99;
 constexpr int kLifeCap = 99;
@@ -174,17 +175,25 @@ void items_spawn(World& w, uint8_t content, int bx, int by) {
     Item it;
     it.kind = content;
     it.x = Fixed::from_int(bx * kBlockSize + kBlockSize / 2);
-    it.y = Fixed::from_int(by * kBlockSize);
+    // Just inside the top of the box, which it falls out of the bottom of (original y = the box's top row).
+    it.y = Fixed::from_int(by * kBlockSize + (is_burst(content) ? 0 : 1));
+    it.wait = is_burst(content) ? 0 : kBoxFrames;
     w.items.push_back(it);
 }
 
 void items_step(World& w, const Level& level) {
     if (w.items.empty()) return;
-    const int half = level.physics.half_width;
-    const int height = standing_height(level.physics, w.helmet);
+    // a crouching player is lower and narrower
+    const int half = w.crouching ? level.physics.crouch_half_width : level.physics.half_width;
+    const int height = w.crouching ? level.physics.crouch_height : standing_height(level.physics, w.helmet);
     const int px = w.x.to_int(), py = w.y.to_int();
     for (size_t i = 0; i < w.items.size();) {
         Item& it = w.items[i];
+        if (it.wait > 0) {
+            --it.wait;
+            ++i;
+            continue;
+        }
         ++it.age;
         if (is_burst(it.kind)) {
             if (it.kind == kContentDiamonds && it.age >= kBurstFlight)
@@ -195,10 +204,10 @@ void items_step(World& w, const Level& level) {
                 ++i;
             continue;
         }
-        // Falls through open cells, rests on solid ones.
+        // Falls until it comes down on a solid cell from above; the box it starts in does not hold it.
         const int fx = floor_block(it.x.to_int());
         const int below = floor_block(it.y.to_int());
-        if (level.shape_at(fx, below) == Shape::kSolid) {
+        if (it.y.raw == Fixed::from_int(below * kBlockSize).raw && level.shape_at(fx, below) == Shape::kSolid) {
             it.vy = Fixed{};
         } else {
             it.vy.raw += kGravity;

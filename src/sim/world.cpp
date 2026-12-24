@@ -149,7 +149,7 @@ uint64_t world_hash(const World& w) {
             h.add_u32(static_cast<uint32_t>(it.x.raw));
             h.add_u32(static_cast<uint32_t>(it.y.raw));
             h.add_u32(static_cast<uint32_t>(it.vy.raw));
-            h.add_u32(static_cast<uint32_t>(it.age) | (static_cast<uint32_t>(it.kind) << 16));
+            h.add_u32(static_cast<uint32_t>(it.age) | (static_cast<uint32_t>(it.kind) << 16) | (static_cast<uint32_t>(it.wait) << 24));
         }
     }
     if (!w.enemies.empty()) {

@@ -66,6 +66,9 @@ int main(int argc, char** argv) {
         for (int i = 0; i < count; ++i, ++frame) {
             step(buttons(names));
             if (argc > 5) {
+                for (const auto& it : w.items)
+                    std::fprintf(stderr, "f%d item %d at %d %d\n", frame, static_cast<int>(it.kind), it.x.to_int(),
+                                 it.y.to_int() - 1);
                 for (const auto& e : w.enemies) {
                     if (e.state == ws::Enemy::State::kAbsent || e.state == ws::Enemy::State::kGone ||
                         e.state == ws::Enemy::State::kAsleep)

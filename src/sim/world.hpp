@@ -89,6 +89,7 @@ inline constexpr size_t kMaxAttacks = 16;
 struct Item {
     uint8_t kind = 0;
     uint16_t age = 0;
+    uint8_t wait = 0;  // frames before it comes out of its box
     Fixed x{}, y{};  // bottom centre
     Fixed vy{};
 };

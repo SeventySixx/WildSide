@@ -930,7 +930,9 @@ opened; reproduced in the engine).
 
 ### Prize contents: what the engine does
 - The converter writes the content (word & 15) and the two-hit flag into `TRIG`; a hit on a two-hit box shows `0xE102`, the next releases.
-- The item stands on top of the box, falls through open cells (gravity `0x1388` per frame, as in the original) and lives 500 frames
+- VERIFIED (emulator, one box, compared frame by frame): the item appears about 34 frames after the hit, when the box
+  has finished bouncing, falls out through the bottom of the box, and a crouching player picks it up with the lower box.
+- The item starts just inside the box, falls through open cells (gravity `0x1388` per frame, as in the original) and lives 500 frames
   (800 for helmets, UNVERIFIED lifetime; original is 300 + a blink phase). Only one helmet item lies around.
 - Pick-up by overlap of the player's box with a 16x16 box. Kind 0/15 = 1 diamond (cap 99), 1 = 10000 points, 2..10 = helmet 1..9
   (UNVERIFIED mapping), 14 = 4 diamonds (UNVERIFIED), 11..13 = taken, no effect.
