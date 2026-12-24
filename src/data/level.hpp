@@ -515,6 +515,7 @@ struct Physics {
     int32_t crawl_turn_decel = 4 << 12;
     // Values that differ by helmet (chunk HELM); 0 means the value above.
     std::array<int32_t, 10> helmet_jump{}, helmet_air_accel{}, helmet_air_max{};
+    std::array<int32_t, 10> helmet_half{};  // the body's half width under each helmet (0xB408); 0 = half_width stands
 };
 inline constexpr int kPhysicsFields = 24;
 

@@ -135,12 +135,14 @@ bool parse_chunk(unsigned bit, Reader r, Level& out) {
             return true;
         }
         case kHelm: {
-            if (r.left != 10 * 3 * 4) return false;
+            if (r.left != 10 * 4 * 4) return false;
             Physics& p = out.physics;
             for (size_t i = 0; i < 10; ++i) {
                 p.helmet_jump[i] = static_cast<int32_t>(r.u32());
                 p.helmet_air_accel[i] = static_cast<int32_t>(r.u32());
                 p.helmet_air_max[i] = static_cast<int32_t>(r.u32());
+                p.helmet_half[i] = static_cast<int32_t>(r.u32());
+                if (p.helmet_half[i] < 0 || p.helmet_half[i] > 32) return false;
                 if (p.helmet_jump[i] < 0 || p.helmet_jump[i] > (1 << 14) || p.helmet_air_accel[i] < 0 ||
                     p.helmet_air_accel[i] > (1 << 20) || p.helmet_air_max[i] < 0 || p.helmet_air_max[i] > (16 << 16))
                     return false;

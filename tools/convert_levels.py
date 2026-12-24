@@ -60,8 +60,10 @@ def slopes(rom):
 
 
 def helmet_physics(rom):
-    """Per helmet 0..9: jump unit (table 0xA49E), acceleration (0xA4B2) and top speed (0xA4C6) in the air."""
-    return b"".join(struct.pack("<3I", u16(rom, 0xA49E + 2 * h) * 16, u16(rom, 0xA4B2 + 2 * h), u32(rom, 0xA4C6 + 4 * h))
+    """Per helmet 0..9: jump unit (table 0xA49E), acceleration (0xA4B2) and top speed (0xA4C6) in the air, and the
+    body's half width (0xB408)."""
+    return b"".join(struct.pack("<4I", u16(rom, 0xA49E + 2 * h) * 16, u16(rom, 0xA4B2 + 2 * h), u32(rom, 0xA4C6 + 4 * h),
+                                rom[0xB408 + 2 * h])
                     for h in range(10))
 
 

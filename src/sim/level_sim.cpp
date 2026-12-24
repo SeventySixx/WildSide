@@ -1728,6 +1728,8 @@ void level_world_init(World& w, const Level& level) {
 }
 
 void level_world_step(World& w, Input in, Level& level) {
+    // The body is as wide as the helmet makes it.
+    if (const int32_t half = level.physics.helmet_half[w.helmet % 10]; half != 0) level.physics.half_width = half;
     step_bumps(level);
     w.events = 0;
     w.cues.clear();
