@@ -1993,17 +1993,17 @@ void test_enemy_bounder() {
     ws::World w;
     ws::level_world_init(w, level);
     w.x = ws::Fixed::from_int(40);
-    run(w, level, 0, 25);  // it rests first
+    run(w, level, 0, 8);  // it sets out hopping to the right
     const ws::Enemy& e = w.enemies[0];
-    CHECK(e.y.to_int() < 80 && e.x.to_int() < 200);
+    CHECK(e.y.to_int() < 80 && e.x.to_int() > 200);
     CHECK(ws::enemies_strike(w, level, 0, 0, 320, 96) && e.hits == 2);  // in the air
-    run(w, level, 0, 30);
+    run(w, level, 0, 18);
     CHECK(e.y.to_int() == 80);
     CHECK(ws::enemies_strike(w, level, 0, 0, 320, 96) && e.hits == 1);
     CHECK(!ws::enemies_strike(w, level, 0, 0, 320, 96));  // out of reach while it recoils
     const int x = e.x.to_int();
     run(w, level, 0, 30);
-    CHECK(e.x.to_int() < x);  // it hops on
+    CHECK(e.x.to_int() > x);  // it hops on
 }
 
 // Enemies are created near the camera, removed far from it, and come back as their spawn says.

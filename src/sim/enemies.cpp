@@ -37,6 +37,7 @@ enum ChargeStage : uint8_t { kProwling, kRushing, kCrouching, kLeapingUp, kLande
 enum SplitStage : uint8_t { kWhole, kThrownOut, kOnFoot, kBurst };
 enum DropStage : uint8_t { kAwaiting, kAppearing, kPlunging, kLying, kFading };
 enum BoundStage : uint8_t { kBounding, kResting, kRecoiling };
+void hop_off(Enemy& e, const EnemyKind& k);
 enum GuardStage : uint8_t { kMarching, kShieldUp, kShieldLow, kVaulting, kShotDown };
 enum BallStage : uint8_t { kBallFree, kBallOnFloor, kBallOnCeiling };
 enum PounceStage : uint8_t { kPatrolling, kLeaping, kLatched };
@@ -2263,6 +2264,10 @@ bool make_enemy(World& w, const Level& level, size_t spawn, size_t slot, Enemy& 
         if (k.style == EnemyStyle::kCharger) {  // no rush for the first two seconds, no leap for the first five
             e.attack_timer = static_cast<uint16_t>(k.param[kChargeCooldown]);
             if (k.param[kChargeLeapEvery] != 0) e.turn_timer = static_cast<uint16_t>(k.param[kChargeLeapEvery]);
+        }
+        if (k.style == EnemyStyle::kBounder) {  // it sets out with a hop to the right, before any rest (0x3651E)
+            e.right = true;
+            hop_off(e, k);
         }
         if (k.style == EnemyStyle::kGuard) e.attack_timer = static_cast<uint16_t>(k.param[kGuardWaitLong]);
         if (k.style == EnemyStyle::kArcher)  // they do not all start together

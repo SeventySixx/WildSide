@@ -740,6 +740,8 @@ with flag `0xFFFFFA6E` set.
 
 - hits 2, 3 or 4 (spawn word 0, 1, 2 and up); hops at 1 px/frame, vy -2, gravity `0xFA0`, turning at walls and 64 px from
   the level's bounds (words `0xF93A`/`0xF93C`, taken as the level's sides: UNVERIFIED);
+  it hops as soon as it appears, rightwards (`0x3651E`, seen on level `46`); on that level the word `0xF93A` read 0 in the
+  emulator, which sends it left after every rest: cause not traced, not reproduced;
 - can be hurt only while it rests between hops (`0x367AE` 80 frames, then `0x367B4`); a hit throws the player up at
   3 px/frame and leaves it out of reach while it plays `0x367CC`;
 - the last hit plays `0x367FA`.
