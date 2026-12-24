@@ -102,7 +102,7 @@ void walk(Enemy& e, const Level& level, const EnemyKind& k) {
     if (e.y.to_int() > level.height * kBlockSize + 64) e.state = Enemy::State::kGone;
 }
 
-enum HopStage : uint8_t { kDropping, kSitting, kCrouched, kJumping, kKnocked, kHurtSitting };
+enum HopStage : uint8_t { kDropping, kSitting, kCrouched, kJumping, kKnocked, kHurtSitting, kHopAppearing };
 
 void set_pose(Enemy& e, EnemyAction pose) {
     if (e.pose == static_cast<uint8_t>(pose)) return;
@@ -195,6 +195,9 @@ void hop(const World& w, Enemy& e, const Level& level, const EnemyKind& k) {
             break;
         case kHurtSitting:
             if (--e.timer == 0) sit(e, k);
+            break;
+        case kHopAppearing:
+            if (--e.timer == 0) e.stage = kDropping;
             break;
         case kSitting: {
             if (--e.timer != 0) break;
@@ -2494,7 +2497,8 @@ void enemies_step(World& w, const Level& level, Fixed prev_x, Fixed prev_y) {
                 const int dx = w.x.to_int() - e.x.to_int(), dy = w.y.to_int() - e.y.to_int();
                 if (dx < -k.param[kHopWakeX] || dx > k.param[kHopWakeX] || dy < 0 || dy > k.param[kHopWakeY]) break;
                 e.state = Enemy::State::kWalking;
-                e.stage = kDropping;
+                e.stage = kHopAppearing;  // it hangs there before it drops (0x3EA52)
+                e.timer = 10;
                 e.pose_age = 0;
                 e.vy = Fixed::from_raw(k.param[kHopDropSpeed]);
                 break;

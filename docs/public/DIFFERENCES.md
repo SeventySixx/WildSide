@@ -45,7 +45,7 @@ player standing still (`tools/compare_enemies.py`). Nothing else has been.
 
 | Kind | Difference |
 |---|---|
-| Unverified | Level `44`: a hopper (type 28) still leaps some eight frames earlier than in the original. |
+| Simplified | A hopper (type 28) that lands on a slope is treated as landing on a flat floor: on level `44` it sits 3 px beside its place in the original. |
 
 ## Platforms
 

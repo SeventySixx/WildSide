@@ -534,6 +534,7 @@ is our reading of `0x3B4B2`.
 **Enemy type 28** (code `0x3E9C8`), a hopper, read from disassembly:
 - not present until the player is within 80 px sideways and 0..160 px below its spawn point; then falls at 2.5 px/frame,
   accelerating by `0x1200`;
+- appearing, it hangs for 10 frames before it falls (`0x3EA52`, VERIFIED in the emulator);
 - after landing: rests 21 frames, turns towards the player (turning costs another rest), crouches 11 frames, jumps with
   vy -3.5, vx 1.5 (-4.5 and 1.75 when the spawn word is not 0); walls mirror it, ceilings throw it down;
 - hit points = word + 1; stomped in the air it drops straight (2.53 px/frame) and dies or recovers on landing.
