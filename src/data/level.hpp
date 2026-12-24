@@ -565,6 +565,16 @@ struct Surfaces {
     std::array<std::array<int32_t, 5>, 3> crawl{};
 };
 
+// Walking on a 45-degree slope (chunk SLOP). Speeds are measured uphill; downhill ones are negative.
+struct SlopePace {
+    int32_t up_max, up_accel, down_max, down_accel;
+};
+struct Slopes {
+    // [0 others, 1 helmet 9]: speed limit up, limit down, loss above the walking limit, idle acceleration, idle speed
+    std::array<std::array<int32_t, 5>, 2> limits{};
+    std::array<std::array<SlopePace, 2>, 2> pace{};  // [group][walking, running]
+};
+
 // One frame of the helmet-change animation (chunk CHNG).
 struct ChangeStep {
     uint8_t flags = 0;  // 1 = a frame of the helmet's sprite file, else of the helmet-less one; 2 = the helmet above
@@ -710,6 +720,8 @@ struct Level {
     std::array<std::vector<ChangeStep>, 10> change;  // by helmet; empty = helmets change at once
     bool has_surfaces = false;
     Surfaces surfaces;
+    bool has_slopes = false;
+    Slopes slopes;
     std::vector<Shard> shards;
     std::vector<Slide> slides;
     std::vector<Crumble> crumbling;

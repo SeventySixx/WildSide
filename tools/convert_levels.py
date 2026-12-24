@@ -54,6 +54,11 @@ def surfaces(rom):
     return struct.pack("<%dI" % len(values), *values)
 
 
+def slopes(rom):
+    """Walking on slopes (0x9D22): the tables at 0x9EB0, others and then helmet 9."""
+    return struct.pack("<26i", *struct.unpack_from(">26i", rom, 0x9EB0))
+
+
 def helmet_physics(rom):
     """Per helmet 0..9: jump unit (table 0xA49E), acceleration (0xA4B2) and top speed (0xA4C6) in the air."""
     return b"".join(struct.pack("<3I", u16(rom, 0xA49E + 2 * h) * 16, u16(rom, 0xA4B2 + 2 * h), u32(rom, 0xA4C6 + 4 * h))
@@ -1778,6 +1783,7 @@ def convert(rom, level):
     if behind:
         data += chunk(b"BGND", behind)
     data += chunk(b"SURF", surfaces(rom))
+    data += chunk(b"SLOP", slopes(rom))
     data += chunk(b"CHNG", change_chunk(rom))
     data += chunk(b"GROW", struct.pack("<H", empty_block))
     if effects:

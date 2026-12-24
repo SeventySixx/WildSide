@@ -1582,3 +1582,20 @@ More from `tools/sweep_play.py` (the same scripts on all levels), VERIFIED in th
 - hidden blocks are looked for two pixels higher than a visible ceiling stops the head (`0xDFB0`); the top of the level
   is a ceiling;
 - on some levels the original's vertical positions are shifted by 16 x byte `0xFFFAD2` pixels (not a game difference).
+
+## Walking on slopes (2026-12-24)
+
+VERIFIED (code `0x9D22..0x9F50`, `0x9386`, `0xA254`; compared with the running game on level `38` with helmets 3, 4, 8, 9
+and none: 0-1 px apart). Speeds are along x; on a slope the vertical speed equals them.
+
+- Two tables of 13 longs at `0x9EB0` (helmet 9 at `0x9EE4`): limit uphill and downhill, loss above the walking limit,
+  idle acceleration and idle speed, then walking and running pace (max and acceleration, up and down). Uphill is slow
+  (0.5 px/frame, 1 running), downhill fast (1.5, 3), and with nothing held the player slides back at 0.5.
+- Up and down on the pad also walk up and down a slope. Turning round uses twice the acceleration.
+- Helmets 3, 4 and 8 have no footing: they slide down, gaining 1/16 px per frame (`0x9E6C`).
+- Only the middle of the body counts on a slope, also while a side is still over the block next to it.
+- The lowest pixel of the body is on row `16 - k` of a cell rising to the right and `1 + k` of one rising to the left,
+  counted from the cell's top (`k` = x within the cell). The engine stands one pixel below it, as on flat ground.
+
+UNVERIFIED: landing on a slope from the air. The original takes hold of it a few pixels above the surface; the rule was
+not found.

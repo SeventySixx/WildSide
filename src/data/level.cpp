@@ -16,7 +16,7 @@ constexpr unsigned kMaxTiles = 2048;
 enum ChunkBit : unsigned {
     kInfo = 1, kPalt = 2, kTile = 4, kBlck = 8, kMapb = 16, kColl = 32, kSpwn = 64, kRequired = 127,
     kPhys = 128,  // optional, as are the four below
-    kTrig = 256, kNext = 512, kExit = 1024, kEnmy = 2048, kHurt = 4096, kHelm = 8192, kScpt = 16384, kBgnd = 32768, kTimd = 65536, kGrow = 131072, kSurf = 262144, kChng = 524288, kSpik = 1048576, kAnim = 2097152, kMusc = 4194304, kTrap = 8388608, kFxbk = 16777216, kWall = 33554432,
+    kTrig = 256, kNext = 512, kExit = 1024, kEnmy = 2048, kHurt = 4096, kHelm = 8192, kScpt = 16384, kBgnd = 32768, kTimd = 65536, kGrow = 131072, kSurf = 262144, kChng = 524288, kSpik = 1048576, kAnim = 2097152, kMusc = 4194304, kTrap = 8388608, kFxbk = 16777216, kWall = 33554432, kSlop = 67108864,
 };
 
 // Parses one known chunk. INFO must precede MAPB and COLL.
@@ -219,6 +219,26 @@ bool parse_chunk(unsigned bit, Reader r, Level& out) {
                 }
             }
             return r.left == 0;
+        case kSlop: {
+            if (r.left != 2 * 13 * 4) return false;
+            bool ok = true;
+            const auto next = [&r, &ok] {
+                const auto v = static_cast<int32_t>(r.u32());
+                ok = ok && v >= -0x100000 && v <= 0x100000;
+                return v;
+            };
+            for (size_t group = 0; group < 2; ++group) {
+                for (int32_t& field : out.slopes.limits[group]) field = next();
+                for (SlopePace& pace : out.slopes.pace[group]) {
+                    pace.up_max = next();
+                    pace.up_accel = next();
+                    pace.down_max = next();
+                    pace.down_accel = next();
+                }
+            }
+            out.has_slopes = true;
+            return ok;
+        }
         case kSurf: {
             if (r.left != (9 * 7 + 3 * 5) * 4) return false;
             const auto read = [&r](auto& tables) {
@@ -431,7 +451,7 @@ bool parse_chunk(unsigned bit, Reader r, Level& out) {
 }
 
 unsigned chunk_bit(const uint8_t* id) {
-    static constexpr const char* kIds[] = {"INFO", "PALT", "TILE", "BLCK", "MAPB", "COLL", "SPWN", "PHYS", "TRIG", "NEXT", "EXIT", "ENMY", "HURT", "HELM", "SCPT", "BGND", "TIMD", "GROW", "SURF", "CHNG", "SPIK", "ANIM", "MUSC", "TRAP", "FXBK", "WALL"};
+    static constexpr const char* kIds[] = {"INFO", "PALT", "TILE", "BLCK", "MAPB", "COLL", "SPWN", "PHYS", "TRIG", "NEXT", "EXIT", "ENMY", "HURT", "HELM", "SCPT", "BGND", "TIMD", "GROW", "SURF", "CHNG", "SPIK", "ANIM", "MUSC", "TRAP", "FXBK", "WALL", "SLOP"};
     for (unsigned i = 0; i < std::size(kIds); ++i)
         if (std::memcmp(id, kIds[i], 4) == 0) return 1u << i;
     return 0;

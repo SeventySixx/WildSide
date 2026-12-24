@@ -103,3 +103,7 @@ player standing still (`tools/compare_enemies.py`). Nothing else has been.
 | 26 | Unverified | That touching a drill hurts. |
 | 27 | Unverified | The random part of its wait. |
 | 29 | Simplified | No slope handling; it does not fall while dying. |
+
+- Landing on a slope from a jump or a fall happens up to a few pixels later than in the original (rule not found).
+- The original does not let the player run into a wall from the top of a slope (it stops him 8 px into the cell); the
+  engine uses its ordinary wall check there.
