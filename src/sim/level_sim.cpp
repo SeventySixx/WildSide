@@ -827,6 +827,14 @@ void shards_step(World& w, Level& level) {
         }
         p.x += 4 * dx;
         p.y += 4 * dy;
+        // One that gets inside the player's box hurts him and is spent (0x219C).
+        const Body body = body_of(w, level.physics);
+        const int left = w.x.to_int() - body.half, feet = w.y.to_int();
+        if (p.x > left && p.x < left + 2 * body.half && p.y > feet - body.height && p.y < feet - 1) {
+            w.struck = true;
+            level.shards.erase(level.shards.begin() + static_cast<std::ptrdiff_t>(i));
+            continue;
+        }
         level.shards[i] = p;
         ++i;
     }

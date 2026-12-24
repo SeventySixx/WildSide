@@ -1666,6 +1666,12 @@ they cannot agree frame by frame.
   compared).
 - Terrain of class 7 takes its hit on the next frame, as enemy contacts do (VERIFIED, level `4f`).
 
+## Shards hurt the player (2026-12-24)
+
+VERIFIED (disassembly of 0x219C; level `4d`, frame by frame): a shard of a crumbling block whose point gets strictly inside
+the player's box is spent and hurts him on the following frame. That the shards of a broken ice block do the same is
+UNVERIFIED (assumed: they are the same kind of object in the engine).
+
 ## Platforms that are not in the map (2026-12-24)
 
 VERIFIED (disassembly of 0x2366, 0x23EA, 0x2574, 0x2744, 0x40D2 and 0x8D72; then compared frame by frame with the
