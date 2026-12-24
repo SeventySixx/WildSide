@@ -37,7 +37,7 @@ def engine_objects(level, age, at):
     frames = {f: {} for f in at}
     for line in run.stderr.split("\n"):
         w = line.split()
-        if w and int(w[0][1:]) in frames:
+        if w and w[1] == "type" and int(w[0][1:]) in frames:
             frames[int(w[0][1:])].setdefault(int(w[2]), []).append((int(w[4]), int(w[5])))
     return frames
 
