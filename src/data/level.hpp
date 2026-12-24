@@ -7,6 +7,8 @@
 #include <string>
 #include <vector>
 
+#include "core/fixed.hpp"
+
 namespace ws {
 
 inline constexpr int kBlockSize = 16;  // pixels
@@ -633,6 +635,34 @@ struct Trap {
     bool other_head = false, shrinking = false;
 };
 
+// A platform outside the block map (0x2366, chunk PLAT). It exists only while the player is inside its window; then it
+// runs its script of constant speeds, or one of the behaviours below. x, y: top left corner.
+struct PlatformLeg {
+    uint16_t frames = 0;  // 0 = 65536, the counter wraps
+    int32_t vx = 0, vy = 0;  // 16.16
+};
+
+struct Platform {
+    enum : uint8_t { kScript = 0, kSinks = 1, kFalls = 2, kRises = 3, kCompanion = 4 };  // companion: made with the one before
+    int x0 = 0, y0 = 0;
+    int left = 0, right = 0, top = 0, bottom = 0;  // the window, in pixels
+    int width = 1, height = 1;                     // in blocks
+    uint8_t shape = 0;                             // 0 single row, 2 capped row, 4 capped column, 6 tiled
+    uint8_t behaviour = 0;
+    uint16_t blocks[3] = {0, 0, 0};
+    std::vector<PlatformLeg> legs;
+    int loop = 0;  // the leg that follows the last one
+    // while playing
+    bool alive = false;
+    uint8_t phase = 0;
+    Fixed x{}, y{}, vx{}, vy{};
+    Fixed last_vy{};  // what a rider is given: the original moves the player before the platform
+    int leg = 0, frames_left = 0;
+    int pixel_width() const { return width * kBlockSize; }
+    int pixel_height() const { return height * kBlockSize - (shape == 0 ? 2 : 0); }
+    bool solid() const { return alive && !(phase == 2 && (behaviour == kFalls || behaviour == kRises)); }
+};
+
 inline constexpr int kTrapPictures = 15;      // pictures of trap.wss: the column coming out, then the parts below
 inline constexpr int kTrapHead = 5;           // and 6
 inline constexpr int kTrapMiddle = 7, kTrapFoot = 8;
@@ -738,6 +768,8 @@ struct Level {
     int count_picture = -1;
     std::vector<Spiker> spikers;
     std::vector<Trap> traps;
+    std::vector<Platform> platforms;
+    size_t platform_cursor = 0;  // one record a frame is looked at
     TrapArt trap_art;
     int spike_px = 0, spike_py = 0;      // the player's block when spiked blocks were last looked for
     std::vector<uint16_t> spike_pictures;  // 5 stages x 4 sides (chunk SPIK)

@@ -782,6 +782,39 @@ void test_crumbling() {
     CHECK(level.crumbling.empty() && level.shards.empty());
 }
 
+void test_platforms() {
+    // A platform going right carries whoever stands on it; one that falls gives way under him.
+    ws::Level level = make_level({"..........", "..........", "..........", "..........", "##########"}, 24, 64);
+    level.has_surfaces = false;
+    ws::Platform p;
+    p.x0 = 16;
+    p.y0 = 40;
+    p.right = p.bottom = 1000;
+    p.width = 3;
+    p.legs.push_back({1000, 0x10000, 0});
+    level.platforms.push_back(p);
+    ws::World w;
+    ws::level_world_init(w, level);
+    w.y = ws::Fixed::from_int(36);  // just above it
+    w.on_ground = false;
+    run(w, level, 0, 10);
+    CHECK(w.riding == 1 && w.on_ground && w.y.to_int() == 40);
+    const int x = w.x.to_int();
+    run(w, level, 0, 20);
+    CHECK(w.x.to_int() == x + 20 && w.y.to_int() == 40);
+
+    level.platforms[0] = p;
+    level.platforms[0].legs.clear();
+    level.platforms[0].behaviour = ws::Platform::kFalls;
+    ws::level_world_init(w, level);
+    w.y = ws::Fixed::from_int(36);
+    w.on_ground = false;
+    run(w, level, 0, 30);
+    CHECK(level.platforms[0].y.to_int() > 40);
+    run(w, level, 0, 60);
+    CHECK(w.riding == 0 && w.on_ground && w.y.to_int() == 64);  // left on the floor
+}
+
 void test_spikers() {
     // A spiked block at foot level, spikes to the left, the player just beside it.
     ws::Level level = make_level({"..........", "...#......", "##########"}, 112, 32);
@@ -3031,6 +3064,7 @@ int main() {
     test_block_types();
     test_surfaces();
     test_crumbling();
+    test_platforms();
     test_spikers();
     test_bonuses();
     test_sound_chips();

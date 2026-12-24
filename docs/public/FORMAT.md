@@ -128,6 +128,13 @@ column's two streams (coming out, going back), each u16 frames and one picture n
 u16 frames of u8 picture and s16 height from the base; and 15 times u16 picture height, s8 top and s8 bottom correction
 of the ball's box. Pictures are those of `trap.wss` (one animation each).
 
+## Level chunk PLAT (levels with platforms outside the block map)
+
+u16 count; per platform u16 x, u16 y (pixels, top left), u16 window left, right, top, bottom, u8 width, u8 height
+(blocks), u8 shape (0 single row, 2 capped row, 4 capped column, 6 tiled), u8 behaviour (0 script, 1 sinks, 2 falls,
+3 rises, 4 made together with the record before), 3 x u16 block pictures (shape 0: upper and lower; 2 and 4: first,
+middle, last), u16 leg count, u16 loop leg; per leg u16 frames (0 = 65536), s32 vx, s32 vy (16.16).
+
 ## Before the title: intro.wsi
 
 `WSIN`, u16 version 1. u16 picture count; per picture s16 left, s16 top, u16 width, u16 height and one byte a pixel

@@ -2,6 +2,7 @@
 // (tools/compare_play.py).
 //   ws_trace <level.wsl> <settle frames> <script> [helmet]
 // The script is "buttons count" parts joined by ';', buttons joined by '+': "right 60; right+jump 20; wait 10".
+// A part "at x y" moves the player there first.
 #include <cstdio>
 #include <cstdlib>
 #include <fstream>
@@ -63,6 +64,17 @@ int main(int argc, char** argv) {
         std::string names;
         int count = 0;
         if (!(words >> names >> count)) continue;
+        if (names == "at") {  // "at x y": puts him there, falling, with the original's y
+            int y = 0;
+            if (words >> y) {
+                w.x = ws::Fixed::from_int(count);
+                w.y = ws::Fixed::from_int(y + 1);
+                w.vx = w.vy = ws::Fixed{};
+                w.on_ground = false;
+                w.riding = 0;
+            }
+            continue;
+        }
         for (int i = 0; i < count; ++i, ++frame) {
             step(buttons(names));
             if (argc > 5) {

@@ -1040,6 +1040,72 @@ def level_effect(rom, h):
     return rom[h["header"] + 3] >> 4
 
 
+# Platforms outside the block map (0x2366): a list per header number of 12-byte records.
+PLATFORM_LISTS, PLATFORM_RECORDS, PLATFORM_SCRIPTS, PLATFORM_WAVE = 0x43A6, 0x2BB6, 0x3602, 0x436E
+PLATFORM_TILES = {0: 0x6AE, 2: 0x94, 4: 0x6AE, 6: 0x25A}  # by shape: single row, capped row, column, tiled (0x282E)
+
+
+def platform_script(rom, at):
+    """(legs of (frames, vx, vy), the leg to go back to) of a movement script (read at 0x23EA)."""
+    legs, seen = [], {}
+    while at not in seen:
+        frames = u16(rom, at)
+        if frames & 0x8000:
+            at = u32(rom, at + 2)
+            continue
+        seen[at] = len(legs)
+        legs.append((frames, s32(rom, at + 2), s32(rom, at + 6)))
+        at += 10
+    return legs, seen[at]
+
+
+def platforms(rom, h):
+    """The level's platforms as dicts (behaviour 4: a piece made together with the record before it). Records with bit 7 of the shape set run code instead of a script (table 0x40D2):
+    0 sinks under a landing and comes back, 4 falls once stood on, 8 rises once stood on, 12 is a row of seven pieces
+    waving up and down."""
+    at = PLATFORM_RECORDS + s16(rom, PLATFORM_LISTS + 2 * h["index"])
+    out = []
+    while not rom[at] & 0x80:
+        x, y = u16(rom, at), u16(rom, at + 2)
+        left, right, top, bottom, kind, size = rom[at + 4:at + 10]
+        script = u16(rom, at + 10)
+        at += 12
+        if not left | right | top | bottom:
+            continue  # the empty record that stands for "none"
+        shape = kind & 0x7F
+        record = dict(x=16 * x, y=16 * y, window=(32 * left, 32 * right, 32 * top, 32 * bottom), shape=shape,
+                      width=(size >> 4) + 1, height=(size & 15) + 1, behaviour=0, legs=[], loop=0)
+        if not kind & 0x80:
+            record["legs"], record["loop"] = platform_script(rom, PLATFORM_SCRIPTS + script)
+        elif script < 12:
+            record["behaviour"] = 1 + script // 4
+        else:
+            for i in range(7):
+                v = s32(rom, PLATFORM_WAVE + 4 * i)
+                out.append(dict(record, x=record["x"] + 16 * i * record["width"], behaviour=4 if i else 0,
+                                legs=[(61, 0, v), (121, 0, -v), (121, 0, v)], loop=1))
+            continue
+        out.append(record)
+    return out
+
+
+def platform_chunk(records, vram, cell):
+    """The chunk PLAT and the block pictures it needs: `cell` turns four tile words into a block number."""
+    out = struct.pack("<H", len(records))
+    for r in records:
+        first = PLATFORM_TILES[r["shape"]]
+        # a sprite's tiles run down its columns: 2x2 tiles, but 2x4 for the single row (a top and a bottom block)
+        if r["shape"] == 0:
+            blocks = [cell((t, t + 4, t + 1, t + 5)) for t in (first, first + 2)]
+        else:
+            blocks = [cell((t, t + 2, t + 1, t + 3)) for t in (first + 4 * i for i in range(3 if r["shape"] in (2, 4) else 1))]
+        blocks += blocks[:1] * (3 - len(blocks))
+        out += struct.pack("<HHHHHHBBBB3HHH", r["x"], r["y"], *r["window"], r["width"], r["height"], r["shape"],
+                           r["behaviour"], *blocks, len(r["legs"]), r["loop"])
+        out += b"".join(struct.pack("<Hii", *leg) for leg in r["legs"])
+    return out
+
+
 def trap_chunk(rom, h):
     """The timed traps of level effect 1 (0x14C36): which list by the level's header number, then what they show."""
     which = {0: 0, 2: 1, 4: 2}.get(h["index"], 3)
@@ -1711,6 +1777,13 @@ def convert(rom, level):
             out_blocks.append(cells)
         return block_ids[cells]
 
+    def picture(tile_words):
+        cells = tuple(cell(t) for t in tile_words)
+        if cells not in block_ids:
+            block_ids[cells] = len(out_blocks)
+            out_blocks.append(cells)
+        return block_ids[cells]
+
     level_map = [block_of(w) for w in words]
     used_block = block_of(0xE001)  # a spent prize becomes a breakable rock
     second_block = block_of(0xE102)  # a two-hit prize looks like this after its first hit
@@ -1769,6 +1842,14 @@ def convert(rom, level):
     start = [v - 0x10000 if v > 0x7FFF else v for v in h["start"] + h["flag"]]
     # Levels with extra rows at the top (header byte 1, bits 6-7) do not move the player's start down with them.
     start[1] -= 32 * (rom[h["header"] + 1] >> 6)
+    moving = platforms(rom, h)
+    plat = None
+    if moving:
+        for stream, dest in ((0x5B92, 0x1280), (0x5C83, 0xD5C0)):  # their tiles (0x2348)
+            data, _ = decompress(rom, stream)
+            vram[dest:dest + len(data)] = data
+        plat = platform_chunk(moving, vram, picture)
+
     data = b"WSLV" + struct.pack("<HH", 1, 0)
     data += chunk(b"INFO", struct.pack("<HHhhhh", h["width"], h["height"], *start))
     data += chunk(b"MUSC", music(rom, h))
@@ -1802,6 +1883,8 @@ def convert(rom, level):
         data += chunk(b"ANIM", anim)
     if timed:
         data += chunk(b"TIMD", struct.pack("<H", len(timed)) + b"".join(timed))
+    if plat:
+        data += chunk(b"PLAT", plat)
     data += chunk(b"COLL", bytes(SHAPES[(w >> 12) & 7] for w in words))
     hurting = [at for at, w in enumerate(words) if (w >> 12) & 7 == 7]
     if hurting:

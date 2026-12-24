@@ -111,4 +111,6 @@ player standing still (`tools/compare_enemies.py`). Nothing else has been.
 
 | Kind | Difference |
 |---|---|
-| Missing | Platforms outside the block map (seen in levels `33` and `4f`, how many levels have them is unknown) are not implemented. |
+| Simplified | A platform that leaves its window under the player lets him go; the original goes on moving him at its speed for a while. |
+| Simplified | Being crushed kills at once; the original's death animation differs. |
+| Unverified | Enemies and objects pass through platforms. |

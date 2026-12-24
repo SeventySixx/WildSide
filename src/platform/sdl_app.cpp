@@ -546,7 +546,7 @@ int run_app(const AppOptions& opts) {
                 const bool own_pad = player == 1 && controls.two_pads && second_pad != nullptr;
                 in.held = own_pad ? read_gamepad(second_pad) : static_cast<uint16_t>(read_keyboard() | read_gamepad(pad));
             }
-            if ((opts.intro || opts.ending) && opts.max_frames != 0) in.held = 0;  // a headless look at them must repeat
+            if (opts.max_frames != 0 && !opts.use_test_replay) in.held = 0;  // a headless check must repeat: no live input
             if (opts.auto_special != 0 && world.frame != 0 && world.frame % opts.auto_special == 0)
                 in.held |= kBtnSpecial;
             // start or jump, newly pressed

@@ -166,6 +166,8 @@ struct World {
     std::vector<Attack> attacks;
     bool arriving = true;  // until enemies are first created: then they may appear in view
     int8_t against_wall = 0;       // the side of a wall bumped into in the air, -1 or 1
+    int32_t riding = 0;        // the platform underfoot, 1-based; 0 none
+    int32_t landing_vy = 0;    // how fast the player came down on it
     bool stalled = false;     // bumped into a wall in the air: no steering on the next frame
     bool changing_stance = false;  // getting down or up this frame: the player does not move
     bool kicked = false;      // helmet 9: left a wall with a kick, the only way into the float

@@ -596,6 +596,31 @@ void draw_timed(Framebuffer& fb, const Level& level, const ItemArt& art, int cam
     }
 }
 
+// The platforms outside the block map: their own sprites (0x2444), in front of the blocks.
+void draw_platforms(Framebuffer& fb, const Level& level, int cam_x, int cam_y) {
+    for (const Platform& p : level.platforms) {
+        if (!p.solid()) continue;
+        const int ox = p.x.to_int() - cam_x, oy = p.y.to_int() - cam_y - (p.shape == 0 ? 2 : 0);
+        if (ox >= fb.width() || oy >= fb.height() || ox + p.pixel_width() <= 0 || oy + p.height * kBlockSize <= 0)
+            continue;
+        const auto draw = [&](int picture, int dx, int dy) {
+            const auto& block = level.blocks[p.blocks[picture]];
+            for (int q = 0; q < 4; ++q)
+                draw_cell(fb, level, block[static_cast<size_t>(q)], ox + dx + (q & 1) * 8, oy + dy + (q >> 1) * 8);
+        };
+        const auto part = [](int at, int count) { return at == 0 ? 0 : at == count - 1 ? 2 : 1; };
+        for (int c = 0; c < p.width; ++c) {
+            if (p.shape == 0) {
+                draw(0, c * kBlockSize, 0);
+                draw(1, c * kBlockSize, kBlockSize);
+                continue;
+            }
+            for (int r = 0; r < (p.shape == 2 ? 1 : p.height); ++r)
+                draw(p.shape == 2 ? part(c, p.width) : p.shape == 4 ? part(r, p.height) : 0, c * kBlockSize, r * kBlockSize);
+        }
+    }
+}
+
 // Sliding blocks, and the shards of shooting ones (tiles 0x295 and 0x296).
 void draw_loose(Framebuffer& fb, const Level& level, const ItemArt& art, int cam_x, int cam_y) {
     for (const Slide& s : level.slides) {
@@ -898,6 +923,7 @@ void render_level(Framebuffer& fb, const Level& level, const World& world, const
         fb.fill_rect(gx + 1, gy - 16, 12, 9, kFlagCloth);
     }
 
+    draw_platforms(fb, level, cam_x, cam_y);
     draw_player(fb, level, world, sprites, items);
 
     draw_timed(fb, level, items, cam_x, cam_y);

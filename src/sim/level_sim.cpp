@@ -1,6 +1,7 @@
 #include "sim/level_sim.hpp"
 
 #include <algorithm>
+#include <cstdlib>
 
 #include "data/sprites.hpp"
 #include "sim/enemies.hpp"
@@ -121,6 +122,7 @@ void try_crouch(World& w, const Level& level) {
 
 // Standing needs head room. As in the original, the player may slide sideways out from under an edge.
 void try_stand(World& w, const Level& level) {
+    if (w.riding != 0 && !w.crouching) return;  // carried into a block from below, he is not pushed out of it
     const Physics& p = level.physics;
     const Body body{p.half_width, standing_height(p, w.helmet)};
     const int feet = w.y.to_int();
@@ -204,6 +206,7 @@ bool climb_ledge(World& w, const Level& level) {
 // What the ground is made of (0x8600): 1 ice if more than half of the solid cells underfoot are ice blocks, 2 if at
 // least half are rubber - which is also the case with no solid cell there at all, as on a slope.
 int surface_under(const World& w, const Level& level) {
+    if (w.riding != 0) return 0;  // on a platform: the plain ground's numbers
     const int half = body_of(w, level.physics).half;
     const int x = w.x.to_int(), row = floor_block(w.y.to_int());
     int solid = 0, ice = 0, rubber = 0;
@@ -1315,10 +1318,164 @@ bool catch_slope(World& w, Input in, const Level& level) {
 }
 
 // Returns true if a slope took the whole of the frame's movement.
+// Platforms outside the block map (0x2366, 0x23EA, 0x40D2). One record a frame is looked at: it appears when the
+// player is inside its window and goes when he leaves it.
+void platforms_step(World& w, Level& level) {
+    if (level.platforms.empty()) return;
+    const int px = w.x.to_int(), py = w.y.to_int() - 1;
+    if (level.platform_cursor >= level.platforms.size()) level.platform_cursor = 0;
+    do {
+        Platform& p = level.platforms[level.platform_cursor];
+        const bool wanted = px >= p.left && px <= p.right && py >= p.top && py <= p.bottom;
+        if (wanted && !p.alive) {
+            p.alive = true;
+            p.phase = 0;
+            p.x = Fixed::from_int(p.x0);
+            p.y = Fixed::from_int(p.y0);
+            p.vx = p.vy = Fixed{};
+            p.leg = -1;
+            p.frames_left = 1;
+        } else if (!wanted) {
+            p.alive = false;
+        }
+        ++level.platform_cursor;
+    } while (level.platform_cursor < level.platforms.size() &&
+             level.platforms[level.platform_cursor].behaviour == Platform::kCompanion);
+
+    for (size_t i = 0; i < level.platforms.size(); ++i) {
+        Platform& p = level.platforms[i];
+        if (!p.alive) continue;
+        const bool stood_on = w.riding == static_cast<int32_t>(i) + 1;
+        p.last_vy = p.vy;
+        p.x += p.vx;
+        p.y += p.vy;
+        if (!p.legs.empty()) {
+            if (--p.frames_left == 0) {
+                p.leg = p.leg + 1 < static_cast<int>(p.legs.size()) ? p.leg + 1 : p.loop;
+                const PlatformLeg& leg = p.legs[static_cast<size_t>(p.leg)];
+                p.frames_left = leg.frames == 0 ? 0x10000 : leg.frames;
+                p.vx = Fixed::from_raw(leg.vx);
+                p.vy = Fixed::from_raw(leg.vy);
+            }
+        } else if (p.behaviour == Platform::kSinks) {
+            // A landing pushes it down with half its speed (all of it in the Iron Knight's armour, a quarter with
+            // helmet 9), and it springs back.
+            if (p.phase == 0 && stood_on) {
+                p.phase = 1;
+                p.vy = Fixed::from_raw(w.landing_vy >> (w.helmet == 6 ? 0 : w.helmet == 9 ? 2 : 1));
+            } else if (p.phase == 1) {
+                p.vy = Fixed::from_raw(std::max(p.vy.raw - 0x7000, -0x18000));
+                if (p.y.to_int() <= p.y0) {
+                    p.y = Fixed::from_int(p.y0);
+                    p.vy = Fixed{};
+                    p.phase = 2;
+                }
+            } else if (p.phase == 2 && !stood_on) {
+                p.phase = 0;
+            }
+        } else if (p.phase == 0 && stood_on) {
+            p.phase = 1;
+            p.vy = Fixed::from_raw(p.behaviour == Platform::kFalls ? w.landing_vy >> 2 : 0);
+        } else if (p.phase == 1) {
+            const int away = p.y.to_int() - py;
+            if (p.behaviour == Platform::kFalls) {
+                const int32_t v = p.vy.raw + 0x4000;
+                p.vy = Fixed::from_raw(v >= 0x40000 ? 0x20000 : v);
+                if (away >= 0xE0) p.phase = 2;
+            } else {
+                p.vy = Fixed::from_raw(std::max(p.vy.raw - 0x4000, -0x40000));
+                if (away <= -0xE0) p.phase = 2;
+            }
+            if (p.phase == 2) p.vy = Fixed{};
+        }
+    }
+}
+
+// Standing on one: it carries the player. Returns false once he is no longer over it.
+bool ride(World& w, const Level& level) {
+    if (w.riding == 0) return false;
+    const Platform& p = level.platforms[static_cast<size_t>(w.riding - 1)];
+    const int half = body_of(w, level.physics).half;
+    if (w.on_ground && p.solid()) {
+        w.x += p.vx;
+        const int x = w.x.to_int(), left = p.x.to_int(), before = w.y.to_int();
+        const int floor = p.vy > Fixed{} ? ground_in(level, x, level.physics.half_width, before, p.y.to_int(), before,
+                                                     !level.has_slopes)
+                                         : kNoSurface;
+        if (floor != kNoSurface) {  // carried down to the floor, he stays on it
+            w.y = Fixed::from_int(floor);
+            w.vy = Fixed{};
+            w.riding = 0;
+            return false;  // still on the ground
+        }
+        if (x + half >= left && x - half <= left + p.pixel_width() - 1) {
+            w.y = Fixed::from_int(p.y.to_int());
+            w.vy = p.last_vy;  // as the original, which gives the rider its speed (0x8DA4)
+            // Carried up into a ceiling he is crushed (0x908C).
+            const int head = w.y.to_int() - body_of(w, level.physics).height;
+            if (p.vy < Fixed{} && head >= 0 && (solid_at(level, x - half + 1, head) || solid_at(level, x + half - 1, head))) {
+                w.riding = 0;
+                w.dead = true;
+            }
+            return true;
+        }
+    }
+    w.riding = 0;
+    w.on_ground = false;
+    return false;
+}
+
+// The player and a platform push apart along the side that is in by less (0x2574).
+void meet_platforms(World& w, Level& level) {
+    unsigned sides = 0;  // pushed both ways along an axis, he is crushed (0x271A)
+    for (int round = 0; round < 4; ++round) {
+        bool pushed = false;
+        const Body body = body_of(w, level.physics);
+        for (size_t i = 0; i < level.platforms.size() && !pushed; ++i) {
+            const Platform& p = level.platforms[i];
+            if (!p.solid() || w.riding == static_cast<int32_t>(i) + 1) continue;
+            const int l = w.x.to_int() - body.half, r = w.x.to_int() + body.half;
+            const int t = w.y.to_int() - body.height, b = w.y.to_int() - 1;
+            const int x0 = p.x.to_int(), x1 = x0 + p.pixel_width() - 1;
+            const int y0 = p.y.to_int(), y1 = y0 + p.pixel_height() - 1;
+            if (x0 > r || x1 < l || y0 > b || y1 < t) continue;
+            const auto out = [](int from, int to, int lo, int hi) {
+                const int back = lo - to - 1, on = hi - from + 1;  // to before it, or past it
+                if (from <= lo) return back;
+                if (to > hi) return on;
+                return -back < on ? back : on;
+            };
+            const int dx = out(l, r, x0, x1), dy = out(t, b, y0, y1);
+            pushed = true;
+            const bool sideways = std::abs(dy) >= std::abs(dx);
+            sides |= sideways ? (dx > 0 ? 1u : 2u) : (dy > 0 ? 4u : 8u);
+            if ((sides & 3u) == 3u || (sides & 12u) == 12u) {
+                w.dead = true;
+                return;
+            }
+            if (sideways) {
+                w.x += Fixed::from_int(dx);
+                w.vx = dx > 0 ? std::max(p.vx, Fixed{}) : std::min(p.vx, Fixed{});
+            } else if (dy < 0) {
+                w.landing_vy = w.vy.raw;
+                w.y = Fixed::from_int(y0);  // the speed goes on the next frame, when he rides it
+                w.on_ground = true;
+                w.riding = static_cast<int32_t>(i) + 1;
+            } else {
+                w.y += Fixed::from_int(dy);
+                w.vy = p.vy + Fixed::from_raw(0x4000);
+                if (w.on_ground) w.dead = true;  // pressed between it and the floor
+            }
+        }
+        if (!pushed) break;
+    }
+}
+
 bool move_vertically(World& w, Input in, Level& level) {
     const int x = w.x.to_int();
     const int before = w.y.to_int();
     if (w.on_ground) {
+        if (w.riding != 0) return false;
         const int top = floor_under(w, level);
         if (top != kNoSurface) w.y = Fixed::from_int(top);
         return false;
@@ -1485,6 +1642,7 @@ void respawn(World& w, const Level& level) {
     // A level starts as if on the ground: with none there he drops a pixel first and falls from that. A wall the
     // body overlaps pushes him out sideways.
     w.on_ground = true;
+    w.riding = 0;
     const int half = level.physics.half_width, tall = level.physics.height;
     if (wall_at(level, level.start_x - half, level.start_y, tall, 0))
         w.x = Fixed::from_int((floor_block(level.start_x - half) + 1) * kBlockSize + half);
@@ -1562,6 +1720,8 @@ void level_world_step(World& w, Input in, Level& level) {
     w.events = 0;
     w.cues.clear();
     apply_contacts(w, level);
+    platforms_step(w, level);
+    const bool riding = ride(w, level);
     const Fixed prev_x = w.x, prev_y = w.y;
     const bool was_stalled = w.stalled;
     const bool changing = w.change_age < w.change_length;
@@ -1571,7 +1731,7 @@ void level_world_step(World& w, Input in, Level& level) {
         w.vy = Fixed{};
     } else if (w.climbing) {
         climb(w, in, level);
-    } else if (w.on_ground && !w.flipped && floor_under(w, level) == kNoSurface &&
+    } else if (w.on_ground && !riding && !w.flipped && floor_under(w, level) == kNoSurface &&
                !(in.pressed(kBtnJump) && !w.prev_jump && !w.crouching)) {  // a jump pressed now still takes off
         leave_ground(w);
     } else if (!try_grab(w, in, level)) {
@@ -1589,6 +1749,11 @@ void level_world_step(World& w, Input in, Level& level) {
         // In the air vertical comes first, as in the original: the frame that lands does not move sideways.
         if (!grounded && !w.on_ground && !caught) move_horizontally(w, level);
     }
+    if (w.riding != 0 && !w.on_ground) {  // jumping off keeps its speed
+        w.vx += level.platforms[static_cast<size_t>(w.riding - 1)].vx;
+        w.riding = 0;
+    }
+    if (!w.dead) meet_platforms(w, level);
     if (w.y.to_int() > level.height * kBlockSize + 4 * kBlockSize) respawn(w, level);
     follow_camera(w, level, in.pressed(kBtnDown));  // enemies are created and removed by what the camera sees
     enemies_step(w, level, prev_x, prev_y);

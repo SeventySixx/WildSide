@@ -16,7 +16,7 @@ constexpr unsigned kMaxTiles = 2048;
 enum ChunkBit : unsigned {
     kInfo = 1, kPalt = 2, kTile = 4, kBlck = 8, kMapb = 16, kColl = 32, kSpwn = 64, kRequired = 127,
     kPhys = 128,  // optional, as are the four below
-    kTrig = 256, kNext = 512, kExit = 1024, kEnmy = 2048, kHurt = 4096, kHelm = 8192, kScpt = 16384, kBgnd = 32768, kTimd = 65536, kGrow = 131072, kSurf = 262144, kChng = 524288, kSpik = 1048576, kAnim = 2097152, kMusc = 4194304, kTrap = 8388608, kFxbk = 16777216, kWall = 33554432, kSlop = 67108864,
+    kTrig = 256, kNext = 512, kExit = 1024, kEnmy = 2048, kHurt = 4096, kHelm = 8192, kScpt = 16384, kBgnd = 32768, kTimd = 65536, kGrow = 131072, kSurf = 262144, kChng = 524288, kSpik = 1048576, kAnim = 2097152, kMusc = 4194304, kTrap = 8388608, kFxbk = 16777216, kWall = 33554432, kSlop = 67108864, kPlat = 134217728,
 };
 
 // Parses one known chunk. INFO must precede MAPB and COLL.
@@ -297,6 +297,37 @@ bool parse_chunk(unsigned bit, Reader r, Level& out) {
             out.music = r.u8();
             out.music_tempo = r.u8();
             return true;
+        case kPlat: {
+            if (r.left < 2) return false;
+            const size_t n = r.u16();
+            if (r.left < n * 26) return false;
+            out.platforms.resize(n);
+            for (Platform& p : out.platforms) {
+                if (r.left < 26) return false;
+                p.x0 = r.u16();
+                p.y0 = r.u16();
+                p.left = r.u16();
+                p.right = r.u16();
+                p.top = r.u16();
+                p.bottom = r.u16();
+                p.width = r.u8();
+                p.height = r.u8();
+                p.shape = r.u8();
+                p.behaviour = r.u8();
+                for (uint16_t& b : p.blocks) b = r.u16();
+                const size_t legs = r.u16();
+                p.loop = r.u16();
+                if (p.width < 1 || p.height < 1 || p.shape > 6 || p.behaviour > Platform::kCompanion) return false;
+                if (r.left < legs * 10 || (legs != 0 && static_cast<size_t>(p.loop) >= legs)) return false;
+                p.legs.resize(legs);
+                for (PlatformLeg& leg : p.legs) {
+                    leg.frames = r.u16();
+                    leg.vx = static_cast<int32_t>(r.u32());
+                    leg.vy = static_cast<int32_t>(r.u32());
+                }
+            }
+            return r.left == 0;
+        }
         case kTrap: {
             if (r.left < 2) return false;
             const size_t n = r.u16();
@@ -451,7 +482,7 @@ bool parse_chunk(unsigned bit, Reader r, Level& out) {
 }
 
 unsigned chunk_bit(const uint8_t* id) {
-    static constexpr const char* kIds[] = {"INFO", "PALT", "TILE", "BLCK", "MAPB", "COLL", "SPWN", "PHYS", "TRIG", "NEXT", "EXIT", "ENMY", "HURT", "HELM", "SCPT", "BGND", "TIMD", "GROW", "SURF", "CHNG", "SPIK", "ANIM", "MUSC", "TRAP", "FXBK", "WALL", "SLOP"};
+    static constexpr const char* kIds[] = {"INFO", "PALT", "TILE", "BLCK", "MAPB", "COLL", "SPWN", "PHYS", "TRIG", "NEXT", "EXIT", "ENMY", "HURT", "HELM", "SCPT", "BGND", "TIMD", "GROW", "SURF", "CHNG", "SPIK", "ANIM", "MUSC", "TRAP", "FXBK", "WALL", "SLOP", "PLAT"};
     for (unsigned i = 0; i < std::size(kIds); ++i)
         if (std::memcmp(id, kIds[i], 4) == 0) return 1u << i;
     return 0;
@@ -537,6 +568,12 @@ bool load_level(const uint8_t* bytes, size_t size, Level& out, std::string& erro
         error = "block index out of range";
         return false;
     }
+    for (const Platform& p : out.platforms)
+        for (const uint16_t b : p.blocks)
+            if (b >= out.blocks.size()) {
+                error = "platform picture out of range";
+                return false;
+            }
     for (const TimedBlocks& t : out.timed)
         for (const TimedCell& cell : t.cells)
             if (cell.cell >= out.map.size() || cell.hidden >= out.blocks.size() || t.block >= out.blocks.size()) {

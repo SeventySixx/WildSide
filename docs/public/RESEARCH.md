@@ -1666,9 +1666,25 @@ they cannot agree frame by frame.
   compared).
 - Terrain of class 7 takes its hit on the next frame, as enemy contacts do (VERIFIED, level `4f`).
 
-## Platforms that are not in the map (2026-12-24, open)
+## Platforms that are not in the map (2026-12-24)
 
-VERIFIED that they exist (emulator screenshots and dropping the player): level `4f` has blocks on top of some pillars
-(solid top at y 144 although the map words of that row are empty) and level `33` has a platform the player is stopped by.
-They are not in the block map, the object list or the enemy table as decoded so far. Where they are defined and how they
-move is UNVERIFIED. The engine does not have them.
+VERIFIED (disassembly of 0x2366, 0x23EA, 0x2574, 0x2744, 0x40D2 and 0x8D72; then compared frame by frame with the
+emulator): platforms are records of their own, neither map cells nor objects, in 21 of the 105 levels.
+
+- Data: table of s16 offsets at 0x43A6 indexed by the header number (byte per level at the table of 0x4033E), into
+  records of 12 bytes from 0x2BB6, ended by a byte with bit 7 set: u16 x, u16 y (blocks); u8 left, right, top, bottom
+  of the window (units of 32 px); u8 shape (0 single row, 2 capped row, 4 capped column, 6 tiled; bit 7 = special);
+  u8 size (high nibble width - 1, low nibble height - 1, in blocks); u16 script.
+- One record is looked at per frame. A platform exists while the player is inside its window.
+- Script (from 0x3602): legs of u16 frames, s32 vx, s32 vy (16.16); a frame count with bit 15 set is followed by a u32
+  address to go on from. 0 frames lasts 65536.
+- Special records: script 0 sinks when landed on (at half the landing speed, all of it with helmet 6, a quarter with
+  helmet 9) and springs back by 0x7000 a frame, at most 1.5 px; 4 falls once stood on; 8 rises once stood on by 0.25 px
+  a frame up to 4; 12 is seven pieces waving up and down (velocities at 0x436E).
+- Collision: the player's box (x +/- half width, 32 px high) is pushed out along the side it overlaps by less; from above
+  he stands on it and is carried. Carried into a ceiling, or pushed both ways, he dies.
+- Pictures: the streams at 0x5B92 and 0x5C83, unpacked at 0x1280 and 0xD5C0; palette line 0, above the blocks.
+
+Compared: scripted paths match the RAM records exactly; standing, carrying, sinking and rising match the player's
+position. UNVERIFIED: what a rider of a falling platform does when it leaves its window (the original keeps moving him by
+its last speed for a while, the engine drops him); whether enemies can stand on platforms (they cannot here).

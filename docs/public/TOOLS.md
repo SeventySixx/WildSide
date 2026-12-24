@@ -198,6 +198,10 @@ Useful addresses: player object pointer `0xFFF85E` (+0x1A x, +0x1E y, +0x26 vx, 
 Put an enemy or the player where a test needs them by writing the position words. Pictures and states come from the ROM:
 keep them in `scratch/`.
 
+`ws_trace` scripts accept a part `at X Y` that moves the player there (original coordinates), to compare things far
+from the start. A `--frames` run of the game ignores keyboard and controllers, so that a `--dump` picture repeats;
+before that (up to 2026-12-24) a connected controller could change the result of `tools/compare_levels.py`.
+
 ### Comparing movement
 
 `python -I -B tools/compare_play.py "<rom>" LEVEL "right 60; right+jump 20; wait 40" [--helmet N] [--all]`
