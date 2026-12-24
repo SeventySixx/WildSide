@@ -429,7 +429,8 @@ that share graphics (e.g. `0x0C`/`0x0D`, `0x0A`/`0x0B`) are covered by one slot.
 
 **Enemy types (`0x36EC2`, 37 entries of 8 bytes):** word palette entry, word graphics entry (both ids in the frame table
 `0xA09FE`), long behaviour code address. Slot 0/1/2: VRAM `0x5F60` / `0x8120` / `0xA2E0` (table `0x36E4E`), tile base
-`0x2FB` / `0x409` / `0x517`, palette line 1 / 2 / 2. Seven colours are copied (15 for types 32, 34-36); variant adds 4 bytes
+`0x2FB` / `0x409` / `0x517`, palette line 1 / 2 / 2. Seven colours are copied (15 for types 15, 18, 31, 32 and 34-36, `0x36D68`..`0x36D96`) and colour 8 of the line is
+set to black (`0x36DC2`; VERIFIED against the emulator); variant adds 4 bytes
 per step to the palette entry. Frames of a type are static records relative to the slot's tile base.
 
 **Background (header +20, partly understood):** `0x1280A` reads chunk placements (chunk id, x, y) ending with a negative
@@ -1300,8 +1301,8 @@ dart just goes. The last boss turns colour 15 of its line through 32 shades (`0x
 
 ## Contact while charging, and enemies that hurt when landed on (2026-12-24)
 
-VERIFIED by reading (player contact handler `0xB610`, and the 44 places that test `0xFA6E`); not compared against the
-running game. The contact routine puts the other object's class word (`+0x3A`: type, plus bits 15 and 14) on the player.
+VERIFIED by reading (player contact handler `0xB610`, and the 44 places that test `0xFA6E`); the hurt on landing on a
+crystal (type 1) VERIFIED in the emulator (hit points 2 to 1 with the bounce), the rest not compared. The contact routine puts the other object's class word (`+0x3A`: type, plus bits 15 and 14) on the player.
 
 - Side contact (`0xB678`): a charging player is never hurt; with bit 15 set his sideways speed is reversed. Type 24 is
   ignored while he spins (`0xFA68`); its own code still sends `0x28`.
