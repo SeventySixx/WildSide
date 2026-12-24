@@ -512,7 +512,7 @@ falling; otherwise the player just gets `0x28`).
 - Hurt (`0xB6F6`): hit points `0xFC40`, maximum per helmet in a table at `0xBDB6` (2 without helmet); then 11 blinks of
   6 frames of invulnerability (`0xBC40`).
 - Player projectiles give enemies code `0x1C` (`0x1D76`): the helmet powers of the engine use it.
-- Unknown: the role of `0xFA6E`/`0xFA6A` in contacts; enemy culling when more than 10 are active (`0x3E8BA`).
+- `0xFA6E` is the helmet 7 charge (see below). Unknown: the role of `0xFA6A` in contacts; enemy culling when more than 10 are active (`0x3E8BA`).
 
 **Enemy types 10 and 11** (code `0x3B2A8`/`0x3B530`, walker `0x3C026`..`0x3C34E`), read from disassembly:
 - two objects: legs, and a head 8 pixels higher (6 once hit). The leg frames have empty contact boxes, so only the head can
@@ -1297,6 +1297,20 @@ jump (`0xA426`): with no speed it has no push sideways. Helmet 6 takes only clas
 VERIFIED by reading. A head that dies lets both eyes fall: up at 3 px/frame, 0.25 px/frame apart, gravity `0x7D0`, until
 below the level (`0x38CF2`). A struck orb plays `0x3A1E0` (4 frames), a struck little head `0x37BC6` (40 frames); its
 dart just goes. The last boss turns colour 15 of its line through 32 shades (`0x379A8`, one a frame, `0x379E8`).
+
+## Contact while charging, and enemies that hurt when landed on (2026-12-24)
+
+VERIFIED by reading (player contact handler `0xB610`, and the 44 places that test `0xFA6E`); not compared against the
+running game. The contact routine puts the other object's class word (`+0x3A`: type, plus bits 15 and 14) on the player.
+
+- Side contact (`0xB678`): a charging player is never hurt; with bit 15 set his sideways speed is reversed. Type 24 is
+  ignored while he spins (`0xFA68`); its own code still sends `0x28`.
+- Landing on it (`0xB6A8`): bounce, and with bit 14 set the player is hurt too. Bit 14: types 0 and 1 always, type 4 while
+  bit 15 is set.
+- Bit 15: boss heads, types 10, 11, 18 and 20 in some states, type 9 curled up, the shared walker while turning.
+- Beaten by a charge: types 0, 1, 3, 4, 9 (shoved along at twice his speed, not beaten), 13, 16, 17, 19, 20, 22, 27, 28
+  and the boss heads (one hit). No test in 5, 6, 7, 10, 11, 12, 14, 15, 18, 23..26, 29, 32. Most fly up (-4.5 px/frame,
+  gravity `0x4000`); type 27 takes the player's sideways speed.
 
 ## Ledge climb and whirlwind (2026-12-24)
 

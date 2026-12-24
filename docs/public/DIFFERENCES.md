@@ -47,10 +47,10 @@ Kinds: **Simplified** (we know what the original does and did something easier),
 |---|---|
 | Unverified | Helmet 3 pointing its sword down: the speed from which it starts (any fall here); whether it also hurts enemies. |
 | Unverified | Helmet 4: whether the wave hits each enemy once or every frame. |
-| Simplified | Helmet 7's charge: it kills whatever it touches from the side or below (the guard takes a hit), while the original chooses per enemy; blocks already sliding do not react to it. |
+| Simplified | Helmet 7's charge: a beaten enemy plays its usual death instead of being thrown up; the shy walker is not shoved along; the charger's and the guard's finer cases are not read; blocks already sliding do not react to it. |
 | Simplified | Helmet 9: the flutter sound. |
 | Simplified | Helmet 1 upside down: only solid cells hold on the ceiling (no slopes or block reactions there), the top of the level stops the player, and the turning board is not animated. |
-| Unverified | Helmet 2 while spinning against the whirlwind: which touches push (here every one). Ignoring one contact code is missing. |
+| Unverified | Helmet 2 while spinning against the whirlwind: which touches push (here every one). |
 | Unverified | Helmet change: what goes on around the player meanwhile (here enemies move and cannot hurt). |
 | Unverified | How each enemy reacts to each power; hurt boxes of the powers against enemy shots. |
 | Simplified | The plain kid's climb onto a ledge moves him at once; the climbing picture (`0x8BB4`) and its short pause are not shown. |
@@ -75,7 +75,6 @@ Kinds: **Simplified** (we know what the original does and did something easier),
 | Simplified | Walkers turn at slopes, uphill and down, as their probes in the original do; for the other enemies slopes act as walls or floors, where the original may have its own handling. |
 | Simplified | Creation and removal of enemies follow the original, but the camera is our own and "objects active" counts live enemies only (the original also counts shots and effects). |
 | Simplified | Random choices use the engine's generator or the spawn order, not the original's sequence. |
-| Missing | Being knocked away when the player has flag `0xFFFFFA6E` set (types 4, 8, 9, 16, 17, 19, 20, 27; meaning of the flag unknown). |
 | Missing | The debris of the bombs of types 15 and 24. |
 | Simplified | Hit points are capped at 64; a few spawns ask for 68 or more. |
 
@@ -85,7 +84,7 @@ Kinds: **Simplified** (we know what the original does and did something easier),
 |---|---|---|
 | 0 | Missing | The objects it drops and its palette cycling. |
 | 3 | Unverified | "Every third head cycle" replaces the random throw test; no random turns while fleeing. |
-| 4 | Missing | Knock-back from a helmeted player's side hit. |
+| 4 | Missing | Knock-back from a helmeted player's side hit; landing on it while it turns hurts in the original. |
 | 7 | Simplified | The first wait follows the spawn order instead of being random; every arrow has one 8 x 6 box instead of the box of its frame. |
 | 8 | Missing | Turning back on slopes during the leap, and the crouch on slopes. |
 | 10, 11 | Unverified | The 5-frame stagger after a hit. |

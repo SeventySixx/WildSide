@@ -2095,6 +2095,21 @@ void guard(const World& w, Enemy& e, const Level& level, const EnemyKind& k) {
 // Boxes overlap: landing on the enemy's top hits it and bounces, anything else hurts the player.
 constexpr uint8_t kWhirlwind = 24;
 
+// The types whose contact code lets a charging player beat them (44 tests of 0xFA6E, matched to the types).
+bool run_down(uint8_t type) {
+    switch (type) {
+        case 0: case 1: case 3: case 4: case 9: case 13: case 16: case 17: case 19: case 20: case 22: case 27: case 28:
+        case 34: case 35: case 36: return true;
+        default: return false;
+    }
+}
+
+// Those that reverse a charging player's way: the boss heads, the orbiter, the splitter, types 10 and 11.
+bool rebounds(const Enemy& e, const EnemyKind& k) {
+    return k.style == EnemyStyle::kHead || k.kind == 10 || k.kind == 11 || k.kind == 18 || k.kind == 20 ||
+           (k.style == EnemyStyle::kShy && e.stage != 0);
+}
+
 void touch(World& w, const Level& level, Enemy& e, const EnemyKind& k, Fixed prev_x, Fixed prev_y) {
     const Physics& p = level.physics;
     const int half = w.crouching ? p.crouch_half_width : p.half_width;
@@ -2133,14 +2148,19 @@ void touch(World& w, const Level& level, Enemy& e, const EnemyKind& k, Fixed pre
             const bool armoured = k.style == EnemyStyle::kBounder && e.stage == kResting;
             w.vy = Fixed::from_raw(armoured ? -k.param[kBoundBounce] : -level.stomp_speed);
             hit(e, k);
+            // Landing on a walking man or a crystal throws the player up and hurts him (bit 14 of their class word).
+            if (k.kind <= 1) hurt_player(w, level);
             return;
         }
     }
-    // A charging player runs the enemy down instead of being hurt (the flag 0xFA6E tested by the enemies' code).
-    if (w.charge == kCharged && (k.flags & kStrikeImmune) == 0 && k.style != EnemyStyle::kShy) {
+    // A charging player is never hurt from the side (0xB680). What happens to the enemy is up to its own code, which
+    // tests the flag 0xFA6E; some also throw the player back (bit 15 of their class word).
+    if (w.charge == kCharged) {
+        if (rebounds(e, k)) w.vx = Fixed::from_raw(-w.vx.raw);
+        if (!run_down(k.kind)) return;
         if (k.style == EnemyStyle::kGuard || k.style == EnemyStyle::kHead)
             hit(e, k);
-        else
+        else if (k.style != EnemyStyle::kShy)  // the shy walker is only shoved along
             die(e, k);
         return;
     }
