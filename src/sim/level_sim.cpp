@@ -1452,7 +1452,14 @@ void respawn(World& w, const Level& level) {
     w.y = Fixed::from_int(level.start_y);
     w.vx = Fixed{};
     w.vy = Fixed{};
-    w.on_ground = false;
+    // A level starts as if on the ground: with none there he drops a pixel first and falls from that. A wall the
+    // body overlaps pushes him out sideways.
+    w.on_ground = true;
+    const int half = level.physics.half_width, tall = level.physics.height;
+    if (wall_at(level, level.start_x - half, level.start_y, tall, 0))
+        w.x = Fixed::from_int((floor_block(level.start_x - half) + 1) * kBlockSize + half);
+    else if (wall_at(level, level.start_x + half, level.start_y, tall, 0))
+        w.x = Fixed::from_int(floor_block(level.start_x + half) * kBlockSize - half - 1);
     w.crouching = false;
     w.facing_left = false;
     w.action = 0;

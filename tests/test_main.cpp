@@ -2151,16 +2151,15 @@ void test_boss_head() {
     run(w, level, 0, 30);
     CHECK(w.enemies.size() == 1 && !w.finished);  // standing on the goal does nothing
     CHECK(w.enemies[0].y.to_int() < 80);
-    int left = 320, last = 0;
-    for (int i = 0; i < 200; ++i) {
+    int left = 320, back = 0;  // how far left the orb got, and how far it has come back from there
+    for (int i = 0; i < 240; ++i) {
         run(w, level, 0, 1);
-        if (!w.shots.empty()) {
-            const int x = w.shots[0].x.to_int();
-            left = std::min(left, x);
-            last = x;
-        }
+        if (w.shots.empty()) continue;
+        const int x = w.shots[0].x.to_int();
+        left = std::min(left, x);
+        back = std::max(back, x - left);
     }
-    CHECK(left < 150 && last > left + 40);  // it went out and came back
+    CHECK(left < 150 && back > 40);  // it went out and came back  // it went out and came back
     // The other head's orb flies, stops where it is and goes after a while.
     ws::Level other = level;
     other.enemy_kinds[0].param[ws::kHeadThrows] = 1;

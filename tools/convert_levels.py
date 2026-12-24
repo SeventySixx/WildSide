@@ -1762,6 +1762,8 @@ def convert(rom, level):
         spawns[at:at + 1] = heads
     n = len(words)
     start = [v - 0x10000 if v > 0x7FFF else v for v in h["start"] + h["flag"]]
+    # Levels with extra rows at the top (header byte 1, bits 6-7) do not move the player's start down with them.
+    start[1] -= 32 * (rom[h["header"] + 1] >> 6)
     data = b"WSLV" + struct.pack("<HH", 1, 0)
     data += chunk(b"INFO", struct.pack("<HHhhhh", h["width"], h["height"], *start))
     data += chunk(b"MUSC", music(rom, h))

@@ -1615,3 +1615,15 @@ a kick.
 VERIFIED (code `0xB092` calls `0x9A20`, compared): the board of helmet 1 steers in the air as on the ground.
 - A wall stops the player by taking back the whole pixels only: the fraction of x stays (`0x8F6E`). After such a bump
   in the air, holding towards the wall gives no speed while it is still beside him (`0xAAA0`). VERIFIED, compared.
+
+## Level start (2026-12-24)
+
+VERIFIED in the emulator (frame by frame from the start of levels `29`, `52`, `55`):
+
+- the player starts as if on the ground: with no floor there the first frame drops him 1 px and he falls from that, which
+  also sets the phase of an endless rubber bounce (level `52`);
+- levels `29` and `42` have two extra rows at the top (header byte 1, bits 6-7; `0xFFFAD2`), and the start position of the
+  header is *not* moved down with the map: in the engine's coordinates it is 32 px higher than the header says;
+- a wall overlapping the body at the start pushes him out sideways (level `29`).
+
+UNVERIFIED: whether the goal flag of those two levels is shifted in the same way.
