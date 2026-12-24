@@ -68,7 +68,11 @@ void walk(Enemy& e, const Level& level, const EnemyKind& k) {
         }
         const int lead = next.to_int() + (e.right ? k.half - 1 : -k.half);
         const bool ledge = (k.flags & kTurnsAtLedges) != 0 && speed != 0 && !ground_at(level, lead, feet + 1);
-        if (ledge || blocked(level, k, next.to_int(), feet, e.right)) {
+        // The walker probes (0x36972, 0x36A58) take a floor that starts to slope down ahead for a wall.
+        const Shape downhill = e.right ? Shape::kSlopeUpLeft : Shape::kSlopeUpRight;
+        const bool slope = speed != 0 && level.shape_at(block_of(lead), block_of(feet + 1)) == downhill &&
+                           block_of(lead) != block_of(lead + (e.right ? -1 : 1));
+        if (ledge || slope || blocked(level, k, next.to_int(), feet, e.right)) {
             if ((k.flags & kHoldsAtWalls) == 0) e.right = !e.right;
         } else {
             e.x = next;

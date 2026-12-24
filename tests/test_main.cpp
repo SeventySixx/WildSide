@@ -657,6 +657,29 @@ void test_demos() {
     CHECK(demos.empty());
 }
 
+void test_walkers_and_slopes() {
+    // A walker turns where the floor begins to slope down, as in the original.
+    ws::Level level = make_level({"..........", "..........", "##########"}, 24, 32);
+    level.shapes[static_cast<size_t>(level.index(5, 2))] = ws::Shape::kSlopeUpLeft;
+    ws::EnemyKind kind;
+    kind.kind = 1;
+    kind.turn_first = 0;
+    level.enemy_kinds.push_back(kind);
+    ws::Spawn spawn;
+    spawn.kind = 1;
+    spawn.x = 40;
+    spawn.y = 31;
+    level.spawns.push_back(spawn);
+    ws::World w;
+    ws::level_world_init(w, level);
+    int furthest = 0;
+    for (int i = 0; i < 200 && !w.enemies.empty(); ++i) {
+        run(w, level, 0, 1);
+        furthest = std::max(furthest, w.enemies[0].x.to_int());
+    }
+    CHECK(furthest > 60 && furthest < 5 * ws::kBlockSize);
+}
+
 void test_emptied_boxes() {
     ws::World w;
     w.place = 3;
@@ -2992,6 +3015,7 @@ int main() {
     test_intro();
     test_bumps();
     test_emptied_boxes();
+    test_walkers_and_slopes();
     test_controls();
     test_demos();
     if (g_failures) {
