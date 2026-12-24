@@ -2272,6 +2272,7 @@ bool make_enemy(World& w, const Level& level, size_t spawn, size_t slot, Enemy& 
                 e.stage = kBallOnFloor;
             }
         }
+        if (k.style == EnemyStyle::kPouncer) e.right = false;  // always sets out leftwards (0x327BE)
         if (k.style == EnemyStyle::kTurret) {
             e.right = false;
             begin_step(e, k, kRise);
