@@ -617,6 +617,11 @@ Not reproduced: the turn-back on slopes during the leap; the windup on slopes.
 - UNVERIFIED: it also creates an invisible collision object (class `0x4013`, box of frame `0xA5C`, over its rear half),
   hidden while it stings. What it does (a surface to stand on, or a harmful part) is unknown; the port leaves it out.
 
+**Dead on arrival.** VERIFIED in the emulator (12 of the 13 cases in the game; reproduced). A spawn point is one pixel
+above its floor. The walkers of `0x3C026` (types 0, 1, 3, 9, 10, 11, 20, 26) test the body for terrain before their first
+step (`0x36972`), at that height, so the cells they test are the ones over their own: with terrain there they die as they
+appear. Type 23 dies when no solid cell is under it within 14 px (`0x32AFE`).
+
 **Enemy type 26** (code `0x3BCF0`, per-frame `0x3BE78`, walker `0x3C026`), a driller, read from disassembly:
 - a small body (half width 12, height 16) with a drill object 24 px to each side; 0.5, 1 or 1.5 px/frame and 2, 3, 4+ hit
   points (spawn word + 2);

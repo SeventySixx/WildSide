@@ -2257,6 +2257,26 @@ bool side_parts(World& w, const Level& level, const Enemy& e, const EnemyKind& k
 }
 
 // A new enemy for a spawn, in place `slot` of the list. Returns false if its kind has no behaviour.
+// Some enemies of the original are dead as soon as they are made, because of where their spawn point is.
+bool dies_at_once(const Level& level, const EnemyKind& k, const Spawn& s) {
+    const auto any_ground = [&](int from, int to, int row) {
+        for (int bx = block_of(from); bx <= block_of(to); ++bx)
+            if (ground_at(level, bx * kBlockSize, row * kBlockSize)) return true;
+        return false;
+    };
+    switch (k.kind) {
+        // The walkers of 0x3C026 look for terrain inside the body before their first step (0x36972). A spawn point is one
+        // pixel above its floor, so they look at the cells over their own: under a ceiling they die.
+        case 0: case 1: case 3: case 9: case 10: case 11: case 20: case 26:
+            for (int row = block_of(s.y - k.height); row < block_of(s.y); ++row)
+                if (any_ground(s.x - k.half, s.x + k.half - 1, row)) return true;
+            return false;
+        // Type 23 dies with no floor at all within 14 px of its spawn point (0x32AFE).
+        case 23: return !any_ground(s.x - 14, s.x + 14, block_of(s.y - 8) + 1);
+        default: return false;
+    }
+}
+
 bool make_enemy(World& w, const Level& level, size_t spawn, size_t slot, Enemy& out) {
     const Spawn& s = level.spawns[spawn];
     for (size_t i = 0; i < level.enemy_kinds.size(); ++i) {
@@ -2325,6 +2345,7 @@ bool make_enemy(World& w, const Level& level, size_t spawn, size_t slot, Enemy& 
         }
         e.home = static_cast<uint16_t>(spawn);
         if (k.style == EnemyStyle::kDropper) await_drop(w, e, k);
+        if (dies_at_once(level, k, s)) die(e, k);
         out = e;
         return true;
     }
