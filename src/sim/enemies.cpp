@@ -39,7 +39,7 @@ enum DropStage : uint8_t { kAwaiting, kAppearing, kPlunging, kLying, kFading };
 enum BoundStage : uint8_t { kBounding, kResting, kRecoiling };
 void hop_off(Enemy& e, const EnemyKind& k);
 enum GuardStage : uint8_t { kMarching, kShieldUp, kShieldLow, kVaulting, kShotDown };
-enum BallStage : uint8_t { kBallFree, kBallOnFloor, kBallOnCeiling };
+enum BallStage : uint8_t { kBallFree, kBallOnFloor, kBallOnCeiling, kBallOnRise, kBallOnFall };
 enum PounceStage : uint8_t { kPatrolling, kLeaping, kLatched };
 enum ThrowStage : uint8_t { kPatrol, kTurningHead, kThrowing, kFlinching, kTransforming, kFleeing };
 
@@ -141,6 +141,23 @@ void sit(Enemy& e, const EnemyKind& k) {
     set_pose(e, EnemyAction::kAttack);  // the sitting pose
 }
 
+// The object routine takes only full cells for walls and ceilings: slopes are never either (0x17C6).
+bool solid_cell(const Level& level, int x, int y) { return level.shape_at(block_of(x), block_of(y)) == Shape::kSolid; }
+
+// The slopes as the object routine 0x16F0 sees them: only the lower corner of the body on the slope's low side is tried,
+// and it catches a body moving vx, vy when that is falling, or going towards the slope faster than it climbs (0x1A94).
+// Returns +1 for a slope rising to the right, -1 for one rising to the left, 0 for none.
+int slope_contact(const Level& level, int left, int right, int bottom, Fixed vx, Fixed vy) {
+    const int depth = bottom & (kBlockSize - 1);
+    if (level.shape_at(block_of(right), block_of(bottom)) == Shape::kSlopeUpRight &&
+        depth + (right & (kBlockSize - 1)) > kBlockSize - 2 && (vy >= Fixed{} || vx.raw >= -vy.raw))
+        return 1;
+    if (level.shape_at(block_of(left), block_of(bottom)) == Shape::kSlopeUpLeft &&
+        depth >= (left & (kBlockSize - 1)) && (vy >= Fixed{} || vx.raw <= vy.raw))
+        return -1;
+    return 0;
+}
+
 // Flight under gravity, bouncing off walls and ceilings. Returns true on landing.
 bool glide(Enemy& e, const Level& level, const EnemyKind& k) {
     const Fixed next = e.x + e.vx;
@@ -157,6 +174,17 @@ bool glide(Enemy& e, const Level& level, const EnemyKind& k) {
     const int before = e.y.to_int();
     e.y += e.vy;
     const int x = e.x.to_int(), after = e.y.to_int();
+    // A hopper falling on a slope is set on it where the slope is as deep as its feet are in the cell (0x3F366, 0x3F3A6).
+    if (e.vy > Fixed{} && k.style == EnemyStyle::kHopper && e.stage != kKnocked) {
+        const int slope = slope_contact(level, x - k.half, x + k.half, after, e.vx, e.vy);
+        if (slope != 0) {
+            const int cell = block_of(slope > 0 ? x + k.half : x - k.half) * kBlockSize;
+            const int depth = after & (kBlockSize - 1);
+            e.x = Fixed::from_int(slope > 0 ? cell + kBlockSize - depth : cell + depth);
+            e.y = Fixed::from_int(after);
+            return true;
+        }
+    }
     if (e.vy > Fixed{}) {
         // feet rows are one above the surface they stand on
         int top = surface_between(level, x, before + 1, after + 1);
@@ -1460,24 +1488,39 @@ EnemyKind mirrored_box(const EnemyKind& k, bool right) {
 }
 
 // A ball centred on (x, y): flies sideways, turns at walls, bounces on floors (keeping its speed) and ceilings
-// (losing half of it). Slopes are plain floors for it. As in the original, touching a surface only puts the ball
+// (losing half of it); a slope turns it aside. As in the original, touching a surface only puts the ball
 // against it; the speed turns round on the next frame, after gravity, so the ball gains height at every bounce.
 void bounce(Enemy& e, const Level& level, const EnemyKind& k) {
-    const Fixed next = e.x + e.vx;
-    const int edge = next.to_int() + (e.vx > Fixed{} ? k.half - 1 : -k.half);
-    if (edge < 0 || edge >= level.width * kBlockSize || ground_at(level, edge, e.y.to_int())) {
-        e.vx = Fixed::from_raw(-e.vx.raw);
+    if (e.stage == kBallOnRise || e.stage == kBallOnFall) {
+        // Off a slope (0x36012, 0x36032): the last step is taken back and the two speeds change places.
+        e.vy += Fixed::from_raw(k.fall_accel);
+        e.x -= e.vx;
+        e.y -= e.vy;
+        const int32_t sign = e.stage == kBallOnRise ? -1 : 1;
+        const int32_t vx = e.vx.raw;
+        e.vx = Fixed::from_raw(sign * e.vy.raw);
+        e.vy = Fixed::from_raw(sign * vx);
+        e.x += e.vx;
     } else {
-        e.x = next;
+        const Fixed next = e.x + e.vx;
+        const int edge = next.to_int() + (e.vx > Fixed{} ? k.half - 1 : -k.half);
+        if (edge < 0 || edge >= level.width * kBlockSize || solid_cell(level, edge, e.y.to_int())) {
+            e.vx = Fixed::from_raw(-e.vx.raw);
+        } else {
+            e.x = next;
+        }
+        e.vy += Fixed::from_raw(k.fall_accel);
+        if (e.stage == kBallOnFloor) e.vy = Fixed::from_raw(-e.vy.raw);
+        if (e.stage == kBallOnCeiling) e.vy = Fixed::from_raw(-(e.vy.raw / 2));
     }
-    e.vy += Fixed::from_raw(k.fall_accel);
-    if (e.stage == kBallOnFloor) e.vy = Fixed::from_raw(-e.vy.raw);
-    if (e.stage == kBallOnCeiling) e.vy = Fixed::from_raw(-(e.vy.raw / 2));
     e.stage = kBallFree;
     const int before = e.y.to_int();
     e.y += e.vy;
     const int after = e.y.to_int(), x = e.x.to_int();
-    if (e.vy > Fixed{}) {
+    const int slope = slope_contact(level, x - k.half, x + k.half, after + k.half, e.vx, e.vy);
+    if (slope != 0) {
+        e.stage = slope > 0 ? kBallOnRise : kBallOnFall;
+    } else if (e.vy > Fixed{}) {
         // The bottom of the level holds it up too.
         const int end = level.height * kBlockSize;
         int top = surface_between(level, x, before + k.half, after + k.half);
@@ -1486,7 +1529,7 @@ void bounce(Enemy& e, const Level& level, const EnemyKind& k) {
             e.y = Fixed::from_int(top - 1 - k.half);
             e.stage = kBallOnFloor;
         }
-    } else if (e.vy < Fixed{} && ground_at(level, x, after - k.half)) {
+    } else if (e.vy < Fixed{} && solid_cell(level, x, after - k.half)) {
         e.y = Fixed::from_int((block_of(after - k.half) + 1) * kBlockSize + k.half);
         e.stage = kBallOnCeiling;
     }
@@ -2524,7 +2567,7 @@ void enemies_step(World& w, const Level& level, Fixed prev_x, Fixed prev_y) {
                 e.stage = kHopAppearing;  // it hangs there before it drops (0x3EA52)
                 e.timer = 10;
                 e.pose_age = 0;
-                e.vy = Fixed::from_raw(k.param[kHopDropSpeed]);
+                e.vy = Fixed::from_raw(k.param[kHopDropSpeed] + (e.pace != 0 ? 0x1000 : 0));  // 0x3EA7A
                 break;
             }
             case Enemy::State::kWalking:

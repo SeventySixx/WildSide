@@ -45,8 +45,7 @@ player standing still (`tools/compare_enemies.py`). Nothing else has been.
 
 | Kind | Difference |
 |---|---|
-| Simplified | A hopper (type 28) that lands on a slope is treated as landing on a flat floor: on level `44` it sits 3 px beside its place in the original. |
-| Simplified | A ball (type 6) treats slopes as flat floors. |
+| Simplified | A ball (type 6) meets full blocks with a simpler test than the original's: after a few hundred frames of bouncing its path can differ (seen on level `5D`). Slopes are never walls for it, as in the original; other enemies still take them for walls or floors. |
 | Unverified | Enemies that pick headings, delays or attacks at random (types 3, 15, 24, 25, 27 and others) do not repeat the original's choices. |
 | Unverified | Some walkers are a frame or two ahead or behind the original from the start of a level (a few pixels). |
 

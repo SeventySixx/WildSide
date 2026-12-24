@@ -576,8 +576,14 @@ The debris thrown by the projectile and on death (harmless in the original) is n
 **Enemy type 6** (code `0x35EF2`), a bouncing ball, read from disassembly:
 - starts rightwards at 1 px/frame, gravity `0x800` per frame; walls turn it round, floors send it back up at the same
   speed, ceilings at half; any hit (player's stomp or shot) destroys it (30 frame explosion); touching it from the side
-  hurts the player (player code); slopes swap or rotate its velocity in the original (not reproduced: slopes act as
-  floors, UNVERIFIED how the original behaves exactly).
+  hurts the player (player code). Off a slope (`0x36012`, `0x36032`) the frame after touching it, the last step is taken
+  back and the speeds change places: (-vy, -vx) off a slope rising rightwards, (vy, vx) off the other. VERIFIED on level
+  `5D` (reproduced; a ball there stays caught for some 130 frames in both).
+- **Slopes and the object routine** (`0x16F0`): a slope is never a wall or ceiling; only the lower corner of the body on
+  its low side is tried (x + half for a slope rising rightwards, x - half for the other), when falling or moving towards
+  the slope faster than rising (`0x1A94`). A hopper (type 28) caught by one is set at cell + 16 - (y & 15), or
+  cell + (y & 15) (`0x3F366`, `0x3F3A6`), VERIFIED on level `44`. Its drop speed is `0x1000` higher for a spawn word that
+  is not 0.
 (An earlier note here took type 24 for a moving platform: it is a whirlwind, see below.)
 
 **Enemy type 4** (code `0x3C6DC`, walker shared with the dragon, `0x3E392`), a charger, read from disassembly:
