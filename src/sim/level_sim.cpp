@@ -734,7 +734,7 @@ void break_block(World& w, Level& level, Trigger& t) {
     react(w, level, t);
 }
 
-constexpr int kCrumbleTicks = 13;  // the block is gone,
+constexpr int kCrumbleTicks = 14;  // the block is gone,
 constexpr int kDebrisTicks = 22;   // its last pieces too
 
 // A crumbling block is set off (0xDF68): a shard flies from its centre each way its number says.
@@ -1492,7 +1492,7 @@ void respawn(World& w, const Level& level) {
     w.charge = 0;
     w.flipped = false;
     w.flipping = 0;
-    powers_reset(w);
+    powers_reset(w);
     place_camera(w, level);
 }
 
