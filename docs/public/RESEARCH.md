@@ -1562,3 +1562,15 @@ VERIFIED (`tools/compare_play.py`: the same buttons on the original in an emulat
 - helmet 1 (the board) never stands still on the ground: it accelerates the way it faces with nothing held, and past
   2 pixels per frame without run it loses `0x2000`, from exactly 2 as well, so it hovers between 1.875 and 2 (`0x9A20`).
   Its ledge behaviour could not be compared: with the helmet number forced into memory the original stops there.
+
+## Enemies compared position by position (2026-12-24)
+
+VERIFIED (`tools/compare_enemies.py`, emulator against engine):
+
+- some spawn points are the corner of a cell; a walker placed there stands on the floor, not one pixel inside it;
+- a bouncing ball (type 6) is placed by its centre, the middle of the cell;
+- a fireball (type 25) may be placed inside a wall and flies out of it;
+- the guard (type 17) walks off ledges like the charger it shares its walker with.
+
+Still differing, causes not analysed: whirlwinds (24), fireballs after their first bounces (random part), and a few
+walkers that take another floor.

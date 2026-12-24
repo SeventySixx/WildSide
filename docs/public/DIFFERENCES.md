@@ -52,7 +52,7 @@ Kinds: **Simplified** (we know what the original does and did something easier),
 | Unverified | Helmet change: what goes on around the player meanwhile (here enemies move and cannot hurt). |
 | Unverified | How each enemy reacts to each power; hurt boxes of the powers against enemy shots. |
 | Simplified | The plain kid's climb onto a ledge moves him at once; the climbing picture (`0x8BB4`) and its short pause are not shown. |
-| Unverified | Helmet 8's bolt in the air; whether helmet 5's sweep hits one enemy or all; the run button for helmet 1. |
+| Unverified | Helmet 8's bolt in the air; whether helmet 5's sweep hits one enemy or all. |
 
 ## Items, HUD, sound
 

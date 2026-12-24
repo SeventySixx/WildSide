@@ -204,3 +204,7 @@ keep them in `scratch/`.
 plays the same buttons on both and prints position, speed and hit points side by side. It uses `ws_trace`
 (`apps/trace`), which can also be run alone; a fifth argument makes it print the enemies too. Console buttons: `b`
 jumps, `a` runs, `c` is the helmet's power.
+
+`python -I -B tools/compare_enemies.py "<rom>" [levels]` runs every level on both with the player standing still and
+lists, per enemy type, the engine enemies with no original one within 3 px (all 106 levels take about a minute).
+Random movement and enemies that depend on the player account for part of what remains.

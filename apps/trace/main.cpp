@@ -67,8 +67,10 @@ int main(int argc, char** argv) {
             step(buttons(names));
             if (argc > 5) {
                 for (const auto& e : w.enemies) {
-                    if (e.state == ws::Enemy::State::kAbsent || e.state == ws::Enemy::State::kGone) continue;
-                    std::fprintf(stderr, "f%d type %d at %d %d state %d\n", frame, static_cast<int>(e.kind),
+                    if (e.state == ws::Enemy::State::kAbsent || e.state == ws::Enemy::State::kGone ||
+                        e.state == ws::Enemy::State::kAsleep)
+                        continue;  // not there yet
+                    std::fprintf(stderr, "f%d type %d at %d %d state %d\n", frame, static_cast<int>(level.enemy_kinds[e.kind].kind),
                                  e.x.to_int(), e.y.to_int() - 1, static_cast<int>(e.state));
                 }
             }

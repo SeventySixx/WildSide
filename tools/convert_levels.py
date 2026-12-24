@@ -590,14 +590,14 @@ def hurler_kind(rom, variant):
 
 
 def guard_kind(rom, variant):
-    """Type 17 (code 0x3D518, per-frame 0x3D606, walker 0x3E392 as the charger): 0.5, 1 or 1.5 px/frame. Shield up
+    """Type 17 (code 0x3D518, per-frame 0x3D606, walker 0x3E392 as the charger): 0.5, 1 or 1.5 px/frame, falling off ledges. Shield up
     against a player above, low against helmet 3 and helmet 8's bolt; leaps (vy -4.5, gravity 0x2800) after 300 and 50
     frames in turn."""
     sets = animations(rom, GUARD)
     entry = struct.pack("<BBiiHHhhhhHHHH", GUARD, variant, 0x8000, 0x10000, 11, 29, *frame_box(rom, 0xA0C), 0, 0,
                         len(sets[7]), len(sets[2]))
     entry += struct.pack("<HHHhhhhh", 0, 0, 0, 0, 0, 0, 0, 0)
-    entry += struct.pack("<BBiiih", 1, 19, 0x18000, u32(rom, 0x3C24C), u32(rom, 0x3C252), 0)
+    entry += struct.pack("<BBiiih", 0, 19, 0x18000, u32(rom, 0x3C24C), u32(rom, 0x3C252), 0)
     entry += struct.pack("<HHHihhhhhh", 0, 0, 0, 0, 0, 0, 0, 0, 0, 0)
     return entry + params(300, 50, 0x80, 0x20, 0x50, 0x10, 0x60, 0x30, 4, 0x5A, 0x10000, 0x18000, 0x48000, 0x2800,
                           0x38000)

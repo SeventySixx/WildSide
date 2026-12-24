@@ -1519,7 +1519,9 @@ void pounce(World& w, Enemy& e, const Level& level, const EnemyKind& k) {
 void spike_ball(World& w, Enemy& e, const Level& level, const EnemyKind& k) {
     const Fixed next = e.x + e.vx;
     const int edge = next.to_int() + (e.vx > Fixed{} ? k.half - 1 : -k.half);
-    if (edge < 0 || edge >= level.width * kBlockSize || ground_at(level, edge, e.y.to_int())) {
+    // A fireball that was placed inside a wall flies out of it.
+    const bool buried = ground_at(level, e.x.to_int(), e.y.to_int());
+    if (edge < 0 || edge >= level.width * kBlockSize || (!buried && ground_at(level, edge, e.y.to_int()))) {
         e.vx = Fixed::from_raw(-e.vx.raw);
     } else {
         e.x = next;
@@ -1536,13 +1538,13 @@ void spike_ball(World& w, Enemy& e, const Level& level, const EnemyKind& k) {
         e.vy = Fixed::from_raw(v);
     };
     if (e.vy > Fixed{}) {
-        const int top = surface_between(level, x, before + k.half, after + k.half);
+        const int top = buried ? -1 : surface_between(level, x, before + k.half, after + k.half);
         if (top >= 0) {
             e.y = Fixed::from_int(top - k.half);
             rebound();
             ember(w, level, k, e.kind, x + 2 * (e.vx.raw >> 16), top);
         }
-    } else if (e.vy < Fixed{} && ground_at(level, x, after - k.half)) {
+    } else if (e.vy < Fixed{} && !buried && ground_at(level, x, after - k.half)) {
         rebound();
     }
     if (after > level.height * kBlockSize + 64) e.state = Enemy::State::kGone;
@@ -2195,6 +2197,8 @@ bool make_enemy(World& w, const Level& level, size_t spawn, size_t slot, Enemy& 
         e.kind = static_cast<uint8_t>(i);
         e.x = Fixed::from_int(s.x);
         e.y = Fixed::from_int(s.y);
+        // Some spawn points are the corner of a cell. On a floor that is one pixel inside it: stand on top instead.
+        if (s.y % kBlockSize == 0 && ground_at(level, s.x, s.y)) e.y = Fixed::from_int(s.y - 1);
         e.right = w.x.to_int() >= s.x;
         e.hits = static_cast<uint16_t>(s.extra_hits + 1);
         e.pace = s.pace;
@@ -2220,7 +2224,10 @@ bool make_enemy(World& w, const Level& level, size_t spawn, size_t slot, Enemy& 
         if (k.style == EnemyStyle::kGuard) e.attack_timer = static_cast<uint16_t>(k.param[kGuardWaitLong]);
         if (k.style == EnemyStyle::kArcher)  // they do not all start together
             e.attack_timer = static_cast<uint16_t>((slot * 37 + 13) & 0xFF);
-        if (k.style == EnemyStyle::kBouncer) e.vx = Fixed::from_raw(k.speed);
+        if (k.style == EnemyStyle::kBouncer) {
+            e.vx = Fixed::from_raw(k.speed);
+            e.y = Fixed::from_int(s.y - k.half);  // a ball is placed by its centre, the middle of the cell
+        }
         if (k.style == EnemyStyle::kSpikeBall) e.vx = Fixed::from_raw(-k.speed);
         if (k.style == EnemyStyle::kTurret) {
             e.right = false;
