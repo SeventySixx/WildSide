@@ -1284,6 +1284,7 @@ bool catch_slope(World& w, Input in, const Level& level) {
             if (under == shape) {
                 w.on_ground = true;
                 w.vy = Fixed{};
+                w.x = Fixed::from_int(x);      // the landing drops the fraction
                 walk_slope(w, in, level, up);  // and it walks on in the same frame
                 w.x += w.vx;
                 w.y = Fixed::from_int(line + (x - w.x.to_int()) * up + 1);
