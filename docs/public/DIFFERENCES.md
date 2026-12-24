@@ -45,7 +45,7 @@ player standing still (`tools/compare_enemies.py`). Nothing else has been.
 
 | Kind | Difference |
 |---|---|
-| Simplified | Last boss (level `33`): the dart runs a few frames ahead, and a player who stands on it after being hit is not bounced off again. |
+| Simplified | Last boss (level `33`): the boss's things run a few frames ahead. In one test the original throws the crawling player up after a hit and the port does not; which object does it is not identified. |
 | Unverified | Level `44`: a hopper (type 28) still leaps some eight frames earlier than in the original. |
 
 ## Platforms
