@@ -6,7 +6,9 @@ not understood yet. They are to be fixed later. Details and code addresses are i
 **Rule:** whoever finds or introduces a difference adds it here in the same change, and removes it once it is fixed.
 
 Kinds: **Simplified** (we know what the original does and did something easier), **Missing** (not built),
-**Unverified** (our reading or guess). Only the start of each level has been compared picture by picture with the original running in an emulator (`tools/compare_levels.py`).
+**Unverified** (our reading or guess). Compared with the original running in an emulator: the start of every level picture by picture (`tools/compare_levels.py`),
+the player's movement frame by frame on the first level (`tools/compare_play.py`) and the enemies' positions with the
+player standing still (`tools/compare_enemies.py`). Nothing else has been.
 
 ## Terrain, movement, levels
 
@@ -36,7 +38,7 @@ Kinds: **Simplified** (we know what the original does and did something easier),
 | Simplified | Options: kept for the session only; the fades and the scroll with which the screen comes in are left out. |
 | Simplified | Two players: whoever's turn it is restarts their level afresh, as after any death; the card's "PLAYER" and number come in straight lines. |
 | Simplified | Logo and story: only the first of the three sets of lettering, title figure and story pieces the original takes in turn (language byte `0xFC82`), and the first of its four groups of figures in the third scene. |
-| Unverified | Logo and story are composed from the code read and were not compared with the running game; every scene starts from black. |
+| Unverified | Logo and story: the story's first scenes were compared by eye with the running game (same pictures and text); their lengths differ by some tens of frames, and the logo and title were not compared. Every scene starts from black. |
 | Unverified | Game over screen: which of the level's colours dim, and that the player stays in the picture, follow our reading; the status bar goes at once instead of sliding out. |
 
 ## Player and helmets
@@ -52,6 +54,7 @@ Kinds: **Simplified** (we know what the original does and did something easier),
 | Unverified | Helmet change: what goes on around the player meanwhile (here enemies move and cannot hurt). |
 | Unverified | How each enemy reacts to each power; hurt boxes of the powers against enemy shots. |
 | Simplified | The plain kid's climb onto a ledge moves him at once; the climbing picture (`0x8BB4`) and its short pause are not shown. |
+| Unverified | Helmet 1 running off a ledge: it could not be compared. |
 | Unverified | Helmet 8's bolt in the air; whether helmet 5's sweep hits one enemy or all. |
 
 ## Items, HUD, sound
@@ -71,7 +74,8 @@ Kinds: **Simplified** (we know what the original does and did something easier),
 |---|---|
 | Missing | The three-head bosses 34, 35 and 36: no hits count for 10 frames after one; the eyes are not touchable on their own; the flag is simply hidden until all heads are gone. The column of boss 34 is removed 300 frames after it starts to fall, not when it leaves the view; its pieces drop the fraction the script left in their upward speed. |
 | Simplified | Walkers turn at slopes, uphill and down, as their probes in the original do; for the other enemies slopes act as walls or floors, where the original may have its own handling. |
-| Simplified | Creation and removal of enemies follow the original, but the camera is our own and "objects active" counts live enemies only (the original also counts shots and effects). |
+| Simplified | Creation and removal of enemies follow the original, but "objects active" counts live enemies only (the original also counts shots and effects). |
+| Unverified | A few walkers end up on another floor than in the original, and fireballs drift apart after their first bounces (`compare_enemies.py` lists them). |
 | Simplified | Random choices use the engine's generator or the spawn order, not the original's sequence. |
 | Missing | The debris of the bombs of types 15 and 24. |
 | Simplified | Hit points are capped at 64; a few spawns ask for 68 or more. |
