@@ -995,7 +995,10 @@ VERIFIED by reading, and the frames by rendering them; not compared against the 
 
 ### Type 32: the last boss (read 2026-12-23)
 
-VERIFIED by reading, and the frames by rendering them; not compared against the running game.
+VERIFIED by reading, and the frames by rendering them. Compared with the running game (2026-12-24): the little head
+follows the same path for 219 frames. It starts two frames after the level does, stops on the last frame of its chase,
+compares whole pixels when steering (level with the player counts as short of him) and appears where the mouth was one
+frame before. Landing on it follows the general contact rule, from the first frame of a fall.
 
 - `0x373C0`: two mirrored halves of a face (frame `0xDF0`), a mouth (`0xDF4`..`0xE04`) 31 px below, red strips
   (`0xE18`) behind, and twelve eyes (`0xE20`..) at x -/+ 12, y -86 + 16 n. It ignores the terrain.

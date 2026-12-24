@@ -801,6 +801,25 @@ void hurl(World& w, Enemy& e, const Level& level, const EnemyKind& k) {
     set_pose(e, e.pace != 0 ? EnemyAction::kWalkFast : EnemyAction::kWalk);
 }
 
+void bounce_off(World& w, int32_t speed, Fixed prev_x, Fixed prev_y) {
+    w.bounce = speed;
+    w.bounce_x = prev_x;
+    w.bounce_y = prev_y;
+}
+
+// Has a falling player entered something of an enemy's (moving at evx, evy) through its top? Faces are judged by the
+// velocity relative to it: undoing the overlap vertically takes less time than undoing it horizontally.
+bool from_above(const World& w, const Level& level, Fixed evx, Fixed evy, int left, int right, int top) {
+    const int32_t rel_x = w.vx.raw - evx.raw, rel_y = w.vy.raw - evy.raw;
+    if (w.on_ground || w.vy < Fixed{} || rel_y <= 0) return false;  // falling, from its first frame
+    const int half = w.crouching ? level.physics.crouch_half_width : level.physics.half_width;
+    const int px = w.x.to_int();
+    const int64_t depth_y = w.y.to_int() - top;
+    const int64_t depth_x = rel_x <= 0 ? right - (px - half) : (px + half) - left;
+    const int64_t vx = rel_x < 0 ? -int64_t{rel_x} : rel_x;
+    return vx == 0 || depth_y * vx < depth_x * rel_y;
+}
+
 // A guided shot meeting the player: a stomp takes it down, anything else hurts.
 // An orb of a boss (0x3A1E0) and the last boss's little head (0x37BC6) pop when struck down; other shots just go.
 void pop(Shot& s) {
@@ -819,8 +838,9 @@ void pop(Shot& s) {
 void meet_guided(World& w, const Level& level, Shot& s, bool spent) {
     const int left = s.x.to_int() + s.box_x, top = s.y.to_int() + s.box_y;
     if (w.dead || !overlaps(w, level, left, top, s.box_w, s.box_h)) return;
-    if (w.vy > Fixed{} && w.y.to_int() <= s.y.to_int()) {  // stomped
-        w.vy = Fixed::from_raw(-level.stomp_speed);
+    if (from_above(w, level, s.vx, s.vy, left, left + s.box_w, top)) {  // stomped
+        // The same bounce as off an enemy: it takes hold at the start of the next frame.
+        bounce_off(w, level.stomp_speed, w.x - w.vx, w.y - w.vy);
         pop(s);
     } else {
         strike_player(w);
@@ -902,6 +922,12 @@ void face_lose_eye(World& w, Enemy& e, const Level& level, const EnemyKind& k, i
 
 // The last boss: it closes in on the player through everything, and spits from its mouth.
 void face_step(World& w, Enemy& e, const Level& level, const EnemyKind& k) {
+    // It comes to life two frames after the level starts (measured).
+    if (e.turn_timer < 2) {
+        ++e.turn_timer;
+        e.pose_age = 0;
+        return;
+    }
     while (e.side < std::min<int>(e.step, kFaceBlows)) {
         const int eye = k.path[static_cast<size_t>(e.side)];
         ++e.side;
@@ -930,7 +956,8 @@ void face_step(World& w, Enemy& e, const Level& level, const EnemyKind& k) {
     e.y += e.vy;
     if (e.stage != 0 || e.pose_age < face_jaw_length(k, e.pose)) return;
     if (w.shots.size() < kMaxShots)
-        w.shots.push_back(face_shot(k, e.kind, Shot::kSpit, EnemyAction::kDie, kFaceSpitBox, e.x, e.y + Fixed::from_int(31)));
+        w.shots.push_back(face_shot(k, e.kind, Shot::kSpit, EnemyAction::kDie, kFaceSpitBox, e.x,
+                                  Fixed::from_int((e.y - e.vy).to_int() + 31)));  // where the mouth was
     if (--e.hits == 0) e.hits = 10;  // every tenth mouthful starts the count again
     e.pose = e.hits >= 6 && e.hits < 10 ? kJawSlow : kJawFast;
     e.pose_age = 0;
@@ -953,7 +980,7 @@ void face_fly(World& w, const Level& level, Shot& s, std::vector<Shot>& fired) {
             s.vy += Fixed::from_raw(k.param[kFaceGrowGravity]);
             accel = 0;
             if (s.age == grow) s.vy = Fixed{};
-        } else if (s.age > grow + chase) {
+        } else if (s.age >= grow + chase) {
             s.vx = s.vy = Fixed{};
             accel = 0;
             s.look = static_cast<uint8_t>(EnemyAction::kAttack);
@@ -969,8 +996,9 @@ void face_fly(World& w, const Level& level, Shot& s, std::vector<Shot>& fired) {
         return;
     }
     if (accel != 0 && !(s.guide == Shot::kSpit && s.age == k.param[kFaceGrow])) {
-        draw_near(s.vx, s.x, w.x, accel);
-        draw_near(s.vy, s.y, w.y, accel);
+        // Whole pixels are compared, and level with the player counts as short of him.
+        draw_near(s.vx, Fixed::from_int(s.x.to_int()), Fixed::from_int(w.x.to_int() + 1), accel);
+        draw_near(s.vy, Fixed::from_int(s.y.to_int()), w.y, accel);  // w.y is one below his feet
     }
     s.x += s.vx;
     s.y += s.vy;
@@ -2149,25 +2177,6 @@ bool rebounds(const Enemy& e, const EnemyKind& k) {
            (k.style == EnemyStyle::kShy && e.stage != 0);
 }
 
-// Has a falling player entered something of an enemy's through its top? Faces are judged by the velocity relative to
-// the enemy: undoing the overlap vertically takes less time than undoing it horizontally.
-bool from_above(const World& w, const Level& level, const Enemy& e, int left, int right, int top) {
-    const int32_t rel_x = w.vx.raw - e.vx.raw, rel_y = w.vy.raw - e.vy.raw;
-    if (w.on_ground || w.vy <= Fixed{} || rel_y <= 0) return false;
-    const int half = w.crouching ? level.physics.crouch_half_width : level.physics.half_width;
-    const int px = w.x.to_int();
-    const int64_t depth_y = w.y.to_int() - top;
-    const int64_t depth_x = rel_x <= 0 ? right - (px - half) : (px + half) - left;
-    const int64_t vx = rel_x < 0 ? -int64_t{rel_x} : rel_x;
-    return vx == 0 || depth_y * vx < depth_x * rel_y;
-}
-
-void bounce_off(World& w, int32_t speed, Fixed prev_x, Fixed prev_y) {
-    w.bounce = speed;
-    w.bounce_x = prev_x;
-    w.bounce_y = prev_y;
-}
-
 void touch(World& w, const Level& level, Enemy& e, const EnemyKind& k, Fixed prev_x, Fixed prev_y) {
     if (w.bounce != 0) return;  // one stomp at a time
     const int px = w.x.to_int(), py = w.y.to_int();
@@ -2190,7 +2199,7 @@ void touch(World& w, const Level& level, Enemy& e, const EnemyKind& k, Fixed pre
         return;
     }
 
-    if (!(e.stage == kKnocked && k.style == EnemyStyle::kHopper) && from_above(w, level, e, left, right, top)) {
+    if (!(e.stage == kKnocked && k.style == EnemyStyle::kHopper) && from_above(w, level, e.vx, e.vy, left, right, top)) {
         const bool armoured = k.style == EnemyStyle::kBounder && e.stage == kResting;
         bounce_off(w, armoured ? k.param[kBoundBounce] : level.stomp_speed, prev_x, prev_y);
         hit(e, k);
@@ -2226,7 +2235,7 @@ bool side_parts(World& w, const Level& level, const Enemy& e, const EnemyKind& k
     if (may_hurt)
         for (const int left : {x + near, x - near - width}) {
             if (!overlaps(w, level, left, top, width, height)) continue;
-            if (from_above(w, level, e, left, left + width, top)) {
+            if (from_above(w, level, e.vx, e.vy, left, left + width, top)) {
                 bounce_off(w, level.stomp_speed, prev_x, prev_y);
                 landed = true;
             }
