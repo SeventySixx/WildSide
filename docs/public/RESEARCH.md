@@ -1714,6 +1714,11 @@ towards it he is first set one pixel on, without speed (`0xAD34`), and steers ag
 VERIFIED (writing `0xFBD0`/`0xFBCF` as a pickup does, walking and crawling): taking the helmet already worn refills the
 hit points and sets the horizontal speed back to 0.
 
+## Walking onto a slope (2026-12-24)
+
+VERIFIED (compared, levels `06`, `1f`, `2c`, `63`, `68`, uphill and down): the frame that walks from flat ground onto a
+slope moves only x; y follows the slope from the next frame (movement state 2 becomes 6).
+
 ## Shards hurt the player (2026-12-24)
 
 VERIFIED (disassembly of 0x219C; level `4d`, frame by frame): a shard of a crumbling block whose point gets strictly inside

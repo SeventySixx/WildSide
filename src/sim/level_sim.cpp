@@ -1785,6 +1785,7 @@ void level_world_step(World& w, Input in, Level& level) {
         w.changing_stance = false;
         control(w, in, level);
         const bool grounded = w.on_ground;
+        const bool from_flat = grounded && level.has_slopes && !w.flipped && uphill(w, level) == 0;
         if (grounded && !w.changing_stance) move_horizontally(w, level);
         const bool thrusting = w.helmet == 3 && !w.on_ground && w.vy > Fixed{} && in.pressed(kBtnSpecial) && w.pose == 0;
         w.thrust = static_cast<uint8_t>(thrusting ? std::min(w.thrust + 0x10, 0x7F) : 0);
@@ -1795,6 +1796,8 @@ void level_world_step(World& w, Input in, Level& level) {
             caught = move_vertically(w, in, level);
         if (!caught) w.x += Fixed::from_int(w.nudge);  // unless a slope has just thrown him back
         w.nudge = 0;
+        // The frame that walks from flat ground onto a slope leaves y alone (state 2 becomes 6).
+        if (from_flat && w.on_ground && uphill(w, level) != 0) w.y = prev_y;
         // In the air vertical comes first, as in the original: the frame that lands does not move sideways.
         if (!grounded && !w.on_ground && !caught) move_horizontally(w, level);
     }
