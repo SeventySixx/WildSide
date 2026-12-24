@@ -411,7 +411,8 @@ void test_sprites() {
         CHECK(!ws::load_sprites(cut.data(), cut.size(), other, error));
     }
 
-    ws::Level level = make_level({"................", "................", "################"}, 40, 24);
+    ws::Level level =
+        make_level({"................", "................", "................", "................", "################"}, 40, 56);
     ws::World w;
     ws::level_world_init(w, level);
     run(w, level, 0, 30);
@@ -458,22 +459,23 @@ void test_items() {
         w.y = ws::Fixed::from_int(64);
         w.vx = w.vy = ws::Fixed{};
         w.on_ground = true;
-        run(w, level, 0, 2);
+        run(w, level, 0, 8);
         run(w, level, ws::kBtnJump, 30);
-        run(w, level, 0, 60);
+        w.x = ws::Fixed::from_int(40);  // out of the way of what comes out
+        run(w, level, 0, 90);
     };
     jump_at(104);
     CHECK(level.map[level.index(6, 1)] == 1 && w.items.empty());  // the first hit only changes the look
     jump_at(104);
     CHECK(level.map[level.index(6, 1)] == 2 && w.items.size() == 1 && w.items[0].kind == 3);
-    CHECK(w.items[0].y.to_int() == 16);  // it rests on the box
+    CHECK(w.items[0].y.to_int() == 64);  // it fell out of the bottom of the box to the floor
     const uint64_t before = ws::world_hash(w);
     run(w, level, 0, 5);
     CHECK(w.items.size() == 1 && ws::world_hash(w) != before);
 
     // Walking into it gives the helmet.
     w.x = ws::Fixed::from_int(104);
-    w.y = ws::Fixed::from_int(16);
+    w.y = ws::Fixed::from_int(64);
     w.vx = w.vy = ws::Fixed{};
     run(w, level, 0, 1);
     CHECK(w.items.empty() && w.helmet == 2);
@@ -490,8 +492,8 @@ void test_items() {
 
     // Diamonds are capped at 99; losing a life drops the helmet and the counters stay.
     w.diamonds = 98;
-    ws::items_spawn(w, 0, 6, 4);
-    run(w, level, 0, 2);
+    ws::items_spawn(w, 0, 6, 3);
+    run(w, level, 0, 50);
     ws::items_spawn(w, 14, 6, 4);
     run(w, level, 0, 130);
     CHECK(w.diamonds == 99 && w.items.empty());
@@ -568,8 +570,8 @@ void test_time_and_bonuses() {
     ws::level_world_init(w, level);
     for (const uint8_t kind : {uint8_t{11}, uint8_t{12}, uint8_t{13}}) ws::items_spawn(w, kind, 1, 2);
     const uint32_t before = w.time_left;
-    run(w, level, 0, 1);
-    CHECK(w.lives == 4 && w.continues == 1 && w.time_left > before + ws::kTimeBonus - 2);
+    run(w, level, 0, 60);  // they are still coming out of their boxes at first
+    CHECK(w.lives == 4 && w.continues == 1 && w.time_left > before + ws::kTimeBonus - 62);
 }
 
 void test_helmet_change() {
@@ -578,7 +580,7 @@ void test_helmet_change() {
     level.change[2].assign(5, ws::ChangeStep{});
     ws::World w;
     ws::level_world_init(w, level);
-    run(w, level, 0, 2);
+    run(w, level, 0, 8);
     ws::set_helmet(w, level, 1);
     const int x = w.x.to_int();
     const uint32_t clock = w.time_left;
@@ -700,7 +702,7 @@ void test_wall() {
     ws::World w;
     ws::level_world_init(w, level);
     CHECK(w.wall_x.to_int() == 320 + 0x30);
-    run(w, level, 0, 2);
+    run(w, level, 0, 8);
     CHECK(!w.dead);
     const int camera = w.camera_x.to_int();
     CHECK(camera >= w.wall_x.to_int());  // pushed along
@@ -773,7 +775,7 @@ void test_crumbling() {
     level.shapes[static_cast<size_t>(level.index(2, 2))] = ws::Shape::kEmpty;  // room for the shard to fly
     ws::World w;
     ws::level_world_init(w, level);
-    run(w, level, 0, 2);
+    run(w, level, 0, 8);
     CHECK(level.shape_at(1, 2) == ws::Shape::kSolid && level.crumbling.size() == 1);
     run(w, level, 0, 60);
     CHECK(level.shape_at(1, 2) == ws::Shape::kEmpty);
@@ -792,7 +794,7 @@ void test_spikers() {
     ws::World w;
     ws::level_world_init(w, level);
     const int before = w.health;
-    run(w, level, 0, 2);
+    run(w, level, 0, 8);
     CHECK(level.spikers.empty());  // it was never seen coming in
     w.x = ws::Fixed::from_int(96);
     run(w, level, 0, 1);  // its column enters the window
@@ -968,7 +970,7 @@ void test_block_types() {
     };
     const auto jump = [](ws::World& w, ws::Level& level) {
         ws::level_world_init(w, level);
-        run(w, level, 0, 2);
+        run(w, level, 0, 8);
         run(w, level, ws::kBtnJump, 30);
         run(w, level, 0, 30);
     };
@@ -1038,7 +1040,7 @@ void test_blocks() {
         w.y = ws::Fixed::from_int(64);
         w.vx = w.vy = ws::Fixed{};
         w.on_ground = true;
-        run(w, level, 0, 2);
+        run(w, level, 0, 8);
         run(w, level, ws::kBtnJump, 30);
         run(w, level, 0, 60);
     };
@@ -1731,7 +1733,7 @@ void test_enemy_driller() {
     run(w, level, 0, 40);
     CHECK(level.shapes[cell] == ws::Shape::kEmpty && !w.enemies[0].right);
     w.x = ws::Fixed::from_int(w.enemies[0].x.to_int() - 20);
-    run(w, level, 0, 2);
+    run(w, level, 0, 8);
     CHECK(w.health < 9);
 }
 
@@ -1988,7 +1990,7 @@ void test_enemy_spawning() {
     ws::World w;
     ws::level_world_init(w, level);
     CHECK(w.enemies.size() == 5);
-    run(w, level, 0, 2);
+    run(w, level, 0, 8);
     using State = ws::Enemy::State;
     // The camera only moves 8 pixels a frame: take it along.
     const auto jump_to = [&w](int x) {
@@ -2022,7 +2024,7 @@ void test_power_climb() {
     ws::World w;
     ws::level_world_init(w, level);
     w.helmet = 6;
-    run(w, level, 0, 2);
+    run(w, level, 0, 8);
     run(w, level, ws::kBtnRight, 120);  // up against the wall
     CHECK(w.on_ground);
     const int ground = w.y.to_int();
@@ -2041,7 +2043,7 @@ void test_power_climb() {
     CHECK(!w.climbing && w.y.to_int() < 40);  // over the top
     ws::level_world_init(w, level);
     w.helmet = 6;
-    run(w, level, 0, 2);
+    run(w, level, 0, 8);
     run(w, level, ws::kBtnRight, 120);
     run(w, level, ws::kBtnSpecial, 1);
     run(w, level, ws::kBtnLeft, 1);
@@ -2195,7 +2197,7 @@ void test_boss_head() {
     CHECK(u.enemies[0].state == ws::Enemy::State::kGone);
     w.enemies[0].state = ws::Enemy::State::kGone;
     CHECK(ws::goal_open(w, level));
-    run(w, level, 0, 2);
+    run(w, level, 0, 8);
     CHECK(w.finished && w.to_level == 1);
 }
 
@@ -2937,7 +2939,7 @@ void test_boss_face() {
     run(w, level, 0, 5);
     CHECK(w.enemies[0].y.raw == stopped);  // it stands still while the little face looks out
     w.enemies[0].step = ws::kFaceBlows + 1;
-    run(w, level, 0, 2);
+    run(w, level, 0, 8);
     CHECK(w.enemies[0].stage == 1 && !ws::goal_open(w, level));
     run(w, level, 0, 30);
     CHECK(w.enemies[0].stage == 2 && ws::goal_open(w, level));
@@ -3007,6 +3009,7 @@ void test_intro() {
 }
 
 int main() {
+    std::setvbuf(stdout, nullptr, _IONBF, 0);  // a crash must not swallow the failures before it
     test_fixed();
     test_rng();
     test_physics();

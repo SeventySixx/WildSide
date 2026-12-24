@@ -2198,7 +2198,7 @@ bool make_enemy(World& w, const Level& level, size_t spawn, size_t slot, Enemy& 
         e.x = Fixed::from_int(s.x);
         e.y = Fixed::from_int(s.y);
         // Some spawn points are the corner of a cell. On a floor that is one pixel inside it: stand on top instead.
-        if (s.y % kBlockSize == 0 && ground_at(level, s.x, s.y)) e.y = Fixed::from_int(s.y - 1);
+        if (k.style != EnemyStyle::kHead && k.style != EnemyStyle::kPillar && s.y % kBlockSize == 0 && ground_at(level, s.x, s.y)) e.y = Fixed::from_int(s.y - 1);
         e.right = w.x.to_int() >= s.x;
         e.hits = static_cast<uint16_t>(s.extra_hits + 1);
         e.pace = s.pace;
