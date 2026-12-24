@@ -58,13 +58,15 @@ int ground_in(const Level& level, int x, int half, int from, int to, int support
     int best = surface_in(level, x, from, to);
     // In the air only solid cells are landed on this way; slopes have their own rule (catch_slope).
     if (!slopes && best != kNoSurface && !solid_at(level, x, best)) best = kNoSurface;
-    for (const int side : {x - half, x + half}) {
+    // Every block under the body counts (0xB43A): a wide one must not skip any between its edges.
+    for (int side = x - half;; side = std::min(side + kBlockSize, x + half)) {
         for (int by = floor_block(support); by <= floor_block(to); ++by) {
             const int top = by * kBlockSize;
             if (top < support || top > to || !solid_at(level, side, top) || solid_at(level, side, top - 1)) continue;
             if (best == kNoSurface || top < best) best = top;
             break;
         }
+        if (side >= x + half) break;
     }
     return best;
 }
@@ -72,6 +74,9 @@ int ground_in(const Level& level, int x, int half, int from, int to, int support
 // How far the feet follow a surface in one frame. On a 45-degree slope the leading edge is up to
 // half a width plus one frame of movement above the feet, so this must exceed that.
 int step_up(const Physics& p) { return p.half_width + (std::max(p.run_max, p.air_max) >> 16) + 3; }
+
+// Downwards never a whole block: a wide body must not be drawn down off a ledge.
+int follow_down(const Physics& p) { return std::min(step_up(p), kBlockSize - 1); }
 
 int approach_zero(int v, int by) { return v > 0 ? std::max(0, v - by) : std::min(0, v + by); }
 
@@ -344,7 +349,7 @@ void control(World& w, Input in, const Level& level) {
 
     if (w.on_ground && new_press) {
         // On a slope the pace of this frame is set before the jump is taken from it (0x9F18).
-        if (const int up = level.has_slopes && !w.flipped && w.helmet != 1 ? uphill(w, level) : 0; up != 0)
+        if (const int up = level.has_slopes && !w.flipped && w.helmet != 1 && w.helmet != 5 ? uphill(w, level) : 0; up != 0)
             walk_slope(w, in, level, up);
         const int speed = w.vx.raw < 0 ? -w.vx.raw : w.vx.raw;
         // Off a ceiling the jump is downwards, 3 pixels per frame and half the speed (0xA7DE).
@@ -382,7 +387,7 @@ void control(World& w, Input in, const Level& level) {
         else
             v = std::min(v + 0x2000, 2 << 16);
         w.vx = Fixed::from_raw(v * way);
-    } else if (const int up = level.has_slopes && w.on_ground && !w.flipped ? uphill(w, level) : 0; up != 0) {
+    } else if (const int up = level.has_slopes && w.on_ground && !w.flipped && w.helmet != 5 ? uphill(w, level) : 0; up != 0) {
         walk_slope(w, in, level, up);
     } else if (!w.on_ground && w.stalled) {
         w.vx = Fixed{};  // the frame after a bump in the air has no steering (0xA9E4, state 3 skips the move)
@@ -1150,7 +1155,9 @@ void move_horizontally(World& w, Level& level) {
     // A crouching player cannot climb a slope.
     const Shape rising = dir > 0 ? Shape::kSlopeUpRight : Shape::kSlopeUpLeft;
     const bool climb = w.crouching && level.shape_at(floor_block(edge), floor_block(w.y.to_int() - 1)) == rising;
-    const int skip = w.on_ground && !w.crouching && !w.flipped ? step_up(level.physics) : 0;
+    const int skip = w.on_ground && !w.crouching && !w.flipped
+                         ? std::min(step_up(level.physics), standing_height(level.physics, w.helmet) - 1)
+                         : 0;
     // The edges of the map are no walls: they only hold the position, and drop its fraction (0x8F90).
     const bool in_map = edge >= 0 && edge < level.width * kBlockSize;
     if (w.vx != Fixed{} && (climb || (in_map && wall_at(level, edge, w.y.to_int(), body.height, skip)))) {
@@ -1250,13 +1257,15 @@ void move_on_ceiling(World& w, const Level& level) {
 int floor_under(const World& w, const Level& level) {
     const int y = w.y.to_int();
     // On a slope only the middle of the body counts, also while a side still rests on the block next to it (0xA254).
-    if (!w.crouching && uphill(w, level) != 0) {
-        const int top = surface_in(level, w.x.to_int(), y - step_up(level.physics), y + step_up(level.physics));
+    // Helmets 1 and 5 do not walk down slopes: they stay level while anything solid is under them (0x8E88).
+    const bool slopes = w.helmet != 1 && w.helmet != 5;
+    if (slopes && !w.crouching && uphill(w, level) != 0) {
+        const int top = surface_in(level, w.x.to_int(), y - step_up(level.physics), y + follow_down(level.physics));
         if (top != kNoSurface) return top;
     }
     // The standing width also when crouching: a crawler goes over a ledge as soon as a walker would.
     return ground_in(level, w.x.to_int(), level.physics.half_width, y - step_up(level.physics),
-                     y + step_up(level.physics), y);
+                     y + follow_down(level.physics), y, slopes);
 }
 
 // The frame that finds no floor only steps one pixel down: no steering, no fall yet, nothing sideways. A crawler
@@ -1516,7 +1525,12 @@ bool move_vertically(World& w, Input in, Level& level) {
         const bool revealed = above < floor_block(before - tall) &&
                               reveal(w, level, floor_block(x - wide), floor_block(x + wide - 1), above);
         if (revealed) row = above;
-        if (revealed || solid_at(level, ahead - reach, head) || solid_at(level, ahead, head) || solid_at(level, ahead + reach, head)) {
+        bool hit = false;
+        for (int at = ahead - reach; !hit; at = std::min(at + kBlockSize, ahead + reach)) {
+            hit = solid_at(level, at, head);
+            if (at >= ahead + reach) break;
+        }
+        if (revealed || hit || solid_at(level, ahead, head)) {
             const bool bounce = !revealed && strike(w, level, first, last, row);
             w.y = Fixed::from_int((row + 1) * kBlockSize + standing_height(level.physics, w.helmet));
             w.vy = bounce ? Fixed::from_raw(-w.vy.raw) : Fixed{};

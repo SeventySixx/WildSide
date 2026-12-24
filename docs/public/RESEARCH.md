@@ -1685,6 +1685,13 @@ Whether platforms, timed blocks and shards stop too is UNVERIFIED (the engine le
 VERIFIED (levels `4d` and `31`, frame by frame): the ceiling is looked for at the x this frame leads to, unless a wall
 beside the body would stop the player first; the wall test reaches the topmost pixel of the body.
 
+## Wide and narrow bodies (2026-12-24)
+
+VERIFIED (code `0xB41C`, `0xB43A`, `0x8E3E..0x8EA2`; box read in the emulator for helmets 1..9; movement compared on
+levels `01`, `02`, `05`, `06`): the half width comes from the byte table `0xB408` for the helmet worn. Standing looks at
+every block between the two edges of the body, not at a few points. Helmets 1 and 5 do not walk down slopes: they stay
+level while anything solid is under them.
+
 ## Platforms that are not in the map (2026-12-24)
 
 VERIFIED (disassembly of 0x2366, 0x23EA, 0x2574, 0x2744, 0x40D2 and 0x8D72; then compared frame by frame with the
