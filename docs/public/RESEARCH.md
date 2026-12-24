@@ -363,7 +363,7 @@ Levels `0x00`-`0x69` give plausible headers (upper bound UNVERIFIED).
 | +4 | 2 words: player start x, y (UNVERIFIED meaning; skipped when `0xFFFFFC29` is set) |
 | +8 | 2 words: second position, probably the goal flag (UNVERIFIED) |
 | +12 | long: block map, LZ-compressed (format above, no VRAM) |
-| +16 | long: object list (optional prefix starting with `0x40`, then word types up to `0xFFFF`; NOT decoded) |
+| +16 | long: object list (bit-packed, see `tools/md_objects.py`) |
 
 **Block map (VERIFIED):** one byte per 16x16 block, row-major. Stored length is usually width*height, sometimes a few bytes
 off or whole rows more/fewer (the extractor pads or cuts). At load it becomes a word map at `0xFFFFA652` (row pointers at
@@ -1664,3 +1664,11 @@ they cannot agree frame by frame.
 - The frame after a bump into a wall in the air has no steering (`0xA9E4`, state 3 skips the horizontal move). A player
   gliding on the ground away from where he faces is not stopped before reaching the next pixel of a wall (VERIFIED,
   compared).
+- Terrain of class 7 takes its hit on the next frame, as enemy contacts do (VERIFIED, level `4f`).
+
+## Platforms that are not in the map (2026-12-24, open)
+
+VERIFIED that they exist (emulator screenshots and dropping the player): level `4f` has blocks on top of some pillars
+(solid top at y 144 although the map words of that row are empty) and level `33` has a platform the player is stopped by.
+They are not in the block map, the object list or the enemy table as decoded so far. Where they are defined and how they
+move is UNVERIFIED. The engine does not have them.

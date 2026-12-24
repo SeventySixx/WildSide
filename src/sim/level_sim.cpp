@@ -1062,7 +1062,7 @@ void check_hurting(World& w, const Level& level) {
         for (int bx = std::max(0, floor_block(x - body.half - 1)); bx <= std::min(level.width - 1, floor_block(x + body.half)); ++bx) {
             const uint32_t cell = static_cast<uint32_t>(level.index(bx, by));
             if (std::binary_search(level.hurting.begin(), level.hurting.end(), cell)) {
-                hurt_player_from_terrain(w, level);
+                w.struck = true;  // the hit code is read on the next frame
                 return;
             }
         }

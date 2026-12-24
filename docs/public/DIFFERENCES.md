@@ -106,3 +106,9 @@ player standing still (`tools/compare_enemies.py`). Nothing else has been.
 
 - The original does not let the player run into a wall from the top of a slope (it stops him 8 px into the cell); the
   engine uses its ordinary wall check there.
+
+## Platforms
+
+| Kind | Difference |
+|---|---|
+| Missing | Platforms outside the block map (seen in levels `33` and `4f`, how many levels have them is unknown) are not implemented. |
