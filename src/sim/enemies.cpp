@@ -2122,9 +2122,27 @@ bool rebounds(const Enemy& e, const EnemyKind& k) {
            (k.style == EnemyStyle::kShy && e.stage != 0);
 }
 
+// Has a falling player entered something of an enemy's through its top? Faces are judged by the velocity relative to
+// the enemy: undoing the overlap vertically takes less time than undoing it horizontally.
+bool from_above(const World& w, const Level& level, const Enemy& e, int left, int right, int top) {
+    const int32_t rel_x = w.vx.raw - e.vx.raw, rel_y = w.vy.raw - e.vy.raw;
+    if (w.on_ground || w.vy <= Fixed{} || rel_y <= 0) return false;
+    const int half = w.crouching ? level.physics.crouch_half_width : level.physics.half_width;
+    const int px = w.x.to_int();
+    const int64_t depth_y = w.y.to_int() - top;
+    const int64_t depth_x = rel_x <= 0 ? right - (px - half) : (px + half) - left;
+    const int64_t vx = rel_x < 0 ? -int64_t{rel_x} : rel_x;
+    return vx == 0 || depth_y * vx < depth_x * rel_y;
+}
+
+void bounce_off(World& w, int32_t speed, Fixed prev_x, Fixed prev_y) {
+    w.x = prev_x - w.vx;
+    w.y = prev_y;
+    w.vx += Fixed::from_raw(w.vx.raw >> 1);
+    w.vy = Fixed::from_raw(-speed);
+}
+
 void touch(World& w, const Level& level, Enemy& e, const EnemyKind& k, Fixed prev_x, Fixed prev_y) {
-    const Physics& p = level.physics;
-    const int half = w.crouching ? p.crouch_half_width : p.half_width;
     const int px = w.x.to_int(), py = w.y.to_int();
     // A stopped two-piece enemy carries its head two pixels lower.
     const int sag = e.stopped && k.head_lift != 0 ? 2 : 0;
@@ -2145,25 +2163,13 @@ void touch(World& w, const Level& level, Enemy& e, const EnemyKind& k, Fixed pre
         return;
     }
 
-    // Only a falling player can stomp; faces are judged by the velocity relative to the enemy.
-    const int32_t rel_x = w.vx.raw - e.vx.raw, rel_y = w.vy.raw - e.vy.raw;
-    if (!w.on_ground && w.vy > Fixed{} && rel_y > 0 && !(e.stage == kKnocked && k.style == EnemyStyle::kHopper)) {
-        // The overlap was entered through the top face if undoing it vertically takes less time than
-        // undoing it horizontally.
-        const int64_t depth_y = py - top;
-        const int64_t depth_x = rel_x <= 0 ? right - (px - half) : (px + half) - left;
-        const int64_t vx = rel_x < 0 ? -int64_t{rel_x} : rel_x;
-        if (vx == 0 || depth_y * vx < depth_x * rel_y) {
-            w.x = prev_x - w.vx;
-            w.y = prev_y;
-            w.vx += Fixed::from_raw(w.vx.raw >> 1);
-            const bool armoured = k.style == EnemyStyle::kBounder && e.stage == kResting;
-            w.vy = Fixed::from_raw(armoured ? -k.param[kBoundBounce] : -level.stomp_speed);
-            hit(e, k);
-            // Landing on a walking man or a crystal throws the player up and hurts him (bit 14 of their class word).
-            if (k.kind <= 1) hurt_player(w, level);
-            return;
-        }
+    if (!(e.stage == kKnocked && k.style == EnemyStyle::kHopper) && from_above(w, level, e, left, right, top)) {
+        const bool armoured = k.style == EnemyStyle::kBounder && e.stage == kResting;
+        bounce_off(w, armoured ? k.param[kBoundBounce] : level.stomp_speed, prev_x, prev_y);
+        hit(e, k);
+        // Landing on a walking man or a crystal throws the player up and hurts him (bit 14 of their class word).
+        if (k.kind <= 1) hurt_player(w, level);
+        return;
     }
     // A charging player is never hurt from the side (0xB680). What happens to the enemy is up to its own code, which
     // tests the flag 0xFA6E; some also throw the player back (bit 15 of their class word).
@@ -2183,18 +2189,29 @@ void touch(World& w, const Level& level, Enemy& e, const EnemyKind& k, Fixed pre
     hurt_player(w, level);
 }
 
-// The two side parts of a walker: they hurt, and the one in front drills into blocks.
-void side_parts(World& w, const Level& level, const Enemy& e, const EnemyKind& k, bool may_hurt) {
+// The two side parts of a walker: they hurt, and the one in front drills into blocks. Landing on one throws the player
+// up as a stomp does, and hurts; the body under it is then not touched (returns true).
+bool side_parts(World& w, const Level& level, const Enemy& e, const EnemyKind& k, bool may_hurt, Fixed prev_x,
+                Fixed prev_y) {
     const int near = k.param[kSideNear], width = k.param[kSideWidth];
     const int x = e.x.to_int(), top = e.y.to_int() + k.param[kSideY], height = k.param[kSideHeight];
-    if (may_hurt && (overlaps(w, level, x + near, top, width, height) ||
-                     overlaps(w, level, x - near - width, top, width, height)))
-        hurt_player(w, level);
-    if (k.param[kSideDrills] == 0 || e.state != Enemy::State::kWalking) return;
+    bool landed = false;
+    if (may_hurt)
+        for (const int left : {x + near, x - near - width}) {
+            if (!overlaps(w, level, left, top, width, height)) continue;
+            if (from_above(w, level, e, left, left + width, top)) {
+                bounce_off(w, level.stomp_speed, prev_x, prev_y);
+                landed = true;
+            }
+            hurt_player(w, level);
+            break;
+        }
+    if (k.param[kSideDrills] == 0 || e.state != Enemy::State::kWalking) return landed;
     const int tip = e.right ? x + near + width - 1 : x - near - width;
     const int bx = block_of(tip), by = block_of(e.y.to_int() - k.height / 2);
     if (tip >= 0 && bx < level.width && level.shape_at(bx, by) == Shape::kSolid)
         w.drilled.push_back(static_cast<uint32_t>(level.index(bx, by)));
+    return landed;
 }
 
 // A new enemy for a spawn, in place `slot` of the list. Returns false if its kind has no behaviour.
@@ -2576,15 +2593,16 @@ void enemies_step(World& w, const Level& level, Fixed prev_x, Fixed prev_y) {
             case Enemy::State::kAbsent: break;
         }
         const bool alive = e.state == Enemy::State::kWalking || e.state == Enemy::State::kAttacking;
+        bool on_side = false;
         if (k.style == EnemyStyle::kWalker && k.param[kSideWidth] != 0 &&
             (e.state == Enemy::State::kWalking || e.state == Enemy::State::kStunned))
-            side_parts(w, level, e, k, !w.dead && w.vy.raw >= 0);  // not while bouncing off the body
+            on_side = side_parts(w, level, e, k, !w.dead && w.vy.raw >= 0, prev_x, prev_y);  // not while bouncing
         if (k.style == EnemyStyle::kTurret) {
             if (alive && !w.dead && out_of_hiding(e)) touch(w, level, e, mirrored_box(k, e.right), prev_x, prev_y);
         } else if (k.style == EnemyStyle::kNest) {
             // The nest itself cannot be touched.
             if (alive && e.crawler && !w.dead) touch(w, level, e, turned(k, e.side), prev_x, prev_y);
-        } else if (alive && !w.dead && !harmless(e, k) && !(k.style == EnemyStyle::kPouncer && e.stage == kLatched)) {
+        } else if (alive && !w.dead && !on_side && !harmless(e, k) && !(k.style == EnemyStyle::kPouncer && e.stage == kLatched)) {
             const bool tall = k.style == EnemyStyle::kPursuer && e.stage == 1;
             if (k.style == EnemyStyle::kSplitter && e.stage == kOnFoot) {
                 touch(w, level, e, halved(k), prev_x, prev_y);

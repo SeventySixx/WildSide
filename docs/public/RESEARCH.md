@@ -617,7 +617,8 @@ Not reproduced: the turn-back on slopes during the leap; the windup on slopes.
 - only a stomp (code `0x2C`) hurts it; the attack code `0x1C` is ignored;
 - when the leading drill meets a wall it reads the map word there: a breakable block is broken (`0xDEEE`), a block of the
   `0x200` kind is opened (`0xDEF6`).
-UNVERIFIED: that touching a drill hurts (the drills have contact boxes and no handler of their own for the player).
+VERIFIED in the emulator (level `55`): touching a drill hurts; landing on one throws the player up as a stomp does,
+  hurts him and leaves the body below untouched.
 
 **Enemy type 9** (code `0x3AF96`, per-frame `0x3B048`, walker `0x3C026`), a shy walker, read from disassembly:
 - 0.5 px/frame with 2 hit points (spawn word 0), 1.5 with 3 or more; half width 12, height 30;
