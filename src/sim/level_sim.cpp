@@ -397,7 +397,7 @@ void control(World& w, Input in, const Level& level) {
         const int beside = w.x.to_int() + dir * (body_of(w, p).half + 1), y = (w.y + w.vy).to_int();
         if (!wall_at(level, beside, y, body_of(w, p).height, 0) ||
             rubber_at(const_cast<Level&>(level), beside, y, body_of(w, p).height, 0)) {
-            w.x += Fixed::from_int(dir);
+            w.nudge = static_cast<int8_t>(dir);
             w.against_wall = 0;
         }
         w.vx = Fixed{};
@@ -1793,6 +1793,8 @@ void level_world_step(World& w, Input in, Level& level) {
             move_on_ceiling(w, level);
         else
             caught = move_vertically(w, in, level);
+        if (!caught) w.x += Fixed::from_int(w.nudge);  // unless a slope has just thrown him back
+        w.nudge = 0;
         // In the air vertical comes first, as in the original: the frame that lands does not move sideways.
         if (!grounded && !w.on_ground && !caught) move_horizontally(w, level);
     }
