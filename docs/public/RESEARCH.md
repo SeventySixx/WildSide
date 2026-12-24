@@ -1680,6 +1680,11 @@ UNVERIFIED (assumed: they are the same kind of object in the engine).
 VERIFIED (emulator, level `55`): for the roughly 60 frames of the change after picking up a helmet the enemies stand still.
 Whether platforms, timed blocks and shards stop too is UNVERIFIED (the engine lets them go on).
 
+## A head bump while moving sideways (2026-12-24)
+
+VERIFIED (levels `4d` and `31`, frame by frame): the ceiling is looked for at the x this frame leads to, unless a wall
+beside the body would stop the player first; the wall test reaches the topmost pixel of the body.
+
 ## Platforms that are not in the map (2026-12-24)
 
 VERIFIED (disassembly of 0x2366, 0x23EA, 0x2574, 0x2744, 0x40D2 and 0x8D72; then compared frame by frame with the

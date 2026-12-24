@@ -88,7 +88,7 @@ int uphill(const World& w, const Level& level) {
 
 // Is there a wall in the column x between the head and (feet - skip)?
 bool wall_at(const Level& level, int x, int feet, int height, int skip) {
-    const int top = feet - height + 1;
+    const int top = feet - height;  // `feet` is the line under the body
     const int bottom = feet - 1 - skip;
     for (int y = top; y < bottom; y += kBlockSize)
         if (solid_at(level, x, y)) return true;
@@ -1130,7 +1130,7 @@ void charge_into(World& w, Level& level, int bx, int top, int bottom) {
 
 // Is the wall that wall_at() finds there a rubber one? Any rubber cell the body runs into counts.
 bool rubber_at(Level& level, int x, int feet, int height, int skip) {
-    const int top = feet - height + 1;
+    const int top = feet - height;  // `feet` is the line under the body
     const int bottom = feet - 1 - skip;
     const auto rubber = [&](int y) {
         return solid_at(level, x, y) && block_kind(level, floor_block(x), floor_block(y)) == Block::kRubber;
@@ -1500,7 +1500,13 @@ bool move_vertically(World& w, Input in, Level& level) {
             return false;
         }
         const int reach = level.physics.half_width - 1;
-        const int first = floor_block(x - reach), last = floor_block(x + reach);
+        // Where this frame takes him sideways, unless a wall beside the body below the head would stop him.
+        const int next = (w.x + w.vx).to_int(), side = w.vx < Fixed{} ? -1 : 1;
+        const int edge = next + side * level.physics.half_width, under = (floor_block(head) + 1) * kBlockSize;
+        const bool stopped = wall_at(level, edge, before, standing_height(level.physics, w.helmet), 0) ||
+                             (after > under && wall_at(level, edge, after, after - under, 0));
+        const int ahead = stopped ? x : next;
+        const int first = floor_block(ahead - reach), last = floor_block(ahead + reach);
         int row = floor_block(head);
         // Hidden blocks (0xDFB0) are looked for two pixels higher than a visible ceiling stops the head, only in a row
         // the head is just entering, and across a width of its own for two of the helmets.
@@ -1510,7 +1516,7 @@ bool move_vertically(World& w, Input in, Level& level) {
         const bool revealed = above < floor_block(before - tall) &&
                               reveal(w, level, floor_block(x - wide), floor_block(x + wide - 1), above);
         if (revealed) row = above;
-        if (revealed || solid_at(level, x - reach, head) || solid_at(level, x, head) || solid_at(level, x + reach, head)) {
+        if (revealed || solid_at(level, ahead - reach, head) || solid_at(level, ahead, head) || solid_at(level, ahead + reach, head)) {
             const bool bounce = !revealed && strike(w, level, first, last, row);
             w.y = Fixed::from_int((row + 1) * kBlockSize + standing_height(level.physics, w.helmet));
             w.vy = bounce ? Fixed::from_raw(-w.vy.raw) : Fixed{};
