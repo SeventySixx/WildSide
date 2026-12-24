@@ -1115,6 +1115,18 @@ void charge_into(World& w, Level& level, int bx, int top, int bottom) {
     }
 }
 
+// Is the wall that wall_at() finds there a rubber one? Any rubber cell the body runs into counts.
+bool rubber_at(Level& level, int x, int feet, int height, int skip) {
+    const int top = feet - height + 1;
+    const int bottom = feet - 1 - skip;
+    const auto rubber = [&](int y) {
+        return solid_at(level, x, y) && block_kind(level, floor_block(x), floor_block(y)) == Block::kRubber;
+    };
+    for (int y = top; y < bottom; y += kBlockSize)
+        if (rubber(y)) return true;
+    return rubber(bottom);
+}
+
 void move_horizontally(World& w, Level& level) {
     const Body body = body_of(w, level.physics);
     const int half = body.half;
@@ -1132,7 +1144,7 @@ void move_horizontally(World& w, Level& level) {
         // Only the whole pixels are taken back: the fraction stays, so the next push reaches the wall at once (0x8F6E).
         w.x = Fixed::from_raw(Fixed::from_int(stop).raw | (next.raw & 0xFFFF));
         // A rubber wall throws the player back.
-        const bool rubber = block_kind(level, bx, floor_block(w.y.to_int() - body.height / 2)) == Block::kRubber;
+        const bool rubber = rubber_at(level, edge, w.y.to_int(), body.height, skip);
         w.vx = rubber ? Fixed::from_raw(-w.vx.raw) : Fixed{};
         if (!w.on_ground && !rubber) {
             w.against_wall = static_cast<int8_t>(dir);
@@ -1143,7 +1155,12 @@ void move_horizontally(World& w, Level& level) {
             w.charge = 0;
         }
     } else {
+        // Pushing at a wall he already touches leaves him with no speed, before any pixel is crossed.
+        const bool pushing = w.on_ground && w.helmet != 1 && w.vx != Fixed{} && next.to_int() == w.x.to_int() &&
+                             wall_at(level, edge + dir, w.y.to_int(), body.height, skip) &&
+                             !rubber_at(level, edge + dir, w.y.to_int(), body.height, skip);
         w.x = next;
+        if (pushing) w.vx = Fixed{};
     }
     // Helmets 1, 3, 4, 5 and 8 cannot walk up onto a slope from the flat: they stop at its foot (0x8E98).
     const bool no_climb = w.helmet == 1 || w.helmet == 3 || w.helmet == 4 || w.helmet == 5 || w.helmet == 8;

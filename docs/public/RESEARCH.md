@@ -1646,3 +1646,6 @@ Where positions still differ: types 15 and 24 pick headings at random and type 2
 they cannot agree frame by frame.
 - the walkers that rush (types 4, 8, 16) are created with their 120 frame pause between rushes already running, and type 8
   with its 300 frame leap counter full (VERIFIED in the emulator, the pause word `0x42` at creation).
+- pushing on the ground at a wall he already touches, the player's `vx` stays zero (the edge of the map only clamps the
+  position); a rubber wall throws him back whichever of the body's cells hits it. VERIFIED in the emulator (levels `02`,
+  `49`). UNVERIFIED where the original zeroes the speed.

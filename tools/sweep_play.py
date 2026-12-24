@@ -20,7 +20,7 @@ SCRIPTS=["wait 10; right 90; wait 30","wait 10; left 60; wait 30","wait 10; righ
 def run(level,script):
     m.load(start if level else first)
     if level: m.warp(level)
-    m.run(SETTLE); age=(m.since_start if level else 320)+SETTLE
+    m.run(SETTLE); age=(m.since_start if level else 320)+SETTLE; helmet=m.u16(m.HELMET)
     theirs=[]
     for part in script.split(';'):
         names,count=part.split()
@@ -29,7 +29,7 @@ def run(level,script):
             m.run(1,held); p=m.player()
             if not p or not m.u16(m.HEALTH): break
             theirs.append((m.u16(p+0x1A),m.u16(p+0x1E)-m.top_margin(),signed(m.u32(p+0x26)),signed(m.u32(p+0x2A)),m.u16(m.HEALTH)))
-    r=subprocess.run([TRACE,'assets_generated/wsl/level_%02x.wsl'%level,str(age),'wait 1; '+script,'0'],capture_output=True,text=True,timeout=60)
+    r=subprocess.run([TRACE,'assets_generated/wsl/level_%02x.wsl'%level,str(age),'wait 1; '+script,str(helmet)],capture_output=True,text=True,timeout=60)
     ours=[(int(w[1]),int(w[2]),float(w[3]),float(w[4]),int(w[5])) for w in map(str.split,r.stdout.split('\n')) if w]
     d_=open('assets_generated/wsl/level_%02x.wsl'%level,'rb').read(); k=d_.find(b'INFO'); bottom=struct.unpack_from('<H',d_,k+10)[0]*16
     for i,(a,b) in enumerate(zip(theirs,ours)):

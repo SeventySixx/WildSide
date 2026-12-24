@@ -31,6 +31,7 @@ def original(rom, level, script, helmet):
     machine.run(SETTLE)
     if helmet:
         machine.poke16(Emu.HELMET, helmet)
+    helmet = machine.u16(Emu.HELMET)  # one may have been picked up while the level settled
     age = machine.since_start + SETTLE
     out = []
     for part in script.split(";"):
@@ -40,10 +41,10 @@ def original(rom, level, script, helmet):
             machine.run(1, held)
             p = machine.player()
             if not p:
-                return out, age
+                return out, age, helmet
             out.append((machine.u16(p + 0x1A), machine.u16(p + 0x1E) - machine.top_margin(), signed(machine.u32(p + 0x26)),
                         signed(machine.u32(p + 0x2A)), machine.u16(Emu.HEALTH)))
-    return out, age
+    return out, age, helmet
 
 
 def main():
@@ -56,7 +57,7 @@ def main():
     if len(args) != 3:
         sys.exit(__doc__)
     rom, level, script = args[0], int(args[1], 16), args[2]
-    theirs, age = original(rom, level, script, helmet)  # the game acts on the pad a frame after it is read
+    theirs, age, helmet = original(rom, level, script, helmet)  # the game acts on the pad a frame after it is read
     lines = subprocess.run([TRACE, "assets_generated/wsl/level_%02x.wsl" % level, str(age), "wait 1; " + script, str(helmet)],
                            capture_output=True, text=True, check=True, timeout=60).stdout.split("\n")
     ours = [(int(w[1]), int(w[2]), float(w[3]), float(w[4]), int(w[5])) for w in map(str.split, lines) if w]
