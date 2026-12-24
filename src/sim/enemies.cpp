@@ -181,7 +181,11 @@ void hop(const World& w, Enemy& e, const Level& level, const EnemyKind& k) {
         case kDropping:
         case kJumping:
             if (e.stage == kJumping) set_pose(e, e.vy < Fixed{} ? EnemyAction::kWalkFast : EnemyAction::kHead);
-            if (glide(e, level, k)) sit(e, k);
+            if (glide(e, level, k)) {
+                // Landing without sideways speed it faces right, whatever side the player is on (0x3ED74).
+                if (e.stage == kDropping) e.right = true;
+                sit(e, k);
+            }
             break;
         case kKnocked:
             if (glide(e, level, k)) {
