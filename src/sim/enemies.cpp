@@ -2022,8 +2022,6 @@ void bound(Enemy& e, const Level& level, const EnemyKind& k) {
 
 // The leap of a guard, and its fall when it is shot down on the way.
 void vault(Enemy& e, const Level& level, const EnemyKind& k) {
-    e.vy += Fixed::from_raw(k.param[kGuardGravity]);
-    if (e.vy.raw > k.max_fall) e.vy = Fixed::from_raw(k.max_fall);
     const int before = e.y.to_int();
     const Fixed side = Fixed::from_raw(e.right ? k.param[kGuardLeapOn] : -k.param[kGuardLeapBack]);
     if (blocked(level, k, (e.x + side).to_int(), before, e.right)) {
@@ -2032,11 +2030,14 @@ void vault(Enemy& e, const Level& level, const EnemyKind& k) {
         e.x += side;
     }
     e.y += e.vy;
+    const Fixed moved = e.vy;  // gravity comes after the step (0x3D9DA)
+    e.vy += Fixed::from_raw(k.param[kGuardGravity]);
+    if (e.vy.raw > k.max_fall) e.vy = Fixed::from_raw(k.max_fall);
     const int head = e.y.to_int() - k.height;
-    if (e.vy < Fixed{} && head >= 0 && level.shape_at(block_of(e.x.to_int()), block_of(head)) == Shape::kSolid)
-        e.vy = Fixed::from_raw(-e.vy.raw);
+    if (moved < Fixed{} && head >= 0 && level.shape_at(block_of(e.x.to_int()), block_of(head)) == Shape::kSolid)
+        e.vy = Fixed::from_raw(-moved.raw);
     // A walker's y is the pixel above the floor, as walk() has it.
-    const int floor = e.vy > Fixed{} ? surface_between(level, e.x.to_int(), before + 1, e.y.to_int() + 1) : -1;
+    const int floor = moved > Fixed{} ? surface_between(level, e.x.to_int(), before + 1, e.y.to_int() + 1) : -1;
     if (floor >= 0) {
         e.y = Fixed::from_int(floor - 1);
         e.vy = Fixed{};
@@ -2044,6 +2045,7 @@ void vault(Enemy& e, const Level& level, const EnemyKind& k) {
             die(e, k);
         } else {
             e.stage = kMarching;
+            e.wait = 4;  // it stands a moment before its walk starts over
             set_pose(e, EnemyAction::kWalk);
         }
     } else if (e.y.to_int() > level.height * kBlockSize + 64) {
@@ -2058,6 +2060,10 @@ void vault(Enemy& e, const Level& level, const EnemyKind& k) {
 void guard(const World& w, Enemy& e, const Level& level, const EnemyKind& k) {
     if (e.stage == kVaulting || e.stage == kShotDown) {
         vault(e, level, k);
+        return;
+    }
+    if (e.wait > 0) {
+        if (--e.wait == 0) e.pose_age = 0;
         return;
     }
     const int dx = w.x.to_int() - e.x.to_int(), dy = w.y.to_int() - e.y.to_int();
@@ -2089,7 +2095,7 @@ void guard(const World& w, Enemy& e, const Level& level, const EnemyKind& k) {
 
     // The wait over, it acts only at one point of its walk's 40-frame cycle (0x3D948).
     if (e.attack_timer > 0) --e.attack_timer;
-    if (e.attack_timer == 0 && next == kMarching && e.pose_age % 40 == 37) {
+    if (e.attack_timer == 0 && next == kMarching && e.pose_age % 40 == 38) {
         e.second_leg = !e.second_leg;
         e.attack_timer = static_cast<uint16_t>(k.param[e.second_leg ? kGuardWaitShort : kGuardWaitLong]);
         if (!e.falling) {
