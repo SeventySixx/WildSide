@@ -672,6 +672,42 @@ void test_ledge_climb() {
     CHECK(w.on_ground && w.y.to_int() == 64 && w.x.to_int() == 48 - level.physics.half_width - 1 + level.physics.half_width + 5);
 }
 
+// The camera eases to the player: feet 160 pixels down, within 4 of the middle.
+void test_camera() {
+    std::vector<std::string> rows(40, std::string(60, '.'));
+    rows[17] = std::string(60, '#');
+    ws::Level level = make_level(rows, 480, 271);
+    ws::World w;
+    ws::level_world_init(w, level);
+    CHECK(w.camera_x.to_int() == 320 && w.camera_y.to_int() == 224);  // the screenful holding the start
+    run(w, level, 0, 60);
+    const int dx = w.x.to_int() - w.camera_x.to_int(), dy = w.y.to_int() - 1 - w.camera_y.to_int();
+    CHECK(dx >= 156 && dx <= 165 && dy >= 156 && dy <= 165);
+    const int before = w.camera_y.to_int();
+    run(w, level, ws::kBtnDown, 29);
+    CHECK(w.camera_y.to_int() == before);
+    run(w, level, ws::kBtnDown, 60);
+    CHECK(w.camera_y.to_int() > before + 30);
+}
+
+// The advancing wall drags the camera along and kills the player it reaches.
+void test_wall() {
+    std::vector<std::string> rows(20, std::string(120, '.'));
+    rows[17] = std::string(120, '#');
+    ws::Level level = make_level(rows, 480, 271);
+    level.wall = 1;
+    level.wall_pictures.assign(4 * 48 * 48, 1);
+    ws::World w;
+    ws::level_world_init(w, level);
+    CHECK(w.wall_x.to_int() == 320 + 0x30);
+    run(w, level, 0, 2);
+    CHECK(!w.dead);
+    const int camera = w.camera_x.to_int();
+    CHECK(camera >= w.wall_x.to_int());  // pushed along
+    run(w, level, 0, 400);
+    CHECK(w.dead);
+}
+
 void test_walkers_and_slopes() {
     // A walker turns where the floor begins to slope down, as in the original.
     ws::Level level = make_level({"..........", "..........", "##########"}, 24, 32);
@@ -1954,19 +1990,24 @@ void test_enemy_spawning() {
     CHECK(w.enemies.size() == 5);
     run(w, level, 0, 2);
     using State = ws::Enemy::State;
+    // The camera only moves 8 pixels a frame: take it along.
+    const auto jump_to = [&w](int x) {
+        w.x = ws::Fixed::from_int(x);
+        w.camera_x = ws::Fixed::from_int(x > 160 ? x - 160 : 0);
+    };
     CHECK(w.enemies[0].state == State::kAbsent);  // too far
-    w.x = ws::Fixed::from_int(740);
+    jump_to(740);
     run(w, level, 0, 1);
     CHECK(w.enemies[0].state == State::kWalking && w.enemies[1].state == State::kWalking);
     CHECK(ws::enemies_strike(w, level, 990, 30, 40, 17));
     CHECK(ws::enemies_strike(w, level, 1010, 30, 20, 17));
-    w.x = ws::Fixed::from_int(40);
+    jump_to(40);
     run(w, level, 0, 10);
     CHECK(w.enemies[0].state == State::kGone && w.enemies[1].state == State::kAbsent);
-    w.x = ws::Fixed::from_int(740);
+    jump_to(740);
     run(w, level, 0, ws::kSpawnDelay);
     CHECK(w.enemies[0].state == State::kGone && w.enemies[1].state == State::kWalking);
-    w.x = ws::Fixed::from_int(2300);
+    jump_to(2300);
     run(w, level, 0, 4 * ws::kGeneratorPeriod);
     int made = 0;
     for (size_t i = 2; i < 5; ++i) made += w.enemies[i].state == State::kWalking ? 1 : 0;
@@ -3041,6 +3082,8 @@ int main() {
     test_intro();
     test_bumps();
     test_emptied_boxes();
+    test_camera();
+    test_wall();
     test_walkers_and_slopes();
     test_ledge_climb();
     test_controls();

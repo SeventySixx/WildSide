@@ -193,6 +193,9 @@ struct World {
     bool prev_jump = false;
     Fixed camera_x{};
     Fixed camera_y{};  // only moves in level play
+    Fixed wall_x{};      // the advancing wall (0xFAC4) and its speed, which grows from rest
+    int32_t wall_speed = 0;
+    uint16_t look_down = 0;  // frames crouching with down held: from 30 on the camera looks down (0xFB58)
     Rng rng{};
 
     static constexpr int kGroundY = 160;  // pixel row of the ground surface

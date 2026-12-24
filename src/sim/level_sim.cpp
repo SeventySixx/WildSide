@@ -14,6 +14,8 @@ namespace {
 
 constexpr int kViewWidth = 320;
 constexpr int kViewHeight = 224;
+constexpr int kCameraFeet = 160, kLookAfter = 30;
+constexpr int kWallSize = 48, kWallFar = 0x110;  // a wall from the right stands 272 pixels into the screen
 constexpr int kNoSurface = -1;
 
 struct Body {
@@ -1202,11 +1204,70 @@ void animate(World& w, Input in) {
     w.anim_phase = static_cast<uint16_t>((w.anim_phase + advance) % 1536);
 }
 
-void follow_camera(World& w, const Level& level) {
+// One frame of the camera towards `target` (0x7214): an eighth of the way, at most 8 pixels, still within 4 of it.
+int camera_towards(int at, int target, int last) {
+    if (at <= 4 && target < at) return at - 1;
+    if (at >= last - 4 && target > at) return at + 1;
+    return at + std::clamp((target - at + 4) >> 3, -8, 8);
+}
+
+// The advancing wall (0x7302): it speeds up to 2 pixels a frame (1.5 in level 8), drags the camera along and is
+// never left more than half a screen (most of one in level 8) behind it.
+void move_wall(World& w, const Level& level, int max_x) {
+    const bool slow = w.place == 8;
+    w.wall_speed = std::min(w.wall_speed + 0x100, slow ? 0x18000 : 0x20000);
+    const int camera = w.camera_x.to_int();
+    if (level.wall == 1) {
+        w.wall_x = std::min(w.wall_x + Fixed::from_raw(w.wall_speed), Fixed::from_int(max_x));
+        const int lead = camera - w.wall_x.to_int(), most = slow ? 0x100 : 0x80;
+        if (lead <= 0)
+            w.camera_x = Fixed::from_int(w.wall_x.to_int());
+        else if (lead >= most)
+            w.wall_x = Fixed::from_int(camera - most);
+    } else {
+        w.wall_x = std::max(w.wall_x - Fixed::from_raw(w.wall_speed), Fixed{});
+        const int lead = camera - w.wall_x.to_int();
+        if (lead >= 0)
+            w.camera_x = Fixed::from_int(w.wall_x.to_int());
+        else if (lead <= -0x80)
+            w.wall_x = Fixed::from_int(camera + 0x80);
+    }
+}
+
+// The camera keeps the player in the middle, feet 160 pixels down (0x71E4). Crouching with down held for half a
+// second makes it look further down.
+void follow_camera(World& w, const Level& level, bool down) {
     const int max_x = std::max(0, level.width * kBlockSize - kViewWidth);
     const int max_y = std::max(0, level.height * kBlockSize - kViewHeight);
-    w.camera_x = Fixed::from_int(std::clamp(w.x.to_int() - kViewWidth / 2, 0, max_x));
-    w.camera_y = Fixed::from_int(std::clamp(w.y.to_int() - level.physics.height - kViewHeight / 2, 0, max_y));
+    const int target_x = std::clamp(w.x.to_int() - kViewWidth / 2, 0, max_x);
+    const int feet = w.y.to_int() - 1;  // the original counts the lowest pixel of the body
+    int target_y = std::clamp(feet - kCameraFeet, 0, max_y);
+    if (down && w.crouching)
+        ++w.look_down;
+    else
+        w.look_down = static_cast<uint16_t>(std::max(0, w.look_down - 8));
+    if (feet - w.camera_y.to_int() < 32 && w.look_down > 0) --w.look_down;
+    if (w.look_down >= kLookAfter) {
+        target_y += w.look_down - kLookAfter;
+        if (target_y >= max_y) {
+            target_y = max_y;
+            --w.look_down;
+        }
+    }
+    w.camera_x = Fixed::from_int(camera_towards(w.camera_x.to_int(), target_x, max_x));
+    w.camera_y = Fixed::from_int(camera_towards(w.camera_y.to_int(), target_y, max_y));
+    if (level.wall != 0) move_wall(w, level, max_x);
+}
+
+// A level starts, or starts again, with the camera on the screenful that holds the starting point (0x11F50).
+void place_camera(World& w, const Level& level) {
+    const int max_x = std::max(0, level.width * kBlockSize - kViewWidth);
+    const int max_y = std::max(0, level.height * kBlockSize - kViewHeight);
+    w.camera_x = Fixed::from_int(std::clamp(level.start_x / kViewWidth * kViewWidth, 0, max_x));
+    w.camera_y = Fixed::from_int(std::clamp(level.start_y / kViewHeight * kViewHeight, 0, max_y));
+    w.look_down = 0;
+    w.wall_x = Fixed::from_int(w.camera_x.to_int() + (w.camera_x == Fixed{} ? -0x30 : 0x30));
+    w.wall_speed = 0;
 }
 
 void respawn(World& w, const Level& level) {
@@ -1224,7 +1285,8 @@ void respawn(World& w, const Level& level) {
     w.charge = 0;
     w.flipped = false;
     w.flipping = 0;
-    powers_reset(w);
+    powers_reset(w);
+    place_camera(w, level);
 }
 
 }  // namespace
@@ -1278,7 +1340,6 @@ void level_world_init(World& w, const Level& level) {
     w.time_left = time_left;
     respawn(w, level);
     enemies_init(w, level);
-    follow_camera(w, level);
 }
 
 void level_world_step(World& w, Input in, Level& level) {
@@ -1304,7 +1365,7 @@ void level_world_step(World& w, Input in, Level& level) {
             move_vertically(w, level);
     }
     if (w.y.to_int() > level.height * kBlockSize + 4 * kBlockSize) respawn(w, level);
-    follow_camera(w, level);  // enemies are created and removed by what the camera sees
+    follow_camera(w, level, in.pressed(kBtnDown));  // enemies are created and removed by what the camera sees
     enemies_step(w, level, prev_x, prev_y);
     for (const uint32_t cell : w.drilled) {
         const int bx = static_cast<int>(cell % static_cast<uint32_t>(level.width));
@@ -1327,13 +1388,22 @@ void level_world_step(World& w, Input in, Level& level) {
     traps_step(w, level);
     check_goal(w, level);
     check_exit(w, level);
+    // The wall kills whoever it reaches (0x5E02).
+    if (level.wall != 0 && !w.dead) {
+        const int half = body_of(w, level.physics).half, x = w.x.to_int();
+        const bool caught = level.wall == 1 ? w.wall_x.to_int() + kWallSize >= x - half
+                                            : w.wall_x.to_int() + kWallFar <= x + half;
+        if (caught) {
+            w.dead = true;
+            w.cues.push_back(0x60);
+        }
+    }
     if (!changing) ++w.play_ticks;
     if (!changing && w.time_left > 0 && --w.time_left == 0) {  // 0xBED2
         w.dead = true;
         w.cues.push_back(0x51);
     }
     if (!w.climbing) animate(w, in);
-    follow_camera(w, level);
     w.rng.next();
     ++w.frame;
 }

@@ -121,11 +121,11 @@ def palettes(rom, h):
     for k in range(15):
         pal[1 + k] = colour(fg + 2 * k)
     pal[0] = colour(bg)
-    pal[16 + 8] = (0, 0, 0, 255)  # not loaded with the theme; black is our guess
+    pal[16 + 8] = (0, 0, 0, 255)  # not loaded with the theme: the line holds black there
     for k in range(7):
         pal[16 + 9 + k] = colour(bg + 2 + 2 * k)
-    if h["theme"] == 9:  # colours 8, 9 and 10 change places once, as the level is loaded (0x129AE)
-        pal[24], pal[25], pal[26] = pal[26], pal[27], pal[24]
+    if h["theme"] == 9:  # colours 8 and 10 change places once, as the level is loaded (0x129AE)
+        pal[24], pal[26] = pal[26], pal[24]
     return pal
 
 

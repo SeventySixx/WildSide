@@ -36,6 +36,20 @@ def fitted(path):
     return rows
 
 
+# the console has 8 levels a channel; the two programs scale them to bytes a little differently
+LEVEL = bytes((v * 7 + 127) // 255 for v in range(256))
+
+
+def difference(left, right):
+    """Share of the pixels, below the status bar, whose colours differ."""
+    differing = total = 0
+    for a, b in zip(left[56:], right[56:]):
+        x, y = a.translate(LEVEL), b.translate(LEVEL)
+        total += WIDTH
+        differing += sum(x[i:i + 3] != y[i:i + 3] for i in range(0, 3 * WIDTH, 3))
+    return differing / total
+
+
 def write_png(path, width, rows):
     def chunk(tag, data):
         return struct.pack(">I", len(data)) + tag + data + struct.pack(">I", zlib.crc32(tag + data))
@@ -55,7 +69,7 @@ def main():
     machine.boot()
     start = machine.save()
     env = dict(os.environ, SDL_VIDEODRIVER="dummy", SDL_AUDIODRIVER="dummy")
-    pairs = []
+    pairs, scores = [], []
     for level in levels:
         original = os.path.join(OUT, "%02x_original.ppm" % level)
         ported = os.path.join(OUT, "%02x.ppm" % level)
@@ -70,7 +84,9 @@ def main():
         subprocess.run([GAME, "--level", "assets_generated/wsl/level_%02x.wsl" % level, "--frames", str(FRAMES),
                         "--dump", ported], env=env, check=True, capture_output=True, timeout=100)
         gap = [b"\xff\x00\xff" * 4] * HEIGHT
-        pairs.append([a + g + b for a, g, b in zip(fitted(original), gap, fitted(ported))])
+        left, right = fitted(original), fitted(ported)
+        pairs.append([a + g + b for a, g, b in zip(left, gap, right)])
+        scores.append((difference(left, right), level))
     width = 2 * WIDTH + 4
     for first in range(0, len(pairs), PER_SHEET):
         rows = []
@@ -79,6 +95,7 @@ def main():
         name = os.path.join(OUT, "sheet_%02d.png" % (first // PER_SHEET))
         write_png(name, width, rows)
         print(name, " ".join("%02x" % l for l in levels[first:first + PER_SHEET]))
+    print("most different:", ", ".join("%02x %.0f%%" % (l, 100 * d) for d, l in sorted(scores, reverse=True)[:20]))
 
 
 if __name__ == "__main__":

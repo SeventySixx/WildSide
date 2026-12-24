@@ -389,7 +389,8 @@ nametable words TL, TR, BL, BR. `0x7B024` -> 162 longs copied to `0xFFFF503A`, u
 levels override these by the index of their header (`0x11D72`-`0x11E16`, VERIFIED by code): line 0 is taken from
 `0x12CDA` (indices 3, 8), `0x12CBC` (5) or `0x12D26` (`0x17`, `0x1A`), line 1 from `0x12CF8` (3, 8) or `0x12D54` (`0x17`,
 `0x1A`). Levels `0x33` (the last boss), `0x3A`, `0x42` and `0x60` have such an index. Lines 2 and 3 as used by level tiles:
-not determined. In theme 9 the routine at `0x129AE` swaps colours 8 and 10..11 of line 1 (the water; not reproduced).
+not determined. In theme 9 the routine at `0x129AE` swaps colours 8 and 10 of line 1 (the water). VERIFIED: the palette copy in work
+RAM (line 1 at `0xFF4E78`) read in the emulator.
 
 **Background layer (partly understood):** `[0x7B038] + 4*theme` -> list of chunks (w, h, bytes) that `0x12848` stamps into a
 map at `0xFFFF87B2` of size `0xF8A6` x `0xF8A8` (about a quarter of the foreground, matching the 1/4 scroll speed).
@@ -1312,6 +1313,23 @@ crystal (type 1) VERIFIED in the emulator (hit points 2 to 1 with the bounce), t
 - Beaten by a charge: types 0, 1, 3, 4, 9 (shoved along at twice his speed, not beaten), 13, 16, 17, 19, 20, 22, 27, 28
   and the boss heads (one hit). No test in 5, 6, 7, 10, 11, 12, 14, 15, 18, 23..26, 29, 32. Most fly up (-4.5 px/frame,
   gravity `0x4000`); type 27 takes the player's sideways speed.
+
+## The camera (2026-12-24)
+
+VERIFIED: read (`0x71E4`, `0x11F50`) and checked against positions read in the emulator. The target puts the player's
+feet 160 pixels down and his middle 160 across, within the level. Each frame each axis moves `(target - camera + 4) >> 3`
+pixels, at most 8, so it settles within 4 of the target. A level starts with the camera on the screenful holding the
+starting point (start / 320 x 320, start / 224 x 224). Crouching with down held counts up `0xFB58`; from 30 on the
+target goes that much lower (the counter falls by 8 a frame once released, and by 1 while the player is near the top).
+
+## The advancing wall (2026-12-24)
+
+VERIFIED by reading (`0x1409A`, `0x7302`, `0x5E02`); seen in the emulator in level `21`. Header byte 2: bit 7 gives the
+level a wall (`0xFAC1`), bit 6 makes it come from the right (`0xFAC2`, used by no level). Levels `08`, `21`, `3E`. It
+starts 48 pixels beside the camera, gains `0x100` of 16.16 speed a frame up to 2 px/frame (1.5 in level 8), pushes the
+camera and stays at most 128 pixels behind it (256 in level 8). Touching it kills. It is drawn as columns of four 24x24
+sprites from the block at `0x13AA4` (four pictures, 5 frames each), colours at `0x1408A` over line 1; the music is
+sequence 9.
 
 ## Ledge climb and whirlwind (2026-12-24)
 

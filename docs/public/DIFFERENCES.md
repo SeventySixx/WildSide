@@ -6,7 +6,7 @@ not understood yet. They are to be fixed later. Details and code addresses are i
 **Rule:** whoever finds or introduces a difference adds it here in the same change, and removes it once it is fixed.
 
 Kinds: **Simplified** (we know what the original does and did something easier), **Missing** (not built),
-**Unverified** (our reading or guess). Nothing has been compared against the original running side by side.
+**Unverified** (our reading or guess). Only the start of each level has been compared picture by picture with the original running in an emulator (`tools/compare_levels.py`).
 
 ## Terrain, movement, levels
 
@@ -22,7 +22,6 @@ Kinds: **Simplified** (we know what the original does and did something easier),
 | Unverified | The lava jets follow the code read, not compared by eye; their sound always starts (one condition of the original is not understood). |
 | Unverified | Drift, water and hot air follow the code read, not compared by eye; at the screen's edge a waving line repeats its last pixel. |
 | Simplified | Animated tiles and turning colours follow the session's frame count, so their phase at the start of a level differs. |
-| Unverified | Colour 8 of line 1, used by some backgrounds, is not loaded with the theme palette; drawn black. |
 | Unverified | Palettes of colour lines 2 and 3 are not applied (no level art seems to use them). |
 | Simplified | Card between levels: the edge each letter flies in from follows from the level, not from a random draw; jump as well as start leaves it; the plane behind the picture is taken to be empty. |
 | Unverified | That the card is shown exactly after a death and a flag, and not through exit blocks (read from the flag `0xFFFFFC29`). |

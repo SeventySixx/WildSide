@@ -1178,9 +1178,26 @@ def title_screen(rom):
 
 def music(rom, h):
     """The level's sequence and tempo (0x11FF2, 0x7E14): by its kind, or those of the levels flagged in the header."""
-    if rom[h["header"] + 2] & 0x40:
+    if rom[h["header"] + 2] & 0x80:  # the advancing wall (0x11FF2)
         return struct.pack("<BB", 9, rom[0x7ECC + 0x0B])
     return struct.pack("<BB", rom[0x1201E + h["kind"]], rom[0x7ECC + h["kind"]])
+
+
+def wall_chunk(rom, h):
+    """The advancing wall of a level whose header has bit 7 of byte 2 set (0x1409A, 0x5E02): the side it comes from
+    (1 left, 2 right: bit 6) and four pictures of 48x48 pixels, each four 3x3 sprites of the block at 0x13AA4."""
+    tiles, _ = decompress(rom, 0x13AA4)
+    out = struct.pack("<B", 2 if rom[h["header"] + 2] & 0x40 else 1)
+    for frame in range(4):
+        picture = bytearray(48 * 48)
+        for part, (left, top) in enumerate(((0, 0), (0, 24), (24, 0), (24, 24))):
+            first = 36 * frame + 9 * part
+            for y in range(24):
+                for x in range(24):
+                    byte = tiles[32 * (first + x // 8 * 3 + y // 8) + 4 * (y % 8) + x % 8 // 2]
+                    picture[48 * (top + y) + left + x] = byte >> (0 if x % 2 else 4) & 15
+        out += bytes(picture)
+    return out
 
 
 def behaviour(word):
@@ -1749,6 +1766,11 @@ def convert(rom, level):
         for i in range(8):
             colours[16 + i] = md_color(u16(rom, u32(rom, 0x7B0D4) + 2 * i))
         data += chunk(b"TRAP", trap_chunk(rom, h))
+    if rom[h["header"] + 2] & 0x80:
+        colours = list(colours)
+        for i in range(1, 8):  # the wall's colours go over the start of line 1 (0x140E2)
+            colours[16 + i] = md_color(u16(rom, 0x1408A + 2 * i))
+        data += chunk(b"WALL", wall_chunk(rom, h))
     data += chunk(b"PALT", bytes(c for colour in colours[:64] for c in colour[:3]))
     data += chunk(b"TILE", struct.pack("<H", len(tiles)) + b"".join(tiles))
     data += chunk(b"BLCK", struct.pack("<H", len(out_blocks)) + b"".join(struct.pack("<4H", *b) for b in out_blocks))

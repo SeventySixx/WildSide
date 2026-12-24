@@ -565,6 +565,24 @@ void draw_burst(Framebuffer& fb, const Item& it, const SpriteSet& set, int cam_x
 }
 
 // Timed blocks on their way out or back: a small picture over each cell (tiles 0x24A and 0x24E, sprite of 0xF9CC).
+// The advancing wall: a column of its picture, anchored to the level, over everything but the status bar.
+void draw_wall(Framebuffer& fb, const Level& level, const World& world, int cam_x, int cam_y) {
+    if (level.wall == 0) return;
+    constexpr int size = Level::kWallSize;
+    const int left = world.wall_x.to_int() + (level.wall == 2 ? 0x110 : 0) - cam_x;
+    if (left >= fb.width() || left + size <= 0) return;
+    const uint8_t* picture = level.wall_pictures.data() +
+                             static_cast<size_t>(world.frame / 5 % Level::kWallPictures) * size * size;
+    for (int y = 0; y < fb.height(); ++y) {
+        const int row = (y + cam_y) % size;
+        for (int x = 0; x < size; ++x) {
+            const uint8_t v = picture[row * size + (level.wall == 2 ? size - 1 - x : x)];
+            if (v != 0 && left + x >= 0 && left + x < fb.width())
+                fb.set_pixel(left + x, y, static_cast<uint8_t>(16 + v));
+        }
+    }
+}
+
 void draw_timed(Framebuffer& fb, const Level& level, const ItemArt& art, int cam_x, int cam_y) {
     if (art[0] == nullptr) return;
     for (const TimedBlocks& t : level.timed) {
@@ -888,6 +906,7 @@ void render_level(Framebuffer& fb, const Level& level, const World& world, const
     if (traps != nullptr) draw_traps(fb, level, *traps, cam_x, cam_y);
     draw_attacks(fb, world, sprites, items[0], cam_x, cam_y);
     draw_cells(fb, level, cam_x, cam_y, true);
+    draw_wall(fb, level, world, cam_x, cam_y);
     if (!status) return;
     if (hud != nullptr) {
         draw_status_bar(fb, level, world, *hud);
