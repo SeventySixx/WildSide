@@ -1100,7 +1100,8 @@ VERIFIED by reading the code; not compared against the running game.
   the word is 0 or 1 in every level (46 spawns). Word 0 walks at 1 px/frame, word 1 at 1.5 (`0x10000`, plus `0x8000`); a larger word
   would make it a bouncing flyer (`0x3AD7C`: 1.5 px/frame sideways, 1.75 down, bounces off walls and floors) which no level uses,
   so it is not built. Body half-width 10, height 32. It uses the stalker's walker engine (`0x3C026`/`0x3C0D2`) but its class byte
-  is 1 (the stalker's is 0) and it does not set the ledge flag `0x15`: it walks off ledges. Like the stalker only the attack code
+  is 1 (the stalker's is 0). It turns at ledges (VERIFIED in the emulator, level `24`: an earlier reading of the flag `0x15`
+  said it walks off them). Like the stalker only the attack code
   `0x1C` hurts it (class 1 in the table at `0x1EBE`).
 - Enemy type 16 was first noted here; it is built and described with the other enemies above.
 - **Lives. VERIFIED (code `0xB838`):** the death routine decrements `0xFC3E` and, when it reaches zero, leaves for the game over

@@ -814,12 +814,12 @@ def bat_kind(rom, variant):
 
 def gem_kind(rom, variant):
     """Type 1 (code 0x3ACDA): a crystal that walks at 1 px/frame (spawn word 0) or 1.5 (word 1), hits = word + 2. Like the
-    stalker, only the helmet attacks hurt it; it does not turn at ledges."""
+    stalker, only the helmet attacks hurt it, and it turns at ledges."""
     sets = animations(rom, GEM)
     entry = struct.pack("<BBiiHHhhhhHHHH", GEM, variant, 0x10000, 0x18000, 10, 32, *frame_box(rom, 0xC60), 0, 0,
                         len(sets[7]), len(sets[2]))
     entry += struct.pack("<HHHhhhhh", 0, 0, 0, 0, 0, 0, 0, 0)
-    entry += struct.pack("<BBiiih", 4, 0, 0x18000, u32(rom, 0x3C24C), u32(rom, 0x3C252), 0)
+    entry += struct.pack("<BBiiih", 1 | 4, 0, 0x18000, u32(rom, 0x3C24C), u32(rom, 0x3C252), 0)
     entry += struct.pack("<HHHihhhhhh", 0, 0, 0, 0, 0, 0, 0, 0, 0, 0)
     return entry + params()
 

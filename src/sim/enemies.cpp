@@ -2267,10 +2267,21 @@ int slots_of(const Spawn& s) { return s.mode > kSpawnAgain ? kGeneratorAlive : 1
 
 // Enemies are created when the camera comes near their spawn point, and never inside the picture except on arrival.
 void create_nearby(World& w, const Level& level) {
-    const auto near = [&](const Spawn& s) {
-        for (const EnemyKind& k : level.enemy_kinds)
-            if (k.kind == s.kind && (k.style == EnemyStyle::kHead || k.style == EnemyStyle::kPillar || k.style == EnemyStyle::kFace))
-                return true;  // a boss
+    const auto near = [&](const Spawn& own) {
+        const Spawn* at = &own;
+        for (const EnemyKind& k : level.enemy_kinds) {
+            if (k.kind != own.kind) continue;
+            if (k.style == EnemyStyle::kPillar || k.style == EnemyStyle::kFace) return true;  // in view from the start
+            if (k.style != EnemyStyle::kHead) continue;
+            // The heads of a boss are one object record in the original: they appear together, when the camera
+            // comes near the first of them.
+            for (const Spawn& first : level.spawns)
+                if (first.kind == own.kind) {
+                    at = &first;
+                    break;
+                }
+        }
+        const Spawn& s = *at;
         const int x = s.x - w.camera_x.to_int(), y = s.y - w.camera_y.to_int();
         if (x < -128 || x > 448 || y < -128 || y > 352) return false;
         return w.arriving || x < -32 || x > 352 || y < -32 || y > 256;
