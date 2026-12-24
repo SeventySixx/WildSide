@@ -38,6 +38,7 @@ enum SplitStage : uint8_t { kWhole, kThrownOut, kOnFoot, kBurst };
 enum DropStage : uint8_t { kAwaiting, kAppearing, kPlunging, kLying, kFading };
 enum BoundStage : uint8_t { kBounding, kResting, kRecoiling };
 enum GuardStage : uint8_t { kMarching, kShieldUp, kShieldLow, kVaulting, kShotDown };
+enum BallStage : uint8_t { kBallFree, kBallOnFloor, kBallOnCeiling };
 enum PounceStage : uint8_t { kPatrolling, kLeaping, kLatched };
 enum ThrowStage : uint8_t { kPatrol, kTurningHead, kThrowing, kFlinching, kTransforming, kFleeing };
 
@@ -1408,7 +1409,8 @@ EnemyKind mirrored_box(const EnemyKind& k, bool right) {
 }
 
 // A ball centred on (x, y): flies sideways, turns at walls, bounces on floors (keeping its speed) and ceilings
-// (losing half of it). Slopes are plain floors for it.
+// (losing half of it). Slopes are plain floors for it. As in the original, touching a surface only puts the ball
+// against it; the speed turns round on the next frame, after gravity, so the ball gains height at every bounce.
 void bounce(Enemy& e, const Level& level, const EnemyKind& k) {
     const Fixed next = e.x + e.vx;
     const int edge = next.to_int() + (e.vx > Fixed{} ? k.half - 1 : -k.half);
@@ -1418,19 +1420,25 @@ void bounce(Enemy& e, const Level& level, const EnemyKind& k) {
         e.x = next;
     }
     e.vy += Fixed::from_raw(k.fall_accel);
+    if (e.stage == kBallOnFloor) e.vy = Fixed::from_raw(-e.vy.raw);
+    if (e.stage == kBallOnCeiling) e.vy = Fixed::from_raw(-(e.vy.raw / 2));
+    e.stage = kBallFree;
     const int before = e.y.to_int();
     e.y += e.vy;
     const int after = e.y.to_int(), x = e.x.to_int();
     if (e.vy > Fixed{}) {
-        const int top = surface_between(level, x, before + k.half, after + k.half);
+        // The bottom of the level holds it up too.
+        const int end = level.height * kBlockSize;
+        int top = surface_between(level, x, before + k.half, after + k.half);
+        if (top < 0 && after + k.half >= end) top = end;
         if (top >= 0) {
-            e.y = Fixed::from_int(top - k.half);
-            e.vy = Fixed::from_raw(-e.vy.raw);
+            e.y = Fixed::from_int(top - 1 - k.half);
+            e.stage = kBallOnFloor;
         }
     } else if (e.vy < Fixed{} && ground_at(level, x, after - k.half)) {
-        e.vy = Fixed::from_raw(-(e.vy.raw / 2));
+        e.y = Fixed::from_int((block_of(after - k.half) + 1) * kBlockSize + k.half);
+        e.stage = kBallOnCeiling;
     }
-    if (after > level.height * kBlockSize + 64) e.state = Enemy::State::kGone;
 }
 
 // The player is ahead of it, higher up and no further above than away (a 45 degree cone).
@@ -1527,25 +1535,27 @@ void spike_ball(World& w, Enemy& e, const Level& level, const EnemyKind& k) {
         e.x = next;
     }
     e.vy += Fixed::from_raw(k.fall_accel);
-    const int before = e.y.to_int();
-    e.y += e.vy;
-    const int after = e.y.to_int(), x = e.x.to_int();
-    // The same rule serves floors and ceilings: reverse, plus a little noise.
-    const auto rebound = [&] {
+    // As with the ball, the speed turns round on the frame after the touch. The same rule serves floors and
+    // ceilings: reverse, plus a little noise.
+    if (e.stage != kBallFree) {
+        e.stage = kBallFree;
         const int noise = static_cast<int8_t>((w.rng.next() ^ static_cast<uint32_t>(w.camera_x.to_int())) & 0xFF) * 128;
         int32_t v = -(e.vy.raw + noise);
         if (v < 0) v = std::max(v, k.param[kSpikeBounceCap]);
         e.vy = Fixed::from_raw(v);
-    };
+    }
+    const int before = e.y.to_int();
+    e.y += e.vy;
+    const int after = e.y.to_int(), x = e.x.to_int();
     if (e.vy > Fixed{}) {
         const int top = buried ? -1 : surface_between(level, x, before + k.half, after + k.half);
         if (top >= 0) {
-            e.y = Fixed::from_int(top - k.half);
-            rebound();
+            e.y = Fixed::from_int(top - 1 - k.half);
+            e.stage = kBallOnFloor;
             ember(w, level, k, e.kind, x + 2 * (e.vx.raw >> 16), top);
         }
     } else if (e.vy < Fixed{} && !buried && ground_at(level, x, after - k.half)) {
-        rebound();
+        e.stage = kBallOnCeiling;
     }
     if (after > level.height * kBlockSize + 64) e.state = Enemy::State::kGone;
 }
@@ -2198,7 +2208,7 @@ bool make_enemy(World& w, const Level& level, size_t spawn, size_t slot, Enemy& 
         e.x = Fixed::from_int(s.x);
         e.y = Fixed::from_int(s.y);
         // Some spawn points are the corner of a cell. On a floor that is one pixel inside it: stand on top instead.
-        if (k.style != EnemyStyle::kHead && k.style != EnemyStyle::kPillar && s.y % kBlockSize == 0 && ground_at(level, s.x, s.y)) e.y = Fixed::from_int(s.y - 1);
+        if (k.style != EnemyStyle::kHead && k.style != EnemyStyle::kPillar && s.y % kBlockSize == 0 && supported(level, k, s.x, s.y - 1)) e.y = Fixed::from_int(s.y - 1);
         e.right = w.x.to_int() >= s.x;
         e.hits = static_cast<uint16_t>(s.extra_hits + 1);
         e.pace = s.pace;
@@ -2226,9 +2236,21 @@ bool make_enemy(World& w, const Level& level, size_t spawn, size_t slot, Enemy& 
             e.attack_timer = static_cast<uint16_t>((slot * 37 + 13) & 0xFF);
         if (k.style == EnemyStyle::kBouncer) {
             e.vx = Fixed::from_raw(k.speed);
-            e.y = Fixed::from_int(s.y - k.half);  // a ball is placed by its centre, the middle of the cell
+            // A ball is placed by its centre; one that would stick into the floor is put on it.
+            const int top = surface_between(level, s.x, s.y, s.y + k.half);
+            if (top >= 0) {
+                e.y = Fixed::from_int(top - 1 - k.half);
+                e.stage = kBallOnFloor;
+            }
         }
-        if (k.style == EnemyStyle::kSpikeBall) e.vx = Fixed::from_raw(-k.speed);
+        if (k.style == EnemyStyle::kSpikeBall) {
+            e.vx = Fixed::from_raw(-k.speed);
+            // Placed with its top in a block, it starts on the block.
+            if (!ground_at(level, s.x, s.y) && ground_at(level, s.x, s.y - k.half)) {
+                e.y = Fixed::from_int(block_of(s.y - k.half) * kBlockSize - 1 - k.half);
+                e.stage = kBallOnFloor;
+            }
+        }
         if (k.style == EnemyStyle::kTurret) {
             e.right = false;
             begin_step(e, k, kRise);

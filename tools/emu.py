@@ -175,7 +175,7 @@ class Emu:
                 found.append(at - 0x3A)
         return found
 
-    def _leave_card(self):
+    def _leave_card(self, after=120):
         since = None  # frames the level has been running: since_start, for tools that need the same age
         for i in range(1500):
             self.run(1)
@@ -184,8 +184,8 @@ class Emu:
             elif since is not None:
                 since += 1
             if i > 200 and self.player():
-                self.run(120)
-                self.since_start = since + 120
+                self.run(after)
+                self.since_start = since + after
                 return
             if not self.player() and i % 60 == 59:
                 self.run(3, "start")
@@ -197,7 +197,7 @@ class Emu:
             self.run(frames, buttons)
         self._leave_card()
 
-    def warp(self, level):
+    def warp(self, level, after=120):
         """From a running level to another one (0..): sets the level number and drops the player out of the map.
 
         The death goes differently for some pairs of levels and then nothing happens: every level can be reached
@@ -209,7 +209,7 @@ class Emu:
             self.run(1)
             if not self.player():
                 break
-        self._leave_card()
+        self._leave_card(after)
         if self.u16(self.LIVES) >= 9:
             raise RuntimeError("the level did not change (no life was lost)")
 
