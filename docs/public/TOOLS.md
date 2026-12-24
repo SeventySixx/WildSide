@@ -197,3 +197,10 @@ Useful addresses: player object pointer `0xFFF85E` (+0x1A x, +0x1E y, +0x26 vx, 
 `0xFFFC44`, helmet `0xFFFC46`, hit points `0xFFFC40`, lives `0xFFFC3E`; enemy objects carry their type at +0x3A.
 Put an enemy or the player where a test needs them by writing the position words. Pictures and states come from the ROM:
 keep them in `scratch/`.
+
+### Comparing movement
+
+`python -I -B tools/compare_play.py "<rom>" LEVEL "right 60; right+jump 20; wait 40" [--helmet N] [--all]`
+plays the same buttons on both and prints position, speed and hit points side by side. It uses `ws_trace`
+(`apps/trace`), which can also be run alone; a fifth argument makes it print the enemies too. Console buttons: `b`
+jumps, `a` runs, `c` is the helmet's power.

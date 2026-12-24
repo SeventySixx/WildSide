@@ -32,7 +32,6 @@ Kinds: **Simplified** (we know what the original does and did something easier),
 | Approximated | The sound driver is rewritten: it acts once a picture frame or tick, without the console's processor time, sample stalls or the writes' exact order; the square and noise chip is our own, its level against the FM chip chosen by ear-less guess. |
 | Simplified | Level-end screen: the whole backdrop dissolves (the original's dissolve touches the background tiles); the plan appears over the view without the plane being rewritten first; only the plan dims before the counting. |
 | Unverified | Level-end screen: whether the score and diamond bursts of a box lose the "no prize" bonus (here they do not). |
-| Missing | Knock-back when the player is hurt (not known whether the original has it). |
 | Unverified | Demo play: the 16 frames of the recording taken to pass before the player moves are our reading (both demos then play through); it is silent, and it ends by going back to the logo. Whether the player takes the same hits as in the original has not been compared. |
 | Simplified | Options: kept for the session only; the fades and the scroll with which the screen comes in are left out. |
 | Simplified | Two players: whoever's turn it is restarts their level afresh, as after any death; the card's "PLAYER" and number come in straight lines. |

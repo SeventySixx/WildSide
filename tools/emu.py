@@ -171,10 +171,16 @@ class Emu:
         return found
 
     def _leave_card(self):
+        since = None  # frames the level has been running: since_start, for tools that need the same age
         for i in range(1500):
             self.run(1)
+            if self.player() and since is None:
+                since = 0
+            elif since is not None:
+                since += 1
             if i > 200 and self.player():
                 self.run(120)
+                self.since_start = since + 120
                 return
             if not self.player() and i % 60 == 59:
                 self.run(3, "start")

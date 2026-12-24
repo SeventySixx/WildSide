@@ -1543,3 +1543,18 @@ with the running game; `tools/md_intro.py` is the executable form of these notes
   plane flashing through it (`0x1B37C`, sound `0x77`), a dark frame, then the title slides into place. Its task
   `0x1BAB0` then is the title's own loop, so a press after 185 frames opens the menu.
 - The byte `0xFC82` (2 at boot, one up at state `0x24`) selects one of three sets of title and story art.
+
+## Movement compared frame by frame (2026-12-24)
+
+VERIFIED (`tools/compare_play.py`: the same buttons on the original in an emulator and on the engine, level 1):
+
+- the game acts on the pad one frame after reading it;
+- leftwards from a standstill the reversal value is used (`0x3000` on the first frame), rightwards the plain
+  acceleration: the walk code at `0x9B98` branches with `bpl`, which includes zero;
+- past the air speed limit the speed is not cut down to it: the acceleration is undone and `0x100` taken off (`0xB0F0`);
+- the frame that finds no floor under the player only moves him one pixel down: same speed, no sideways movement;
+- in the air the vertical movement comes before the horizontal one (a jump into the underside of a ledge stops at once),
+  and the frame that lands does not move sideways;
+- the edge of the level stops the speed as a wall does;
+- being hurt does not knock the player back; the blinking lasts 66 frames.
+- a helmet's power takes one hit point from an enemy that cannot be stomped (`0x3A5A0`); it does not kill it outright.

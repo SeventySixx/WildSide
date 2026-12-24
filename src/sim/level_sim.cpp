@@ -132,10 +132,12 @@ int crawl_speed(const Physics& p, int v) {
     return std::max(v - p.crawl_overspeed_decel, p.crawl_max);
 }
 
-// Ground speed for one frame, `v` measured towards the held direction.
-int ground_speed(const Physics& p, int v, bool run, int turn) {
-    if (run) return v < 0 ? v + p.turn_decel : std::min(v + p.run_accel, p.run_max);
-    if (v < 0) return v + turn;
+// Ground speed for one frame, `v` measured towards the held direction. Leftwards the original takes the reversal path
+// from a standstill too (`bpl` at 0x9B98, where rightwards takes `bmi`), so it sets off faster to the left.
+int ground_speed(const Physics& p, int v, bool run, int turn, bool left) {
+    const bool reversing = v < 0 || (left && v == 0);
+    if (run) return reversing ? v + p.turn_decel : std::min(v + p.run_accel, p.run_max);
+    if (reversing) return v + turn;
     if (v > p.run_max) return p.run_max;
     if (v > p.walk_max) return v - p.walk_decel;
     return std::min(v + p.walk_accel, p.walk_max);
@@ -146,8 +148,8 @@ int air_speed(const Physics& p, int v, bool run) {
     const int accel = run ? p.air_accel + p.air_accel / 2 : p.air_accel;
     const int next = v + accel;
     if (next < 0 || next <= p.air_max) return next;
-    // Already too fast (a running jump): lose it slowly; never gain past the limit.
-    return v > p.air_max ? v - p.air_overspeed_decel : p.air_max;
+    // Past the limit: no gain, and a slow loss instead. The speed is not cut down to the limit (0xB0F0).
+    return v - p.air_overspeed_decel;
 }
 
 // A solid cell 1 pixel beyond the side the player faces, between these heights?
@@ -315,7 +317,7 @@ void control(World& w, Input in, const Level& level) {
         w.vx = Fixed::from_raw(approach_zero(w.vx.raw, w.on_ground ? p.walk_decel : p.air_friction));
     } else {
         const int v = w.vx.raw * dir;
-        const int next = w.on_ground ? ground_speed(p, v, run, dir > 0 ? p.turn_decel_right : p.turn_decel)
+        const int next = w.on_ground ? ground_speed(p, v, run, dir > 0 ? p.turn_decel_right : p.turn_decel, dir < 0)
                                      : air_speed(p, v, run);
         w.vx = Fixed::from_raw(next * dir);
     }
@@ -1066,7 +1068,9 @@ void move_horizontally(World& w, Level& level) {
     } else {
         w.x = next;
     }
-    w.x = fx_clamp(w.x, Fixed::from_int(half), Fixed::from_int(level.width * kBlockSize - half - 1));
+    const Fixed inside = fx_clamp(w.x, Fixed::from_int(half), Fixed::from_int(level.width * kBlockSize - half - 1));
+    if (inside != w.x) w.vx = Fixed{};
+    w.x = inside;
 }
 
 // Hits the block under the player as a blow from below would, if it is one that gives way, and throws him up.
@@ -1112,22 +1116,31 @@ void move_on_ceiling(World& w, const Level& level) {
     }
 }
 
+// The floor a grounded player stands on, followed up and down slopes; kNoSurface past a ledge.
+int floor_under(const World& w, const Level& level) {
+    const int y = w.y.to_int();
+    return ground_in(level, w.x.to_int(), body_of(w, level.physics).half, y - step_up(level.physics),
+                     y + step_up(level.physics), y);
+}
+
+// The frame that finds no floor only steps one pixel down: no steering, no fall yet, nothing sideways.
+void leave_ground(World& w, const Level& level) {
+    const int before = w.y.to_int();
+    w.on_ground = false;
+    w.y += Fixed::from_int(1);
+    if (w.crouching) {  // falling stands the player up, keeping the head where it was
+        w.crouching = false;
+        const int feet = before + level.physics.height - level.physics.crouch_height;
+        if (fits(level, w.x.to_int(), feet, body_of(w, level.physics))) w.y = Fixed::from_int(feet);
+    }
+}
+
 void move_vertically(World& w, Level& level) {
     const int x = w.x.to_int();
     const int before = w.y.to_int();
     if (w.on_ground) {
-        const int top = ground_in(level, x, body_of(w, level.physics).half, before - step_up(level.physics),
-                                  before + step_up(level.physics), before);
-        if (top == kNoSurface) {
-            w.on_ground = false;
-            if (w.crouching) {  // falling stands the player up, keeping the head where it was
-                w.crouching = false;
-                const int feet = before + level.physics.height - level.physics.crouch_height;
-                if (fits(level, x, feet, body_of(w, level.physics))) w.y = Fixed::from_int(feet);
-            }
-        } else {
-            w.y = Fixed::from_int(top);
-        }
+        const int top = floor_under(w, level);
+        if (top != kNoSurface) w.y = Fixed::from_int(top);
         return;
     }
     w.y += w.vy;
@@ -1354,15 +1367,20 @@ void level_world_step(World& w, Input in, Level& level) {
         w.vy = Fixed{};
     } else if (w.climbing) {
         climb(w, in, level);
+    } else if (w.on_ground && !w.flipped && floor_under(w, level) == kNoSurface) {
+        leave_ground(w, level);
     } else if (!try_grab(w, in, level)) {
         control(w, in, level);
-        move_horizontally(w, level);
+        const bool grounded = w.on_ground;
+        if (grounded) move_horizontally(w, level);
         const bool thrusting = w.helmet == 3 && !w.on_ground && w.vy > Fixed{} && in.pressed(kBtnSpecial) && w.pose == 0;
         w.thrust = static_cast<uint8_t>(thrusting ? std::min(w.thrust + 0x10, 0x7F) : 0);
         if (w.flipped)
             move_on_ceiling(w, level);
         else
             move_vertically(w, level);
+        // In the air vertical comes first, as in the original: the frame that lands does not move sideways.
+        if (!grounded && !w.on_ground) move_horizontally(w, level);
     }
     if (w.y.to_int() > level.height * kBlockSize + 4 * kBlockSize) respawn(w, level);
     follow_camera(w, level, in.pressed(kBtnDown));  // enemies are created and removed by what the camera sees

@@ -2609,11 +2609,16 @@ bool enemies_strike(World& w, const Level& level, int left, int top, int width, 
             drop_eyes(w, level, level.enemy_kinds[e.kind], was, e);
             return true;
         }
-        // Unlike a stomp, a power also beats the kinds that cannot be stomped.
-        if ((base.flags & kStompImmune) != 0) {
+        // Unlike a stomp, a power also hurts the kinds that cannot be stomped: one hit point each (0x3A5A0).
+        if ((base.flags & kStompImmune) == 0) {
+            hit(e, base);
+        } else if (e.hits <= 1) {
             die(e, base);
         } else {
-            hit(e, base);
+            --e.hits;
+            e.state = Enemy::State::kStunned;
+            e.timer = base.hurt_ticks;
+            set_pose(e, EnemyAction::kHurt);
         }
         voice(w, base, was, e, w.shots.size());
         drop_eyes(w, level, level.enemy_kinds[e.kind], was, e);

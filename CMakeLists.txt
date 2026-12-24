@@ -50,6 +50,11 @@ add_library(ws_audio STATIC src/audio/chips.cpp src/audio/bank.cpp src/audio/dri
 target_link_libraries(ws_audio PUBLIC ws_core ws_data PRIVATE ymfm)
 wildside_warnings(ws_audio)
 
+# plays a level from a script and prints the player, to compare with the original
+add_executable(ws_trace apps/trace/main.cpp)
+target_link_libraries(ws_trace PRIVATE ws_sim)
+wildside_warnings(ws_trace)
+
 add_executable(wildside_sound apps/sound/main.cpp)
 target_link_libraries(wildside_sound PRIVATE ws_audio)
 wildside_warnings(wildside_sound)
