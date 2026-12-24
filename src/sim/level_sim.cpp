@@ -1555,6 +1555,7 @@ void level_world_step(World& w, Input in, Level& level) {
     step_bumps(level);
     w.events = 0;
     w.cues.clear();
+    apply_contacts(w, level);
     const Fixed prev_x = w.x, prev_y = w.y;
     const bool changing = w.change_age < w.change_length;
     if (changing) {

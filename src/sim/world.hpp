@@ -148,6 +148,11 @@ struct World {
     int hurt_timer = 0;  // frames of invulnerability left
     bool dead = false;
     bool latched = false;  // something clings to the player: jumps are weaker
+    // What touching an enemy or its shots does comes to the player on the next frame: a hit, or the bounce of a stomp
+    // from where he was before the touch.
+    bool struck = false;
+    int32_t bounce = 0;  // upward speed; 0 for none
+    Fixed bounce_x{}, bounce_y{};
     // Helmet powers (src/sim/powers.hpp). Helmet 0 is none; the helmet is kept when a level starts over.
     uint8_t helmet = 0;
     // A helmet being taken off (`change_from`, its animation backwards) and put on: the player holds still meanwhile.

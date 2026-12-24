@@ -1272,6 +1272,8 @@ void test_enemy_attack() {
     CHECK(w.health == 2);  // the attack reaches x 48..64, the player spans 33..47
     w.x = ws::Fixed::from_int(52);
     run(w, level, 0, 1);
+    CHECK(w.health == 2);  // touched: the hit is taken on the next frame
+    run(w, level, 0, 1);
     CHECK(w.health == 1);
 }
 
@@ -2303,8 +2305,8 @@ void test_enemy_guard() {
     w.vy = ws::Fixed{};
     run(w, level, 0, 1);
     CHECK(ws::enemies_strike(w, level, 0, 0, 320, 96) && e.hits == 1);
-    run(w, level, 0, 70);
-    CHECK(e.y.to_int() < 79);  // leaping
+    for (int i = 0; i < 100 && e.y.to_int() >= 78; ++i) run(w, level, 0, 1);  // the wait, then its walk's cycle
+    CHECK(e.y.to_int() < 78);  // leaping
     CHECK(ws::enemies_strike(w, level, 0, 0, 320, 96));
     run(w, level, 0, 80);
     CHECK(e.state == ws::Enemy::State::kGone);

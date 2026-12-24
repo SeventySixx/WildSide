@@ -77,6 +77,12 @@ uint64_t world_hash(const World& w) {
     // Added only when used, so the placeholder world keeps its recorded fingerprint.
     if (w.crouching) h.add_u32(1);
     if (w.latched) h.add_u32(3);
+    if (w.struck) h.add_u32(4);
+    if (w.bounce != 0) {
+        h.add_u32(static_cast<uint32_t>(w.bounce));
+        h.add_u32(static_cast<uint32_t>(w.bounce_x.raw));
+        h.add_u32(static_cast<uint32_t>(w.bounce_y.raw));
+    }
     if (w.finished) {
         h.add_u32(2);
         h.add_u32(w.to_level);

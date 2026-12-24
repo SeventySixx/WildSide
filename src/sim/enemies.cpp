@@ -612,6 +612,9 @@ void hit(Enemy& e, const EnemyKind& k) {
     }
 }
 
+// An enemy or a shot has touched the player: the hit is taken on the next frame.
+void strike_player(World& w) { w.struck = true; }
+
 void hurt_player(World& w, const Level& level) {
     if (w.hurt_timer != 0 || w.change_age < w.change_length) return;
     w.events |= kEventHurt;
@@ -644,7 +647,7 @@ void touch_attack(World& w, const Level& level, const Enemy& e, const EnemyKind&
     // The box is given facing left.
     const int centre = e.x.to_int() + (e.right ? k.reach : -k.reach);
     const int left = e.right ? centre - k.attack_x - k.attack_w : centre + k.attack_x;
-    if (overlaps(w, level, left, e.y.to_int() + k.attack_y, k.attack_w, k.attack_h)) hurt_player(w, level);
+    if (overlaps(w, level, left, e.y.to_int() + k.attack_y, k.attack_w, k.attack_h)) strike_player(w);
 }
 
 // Adds a projectile; `box` is given facing left and turned when `right`.
@@ -806,7 +809,7 @@ void meet_guided(World& w, const Level& level, Shot& s, bool spent) {
         w.vy = Fixed::from_raw(-level.stomp_speed);
         pop(s);
     } else {
-        hurt_player(w, level);
+        strike_player(w);
         if (spent) s.box_w = 0;
     }
 }
@@ -1205,7 +1208,7 @@ void fly_shots(World& w, const Level& level) {
         if (s.life != 0) {  // an ember: stays put, hurts, and burns out
             ++s.age;
             if (!w.dead && overlaps(w, level, s.x.to_int() + s.box_x, s.y.to_int() + s.box_y, s.box_w, s.box_h))
-                hurt_player(w, level);
+                strike_player(w);
             if (s.age >= s.life) s.box_w = 0;
             continue;
         }
@@ -1246,7 +1249,7 @@ void fly_shots(World& w, const Level& level) {
         bool gone = cx < 0 || cx >= level.width * kBlockSize || seen_x < -128 || seen_x > 448 || seen_y < -128 ||
                     seen_y > 352 || ground_at(level, cx, cy);
         if (!gone && !w.dead && overlaps(w, level, left, top, s.box_w, s.box_h)) {
-            hurt_player(w, level);
+            strike_player(w);
             gone = true;
         }
         if (gone) s.box_w = 0;
@@ -2032,9 +2035,10 @@ void vault(Enemy& e, const Level& level, const EnemyKind& k) {
     const int head = e.y.to_int() - k.height;
     if (e.vy < Fixed{} && head >= 0 && level.shape_at(block_of(e.x.to_int()), block_of(head)) == Shape::kSolid)
         e.vy = Fixed::from_raw(-e.vy.raw);
-    const int floor = e.vy > Fixed{} ? surface_between(level, e.x.to_int(), before, e.y.to_int()) : -1;
+    // A walker's y is the pixel above the floor, as walk() has it.
+    const int floor = e.vy > Fixed{} ? surface_between(level, e.x.to_int(), before + 1, e.y.to_int() + 1) : -1;
     if (floor >= 0) {
-        e.y = Fixed::from_int(floor);
+        e.y = Fixed::from_int(floor - 1);
         e.vy = Fixed{};
         if (e.stage == kShotDown) {
             die(e, k);
@@ -2083,10 +2087,12 @@ void guard(const World& w, Enemy& e, const Level& level, const EnemyKind& k) {
     }
     e.stage = next;
 
-    if (e.attack_timer == 0 || --e.attack_timer == 0) {
+    // The wait over, it acts only at one point of its walk's 40-frame cycle (0x3D948).
+    if (e.attack_timer > 0) --e.attack_timer;
+    if (e.attack_timer == 0 && next == kMarching && e.pose_age % 40 == 37) {
         e.second_leg = !e.second_leg;
         e.attack_timer = static_cast<uint16_t>(k.param[e.second_leg ? kGuardWaitShort : kGuardWaitLong]);
-        if (next == kMarching && !e.falling) {
+        if (!e.falling) {
             e.stage = kVaulting;
             e.vy = Fixed::from_raw(-k.param[kGuardLeapVy]);
             set_pose(e, EnemyAction::kAttack);
@@ -2136,13 +2142,13 @@ bool from_above(const World& w, const Level& level, const Enemy& e, int left, in
 }
 
 void bounce_off(World& w, int32_t speed, Fixed prev_x, Fixed prev_y) {
-    w.x = prev_x - w.vx;
-    w.y = prev_y;
-    w.vx += Fixed::from_raw(w.vx.raw >> 1);
-    w.vy = Fixed::from_raw(-speed);
+    w.bounce = speed;
+    w.bounce_x = prev_x;
+    w.bounce_y = prev_y;
 }
 
 void touch(World& w, const Level& level, Enemy& e, const EnemyKind& k, Fixed prev_x, Fixed prev_y) {
+    if (w.bounce != 0) return;  // one stomp at a time
     const int px = w.x.to_int(), py = w.y.to_int();
     // A stopped two-piece enemy carries its head two pixels lower.
     const int sag = e.stopped && k.head_lift != 0 ? 2 : 0;
@@ -2157,7 +2163,7 @@ void touch(World& w, const Level& level, Enemy& e, const EnemyKind& k, Fixed pre
         w.vx = push;
         e.vx = Fixed::from_raw(-push.raw / 2);
         if (py >= e.y.to_int())
-            hurt_player(w, level);
+            strike_player(w);
         else
             die(e, k);
         return;
@@ -2168,7 +2174,7 @@ void touch(World& w, const Level& level, Enemy& e, const EnemyKind& k, Fixed pre
         bounce_off(w, armoured ? k.param[kBoundBounce] : level.stomp_speed, prev_x, prev_y);
         hit(e, k);
         // Landing on a walking man or a crystal throws the player up and hurts him (bit 14 of their class word).
-        if (k.kind <= 1) hurt_player(w, level);
+        if (k.kind <= 1) strike_player(w);
         return;
     }
     // A charging player is never hurt from the side (0xB680). What happens to the enemy is up to its own code, which
@@ -2186,7 +2192,7 @@ void touch(World& w, const Level& level, Enemy& e, const EnemyKind& k, Fixed pre
         latch(w, e, k);  // touched in the air: it clings instead of hurting
         return;
     }
-    hurt_player(w, level);
+    strike_player(w);
 }
 
 // The two side parts of a walker: they hurt, and the one in front drills into blocks. Landing on one throws the player
@@ -2203,7 +2209,7 @@ bool side_parts(World& w, const Level& level, const Enemy& e, const EnemyKind& k
                 bounce_off(w, level.stomp_speed, prev_x, prev_y);
                 landed = true;
             }
-            hurt_player(w, level);
+            strike_player(w);
             break;
         }
     if (k.param[kSideDrills] == 0 || e.state != Enemy::State::kWalking) return landed;
@@ -2420,6 +2426,21 @@ void enemies_init(World& w, const Level& level) {
 }
 
 void hurt_player_from_terrain(World& w, const Level& level) { hurt_player(w, level); }
+
+void apply_contacts(World& w, const Level& level) {
+    if (w.bounce != 0) {
+        w.x = w.bounce_x - w.vx;
+        w.y = w.bounce_y;
+        w.vx += Fixed::from_raw(w.vx.raw >> 1);
+        w.vy = Fixed::from_raw(-w.bounce);
+        w.on_ground = false;
+        w.bounce = 0;
+    }
+    if (w.struck) {
+        w.struck = false;
+        hurt_player(w, level);
+    }
+}
 
 void enemies_step(World& w, const Level& level, Fixed prev_x, Fixed prev_y) {
     w.motor = false;

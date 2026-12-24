@@ -1653,3 +1653,9 @@ they cannot agree frame by frame.
 - type 23 always sets out leftwards (`0x327BE`), wherever the player is (VERIFIED in the emulator, level `66`).
 - the edge of the map is not a wall: it takes the speed and the fraction of x (`0x8F90`), in the air too.
 - a crumbling block stays solid for 14 frames from the touch (VERIFIED in the emulator, levels `4c`, `2e`).
+
+## Contacts and the shield guard (2026-12-24)
+
+- What a touch of an enemy or its shot does comes to the player on the next frame (VERIFIED in the emulator).
+- Type 17's leap: once its wait is over it goes only at the 37th frame of its 40-frame walk cycle (`0x3D948`, VERIFIED:
+  three leaps measured); the cycle starts over when it lands. A walker's y is the pixel above the floor.

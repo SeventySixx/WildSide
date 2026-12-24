@@ -9,6 +9,9 @@ namespace ws {
 // The player takes a hit from something that is not an enemy (a harmful block): the same rules as an enemy contact.
 void hurt_player_from_terrain(World& w, const Level& level);
 
+// What the last frame's contacts do to the player; before he moves.
+void apply_contacts(World& w, const Level& level);
+
 // One enemy per spawn point whose kind the level describes; they face the player.
 
 void enemies_init(World& w, const Level& level);
