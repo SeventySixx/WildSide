@@ -612,6 +612,8 @@ Not reproduced: the turn-back on slopes during the leap; the windup on slopes.
 - within 36 px and facing the player, from word 1 on, with the player's feet from 32 above to 48 below its own, it stops
   and stings (animation `0x3DB8E`: the middle frame `0xA58` reaches 32 px ahead) and stays reared up while the player
   stands still;
+- while he stands still the sting goes round: reared 6 frames, sting 15, reared 6 and one more (VERIFIED in the
+  emulator, level `62`);
 - UNVERIFIED: it also creates an invisible collision object (class `0x4013`, box of frame `0xA5C`, over its rear half),
   hidden while it stings. What it does (a surface to stand on, or a harmful part) is unknown; the port leaves it out.
 

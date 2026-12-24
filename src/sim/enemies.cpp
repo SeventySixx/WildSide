@@ -335,7 +335,10 @@ void charge(const World& w, Enemy& e, const Level& level, const EnemyKind& k) {
 
 // The kind with the box of the pursuer's strike, which changes with its pose.
 EnemyKind reared(const Enemy& e, const EnemyKind& k) {
-    const bool sting = e.pose_age >= k.param[kPursueStingFrom] && e.pose_age < k.param[kPursueStingTo];
+    // The strike goes round while the player stands still: reared, stinging, reared again and one frame more (measured).
+    const int round = k.param[kPursueStingTo] + k.param[kPursueStingFrom] + 1;
+    const int age = e.pose_age % round;
+    const bool sting = age >= k.param[kPursueStingFrom] && age < k.param[kPursueStingTo];
     const size_t at = static_cast<size_t>(sting ? kPursueStingX : kPursueBoxX);
     EnemyKind tall = k;
     tall.box_x = static_cast<int16_t>(k.param[at]);
