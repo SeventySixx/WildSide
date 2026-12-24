@@ -1658,4 +1658,6 @@ they cannot agree frame by frame.
 
 - What a touch of an enemy or its shot does comes to the player on the next frame (VERIFIED in the emulator).
 - Type 17's leap: once its wait is over it goes only at the 37th frame of its 40-frame walk cycle (`0x3D948`, VERIFIED:
-  three leaps measured); the cycle starts over when it lands. A walker's y is the pixel above the floor.
+  three leaps measured); it stands a few frames after landing and the
+  cycle starts over (port: 4 frames, fitted to the measured leaps). Gravity is added after the step. A walker's y is the
+  pixel above the floor.
