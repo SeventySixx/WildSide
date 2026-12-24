@@ -47,7 +47,7 @@ player standing still (`tools/compare_enemies.py`). Nothing else has been.
 |---|---|
 | Simplified | A ball (type 6) meets full blocks with a simpler test than the original's: after a few hundred frames of bouncing its path can differ (seen on level `5D`). Slopes are never walls for it, as in the original; other enemies still take them for walls or floors. |
 | Unverified | Enemies that pick headings, delays or attacks at random (types 3, 15, 24, 25, 27 and others) do not repeat the original's choices. |
-| Unverified | With helmets 3, 5 and 7, a few moments of the test runs on levels `02`, `05` and `06` still differ (a few pixels, or a landing). |
+| Unverified | With helmets 5 and 7, a few moments of the test runs on levels `02`, `05` and `06` still differ (a few pixels, or a landing). |
 | Simplified | The guard (type 17) leaps a frame early and stands a moment after landing where the original walks on, so it can end up a few pixels behind; its contact box is one pixel higher than the original's. |
 | Unverified | Some walkers are a frame or two ahead or behind the original from the start of a level (a few pixels). |
 

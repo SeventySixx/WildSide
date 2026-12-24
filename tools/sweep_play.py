@@ -34,7 +34,7 @@ def run(level,script):
     d_=open('assets_generated/wsl/level_%02x.wsl'%level,'rb').read(); k=d_.find(b'INFO'); bottom=struct.unpack_from('<H',d_,k+10)[0]*16
     for i,(a,b) in enumerate(zip(theirs,ours)):
         if max(a[1],b[1])>=bottom: break
-        if max(abs(a[0]-b[0]),abs(a[1]-b[1]))>2: return i,a,b
+        if max(abs(a[0]-b[0]),abs(a[1]-b[1]))>int(__import__("os").environ.get("TOL","2")): return i,a,b
     return None
 if __name__=='__main__':
     for level in (range(1,106) if len(sys.argv)<3 else [int(x,16) for x in sys.argv[2:]]):

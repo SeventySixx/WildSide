@@ -391,12 +391,18 @@ void control(World& w, Input in, const Level& level) {
         w.vx = Fixed::from_raw(v * way);
     } else if (const int up = level.has_slopes && w.on_ground && !w.flipped && w.helmet != 5 ? uphill(w, level) : 0; up != 0) {
         walk_slope(w, in, level, up);
+    } else if (!w.on_ground && dir != 0 && dir == w.against_wall) {
+        // Pushing into the wall he has bumped into gives no speed while some of it is still beside him (0xAAA0, 0xAF10).
+        // Past its end he is first set one pixel on (0xAD34).
+        const int beside = w.x.to_int() + dir * (body_of(w, p).half + 1), y = (w.y + w.vy).to_int();
+        if (!w.smashed && (!wall_at(level, beside, y, body_of(w, p).height, 0) ||
+                           rubber_at(const_cast<Level&>(level), beside, y, body_of(w, p).height, 0))) {
+            w.x += Fixed::from_int(dir);
+            w.against_wall = 0;
+        }
+        w.vx = Fixed{};
     } else if (!w.on_ground && w.stalled) {
         w.vx = Fixed{};  // the frame after a bump in the air has no steering (0xA9E4, state 3 skips the move)
-    } else if (!w.on_ground && dir != 0 && dir == w.against_wall &&
-               wall_at(level, w.x.to_int() + dir * (body_of(w, p).half + 1), w.y.to_int(), body_of(w, p).height, 0) &&
-               !rubber_at(const_cast<Level&>(level), w.x.to_int() + dir * (body_of(w, p).half + 1), w.y.to_int(), body_of(w, p).height, 0)) {
-        w.vx = Fixed{};  // pushing into the wall he has bumped into does not speed him up again (0xAAA0)
     } else if (dir == 0) {
         w.vx = Fixed::from_raw(approach_zero(w.vx.raw, w.on_ground ? p.walk_decel : p.air_friction));
     } else {
@@ -1179,6 +1185,7 @@ void move_horizontally(World& w, Level& level) {
         if (w.charge == kCharged) {
             charge_into(w, level, bx, w.y.to_int() - body.height + 1, w.y.to_int() - 1);
             w.charge = 0;
+            w.smashed = !w.on_ground;
         }
     } else {
         // Pushing at a wall he already touches leaves him with no speed, before any pixel is crossed.
@@ -1802,7 +1809,13 @@ void level_world_step(World& w, Input in, Level& level) {
         const Block kind = block_kind(level, bx, by);
         if (kind == Block::kBreakable || kind == Block::kPrize) react(w, level, *level.trigger_at(bx, by));
     }
-    if (was_stalled) w.stalled = false;
+    if (was_stalled) w.stalled = w.smashed = false;
+    if (w.against_wall != 0 && !w.on_ground) {
+        const int held = static_cast<int>(in.pressed(kBtnRight)) - static_cast<int>(in.pressed(kBtnLeft));
+        const int beside = w.x.to_int() + w.against_wall * (body_of(w, level.physics).half + 1);
+        if (held == -w.against_wall || (held == 0 && !wall_at(level, beside, w.y.to_int(), body_of(w, level.physics).height, 0)))
+            w.against_wall = 0;
+    }
     w.drilled.clear();
     if (w.on_ground) {
         w.hovered = w.kicked = false;

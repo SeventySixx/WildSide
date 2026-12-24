@@ -215,3 +215,5 @@ Random movement and enemies that depend on the player account for part of what r
 
 `python -I -B tools/sweep_play.py "<rom>" [levels]` plays four fixed scripts on every level on both and prints the first
 difference of each: the quickest way to find movement rules that are wrong.
+
+`tools/sweep_play.py` lets positions differ by 2 px; set `TOL=0` to see every pixel.

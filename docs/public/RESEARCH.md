@@ -1702,6 +1702,13 @@ VERIFIED (disassembly of 0x844, 0x1C2C; levels `06`, `01`): a contact with an en
 previous frame is kept in `0xFA74`. While that is set, a contact only gives the player code 0x28 (hurt): the enemy gets no
 message and cannot be stomped until a frame passes without touching.
 
+## Leaving a wall in the air (2026-12-24)
+
+VERIFIED (disassembly of 0xAA88..0xAD64, 0xAF10; level `06` frame by frame): after a bump in the air the state lasts while
+something solid is still beside the body and the player is not pushing away. When the wall ends and he is still pushing
+towards it he is first set one pixel on, without speed (`0xAD34`), and steers again from the next frame. A block broken by
+a charge still counts for one frame.
+
 ## Shards hurt the player (2026-12-24)
 
 VERIFIED (disassembly of 0x219C; level `4d`, frame by frame): a shard of a crumbling block whose point gets strictly inside
