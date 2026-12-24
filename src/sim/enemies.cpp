@@ -770,11 +770,11 @@ void hurl(World& w, Enemy& e, const Level& level, const EnemyKind& k) {
         if (e.side != 0 && distance >= k.param[kHurlFar]) e.side = 0;
         if (e.side == 0) e.right = dx > 0;
     }
-    if (--e.turn_timer == 0) {  // no timed turns: the counter is free
+    if (!e.falling && --e.turn_timer == 0) {  // it counts on the ground only; no timed turns: the counter is free
         e.turn_timer = static_cast<uint16_t>(k.param[kHurlEvery]);
         const bool flying = std::any_of(w.shots.begin(), w.shots.end(),
                                         [&](const Shot& s) { return s.guide == Shot::kOrb && s.owner == index && s.box_w != 0; });
-        if (!flying && !e.falling) {
+        if (!flying) {
             e.right = dx > 0;
             e.stage = 1;
             e.timer = 0;

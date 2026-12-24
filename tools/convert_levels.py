@@ -597,7 +597,9 @@ def hurler_kind(rom, variant):
     entry += struct.pack("<HHHhhhhh", 0, 0, 0, 0, 0, 0, 0, 0)
     entry += struct.pack("<BBiiih", 0, 15, 0x28000, *walker_fall(rom), 0)
     entry += struct.pack("<HHHihhhhhh", 0, 0, 0, 0, 0, 0, 0, 0, 0, 0)
-    return entry + params(0x40, 0xA0, 60, 180, len(sets[3]), sets[3].index(0xA98), 10, -24, 6 << 16, 0x2000, 6 << 16,
+    # The first count is 60 in the code; in the running game the walker is a few frames into its walk before it starts
+    # (level 07: it steps off a ledge before the first throw).
+    return entry + params(0x40, 0xA0, 63, 180, len(sets[3]), sets[3].index(0xA98), 10, -24, 6 << 16, 0x2000, 6 << 16,
                           16, 16, *frame_box(rom, 0xA6C))
 
 
