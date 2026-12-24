@@ -56,6 +56,7 @@ player standing still (`tools/compare_enemies.py`). Nothing else has been.
 | Simplified | The plain kid's climb onto a ledge moves him at once; the climbing picture (`0x8BB4`) and its short pause are not shown. |
 | Unverified | Helmet 1 running off a ledge: it could not be compared. |
 | Unverified | Helmet 8's bolt in the air; whether helmet 5's sweep hits one enemy or all. |
+| Different | The player reacts to touching an enemy (bounce, damage) in the same frame; in the original the reaction comes on the next one. |
 | Different | Random choices are our own: the headings of the flying machine and the whirlwind (types 15, 24) and the speed added to a fireball's bounce (type 25) do not follow the original frame by frame. |
 
 ## Items, HUD, sound
@@ -101,7 +102,6 @@ player standing still (`tools/compare_enemies.py`). Nothing else has been.
 | 22 | Simplified | No random part in the drip wait; creature frames are rotated on walls and ceilings (original art unknown). |
 | 23 | Unverified | One plain-form action stays enabled while it clings (that action does not exist yet). |
 | 25 | Missing | Slope behaviour and sparks; frames cycle instead of following the direction. |
-| 26 | Unverified | That touching a drill hurts. |
 | 27 | Unverified | The random part of its wait. |
 | 29 | Simplified | No slope handling; it does not fall while dying. |
 
