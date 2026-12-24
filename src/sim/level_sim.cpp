@@ -492,6 +492,22 @@ void lift_block(Level& level, const Trigger& block) {
 }
 
 // Type 7 (0x11364): one cell up, unless something solid or sloped is there.
+void bump(Level& level, uint32_t cell, uint16_t picture, Bump::Kind kind) {
+    level.bumps.erase(std::remove_if(level.bumps.begin(), level.bumps.end(), [&](const Bump& b) { return b.cell == cell; }),
+                      level.bumps.end());
+    level.bumps.push_back({cell, picture, kind, 0});
+}
+
+void step_bumps(Level& level) {
+    for (Bump& b : level.bumps) ++b.age;
+    level.bumps.erase(std::remove_if(level.bumps.begin(), level.bumps.end(),
+                                     [](const Bump& b) {
+                                         int dy = 0;
+                                         return !bump_offset(b.kind, b.age, dy);
+                                     }),
+                      level.bumps.end());
+}
+
 void rise(Level& level, const Trigger block) {
     const uint32_t width = static_cast<uint32_t>(level.width);
     if (block.cell < width) return;
@@ -500,6 +516,7 @@ void rise(Level& level, const Trigger block) {
     const uint16_t picture = level.map[block.cell];
     lift_block(level, block);
     place_block(level, block, block.cell - width, picture);
+    bump(level, block.cell - width, picture, Bump::Kind::kRiser);
 }
 
 // Type 9 (0x11430): copies in the empty cells above, above left and above right; with no room it disappears.
@@ -525,7 +542,10 @@ void head_hit(World& w, Level& level, Trigger& t) {
         case Block::kIce: burst(w, level, t, 0); return;
         case Block::kRiser: rise(level, t); w.events |= kEventRise; break;
         case Block::kGrower: grow(w, level, t); break;  // no sound of its own found
-        case Block::kSlider: w.events |= kEventSlide; break;  // only bumps
+        case Block::kSlider:  // only bumps
+            bump(level, t.cell, level.map[t.cell], Bump::Kind::kSlider);
+            w.events |= kEventSlide;
+            break;
         default: react(w, level, t); break;
     }
 }
@@ -828,6 +848,7 @@ void spikers_step(World& w, Level& level) {
 // What a breakable block or a prize box does when something runs into it.
 void react(World& w, Level& level, Trigger& t) {
     const Block kind = t.kind;
+    if (kind == Block::kPrize) bump(level, t.cell, level.map[t.cell], Bump::Kind::kBox);
     if (kind == Block::kPrize && t.two_hits) {
         // The first hit only changes the look of the box.
         level.map[t.cell] = level.second_block;
@@ -1150,6 +1171,7 @@ void level_world_init(World& w, const Level& level) {
 }
 
 void level_world_step(World& w, Input in, Level& level) {
+    step_bumps(level);
     w.events = 0;
     w.cues.clear();
     const Fixed prev_x = w.x, prev_y = w.y;

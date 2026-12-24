@@ -14,7 +14,7 @@ Kinds: **Simplified** (we know what the original does and did something easier),
 |---|---|
 | Unverified | Collision probes: which points of the body test walls, ceiling, ground and slopes is our own choice (the slope shape itself is the original's). The two sides of the body resting on solid blocks may differ. |
 | Simplified | Hidden blocks are not solid. Classes 1 and 3 are empty: the floor, wall and slope probes read do not look at them; other code might. |
-| Simplified | Rising (type 7) and growing or vanishing (type 9) blocks change at once; the original animates them over 8 or 16 frames. Blocks have no bump animation. |
+| Simplified | Prize boxes, sliders and risers bounce or climb as in the original, but with the block's own picture, and what a box holds comes out at once instead of after the bounce. Growing or vanishing blocks (type 9) change at once; the original animates them over 16 frames. |
 | Unverified | What a sliding block (type 5) does to enemies or items in its way; here nothing. |
 | Simplified | Crumbling blocks (type 10): the debris shown after they go is not drawn. |
 | Missing | Looks only: a type 11 block (25 levels, 108 cells) hit from below does not shake, flash and throw off its lid. |

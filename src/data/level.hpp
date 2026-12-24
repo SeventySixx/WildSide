@@ -572,6 +572,38 @@ struct Crumble {
     int age = 0;
 };
 
+// A block on the move for the eye only: the cell is already what it will be; the old picture is drawn bouncing over it.
+struct Bump {
+    enum class Kind : uint8_t { kBox, kSlider, kRiser };
+    uint32_t cell = 0;
+    uint16_t picture = 0;  // map block index
+    Kind kind = Kind::kBox;
+    uint16_t age = 0;
+};
+
+// How far below its cell the picture is drawn at that age; false when it is over.
+inline bool bump_offset(Bump::Kind kind, int age, int& dy) {
+    // Runs of two-pixel steps: the prize box (0x100D8), the slider hit from below (0x11196).
+    static constexpr int8_t kBoxRuns[] = {-6, 6, -5, 5, -4, 5}, kSliderRuns[] = {-4, 4};
+    if (kind == Bump::Kind::kRiser) {  // 0x113F4: up to its new cell, back down, then up again at half the pace
+        dy = age < 8 ? 16 - 2 * (age + 1) : 16 - (age - 7);
+        return age < 24;
+    }
+    const int8_t* run = kind == Bump::Kind::kBox ? kBoxRuns : kSliderRuns;
+    const int runs = kind == Bump::Kind::kBox ? 6 : 2;
+    dy = 0;
+    for (int i = 0; i < runs; ++i) {
+        const int length = run[i] < 0 ? -run[i] : run[i], step = run[i] < 0 ? -2 : 2;
+        if (age < length) {
+            dy += step * (age + 1);
+            return true;
+        }
+        dy += step * length;
+        age -= length;
+    }
+    return false;
+}
+
 // A spiked block that has noticed the player (list 0xF8C2). `state` steps through the table at 0xF2CE.
 // A timed trap (level effect 1, 0x14730): a column that comes out of its base, grows, pulses and goes back, or a ball
 // that leaps from it. x, y: left edge and base line.
@@ -642,6 +674,7 @@ struct Level {
     std::vector<Shard> shards;
     std::vector<Slide> slides;
     std::vector<Crumble> crumbling;
+    std::vector<Bump> bumps;
     std::vector<Spiker> spikers;
     std::vector<Trap> traps;
     TrapArt trap_art;

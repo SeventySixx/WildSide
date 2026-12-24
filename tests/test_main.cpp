@@ -657,6 +657,19 @@ void test_demos() {
     CHECK(demos.empty());
 }
 
+void test_bumps() {
+    int dy = 0;
+    CHECK(ws::bump_offset(ws::Bump::Kind::kBox, 0, dy) && dy == -2);
+    CHECK(ws::bump_offset(ws::Bump::Kind::kBox, 5, dy) && dy == -12);
+    CHECK(ws::bump_offset(ws::Bump::Kind::kBox, 30, dy) && dy == 2);
+    CHECK(!ws::bump_offset(ws::Bump::Kind::kBox, 31, dy));
+    CHECK(ws::bump_offset(ws::Bump::Kind::kSlider, 3, dy) && dy == -8);
+    CHECK(ws::bump_offset(ws::Bump::Kind::kSlider, 7, dy) && dy == 0);
+    CHECK(!ws::bump_offset(ws::Bump::Kind::kSlider, 8, dy));
+    CHECK(ws::bump_offset(ws::Bump::Kind::kRiser, 0, dy) && dy == 14);
+    CHECK(ws::bump_offset(ws::Bump::Kind::kRiser, 23, dy) && dy == 0);
+}
+
 void test_crumbling() {
     // The floor under the player is a crumbling block that fires to the right into another one.
     ws::Level level = make_level({"..........", "..........", "##########"}, 24, 32);
@@ -2963,6 +2976,7 @@ int main() {
     test_power_spin();
     test_power_wave();
     test_intro();
+    test_bumps();
     test_controls();
     test_demos();
     if (g_failures) {

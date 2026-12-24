@@ -91,6 +91,8 @@ void draw_cells(Framebuffer& fb, const Level& level, int cam_x, int cam_y, bool 
     const int last_y = std::min(level.height - 1, (cam_y + fb.height() - 1) / kBlockSize);
     for (int by = first_y; by <= last_y; ++by) {
         for (int bx = first_x; bx <= last_x; ++bx) {
+            const uint32_t at = static_cast<uint32_t>(level.index(bx, by));
+            if (std::any_of(level.bumps.begin(), level.bumps.end(), [at](const Bump& b) { return b.cell == at; })) continue;
             const auto& block = level.blocks[level.map[level.index(bx, by)]];
             for (int q = 0; q < 4; ++q) {
                 const uint16_t cell = block[static_cast<size_t>(q)];
@@ -99,6 +101,20 @@ void draw_cells(Framebuffer& fb, const Level& level, int cam_x, int cam_y, bool 
                           by * kBlockSize + (q >> 1) * 8 - cam_y);
             }
         }
+    }
+}
+
+// The blocks that are bouncing, at their height of the moment.
+void draw_bumps(Framebuffer& fb, const Level& level, int cam_x, int cam_y) {
+    for (const Bump& b : level.bumps) {
+        int dy = 0;
+        if (!bump_offset(b.kind, b.age, dy) || b.picture >= level.blocks.size()) continue;
+        const int bx = static_cast<int>(b.cell % static_cast<uint32_t>(level.width));
+        const int by = static_cast<int>(b.cell / static_cast<uint32_t>(level.width));
+        const auto& block = level.blocks[b.picture];
+        for (int q = 0; q < 4; ++q)
+            draw_cell(fb, level, block[static_cast<size_t>(q)], bx * kBlockSize + (q & 1) * 8 - cam_x,
+                      by * kBlockSize + (q >> 1) * 8 + dy - cam_y);
     }
 }
 
@@ -750,6 +766,7 @@ void render_level(Framebuffer& fb, const Level& level, const World& world, const
                 if (kOrder[y % 4][x % 4] < dissolve) fb.set_pixel(x, y, 0);
     }
     draw_cells(fb, level, cam_x, cam_y, false);
+    draw_bumps(fb, level, cam_x, cam_y);
 
     // Kinds without behaviour yet: show where they would appear.
     for (const Spawn& s : level.spawns) {
