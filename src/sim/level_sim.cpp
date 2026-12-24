@@ -71,6 +71,8 @@ int ground_in(const Level& level, int x, int half, int from, int to, int support
     return best;
 }
 
+bool rubber_at(Level& level, int x, int feet, int height, int skip);
+
 // How far the feet follow a surface in one frame. On a 45-degree slope the leading edge is up to
 // half a width plus one frame of movement above the feet, so this must exceed that.
 int step_up(const Physics& p) { return p.half_width + (std::max(p.run_max, p.air_max) >> 16) + 3; }
@@ -392,7 +394,8 @@ void control(World& w, Input in, const Level& level) {
     } else if (!w.on_ground && w.stalled) {
         w.vx = Fixed{};  // the frame after a bump in the air has no steering (0xA9E4, state 3 skips the move)
     } else if (!w.on_ground && dir != 0 && dir == w.against_wall &&
-               wall_at(level, w.x.to_int() + dir * (body_of(w, p).half + 1), w.y.to_int(), body_of(w, p).height, 0)) {
+               wall_at(level, w.x.to_int() + dir * (body_of(w, p).half + 1), w.y.to_int(), body_of(w, p).height, 0) &&
+               !rubber_at(const_cast<Level&>(level), w.x.to_int() + dir * (body_of(w, p).half + 1), w.y.to_int(), body_of(w, p).height, 0)) {
         w.vx = Fixed{};  // pushing into the wall he has bumped into does not speed him up again (0xAAA0)
     } else if (dir == 0) {
         w.vx = Fixed::from_raw(approach_zero(w.vx.raw, w.on_ground ? p.walk_decel : p.air_friction));
