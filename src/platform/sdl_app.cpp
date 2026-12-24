@@ -36,6 +36,9 @@ namespace ws {
 
 namespace {
 
+// Set by Alt+Enter: that press of Enter is not the game's start, however long it is held.
+bool enter_taken = false;
+
 uint16_t read_keyboard() {
     const bool* k = SDL_GetKeyboardState(nullptr);
     uint16_t h = 0;
@@ -46,7 +49,10 @@ uint16_t read_keyboard() {
     if (k[SDL_SCANCODE_Z] || k[SDL_SCANCODE_SPACE]) h |= kBtnJump;
     if (k[SDL_SCANCODE_X]) h |= kBtnAction;
     if (k[SDL_SCANCODE_C]) h |= kBtnSpecial;
-    if (k[SDL_SCANCODE_RETURN]) h |= kBtnStart;
+    if (!k[SDL_SCANCODE_RETURN])
+        enter_taken = false;
+    else if (!enter_taken)
+        h |= kBtnStart;
     return h;
 }
 
@@ -514,6 +520,13 @@ int run_app(const AppOptions& opts) {
         while (SDL_PollEvent(&ev)) {
             if (ev.type == SDL_EVENT_QUIT) running = false;
             if (ev.type == SDL_EVENT_KEY_DOWN && ev.key.scancode == SDL_SCANCODE_ESCAPE) running = false;
+            if (ev.type == SDL_EVENT_KEY_DOWN && ev.key.scancode == SDL_SCANCODE_RETURN && (ev.key.mod & SDL_KMOD_ALT)) {
+                enter_taken = true;
+                if (!ev.key.repeat) {
+                    SDL_Window* shown = SDL_GetWindowFromID(ev.key.windowID);
+                    if (shown) SDL_SetWindowFullscreen(shown, !(SDL_GetWindowFlags(shown) & SDL_WINDOW_FULLSCREEN));
+                }
+            }
             if (ev.type == SDL_EVENT_GAMEPAD_ADDED) {
                 if (!pad)
                     pad = SDL_OpenGamepad(ev.gdevice.which);
