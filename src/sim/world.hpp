@@ -159,6 +159,7 @@ struct World {
     bool spinning = false;  // helmet 2: a jump from the ground is a spin until the player lands
     std::vector<Attack> attacks;
     bool arriving = true;  // until enemies are first created: then they may appear in view
+    bool changing_stance = false;  // getting down or up this frame: the player does not move
     bool kicked = false;      // helmet 9: left a wall with a kick, the only way into the float
     bool hovered = false;     // helmet 9: has stopped at the top of this jump and now floats down
     uint8_t thrust = 0;       // helmet 3 falling with the special button held: the sword points down, 1..127

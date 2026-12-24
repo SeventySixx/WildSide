@@ -41,7 +41,7 @@ def original(rom, level, script, helmet):
             p = machine.player()
             if not p:
                 return out, age
-            out.append((machine.u16(p + 0x1A), machine.u16(p + 0x1E), signed(machine.u32(p + 0x26)),
+            out.append((machine.u16(p + 0x1A), machine.u16(p + 0x1E) - machine.top_margin(), signed(machine.u32(p + 0x26)),
                         signed(machine.u32(p + 0x2A)), machine.u16(Emu.HEALTH)))
     return out, age
 

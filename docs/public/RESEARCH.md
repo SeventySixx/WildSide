@@ -1574,3 +1574,11 @@ VERIFIED (`tools/compare_enemies.py`, emulator against engine):
 
 Still differing, causes not analysed: whirlwinds (24), fireballs after their first bounces (random part), and a few
 walkers that take another floor.
+
+More from `tools/sweep_play.py` (the same scripts on all levels), VERIFIED in the emulator:
+
+- getting down or up takes a frame without movement; standing up with no direction held stops dead;
+- a fall that ends exactly level with a floor lands on the next frame (the floor has to be passed);
+- hidden blocks are looked for two pixels higher than a visible ceiling stops the head (`0xDFB0`); the top of the level
+  is a ceiling;
+- on some levels the original's vertical positions are shifted by 16 x byte `0xFFFAD2` pixels (not a game difference).

@@ -22,7 +22,7 @@ def original_objects(machine):
     found = {}
     for at in range(SLOTS[0], SLOTS[1], 0x4C):
         kind = machine.u16(at + 0x3A) & 0x3FFF
-        x, y = machine.u16(at + 0x1A), machine.u16(at + 0x1E)
+        x, y = machine.u16(at + 0x1A), machine.u16(at + 0x1E) - machine.top_margin()
         if kind < 38 and 0 < x < 0x2000 and 0 < y < 0x1000:
             found.setdefault(kind, []).append((x, y))
     return found

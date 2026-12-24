@@ -161,6 +161,11 @@ class Emu:
         """Address of the player's object: +0x1A x, +0x1E y (16.16), +0x26 vx, +0x2A vy."""
         return self.u32(self.PLAYER)
 
+    def top_margin(self):
+        """Pixels the original's vertical positions are shifted by on this level (byte 0xFAD2, in cells of 16): take
+        them off to get the engine's coordinates."""
+        return 16 * self.u8(0xFFFAD2)
+
     def objects(self, kind):
         """Live objects whose class word (+0x3A, low 14 bits) is `kind`, an enemy type with bit 14 or 15 set."""
         found = []

@@ -208,3 +208,6 @@ jumps, `a` runs, `c` is the helmet's power.
 `python -I -B tools/compare_enemies.py "<rom>" [levels]` runs every level on both with the player standing still and
 lists, per enemy type, the engine enemies with no original one within 3 px (all 106 levels take about a minute).
 Random movement and enemies that depend on the player account for part of what remains.
+
+`python -I -B tools/sweep_play.py "<rom>" [levels]` plays four fixed scripts on every level on both and prints the first
+difference of each: the quickest way to find movement rules that are wrong.

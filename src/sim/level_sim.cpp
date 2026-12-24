@@ -272,9 +272,17 @@ void control(World& w, Input in, const Level& level) {
         const bool down = in.pressed(kBtnDown);
         if (w.crouching && !down) {
             try_stand(w, level);
-            if (!w.crouching) return;  // standing up takes this frame
+            if (!w.crouching) {  // standing up takes this frame; with no direction held it stops dead
+                w.changing_stance = true;
+                if (dir == 0) w.vx = Fixed{};
+                return;
+            }
         } else if (!w.crouching && down && !new_press && !short_helmet(w.helmet)) {
             try_crouch(w, level);
+            if (w.crouching) {  // and so does getting down: same speed, no movement
+                w.changing_stance = true;
+                return;
+            }
         }
     }
     if (w.crouching) {
@@ -1154,10 +1162,20 @@ void move_vertically(World& w, Level& level) {
     w.y += w.vy;
     const int after = w.y.to_int();
     if (w.vy < Fixed{}) {
+        // The top of the level is a ceiling too.
         const int head = after - standing_height(level.physics, w.helmet);
+        if (head < 0) {
+            w.y = Fixed::from_int(standing_height(level.physics, w.helmet));
+            w.vy = Fixed{};
+            return;
+        }
         const int reach = level.physics.half_width - 1;
-        const int first = floor_block(x - reach), last = floor_block(x + reach), row = floor_block(head);
-        const bool revealed = reveal(w, level, first, last, row);
+        const int first = floor_block(x - reach), last = floor_block(x + reach);
+        int row = floor_block(head);
+        // Hidden blocks are looked for two pixels higher than a visible ceiling stops the head (0xDFB0).
+        const int above = floor_block(head - 2);
+        const bool revealed = reveal(w, level, first, last, above);
+        if (revealed) row = above;
         if (revealed || solid_at(level, x - reach, head) || solid_at(level, x, head) || solid_at(level, x + reach, head)) {
             const bool bounce = !revealed && strike(w, level, first, last, row);
             w.y = Fixed::from_int((row + 1) * kBlockSize + standing_height(level.physics, w.helmet));
@@ -1167,7 +1185,8 @@ void move_vertically(World& w, Level& level) {
         return;
     }
     // A few pixels of tolerance above the old position catch a rising slope entered sideways.
-    const int top = ground_in(level, x, level.physics.half_width, before - 4, after, before);
+    // The floor has to be passed, not only reached: a fall that ends exactly level with it lands a frame later.
+    const int top = ground_in(level, x, level.physics.half_width, before - 4, after - 1, before);
     if (top != kNoSurface) {
         w.y = Fixed::from_int(top);
         const int half = level.physics.half_width;
@@ -1379,9 +1398,10 @@ void level_world_step(World& w, Input in, Level& level) {
     } else if (w.on_ground && !w.flipped && floor_under(w, level) == kNoSurface) {
         leave_ground(w, level);
     } else if (!try_grab(w, in, level)) {
+        w.changing_stance = false;
         control(w, in, level);
         const bool grounded = w.on_ground;
-        if (grounded) move_horizontally(w, level);
+        if (grounded && !w.changing_stance) move_horizontally(w, level);
         const bool thrusting = w.helmet == 3 && !w.on_ground && w.vy > Fixed{} && in.pressed(kBtnSpecial) && w.pose == 0;
         w.thrust = static_cast<uint8_t>(thrusting ? std::min(w.thrust + 0x10, 0x7F) : 0);
         if (w.flipped)
