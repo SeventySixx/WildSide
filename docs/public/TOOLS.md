@@ -172,3 +172,9 @@ plugged into the machine otherwise presses buttons in headless runs too.
 To hear what the game itself plays without a device: `SDL_VIDEODRIVER=dummy SDL_AUDIODRIVER=disk
 SDL_AUDIO_DISK_OUTPUT_FILE=<file>` writes 16-bit stereo at 53267 Hz. Run it from Git Bash with `timeout`; started through
 PowerShell's `Start-Process` the dummy window made every loop iteration take about a second.
+
+## Small helpers added 2026-12-24
+- `tools/ghidra_scripts/Ranges.java <bytes> <hex> ...`: disassembles the bytes before each address in one Ghidra start
+  (for reading what leads to many calls of one routine). Calls themselves are quicker to find by scanning the ROM for
+  `4E B9` + the address.
+- `wildside --ending` / `--intro` with `--frames N --dump x.ppm` render any moment of those scenes headless.
