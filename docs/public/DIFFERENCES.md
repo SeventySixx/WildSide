@@ -107,6 +107,12 @@ player standing still (`tools/compare_enemies.py`). Nothing else has been.
 - The original does not let the player run into a wall from the top of a slope (it stops him 8 px into the cell); the
   engine uses its ordinary wall check there.
 
+## Player
+
+| Kind | Difference |
+|---|---|
+| Timing | Level `4d`: a head bump moving sideways under a ceiling edge can come one frame later than in the original. |
+
 ## Platforms
 
 | Kind | Difference |
