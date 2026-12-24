@@ -1144,7 +1144,7 @@ void move_horizontally(World& w, Level& level) {
         const int bx = floor_block(edge);
         const int stop = dir > 0 ? bx * kBlockSize - half - 1 : (bx + 1) * kBlockSize + half;
         // Only the whole pixels are taken back: the fraction stays, so the next push reaches the wall at once (0x8F6E).
-        w.x = Fixed::from_raw(Fixed::from_int(stop).raw | (next.raw & 0xFFFF));
+        w.x = Fixed::from_int(stop);
         // A rubber wall throws the player back.
         const bool rubber = rubber_at(level, edge, w.y.to_int(), body.height, skip);
         w.vx = rubber ? Fixed::from_raw(-w.vx.raw) : Fixed{};
@@ -1162,8 +1162,10 @@ void move_horizontally(World& w, Level& level) {
                              edge + dir >= 0 && edge + dir < level.width * kBlockSize &&  // not the map's edge
                              wall_at(level, edge + dir, w.y.to_int(), body.height, skip) &&
                              !rubber_at(level, edge + dir, w.y.to_int(), body.height, skip);
-        w.x = next;
-        if (pushing) w.vx = Fixed{};
+        if (pushing)
+            w.vx = Fixed{};
+        else
+            w.x = next;
     }
     // Helmets 1, 3, 4, 5 and 8 cannot walk up onto a slope from the flat: they stop at its foot (0x8E98).
     const bool no_climb = w.helmet == 1 || w.helmet == 3 || w.helmet == 4 || w.helmet == 5 || w.helmet == 8;

@@ -1615,7 +1615,8 @@ VERIFIED (code `0xA8DE`, `0xA9E4`, compared): helmet 9 floats after any bump int
 a kick.
 
 VERIFIED (code `0xB092` calls `0x9A20`, compared): the board of helmet 1 steers in the air as on the ground.
-- A wall stops the player by taking back the whole pixels only: the fraction of x stays (`0x8F6E`). After such a bump
+- A wall stops the player by taking back the whole pixels and clearing the fraction of x (`0x8F6E`-`0x8F74`; an earlier
+  note here said the fraction stays). After such a bump
   in the air, holding towards the wall gives no speed while it is still beside him (`0xAAA0`). VERIFIED, compared.
 
 ## Level start (2026-12-24)
