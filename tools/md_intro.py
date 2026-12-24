@@ -265,11 +265,6 @@ def helmets(screen, timeline):
     scene = timeline.scene(FADE_FRAMES + 240, screen.colours)
     timeline.show(scene, back)
     timeline.show(scene, screen.sprite(0x11D4, 0x140, 0), x=0x81, y=0xC8)
-    for frame_id, x, step in ((0x11D8, 0x3A, 1), (0x11DC, 0xDE, -1)):
-        picture = screen.sprite(frame_id, 0x140, 0)
-        timeline.show(scene, picture, 0, 60, x=x, y=0xC8)
-        timeline.show(scene, picture, 60, 60 + 66, x=x + step, y=0xC8, vx=step * ONE)
-        timeline.show(scene, picture, 60 + 66, x=x + 66 * step, y=0xC8)
     # The first of the four sets of figures (the original takes the next one each time round). Bit 0 of the frame
     # word puts a figure before the front plane (priority byte +0x10).
     figures = []
@@ -277,12 +272,20 @@ def helmets(screen, timeline):
         if index >= 0x80:
             break
         figures.append(struct.unpack_from(">HHH", rom, 0x1AF24 + 6 * index))
-    for before in (0, 1):
+    def show_figures(before):
         for x, y, what in figures:
             if what & 1 == before:
                 timeline.show(scene, screen.sprite(what & ~3, 0x1D6, 1), x=x, y=y)
-        if not before:
-            timeline.show(scene, front)
+
+    show_figures(0)
+    # The two halves of the door close in front of those behind the front plane, the one in the doorway among them.
+    for frame_id, x, step in ((0x11D8, 0x3A, 1), (0x11DC, 0xDE, -1)):
+        picture = screen.sprite(frame_id, 0x140, 0)
+        timeline.show(scene, picture, 0, 60, x=x, y=0xC8)
+        timeline.show(scene, picture, 60, 60 + 66, x=x + step, y=0xC8, vx=step * ONE)
+        timeline.show(scene, picture, 60 + 66, x=x + 66 * step, y=0xC8)
+    timeline.show(scene, front)
+    show_figures(1)
     typed_text(screen, timeline, scene, 0x1C69C)
 
 

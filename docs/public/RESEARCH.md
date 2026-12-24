@@ -1565,6 +1565,8 @@ with the running game; `tools/md_intro.py` is the executable form of these notes
 - The third scene's figures are records at `0x1AF24` (x, y, frame word; bit 0 = before the front plane), grouped by the
   four lists at `0x1AF78`.
 - Object byte `+0x10` is the sprite's priority (1 = before the high planes), `+0x16` picks the static frame emitter.
+  The two halves of the door in the third scene are drawn over the figures behind the front plane: closed, they hide
+  the one in the doorway (VERIFIED in the emulator).
 - State `0x24` shows the pictures of the table `0x1C126` in the order and for the times written in `0x1BC36`; after 416
   frames pieces fly off (`0x1BE18`, `0x1BE88`). The scene fades to grey (`0xAAA`).
 - State `0x28`: the figure builds up (list `0x1B4D6`, pictures of `0x1BFB0`) over a plane of one colour with the back
