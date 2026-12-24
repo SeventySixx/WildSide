@@ -46,13 +46,11 @@ player standing still (`tools/compare_enemies.py`). Nothing else has been.
 | Kind | Difference |
 |---|---|
 | Simplified | Last boss (level `33`): the dart runs a few frames ahead, and a player who stands on it after being hit is not bounced off again. |
-| Unverified | Level `44`: one hopper (type 28) leaps about thirty frames earlier than in the original; cause not found. |
-| Unverified | Level `46`: the armoured hopper keeps its direction after a rest; in the emulator it goes left every time. |
+| Unverified | Level `44`: a hopper (type 28) still leaps some eight frames earlier than in the original. |
 
 ## Platforms
 
 | Kind | Difference |
 |---|---|
-| Simplified | A platform that leaves its window under the player lets him go. In the original it stops updating, yet the player goes on moving in an arc and then falls (seen on level `0B`; cause not traced). |
 | Simplified | Being crushed kills at once; the original's death animation differs. |
 | Unverified | Enemies and objects pass through platforms. |

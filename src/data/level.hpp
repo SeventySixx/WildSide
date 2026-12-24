@@ -211,6 +211,7 @@ enum BounderParam {
     kBoundRecoil,  // frames it is out of reach after a hit
     kBoundBounce,  // upwards speed of the player after hitting it, 16.16
     kBoundMargin,  // turns this far from the sides of the level
+    kBoundBack,    // from this x on it sets out leftwards (0: never)
 };
 
 // Meaning of EnemyKind::param for a guard (distances in pixels from its feet, speeds 16.16). It walks with the speeds and

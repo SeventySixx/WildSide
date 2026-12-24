@@ -1983,7 +1983,8 @@ void hop_off(Enemy& e, const EnemyKind& k) {
     e.stage = kBounding;
     e.vy = Fixed::from_raw(-k.param[kBoundVy]);
     set_pose(e, EnemyAction::kWalk);
-    if (e.x.to_int() <= k.param[kBoundMargin]) e.right = true;  // the right bound of the list is out of any level
+    if (e.x.to_int() <= k.param[kBoundMargin]) e.right = true;
+    else if (k.param[kBoundBack] != 0 && e.x.to_int() >= k.param[kBoundBack]) e.right = false;
 }
 
 // An armoured hopper: it can only be hurt in the moments between two hops.
@@ -2279,8 +2280,8 @@ bool make_enemy(World& w, const Level& level, size_t spawn, size_t slot, Enemy& 
             if (k.param[kChargeLeapEvery] != 0) e.turn_timer = static_cast<uint16_t>(k.param[kChargeLeapEvery]);
         }
         if (k.style == EnemyStyle::kBounder) {  // it sets out with a hop to the right, before any rest (0x3651E)
-            e.right = true;
             hop_off(e, k);
+            e.right = true;  // the first hop asks about no bounds
         }
         if (k.style == EnemyStyle::kGuard) e.attack_timer = static_cast<uint16_t>(k.param[kGuardWaitLong]);
         if (k.style == EnemyStyle::kArcher)  // they do not all start together

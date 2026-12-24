@@ -696,7 +696,7 @@ def pillar_kind(rom, variant):
     return entry + params(*values, u32(rom, PILLAR_PIECES[0][0] + 0x68), boss_scripts(rom, PILLAR_HEADS)[1][0])
 
 
-def bounder_kind(rom, variant):
+def bounder_kind(rom, variant, turn_back=32000 - 64):
     """Type 29 (code 0x364A0): hops at 1 px/frame (vy -2, gravity 0xFA0), rests on the ground and can only be hurt then;
     a hit throws the player up at 3 px/frame."""
     sets = animations(rom, BOUNDER)
@@ -706,7 +706,7 @@ def bounder_kind(rom, variant):
     entry += struct.pack("<HHHhhhhh", 0, 0, 0, 0, 0, 0, 0, 0)
     entry += struct.pack("<BBiiih", 0, 18, 0x10000, 0xFA0, 6 << 16, 0)
     entry += struct.pack("<HHHihhhhhh", 0, 0, 0, 0, 0, 0, 0, 0, 0, 0)
-    return entry + params(2 << 16, len(land) + len(rise), len(rise), len(sets[7]), 3 << 16, 64)
+    return entry + params(2 << 16, len(land) + len(rise), len(rise), len(sets[7]), 3 << 16, 64, turn_back)
 
 
 def archer_kind(rom, variant):
@@ -945,7 +945,21 @@ def s16(rom, a):
     return struct.unpack_from(">h", rom, a)[0]
 
 
-def enemy_chunk(rom, slots, spawns):
+def bounder_turn_back(rom, h):
+    """Where the armoured hopper (type 29) turns leftwards: 64 px short of the word 0xF93A. The list of spawn states at
+    0xF8FE has room for 30 records; in a level with more, the 31st one's state lands on that word (0x31FFC)."""
+    table = u32(rom, u32(rom, h["header"] + 24))
+    count = u16(rom, table)
+    if count == 0xFFFF or (count & 0xFF) <= 30:
+        return 32000 - 64
+    record = table + 2 + 8 * 30
+    mode = rom[record + 1]
+    if mode != 0 and mode < 0x80:
+        raise ValueError("hopper bound from a counted spawn state is not handled")
+    return ((0x8000 if mode else 0) - 64 + 0x8000) % 0x10000 - 0x8000
+
+
+def enemy_chunk(rom, slots, spawns, turn_back=32000 - 64):
     """The ENMY payload, or None if no spawn of the level has behaviour."""
     kinds = [k for k in ENEMIES if any(s["type"] == k for s in spawns)]
     if not kinds:
@@ -954,7 +968,8 @@ def enemy_chunk(rom, slots, spawns):
         kinds.append(BOSS_PARTS)
     # player hits without helmet, invulnerability (11 blinks of 6 frames), bounce after a stomp
     head = struct.pack("<HHIH", rom[0xBDB6], 66, (1 << 32) - u32(rom, 0xB6CC), len(kinds))
-    entries = [enemy_kind(rom, k, variant_of(rom, slots, art_of(k))) for k in kinds]
+    entries = [bounder_kind(rom, variant_of(rom, slots, art_of(k)), turn_back) if k == BOUNDER
+               else enemy_kind(rom, k, variant_of(rom, slots, art_of(k))) for k in kinds]
     # kinds without tables of their own still take the room for them
     entries = [e + bytes(4 * PATH_WORDS) if len(e) == 84 + 4 * PARAMS else e for e in entries]
     return head + b"".join(e + bytes(CUES.get(k, {}).get(cue, 0) for cue in CUE_ORDER) for k, e in zip(kinds, entries))
@@ -1895,7 +1910,7 @@ def convert(rom, level):
         data += chunk(b"HURT", struct.pack("<I", len(hurting)) + struct.pack(f"<{len(hurting)}I", *hurting))
     data += chunk(b"SPWN", struct.pack("<H", len(spawns))
                   + b"".join(spawn_record(s) for s in spawns))
-    enemy_data = enemy_chunk(rom, slots, spawns)
+    enemy_data = enemy_chunk(rom, slots, spawns, bounder_turn_back(rom, h))
     if enemy_data:
         data += chunk(b"ENMY", enemy_data)
     for kind in {s["type"] for s in spawns if s["type"] in HEAD_BOSSES}:
