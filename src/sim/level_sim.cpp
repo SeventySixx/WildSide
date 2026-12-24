@@ -232,21 +232,13 @@ void control(World& w, Input in, const Level& level) {
         w.surface = static_cast<uint8_t>(surface_under(w, level));
         apply_surface(p, level.surfaces, w.surface, w.helmet);
     }
-    if (w.helmet == 1) {
-        // Helmet 1 gathers speed slowly: 0x2000 per frame up to 2 pixels per frame, or 0x4000 up to 4 with the run
-        // button (0x9A20; that the held flag 0xF814 is the run button is UNVERIFIED).
-        p.walk_accel = 0x2000;
-        p.walk_max = 2 << 16;
-        p.run_accel = 0x4000;
-        p.run_max = 4 << 16;
-    }
     if (w.helmet != 0) {
         const size_t h = static_cast<size_t>(w.helmet) % p.helmet_jump.size();
         if (p.helmet_jump[h] != 0) p.jump_unit = p.helmet_jump[h];
         if (p.helmet_air_accel[h] != 0) p.air_accel = p.helmet_air_accel[h];
         if (p.helmet_air_max[h] != 0) p.air_max = p.helmet_air_max[h];
     }
-    if (w.on_ground || w.helmet != 9) w.hovered = false;
+    if (w.on_ground || w.helmet != 9) w.hovered = w.kicked = false;
     // Helmet 1: the special button in the air turns the board over, which turns gravity over half way (0x98F2).
     if (w.helmet != 1) {
         if (w.flipped) w.on_ground = false;
@@ -309,11 +301,26 @@ void control(World& w, Input in, const Level& level) {
         w.vx = Fixed::from_int(w.facing_left ? 2 : -2);
         w.facing_left = !w.facing_left;
         w.hovered = false;
+        w.kicked = true;
         w.events |= kEventJump;
         w.cues.push_back(0x22);
         return;
     }
-    if (dir == 0) {
+    // Helmet 1 is a board that never stands still: on the ground it goes the way it faces, and only the opposite
+    // direction turns it round (0x9A20). 0x2000 a frame up to 2 pixels per frame, or 0x4000 up to 4 with run held;
+    // above 2 without run it loses 0x2000 a frame, from exactly 2 as well.
+    if (w.helmet == 1 && w.on_ground) {
+        if (dir != 0) w.facing_left = dir < 0;
+        const int way = w.facing_left ? -1 : 1;
+        int v = w.vx.raw * way;
+        if (run)
+            v = std::min(v + 0x4000, 4 << 16);
+        else if (v >= (2 << 16))
+            v = v > (4 << 16) ? 4 << 16 : v - 0x2000;
+        else
+            v = std::min(v + 0x2000, 2 << 16);
+        w.vx = Fixed::from_raw(v * way);
+    } else if (dir == 0) {
         w.vx = Fixed::from_raw(approach_zero(w.vx.raw, w.on_ground ? p.walk_decel : p.air_friction));
     } else {
         const int v = w.vx.raw * dir;
@@ -345,8 +352,9 @@ void control(World& w, Input in, const Level& level) {
         }
         int gravity = w.vy.raw < 0 && jump ? p.gravity_jump_held : p.gravity;
         if (w.helmet == 9) {
-            // At the top of a jump it stops, then floats down gathering 0x600 per frame up to 1 pixel per frame.
-            if (!w.hovered && w.vy >= Fixed{}) {
+            // At the top of a wall kick (only there: 0xAA5C) it stops, then floats down gathering 0x600 per frame up
+            // to 1 pixel per frame.
+            if (w.kicked && !w.hovered && w.vy >= Fixed{}) {
                 w.hovered = true;
                 w.vy = Fixed{};
             }
@@ -1295,6 +1303,7 @@ void respawn(World& w, const Level& level) {
     w.anim_phase = 0;
     w.climbing = false;
     w.hovered = false;
+    w.kicked = false;
     w.charge = 0;
     w.flipped = false;
     w.flipping = 0;
@@ -1392,7 +1401,7 @@ void level_world_step(World& w, Input in, Level& level) {
         if (kind == Block::kBreakable || kind == Block::kPrize) react(w, level, *level.trigger_at(bx, by));
     }
     w.drilled.clear();
-    if (w.on_ground) w.hovered = false;
+    if (w.on_ground) w.hovered = w.kicked = false;
     if (!changing) powers_step(w, in, level);
     items_step(w, level);
     timed_step(level);

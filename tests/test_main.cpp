@@ -2222,7 +2222,7 @@ void test_power_thrust() {
     }
 }
 
-// Helmet 9 is short, floats down after a jump and kicks off walls.
+// Helmet 9 is short, kicks off walls and floats down after a kick.
 void test_power_micro() {
     ws::Level level = make_level({"....................", "..........#.........", "..........#.........",
                                   "..........#.........", "..........#.........", "..........#.........",
@@ -2241,7 +2241,7 @@ void test_power_micro() {
         top = std::min(top, w.y.to_int());
         CHECK(!w.hovered || w.vy.raw <= (1 << 16) || w.y.to_int() > top);
     }
-    CHECK(w.on_ground && frames > 40 && !w.hovered);
+    CHECK(w.on_ground && frames > 20 && !w.hovered);  // a plain jump does not float
     run(w, level, ws::kBtnRight, 120);
     run(w, level, ws::kBtnJump, 1);
     run(w, level, ws::kBtnRight, 6);

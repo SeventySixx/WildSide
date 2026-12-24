@@ -1558,3 +1558,7 @@ VERIFIED (`tools/compare_play.py`: the same buttons on the original in an emulat
 - the edge of the level stops the speed as a wall does;
 - being hurt does not knock the player back; the blinking lasts 66 frames.
 - a helmet's power takes one hit point from an enemy that cannot be stomped (`0x3A5A0`); it does not kill it outright.
+- helmet 9 floats only after a wall kick (the float at `0xAA5C` is in the state the kick enters), not after a jump;
+- helmet 1 (the board) never stands still on the ground: it accelerates the way it faces with nothing held, and past
+  2 pixels per frame without run it loses `0x2000`, from exactly 2 as well, so it hovers between 1.875 and 2 (`0x9A20`).
+  Its ledge behaviour could not be compared: with the helmet number forced into memory the original stops there.

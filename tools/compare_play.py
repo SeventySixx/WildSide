@@ -28,9 +28,9 @@ def original(rom, level, script, helmet):
         machine.warp(2)
         machine.warp(0x31)
         machine.warp(level)
+    machine.run(SETTLE)
     if helmet:
         machine.poke16(Emu.HELMET, helmet)
-    machine.run(SETTLE)
     age = machine.since_start + SETTLE
     out = []
     for part in script.split(";"):
@@ -50,8 +50,9 @@ def main():
     args = [a for a in sys.argv[1:] if not a.startswith("--")]
     helmet = 0
     if "--helmet" in sys.argv:
-        helmet = int(sys.argv[sys.argv.index("--helmet") + 1])
-        args.remove(str(helmet))
+        at = sys.argv.index("--helmet") + 1
+        helmet = int(sys.argv[at])
+        args = [a for i, a in enumerate(sys.argv) if i and i != at and not a.startswith("--")]
     if len(args) != 3:
         sys.exit(__doc__)
     rom, level, script = args[0], int(args[1], 16), args[2]

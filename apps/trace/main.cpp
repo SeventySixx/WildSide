@@ -48,13 +48,13 @@ int main(int argc, char** argv) {
     }
     ws::World w;
     ws::level_world_init(w, level);
-    if (argc > 4) w.helmet = static_cast<uint8_t>(std::atoi(argv[4]));
     const auto step = [&](int held) {
         ws::Input input;
         input.held = static_cast<uint16_t>(held);
         ws::level_world_step(w, input, level);
     };
     for (int i = std::atoi(argv[2]); i > 0; --i) step(0);
+    if (argc > 4) w.helmet = static_cast<uint8_t>(std::atoi(argv[4]));  // after settling: a board would ride off
     std::istringstream parts(argv[3]);
     std::string part;
     int frame = 0;
