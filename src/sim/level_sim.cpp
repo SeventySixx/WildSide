@@ -1563,7 +1563,8 @@ void level_world_step(World& w, Input in, Level& level) {
         w.vy = Fixed{};
     } else if (w.climbing) {
         climb(w, in, level);
-    } else if (w.on_ground && !w.flipped && floor_under(w, level) == kNoSurface) {
+    } else if (w.on_ground && !w.flipped && floor_under(w, level) == kNoSurface &&
+               !(in.pressed(kBtnJump) && !w.prev_jump && !w.crouching)) {  // a jump pressed now still takes off
         leave_ground(w);
     } else if (!try_grab(w, in, level)) {
         w.changing_stance = false;
