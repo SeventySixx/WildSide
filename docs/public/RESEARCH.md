@@ -1661,3 +1661,6 @@ they cannot agree frame by frame.
   three leaps measured); it stands a few frames after landing and the
   cycle starts over (port: 4 frames, fitted to the measured leaps). Gravity is added after the step. A walker's y is the
   pixel above the floor.
+- The frame after a bump into a wall in the air has no steering (`0xA9E4`, state 3 skips the horizontal move). A player
+  gliding on the ground away from where he faces is not stopped before reaching the next pixel of a wall (VERIFIED,
+  compared).

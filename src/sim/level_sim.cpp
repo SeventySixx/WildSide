@@ -381,6 +381,8 @@ void control(World& w, Input in, const Level& level) {
         w.vx = Fixed::from_raw(v * way);
     } else if (const int up = level.has_slopes && w.on_ground && !w.flipped ? uphill(w, level) : 0; up != 0) {
         walk_slope(w, in, level, up);
+    } else if (!w.on_ground && w.stalled) {
+        w.vx = Fixed{};  // the frame after a bump in the air has no steering (0xA9E4, state 3 skips the move)
     } else if (!w.on_ground && dir != 0 && dir == w.against_wall &&
                wall_at(level, w.x.to_int() + dir * (body_of(w, p).half + 1), w.y.to_int(), body_of(w, p).height, 0)) {
         w.vx = Fixed{};  // pushing into the wall he has bumped into does not speed him up again (0xAAA0)
@@ -1150,6 +1152,7 @@ void move_horizontally(World& w, Level& level) {
         w.vx = rubber ? Fixed::from_raw(-w.vx.raw) : Fixed{};
         if (!w.on_ground && !rubber) {
             w.against_wall = static_cast<int8_t>(dir);
+            w.stalled = w.helmet != 9;
             if (w.helmet == 9) w.kicked = true;  // any wall in the air sets it floating, not only a kick (0xA9E4)
         }
         if (w.charge == kCharged) {
@@ -1159,6 +1162,7 @@ void move_horizontally(World& w, Level& level) {
     } else {
         // Pushing at a wall he already touches leaves him with no speed, before any pixel is crossed.
         const bool pushing = w.on_ground && w.helmet != 1 && w.vx != Fixed{} && next.to_int() == w.x.to_int() &&
+                             w.facing_left == (dir < 0) &&  // gliding on while facing away keeps its speed
                              edge + dir >= 0 && edge + dir < level.width * kBlockSize &&  // not the map's edge
                              wall_at(level, edge + dir, w.y.to_int(), body.height, skip) &&
                              !rubber_at(level, edge + dir, w.y.to_int(), body.height, skip);
@@ -1296,6 +1300,7 @@ bool catch_slope(World& w, Input in, const Level& level) {
                 w.x = Fixed::from_raw(Fixed::from_int(stop).raw | (nx.raw & 0xFFFF));
                 w.vx = Fixed{};
                 if (level.shape_at(floor_block(stop), floor_block(line)) != Shape::kSolid) {
+                    w.stalled = true;
                     w.y = ny;
                     return true;
                 }
@@ -1558,6 +1563,7 @@ void level_world_step(World& w, Input in, Level& level) {
     w.cues.clear();
     apply_contacts(w, level);
     const Fixed prev_x = w.x, prev_y = w.y;
+    const bool was_stalled = w.stalled;
     const bool changing = w.change_age < w.change_length;
     if (changing) {
         ++w.change_age;
@@ -1592,6 +1598,7 @@ void level_world_step(World& w, Input in, Level& level) {
         const Block kind = block_kind(level, bx, by);
         if (kind == Block::kBreakable || kind == Block::kPrize) react(w, level, *level.trigger_at(bx, by));
     }
+    if (was_stalled) w.stalled = false;
     w.drilled.clear();
     if (w.on_ground) {
         w.hovered = w.kicked = false;
