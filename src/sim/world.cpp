@@ -78,6 +78,7 @@ uint64_t world_hash(const World& w) {
     if (w.crouching) h.add_u32(1);
     if (w.latched) h.add_u32(3);
     if (w.struck) h.add_u32(4);
+    if (w.touching) h.add_u32(8);
     if (w.riding != 0) h.add_u32(static_cast<uint32_t>(w.riding));
     if (w.bounce != 0) {
         h.add_u32(static_cast<uint32_t>(w.bounce));

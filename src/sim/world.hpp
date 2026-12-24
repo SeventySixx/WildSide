@@ -152,6 +152,9 @@ struct World {
     // What touching an enemy or its shots does comes to the player on the next frame: a hit, or the bounce of a stomp
     // from where he was before the touch.
     bool struck = false;
+    // An enemy touched the player on this frame, and on the last one: only the first frame of a touch can be a stomp.
+    bool touching = false;
+    bool touched_before = false;
     int32_t bounce = 0;  // upward speed; 0 for none
     Fixed bounce_x{}, bounce_y{};
     // Helmet powers (src/sim/powers.hpp). Helmet 0 is none; the helmet is kept when a level starts over.

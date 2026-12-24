@@ -1689,6 +1689,19 @@ they cannot agree frame by frame.
   compared).
 - Terrain of class 7 takes its hit on the next frame, as enemy contacts do (VERIFIED, level `4f`).
 
+## Where a walker stands (2026-12-24)
+
+VERIFIED (105 levels, 100 frames in): the walkers of types 0, 1, 3, 4, 8..11, 13, 16..19 and 26 have their y one pixel
+below the spawn y (on the top row of the floor, not above it), in the air too, and their contact boxes go from there. The
+engine keeps them one row up and takes the boxes one row down (not yet for type 17). VERIFIED that this matters: with
+helmet 2 a stomp on a type 10 on level `01` came one frame early.
+
+## One stomp per touch (2026-12-24)
+
+VERIFIED (disassembly of 0x844, 0x1C2C; levels `06`, `01`): a contact with an enemy sets `0xFA75`; its value of the
+previous frame is kept in `0xFA74`. While that is set, a contact only gives the player code 0x28 (hurt): the enemy gets no
+message and cannot be stomped until a frame passes without touching.
+
 ## Shards hurt the player (2026-12-24)
 
 VERIFIED (disassembly of 0x219C; level `4d`, frame by frame): a shard of a crumbling block whose point gets strictly inside

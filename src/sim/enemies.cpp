@@ -2234,6 +2234,12 @@ void touch(World& w, const Level& level, Enemy& e, const EnemyKind& k, Fixed pre
     const int left = e.x.to_int() + k.box_x, top = e.y.to_int() + k.box_y + sag;
     const int right = left + k.box_w;
     if (!overlaps(w, level, left, top, k.box_w, k.box_h)) return;
+    // Still touching since the last frame, nothing reaches the enemy: the player is only hurt (0x1C30).
+    w.touching = true;
+    if (w.touched_before) {
+        if (w.charge != kCharged) strike_player(w);
+        return;
+    }
 
     // A whirlwind (type 24) throws a spinning player aside at 2 px/frame and itself back at half that (0x35986); from
     // above the player destroys it, level with it or below he is hurt.
@@ -2284,7 +2290,8 @@ bool side_parts(World& w, const Level& level, const Enemy& e, const EnemyKind& k
     if (may_hurt)
         for (const int left : {x + near, x - near - width}) {
             if (!overlaps(w, level, left, top, width, height)) continue;
-            if (from_above(w, level, e.vx, e.vy, left, left + width, top)) {
+            w.touching = true;
+            if (!w.touched_before && from_above(w, level, e.vx, e.vy, left, left + width, top)) {
                 bounce_off(w, level.stomp_speed, prev_x, prev_y);
                 landed = true;
             }
@@ -2299,7 +2306,17 @@ bool side_parts(World& w, const Level& level, const Enemy& e, const EnemyKind& k
     return landed;
 }
 
-// A new enemy for a spawn, in place `slot` of the list. Returns false if its kind has no behaviour.
+// The walkers of the original step down a pixel as they start and stand on the top of their floor, one row below where
+// this engine keeps them: their contact boxes are taken from there. Type 17 does the same, but is left out until its
+// leaps match: its x trails by a few pixels after one, and the extra row then makes contacts the original does not.
+Fixed floor_drop(const EnemyKind& k) {
+    switch (k.kind) {
+        case 0: case 1: case 3: case 4: case 8: case 9: case 10: case 11: case 13: case 16: case 18: case 19: case 26:
+            return Fixed::from_int(1);
+        default: return Fixed{};
+    }
+}
+
 // Some enemies of the original are dead as soon as they are made, because of where their spawn point is.
 bool dies_at_once(const Level& level, const EnemyKind& k, const Spawn& s) {
     const auto any_ground = [&](int from, int to, int row) {
@@ -2320,6 +2337,7 @@ bool dies_at_once(const Level& level, const EnemyKind& k, const Spawn& s) {
     }
 }
 
+// A new enemy for a spawn, in place `slot` of the list. Returns false if its kind has no behaviour.
 bool make_enemy(World& w, const Level& level, size_t spawn, size_t slot, Enemy& out) {
     const Spawn& s = level.spawns[spawn];
     for (size_t i = 0; i < level.enemy_kinds.size(); ++i) {
@@ -2540,6 +2558,8 @@ void apply_contacts(World& w, const Level& level) {
         w.on_ground = false;
         w.bounce = 0;
     }
+    w.touched_before = w.touching;  // 0x844
+    w.touching = false;
     if (w.struck) {
         w.struck = false;
         hurt_player(w, level);
@@ -2720,6 +2740,8 @@ void enemies_step(World& w, const Level& level, Fixed prev_x, Fixed prev_y) {
             case Enemy::State::kAbsent: break;
         }
         const bool alive = e.state == Enemy::State::kWalking || e.state == Enemy::State::kAttacking;
+        const Fixed drop = floor_drop(k);
+        e.y += drop;
         bool on_side = false;
         if (k.style == EnemyStyle::kWalker && k.param[kSideWidth] != 0 &&
             (e.state == Enemy::State::kWalking || e.state == Enemy::State::kStunned))
@@ -2739,6 +2761,7 @@ void enemies_step(World& w, const Level& level, Fixed prev_x, Fixed prev_y) {
         }
         // A stomp ends the attack with it.
         if (e.state == Enemy::State::kAttacking && !w.dead) touch_attack(w, level, e, k);
+        e.y -= drop;
         voice(w, k, was, e, shots_before);
         drop_eyes(w, level, level.enemy_kinds[e.kind], was, e);
         // The motor of a flying machine (0x34F18): heard from 160 px to the sides, 160 above to 80 below.
@@ -2788,7 +2811,7 @@ bool enemies_strike(World& w, const Level& level, int left, int top, int width, 
             k = &shaped;
         }
         const int sag = e.stopped && k->head_lift != 0 ? 2 : 0;
-        const int bx = e.x.to_int() + k->box_x, by = e.y.to_int() + k->box_y + sag;
+        const int bx = e.x.to_int() + k->box_x, by = (e.y + floor_drop(base)).to_int() + k->box_y + sag;
         if (bx >= left + width || bx + k->box_w <= left || by >= top + height || by + k->box_h <= top) continue;
         if ((base.flags & kStrikeImmune) != 0) continue;
         const Enemy was = e;
