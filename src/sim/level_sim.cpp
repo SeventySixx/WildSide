@@ -1305,7 +1305,8 @@ bool catch_slope(World& w, Input in, const Level& level) {
             if (feet < top + (up > 0 ? kBlockSize - 1 - k : k)) break;
             if (w.helmet == 1 || w.helmet == 5) {  // these are thrown back off it
                 w.x = nx;
-                w.y = Fixed::from_int(top + (up > 0 ? kBlockSize - 1 - k : k) + 1);
+                // Only the whole pixels are set: the fraction of y stays.
+                w.y = Fixed::from_raw(Fixed::from_int(top + (up > 0 ? kBlockSize - 1 - k : k) + 1).raw | (ny.raw & 0xFFFF));
                 w.vx = Fixed::from_int(-2 * up);
                 w.vy = Fixed::from_int(-2);
                 return true;
