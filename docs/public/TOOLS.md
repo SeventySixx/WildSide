@@ -191,7 +191,9 @@ python -I -B tools/compare_levels.py "<rom>" 00 21      # original and engine si
 ```
 
 As a module it gives the pad, work RAM (read and write), save states, `boot()`, `warp(level)`, `player()` and
-`objects(type)`. Useful addresses: player object pointer `0xFFF85E` (+0x1A x, +0x1E y, +0x26 vx, +0x2A vy), level
+`objects(type)`. `warp` needs care: the death that loads the new level goes differently for some pairs, so go through
+level `2` and then `0x31` to reach any of the 106. The palette the game is showing is in work RAM (line 1 at `0xFF4E78`).
+Useful addresses: player object pointer `0xFFF85E` (+0x1A x, +0x1E y, +0x26 vx, +0x2A vy), level
 `0xFFFC44`, helmet `0xFFFC46`, hit points `0xFFFC40`, lives `0xFFFC3E`; enemy objects carry their type at +0x3A.
 Put an enemy or the player where a test needs them by writing the position words. Pictures and states come from the ROM:
 keep them in `scratch/`.

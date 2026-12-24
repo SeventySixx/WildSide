@@ -329,7 +329,7 @@ bool parse_chunk(unsigned bit, Reader r, Level& out) {
             if (r.left != 1 + pictures) return false;
             out.wall = r.u8();
             out.wall_pictures.resize(pictures);
-            for (uint8_t& p : out.wall_pictures) p = r.u8() & 7u;
+            for (uint8_t& p : out.wall_pictures) p = r.u8() & 15u;
             return out.wall == 1 || out.wall == 2;
         }
         case kGrow:

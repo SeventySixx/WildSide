@@ -16,7 +16,7 @@ from emu import Emu
 
 GAME = os.path.join("build", "local-win", "wildside.exe")
 OUT = os.path.join("scratch", "compare")
-WIDTH, HEIGHT, PER_SHEET, FRAMES = 320, 224, 6, 120
+WIDTH, HEIGHT, PER_SHEET, FRAMES = 320, 224, 6, 185
 
 
 def read_ppm(path):
@@ -67,6 +67,9 @@ def main():
     os.makedirs(OUT, exist_ok=True)
     machine = Emu(sys.argv[1])
     machine.boot()
+    first = machine.save()
+    machine.warp(2)  # some levels cannot be reached from the first one (the death goes another way)
+    machine.warp(0x31)  # and some only from here
     start = machine.save()
     env = dict(os.environ, SDL_VIDEODRIVER="dummy", SDL_AUDIODRIVER="dummy")
     pairs, scores = [], []
@@ -74,9 +77,11 @@ def main():
         original = os.path.join(OUT, "%02x_original.ppm" % level)
         ported = os.path.join(OUT, "%02x.ppm" % level)
         try:
-            machine.load(start)
+            machine.load(start if level else first)
             if level:
                 machine.warp(level)
+            else:
+                machine.run(1)  # a loaded state has no picture until a frame has run
             machine.shot(original)
         except RuntimeError as error:
             print("level %02x: %s" % (level, error))

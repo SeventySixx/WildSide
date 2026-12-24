@@ -718,7 +718,7 @@ struct Level {
     std::vector<Lid> lids;
     // Pictures for them (chunk FXBK): the two stages of appearing, and the face a countdown shows; -1 = none.
     // The wall that advances through some levels and kills on touch: 0 none, 1 from the left, 2 from the right;
-    // and its four pictures of kWallSize pixels squared, colours 0..7 of the second line (0 is clear).
+    // and its four pictures of kWallSize pixels squared, colours of the second line (0 is clear).
     static constexpr int kWallSize = 48, kWallPictures = 4;
     uint8_t wall = 0;
     std::vector<uint8_t> wall_pictures;

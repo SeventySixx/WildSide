@@ -187,7 +187,10 @@ class Emu:
         self._leave_card()
 
     def warp(self, level):
-        """From a running level to another one (0..): sets the level number and drops the player out of the map."""
+        """From a running level to another one (0..): sets the level number and drops the player out of the map.
+
+        The death goes differently for some pairs of levels and then nothing happens: every level can be reached
+        from 0x31, which itself can be reached from 2."""
         self.poke16(self.LIVES, 9)
         self.poke16(self.LEVEL, level)
         self.poke16(self.player() + 0x1E, 0x2000)
@@ -196,6 +199,8 @@ class Emu:
             if not self.player():
                 break
         self._leave_card()
+        if self.u16(self.LIVES) >= 9:
+            raise RuntimeError("the level did not change (no life was lost)")
 
     def command(self, line):
         words = line.split()
