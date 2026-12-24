@@ -295,7 +295,7 @@ int run_app(const AppOptions& opts) {
     ItemArt item_art{};
     if (playing_level) {
         static constexpr const char* kNames[3] = {"items.wss", "items_a.wss", "items_b.wss"};
-        static constexpr int kActionsOf[3] = {22, 4, 5};
+        static constexpr int kActionsOf[3] = {25, 4, 5};
         for (size_t i = 0; i < 3; ++i)
             if (read_sprites(opts.level_path, kNames[i], item_sets[i], kActionsOf[i])) item_art[i] = &item_sets[i];
     }

@@ -20,8 +20,8 @@ enum class PowerAction : uint8_t { kPoseBolt, kBolt, kPoseStrike, kPoseSweep, kS
 inline constexpr int kPowerActions = 9;
 // Enemy sprite files hold these actions instead, one frame index per simulation frame.
 // kWalk is the body (the legs of a two-piece enemy); kEffect is the attack effect or the projectile.
-enum class EnemyAction : uint8_t { kWalk, kWalkFast, kDie, kAttack, kEffect, kHead, kHeadFast, kHurt };
-inline constexpr int kEnemyActions = 8;
+enum class EnemyAction : uint8_t { kWalk, kWalkFast, kDie, kAttack, kEffect, kHead, kHeadFast, kHurt, kChips };
+inline constexpr int kEnemyActions = 9;
 inline constexpr int kSpriteColours = 16;
 
 struct Frame {

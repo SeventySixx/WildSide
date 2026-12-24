@@ -235,6 +235,13 @@ bool step_wave(World& w, Level& level, Attack& a) {
     return true;
 }
 
+// An attack that has landed goes in the common puff, where it is (0x1F08).
+void go_up_in_puff(Attack& a) {
+    a.kind = Attack::Kind::kPuff;
+    a.age = 0;
+    a.box_w = a.box_h = 0;
+}
+
 // One bounce used up; false when none is left.
 bool bounce_left(Attack& a) { return --a.bounces != 0; }
 
@@ -304,9 +311,7 @@ bool step_attack(World& w, Level& level, Attack& a) {
     if (a.kind == Attack::Kind::kToss) {
         if (step_toss(w, level, a)) return true;
         if (outside_view(w, a.x.to_int(), a.y.to_int())) return false;
-        a.kind = Attack::Kind::kPuff;  // a skull that hit something or has no bounce left goes in a puff (0x8BDE)
-        a.age = 0;
-        a.box_w = a.box_h = 0;
+        go_up_in_puff(a);  // a skull that hit something or has no bounce left
         w.cues.push_back(0x24);
         return true;
     }
@@ -325,7 +330,8 @@ bool step_attack(World& w, Level& level, Attack& a) {
     if (a.kind == Attack::Kind::kStrike) {
         if (enemies_strike(w, level, a.x.to_int() + a.box_x, a.y.to_int() + a.box_y, a.box_w, a.box_h)) {
             w.cues.push_back(0x5A);
-            return false;
+            go_up_in_puff(a);
+            return true;
         }
         return a.age < kStrikeFrames;
     }
@@ -333,9 +339,14 @@ bool step_attack(World& w, Level& level, Attack& a) {
     a.y += a.vy;
     if (a.age % kBoltFlipEvery == 0) a.mirrored = !a.mirrored;
     const int x = a.x.to_int(), y = a.y.to_int();
-    if (solid_at(level, x, y)) w.cues.push_back(0x4B);  // a bolt bursts against the wall
-    if (solid_at(level, x, y) || outside_view(w, x, y)) return false;
-    return !enemies_strike(w, level, x + a.box_x, y + a.box_y, a.box_w, a.box_h);
+    if (solid_at(level, x, y)) {  // a bolt bursts against the wall
+        w.cues.push_back(0x4B);
+        go_up_in_puff(a);
+        return true;
+    }
+    if (outside_view(w, x, y)) return false;
+    if (enemies_strike(w, level, x + a.box_x, y + a.box_y, a.box_w, a.box_h)) go_up_in_puff(a);
+    return true;
 }
 
 }  // namespace

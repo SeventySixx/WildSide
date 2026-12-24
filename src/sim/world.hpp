@@ -28,6 +28,7 @@ struct Enemy {
     bool head_right = false;  // throwers turn their head on its own
     uint8_t side = 0;          // nest: puddle size; creature: surface it clings to (quarter turns)
     bool crawler = false;      // hatched by a nest
+    bool born = false;         // a dragon left by a beaten winged one; forgotten once gone
     Fixed drop_y{}, floor_y{};  // nest: the falling drop and the floor under it
     // Styles other than the walker drive their own animation and phases.
     uint8_t stage = 0;
@@ -84,6 +85,23 @@ struct Attack {
     Fixed x{}, y{}, vx{}, vy{};
 };
 inline constexpr size_t kMaxAttacks = 16;
+
+// Harmless bits thrown off by what breaks (src/sim/effects.hpp); for the eye only.
+struct Chip {
+    enum class Kind : uint8_t {
+        kShell,   // of a turret or a creature of a nest: falls and bounces twice
+        kCover,   // of a flying machine: falls through everything, turning over
+        kLeaf,    // what circled above a splitter: sways down
+        kSplash,  // of a bat's egg
+    };
+    Kind kind = Kind::kShell;
+    uint8_t art = 0;   // index into Level::enemy_kinds
+    uint8_t hits = 0;  // a shell: what it has run into
+    bool mirrored = false;
+    uint16_t age = 0;
+    Fixed x{}, y{}, vx{}, vy{};
+};
+inline constexpr size_t kMaxChips = 40;
 
 // Something that came out of a prize box (src/sim/items.hpp): it waits to be picked up, or (score and diamond bursts) is
 // only on its way to the counters. `kind` is the content of the box.
@@ -206,7 +224,12 @@ struct World {
     uint16_t spin_phase = 0;    // helmet 2: which picture of the spin, in 256ths
     std::vector<uint8_t> cues;  // sounds of the last level step, by the original's sequence numbers; not hashed
     uint32_t changes = 0;     // running hash of the blocks changed in the level
-    std::vector<uint32_t> drilled;  // cells the enemies broke into this frame; the level applies them
+    std::vector<Chip> chips;
+    struct Drilled {
+        uint32_t cell;
+        bool right;  // the way the drill goes
+    };
+    std::vector<Drilled> drilled;  // cells the enemies broke into this frame; the level applies them
     bool prev_jump = false;
     Fixed camera_x{};
     Fixed camera_y{};  // only moves in level play

@@ -29,7 +29,8 @@ player standing still (`tools/compare_enemies.py`). Nothing else has been.
 | Unverified | That the card is shown exactly after a death and a flag, and not through exit blocks (read from the flag `0xFFFFFC29`). |
 | Simplified | The ending (`0x1D128`): where the original draws random numbers (explosions, shaking, the falling pieces) we use a fixed sequence; the letters fade in four steps instead of eight; start or jump can leave it after two seconds. Not compared with the running game. |
 | Unverified | Enemy and helmet sounds: each sequence number comes from the code of its type; when it starts is our reading of the surrounding code and has not been compared by ear. Enemies are heard only when in view. |
-| Missing | Some puffs of helmet powers, the glide, the pound; a sound of the level card, if the original has one (none was identified); the sound of a continue arriving at its counter (`0x6A`). |
+| Simplified | Effects (RESEARCH, "Effects"): shells bounce off full blocks only, slopes are air to them; a fragment group that once left the screen may show again; sparks left on slopes are missing. Only block fragments were compared frame by frame. |
+| Missing | Some sounds (puffs of noise) of helmet powers, the glide, the pound; a sound of the level card, if the original has one (none was identified); the sound of a continue arriving at its counter (`0x6A`). |
 | Unverified | The rubber's sound. |
 | Approximated | The sound driver is rewritten: it acts once a picture frame or tick, without the console's processor time, sample stalls or the writes' exact order; the square and noise chip is our own, its level against the FM chip chosen by ear-less guess. |
 | Simplified | Level-end screen: the whole backdrop dissolves (the original's dissolve touches the background tiles); the plan appears over the view without the plane being rewritten first; only the plan dims before the counting. |

@@ -16,7 +16,7 @@ constexpr unsigned kMaxTiles = 2048;
 enum ChunkBit : unsigned {
     kInfo = 1, kPalt = 2, kTile = 4, kBlck = 8, kMapb = 16, kColl = 32, kSpwn = 64, kRequired = 127,
     kPhys = 128,  // optional, as are the four below
-    kTrig = 256, kNext = 512, kExit = 1024, kEnmy = 2048, kHurt = 4096, kHelm = 8192, kScpt = 16384, kBgnd = 32768, kTimd = 65536, kGrow = 131072, kSurf = 262144, kChng = 524288, kSpik = 1048576, kAnim = 2097152, kMusc = 4194304, kTrap = 8388608, kFxbk = 16777216, kWall = 33554432, kSlop = 67108864, kPlat = 134217728,
+    kTrig = 256, kNext = 512, kExit = 1024, kEnmy = 2048, kHurt = 4096, kHelm = 8192, kScpt = 16384, kBgnd = 32768, kTimd = 65536, kGrow = 131072, kSurf = 262144, kChng = 524288, kSpik = 1048576, kAnim = 2097152, kMusc = 4194304, kTrap = 8388608, kFxbk = 16777216, kWall = 33554432, kSlop = 67108864, kPlat = 134217728, kWobl = 268435456,
 };
 
 // Parses one known chunk. INFO must precede MAPB and COLL.
@@ -377,6 +377,13 @@ bool parse_chunk(unsigned bit, Reader r, Level& out) {
             const int blocks = static_cast<int>(out.blocks.size());
             return out.grow_pictures[0] < blocks && out.grow_pictures[1] < blocks && out.count_picture < blocks;
         }
+        case kWobl: {
+            if (r.left != 8) return false;
+            for (int& picture : out.wobble_pictures) picture = r.u16();
+            for (const int picture : out.wobble_pictures)
+                if (picture >= static_cast<int>(out.blocks.size())) return false;
+            return true;
+        }
         case kWall: {
             const size_t pictures = Level::kWallPictures * Level::kWallSize * Level::kWallSize;
             if (r.left != 1 + pictures) return false;
@@ -484,7 +491,7 @@ bool parse_chunk(unsigned bit, Reader r, Level& out) {
 }
 
 unsigned chunk_bit(const uint8_t* id) {
-    static constexpr const char* kIds[] = {"INFO", "PALT", "TILE", "BLCK", "MAPB", "COLL", "SPWN", "PHYS", "TRIG", "NEXT", "EXIT", "ENMY", "HURT", "HELM", "SCPT", "BGND", "TIMD", "GROW", "SURF", "CHNG", "SPIK", "ANIM", "MUSC", "TRAP", "FXBK", "WALL", "SLOP", "PLAT"};
+    static constexpr const char* kIds[] = {"INFO", "PALT", "TILE", "BLCK", "MAPB", "COLL", "SPWN", "PHYS", "TRIG", "NEXT", "EXIT", "ENMY", "HURT", "HELM", "SCPT", "BGND", "TIMD", "GROW", "SURF", "CHNG", "SPIK", "ANIM", "MUSC", "TRAP", "FXBK", "WALL", "SLOP", "PLAT", "WOBL"};
     for (unsigned i = 0; i < std::size(kIds); ++i)
         if (std::memcmp(id, kIds[i], 4) == 0) return 1u << i;
     return 0;

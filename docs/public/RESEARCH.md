@@ -571,7 +571,7 @@ the original uses there is UNVERIFIED).
 - cycle: comes out (28 frames), changes its lamp at pauses of 90, 5, 10, 7, 50 frames, shoots (projectile 9 frames
   into a 27 frame pose, 4 px/frame), waits 30, hides 70, comes out turned round for 20, hides 70;
 - can be hit only while fully out; hit points 2, 4 or 6 by spawn word; a hit interrupts the current pause.
-The debris thrown by the projectile and on death (harmless in the original) is not reproduced.
+The debris thrown by the projectile and on death is described under "Effects" below.
 
 **Enemy type 6** (code `0x35EF2`), a bouncing ball, read from disassembly:
 - starts rightwards at 1 px/frame, gravity `0x800` per frame; walls turn it round, floors send it back up at the same
@@ -650,7 +650,7 @@ Not reproduced: knocked away by a player with flag `0xFFFFFA6E` set.
 - any stomp or attack makes two walkers appear 32 px to each side, thrown with vx 3.5 (slowing by `0x1200` a frame) and
   vy -1 (gravity `0x2800`); at a wall or below vx `0x3000` they walk (walker `0x3C026`) at 1.5 px/frame, with spawn word
   + 1 hit points.
-Not reproduced: a rising effect (frame `0x9C8`, code `0x3B9B0`) shown at the split. The pace of the circling piece is a
+At the split the circling piece sways down (see "Effects"). The pace of the circling piece is a
 choice of the port (6 frames a step, as the body animates).
 
 **Enemy type 18** (code `0x3DF56`, per-frame `0x3E318`/`0x3E03C`, walker `0x3E392`; orb `0x3E12A`), read from
@@ -728,8 +728,7 @@ a glitch resets it from -0.94 to -0.5), 255 restart. A dive starts when the play
 list of (vx, vy, frame, frames) at `0x34554` (pixels per frame; mirrored when facing right) with a turn round and an egg
 (drops with the bat's speed, 3 px/frame down, box 16x8) in the middle; the table has a second list that nothing uses.
 Touching terrain in a swoop bounces it off (2 px/frame wall, 3 up from a floor, 3 down from a ceiling, slowing) and it
-then climbs home. Not reproduced: its death puff (graphics in another set: a flying frame is shown for 8 frames), the
-splash of an egg, the sounds, the debris of type 15, the random bombing.
+then climbs home. Beaten, it goes on on foot (see "Effects"). Not reproduced: the random bombing of type 15.
 
 **Enemy type 0** (code `0x3A392`, walker `0x3C026`/`0x3C0D2`), VERIFIED (disassembly): a 14x30 creature, hits = spawn word + 3
 (3, 4, 5), speed 0.5 / 1 / 1.5 px/frame by the word, body half-width 11 and height 32; no timed turns. Only the player's
@@ -886,7 +885,7 @@ a set of small branches, not one routine.
   the ground (UNVERIFIED for the air).
 - **Helmet 8 as built:** pose 17 frames, bolt after 6 frames at (x, feet-16), 5 px/frame plus the player's speed, mirrored every
   12 frames, ends on a solid cell, outside the window (16 px margin) or on the first enemy it can hurt (box 4x14). The death
-  puff `0x8BDE` is not drawn (its frames are not in the streamed format). A hit calls the enemy's stomp reaction, but kinds that
+  puff `0x8BDE` is the common puff (see "Effects"). A hit calls the enemy's stomp reaction, but kinds that
   cannot be stomped die of it (UNVERIFIED: the original chooses by the class table `0x1EBE`).
 - **Helmet 3 as built:** pose 12 frames (walking is not stopped), after 8 of them an invisible box 12x16 appears 28 px in front of
   the player and 10 above the feet for 4 frames; the first enemy it overlaps takes the hit and ends it. NOT done (UNVERIFIED
@@ -1772,3 +1771,39 @@ emulator): platforms are records of their own, neither map cells nor objects, in
 Compared: scripted paths match the RAM records exactly; standing, carrying, sinking and rising match the player's
 position. UNVERIFIED: what a rider of a falling platform does when it leaves its window (the original keeps moving him by
 its last speed for a while, the engine drops him); whether enemies can stand on platforms (they cannot here).
+
+## Effects (2026-12-25)
+
+A census of what the original draws that is only there to be seen. Read from the disassembly; what says so was also
+watched in the emulator.
+
+**A broken block** (rock `0x10E86`, ice `0x10F44`), VERIFIED (disassembly; positions compared frame by frame with the
+emulator, level `01`, a blow from below): the map cell is replaced at once; a 16x16 picture (tile `0x224`, ice `0x241`)
+stands 4 px towards the way of the blow for 2 frames (ice 3); then `0x292E` (jump slot `0x2A4`) adds five 8x8 fragments
+(tile `0x228`, in front of everything) at offsets (0,0) (0,8) (8,8) (8,0) (4,4). Velocities by direction are in the tables
+at `0x29FC..0x2A42`, gravity `0x36B0` a frame (`0x2A4C`). There are six groups, used in turn; a group goes when its last
+fragment (the one tested at `0x2A94`) leaves the screen.
+
+**A charged rubber block** (`0x10DA4`, side table `0x933E`), VERIFIED (disassembly): sound `0x56` and 15 frames in which two
+pictures take turns (special words `0xE60C/D` for a block whose low byte is `0x0C` or `0x0D`, else `0xE60E/F`; the second
+one first, for 2,1,1,1,2,2,3,3 frames); at most ten at a time. The picture was checked, the motion not watched.
+
+**The common puff** (`0x1D84` with task `0x1F08`), VERIFIED (disassembly): a helmet's attack that overlaps an enemy leaves
+the puff at its own position, except frames `0x1160..0x1180`. Helmet 8's bolt also puffs against a wall.
+
+**Bits thrown off** (all harmless), VERIFIED (disassembly; pictures checked, motion not watched):
+- turret (`0x324F8`), when its projectile ends and when it dies (from 16 px up): five shells (frame `0x6EC`, `0x6F0` after
+  the first bounce) at (1,-1) (-1,-1) (0.5,-2) (-0.5,-2) (0.125,-1.75), gravity `0x1000`, turned back with half speed by
+  what they meet, gone at the third meeting;
+- a nest's creature (`0x338F8`): one such bit (frame `0x900`) at twice its sideways speed;
+- flying machine, first hit (`0x351EE`): ten pieces (frame `0xDD8`), speeds half the table at `0x351C4` plus half its
+  own, gravity `0x3000`, through everything, mirrored after 5 frames and then every 10;
+- splitter (`0x3B9B0`): the circling piece (frame `0x9C8`) sinks a pixel a frame, swaying by the speeds at `0x3BA60`, five
+  4-frame steps each way;
+- a bat's egg (`0x34C4A`): frames `0x584` and `0x588`, 3 frames each, where it stops.
+
+**Type 12 goes on as type 13.** VERIFIED (disassembly `0x3492C -> 0x3CD16`, and watched in the emulator, level `06`): the
+"bat" is a winged dragon; two frames into its puff a dragon on foot (type 13) appears 16 px below, with the hit points and
+speed that its own spawn word gives that type, and falls to the ground.
+
+Not reproduced: the sparks left on slopes by the spiked ball.

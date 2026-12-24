@@ -1,3 +1,4 @@
+#include "sim/effects.hpp"
 #include "sim/enemies.hpp"
 #include "sim/items.hpp"
 
@@ -1328,7 +1329,12 @@ void fly_shots(World& w, const Level& level) {
             strike_player(w);
             gone = true;
         }
-        if (gone) s.box_w = 0;
+        if (gone) {
+            const EnemyStyle from = level.enemy_kinds[s.kind].style;
+            if (from == EnemyStyle::kTurret) add_turret_shells(w, s.kind, s.x, s.y);
+            if (from == EnemyStyle::kBat) add_chip(w, Chip::Kind::kSplash, s.kind, s.x, s.y, 0, 0);
+            s.box_w = 0;
+        }
     }
     w.shots.erase(std::remove_if(w.shots.begin(), w.shots.end(), [](const Shot& s) { return s.box_w == 0; }),
                   w.shots.end());
@@ -2302,7 +2308,7 @@ bool side_parts(World& w, const Level& level, const Enemy& e, const EnemyKind& k
     const int tip = e.right ? x + near + width - 1 : x - near - width;
     const int bx = block_of(tip), by = block_of(e.y.to_int() - k.height / 2);
     if (tip >= 0 && bx < level.width && level.shape_at(bx, by) == Shape::kSolid)
-        w.drilled.push_back(static_cast<uint32_t>(level.index(bx, by)));
+        w.drilled.push_back({static_cast<uint32_t>(level.index(bx, by)), e.right});
     return landed;
 }
 
@@ -2495,6 +2501,50 @@ void retire(World& w, const Level& level) {
 }
 
 // Turns what has just changed about an enemy into its sounds, if it is in view.
+// What an enemy throws off as this frame's blow lands.
+void shed(World& w, const EnemyKind& k, const Enemy& was, const Enemy& now) {
+    const bool dies = now.state == Enemy::State::kDying && was.state != Enemy::State::kDying;
+    const uint8_t art = now.kind;
+    if (k.style == EnemyStyle::kTurret && dies) add_turret_shells(w, art, now.x, now.y - Fixed::from_int(16));
+    if (k.style == EnemyStyle::kNest && now.crawler && dies)  // one bit, twice as fast as it crawled (0x325B6)
+        add_chip(w, Chip::Kind::kShell, art, now.x, now.y, now.vx.raw * 2, 0);
+    if (k.style == EnemyStyle::kPathFlyer && was.hits == 2 && now.hits == 1) {  // the cover (table 0x351C4)
+        static constexpr int8_t kPieces[10][2] = {{-5, -3}, {-3, -4}, {-6, -5}, {-4, -7}, {-2, -6},
+                                                  {1, -6},  {1, -2},  {3, -4},  {4, -6},  {5, -3}};
+        const Fixed x = now.x + Fixed::from_int(now.right ? 11 : -11);
+        for (const auto& v : kPieces)
+            add_chip(w, Chip::Kind::kCover, art, x, now.y - Fixed::from_int(24), v[0] * 0x8000 + now.vx.raw / 2,
+                     v[1] * 0x8000);
+    }
+    if (k.style == EnemyStyle::kSplitter && now.state == Enemy::State::kGone && was.state != Enemy::State::kGone)
+        add_chip(w, Chip::Kind::kLeaf, art, was.x - Fixed::from_int(19), was.y - Fixed::from_int(64), 0, 0);
+}
+
+constexpr uint8_t kDragonType = 13;
+
+// A beaten winged dragon goes on as a dragon on foot (0x3492C -> 0x3CD16): two frames into its puff, 16 px lower, with
+// the speed and hit points its own spawn word gives that kind.
+void shed_wings(const World& w, const Level& level, const Enemy& e, std::vector<Enemy>& young) {
+    for (size_t i = 0; i < level.enemy_kinds.size(); ++i) {
+        const EnemyKind& k = level.enemy_kinds[i];
+        if (k.kind != kDragonType) continue;
+        Enemy dragon;
+        dragon.kind = static_cast<uint8_t>(i);
+        dragon.born = true;
+        dragon.x = e.x;
+        dragon.y = e.y + Fixed::from_int(16);
+        dragon.falling = true;
+        dragon.right = e.right || w.x >= e.x;
+        dragon.head_right = dragon.right;
+        dragon.hits = static_cast<uint16_t>(e.pace + 1);
+        dragon.pace = e.pace == 2 ? 1 : 0;
+        dragon.turn_timer = k.turn_first;
+        dragon.attack_timer = k.attack_first;
+        young.push_back(dragon);
+        return;
+    }
+}
+
 void voice(World& w, const EnemyKind& k, const Enemy& was, const Enemy& now, size_t shots_before) {
     const int seen_x = now.x.to_int() - w.camera_x.to_int(), seen_y = now.y.to_int() - w.camera_y.to_int();
     if (seen_x < -16 || seen_x > 336 || seen_y < -16 || seen_y > 272) return;
@@ -2533,6 +2583,7 @@ void enemies_init(World& w, const Level& level) {
     w.health = max_health(w.helmet, level);
     w.enemies.clear();
     w.shots.clear();
+    w.chips.clear();
     w.latched = false;
     w.arriving = true;
     for (size_t i = 0; i < level.spawns.size(); ++i) {
@@ -2764,6 +2815,9 @@ void enemies_step(World& w, const Level& level, Fixed prev_x, Fixed prev_y) {
         e.y -= drop;
         voice(w, k, was, e, shots_before);
         drop_eyes(w, level, level.enemy_kinds[e.kind], was, e);
+        shed(w, level.enemy_kinds[e.kind], was, e);
+        if (k.style == EnemyStyle::kBat && e.state == Enemy::State::kDying && e.timer + 2 == k.die_ticks)
+            shed_wings(w, level, e, hatched);
         // The motor of a flying machine (0x34F18): heard from 160 px to the sides, 160 above to 80 below.
         if (k.style == EnemyStyle::kPathFlyer && k.cues[kCueSpecial] != 0 && alive) {
             const int dx = e.x.to_int() - w.x.to_int(), dy = e.y.to_int() - w.y.to_int();
@@ -2771,7 +2825,7 @@ void enemies_step(World& w, const Level& level, Fixed prev_x, Fixed prev_y) {
         }
     }
     w.enemies.erase(std::remove_if(w.enemies.begin(), w.enemies.end(),
-                                   [](const Enemy& e) { return e.crawler && e.state == Enemy::State::kGone; }),
+                                   [](const Enemy& e) { return (e.crawler || e.born) && e.state == Enemy::State::kGone; }),
                     w.enemies.end());
     w.enemies.insert(w.enemies.end(), hatched.begin(), hatched.end());
     remove_far(w, level);
@@ -2819,6 +2873,7 @@ bool enemies_strike(World& w, const Level& level, int left, int top, int width, 
             if (!hit_shy(w, e, base)) continue;
             voice(w, base, was, e, w.shots.size());
             drop_eyes(w, level, level.enemy_kinds[e.kind], was, e);
+            shed(w, level.enemy_kinds[e.kind], was, e);
             return true;
         }
         // Unlike a stomp, a power also hurts the kinds that cannot be stomped: one hit point each (0x3A5A0).
@@ -2834,6 +2889,7 @@ bool enemies_strike(World& w, const Level& level, int left, int top, int width, 
         }
         voice(w, base, was, e, w.shots.size());
         drop_eyes(w, level, level.enemy_kinds[e.kind], was, e);
+        shed(w, level.enemy_kinds[e.kind], was, e);
         return true;
     }
     return false;

@@ -592,6 +592,31 @@ struct Crumble {
     int age = 0;
 };
 
+// A broken block, for the eye only (0x10E86, ice 0x10F44): what is left of it stays a moment, knocked 4 px the way of the
+// blow, then five fragments fly from there.
+struct Debris {
+    int x = 0, y = 0;  // top left of the knocked picture
+    uint8_t dir = 0;   // of the blow: 0 up, 1 right, 2 down, 3 left
+    bool ice = false;
+    int age = 0;
+};
+
+constexpr int kDebrisPieces = 5;
+constexpr size_t kDebrisGroups = 6;  // a new one takes the place of the oldest
+constexpr int kDebrisLife = 120;     // by then every piece has left the screen
+
+inline int debris_hold(const Debris& d) { return d.ice ? 3 : 2; }  // frames before the fragments appear
+
+// Top left of fragment `piece` after `steps` frames of flight (1 when it appears), from the tables at 0x29E8..0x2A42.
+inline void debris_piece(const Debris& d, int piece, int steps, int& x, int& y) {
+    static constexpr int8_t kX[kDebrisPieces] = {0, 0, 8, 8, 4}, kY[kDebrisPieces] = {0, 8, 8, 0, 4};
+    static constexpr int8_t kVx[4][kDebrisPieces] = {{-1, -1, 1, 1, 1}, {5, 4, 3, 2, 1}, {-1, -2, 1, 1, -1}, {-5, -4, -3, -2, -1}};
+    static constexpr int8_t kVy[4][kDebrisPieces] = {{-4, -3, -3, -4, -5}, {-3, -3, -3, -3, -3}, {-2, 0, 0, -1, -2}, {-3, -3, -3, -3, -3}};
+    constexpr int kGravity = 0x36B0;  // 16.16 per frame
+    x = d.x + kX[piece] + kVx[d.dir][piece] * steps;
+    y = d.y + kY[piece] + ((kVy[d.dir][piece] * 65536 * steps + kGravity * (steps * (steps - 1) / 2)) >> 16);
+}
+
 // A block on the move for the eye only: the cell is already what it will be; the old picture is drawn bouncing over it.
 struct Bump {
     enum class Kind : uint8_t { kBox, kSlider, kRiser };
@@ -698,10 +723,10 @@ struct TileTrack {
     std::vector<uint8_t> pixels;   // ticks.size() x tiles.size() x 64
 };
 
-// A block going through a change of its looks: a growing block's copy appearing, one with no room vanishing, or a
-// countdown block counting.
+// A block going through a change of its looks: a growing block's copy appearing, one with no room vanishing, a
+// countdown block counting, or a rubber one wobbling after a charge (`block.revealed` is its own picture).
 struct BlockShow {
-    enum class Kind : uint8_t { kAppear, kVanish, kCount };
+    enum class Kind : uint8_t { kAppear, kVanish, kCount, kWobble };
     Trigger block;  // as it was (and, for a copy, as it will be)
     Kind kind = Kind::kAppear;
     int age = 0;
@@ -758,6 +783,7 @@ struct Level {
     std::vector<Slide> slides;
     std::vector<Crumble> crumbling;
     std::vector<Bump> bumps;
+    std::vector<Debris> debris;
     std::vector<BlockShow> shows;
     std::vector<Lid> lids;
     // Pictures for them (chunk FXBK): the two stages of appearing, and the face a countdown shows; -1 = none.
@@ -768,6 +794,7 @@ struct Level {
     std::vector<uint8_t> wall_pictures;
     int grow_pictures[2] = {-1, -1};
     int count_picture = -1;
+    int wobble_pictures[4] = {-1, -1, -1, -1};  // chunk WOBL: two pairs of a rubber block's wobble
     std::vector<Spiker> spikers;
     std::vector<Trap> traps;
     std::vector<Platform> platforms;

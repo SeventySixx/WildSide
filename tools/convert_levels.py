@@ -966,10 +966,14 @@ def enemy_chunk(rom, slots, spawns, turn_back=32000 - 64):
         return None
     if any(k in HEAD_BOSSES or k == FACE for k in kinds):
         kinds.append(BOSS_PARTS)
+    # a winged dragon that is beaten leaves a dragon on foot (0x3492C -> 0x3CD16), drawn with the graphics it had
+    if BAT in kinds and DRAGON not in kinds:
+        kinds.append(DRAGON)
+    drawn = lambda k: BAT if k == DRAGON and not any(s["type"] == DRAGON for s in spawns) else k
     # player hits without helmet, invulnerability (11 blinks of 6 frames), bounce after a stomp
     head = struct.pack("<HHIH", rom[0xBDB6], 66, (1 << 32) - u32(rom, 0xB6CC), len(kinds))
     entries = [bounder_kind(rom, variant_of(rom, slots, art_of(k)), turn_back) if k == BOUNDER
-               else enemy_kind(rom, k, variant_of(rom, slots, art_of(k))) for k in kinds]
+               else enemy_kind(rom, k, variant_of(rom, slots, art_of(drawn(k)))) for k in kinds]
     # kinds without tables of their own still take the room for them
     entries = [e + bytes(4 * PATH_WORDS) if len(e) == 84 + 4 * PARAMS else e for e in entries]
     return head + b"".join(e + bytes(CUES.get(k, {}).get(cue, 0) for cue in CUE_ORDER) for k, e in zip(kinds, entries))
@@ -993,6 +997,10 @@ def art_of(kind):
 def enemy_sprites(rom, kind, variant):
     tiles, pal = enemy_graphics(rom, art_of(kind), variant)
     actions = animations(rom, kind)
+    # 8: what is thrown off (turret and nest shells, a flying machine's cover, a splitter's leaf, an egg's splash)
+    chips = {TURRET: [0x6EC, 0x6F0], NEST: [0x900], AIRSHIP: [0xDD8], SPLITTER: [0x9C8],
+             BAT: [0x584] * 3 + [0x588] * 3}.get(kind, actions[0][:1])
+    actions = actions + [chips]
     ids = sorted({fid for a in actions for fid in a})
     data = b"WSLS" + struct.pack("<HH", 1, 0)
     data += bytes(c for colour in pal for c in colour[:3])
@@ -1568,6 +1576,11 @@ def item_sprites(rom):
     actions.append(starts)
     cap = beam(0x676, 4, 2)
     actions.append([put(rows, 0, 0) for rows in (cap, beam(0x67E, 4, 4), cap[::-1])])
+    # 22..24: a block breaking (0x10E86, 0x10F44): what stays of it for a moment (a rock one, an ice one) and the
+    # fragment thrown off (0x292E)
+    actions.append([plain(0x224, 16, 16)])
+    actions.append([plain(0x241, 16, 16)])
+    actions.append([plain(0x228, 8, 8)])
     grey = [(i * 17, i * 17, i * 17) for i in range(16)]
     files = {"items": pictures_file(grey, frames, actions)}
 
@@ -1813,6 +1826,9 @@ def convert(rom, level):
     effects = None  # the pictures of a growing block's copy appearing and of a countdown's face
     if any(behaviour(revealed.get(at, w)) in (6, 10) for at, w in enumerate(words)):
         effects = [block_of(w) for w in (0xEF1A, 0xEF1B, 0xEF2C)]
+    wobble = None
+    if any(behaviour(revealed.get(at, w)) == 3 for at, w in enumerate(words)):
+        wobble = [block_of(0xE60C + i) for i in range(4)]
     triggers = []
     for at, w in enumerate(words):
         real = revealed.get(at, w)
@@ -1825,6 +1841,8 @@ def convert(rom, level):
             content = (real & 0xFF) - 0x1C
         if kind == 9:  # a spike block: the sides its spikes come out of
             content = (real & 0xFF) - 0x2D
+        if kind == 3:  # a rubber block: which of the two wobbles it does (0x10DF0)
+            content = 1 if real & 0xFF in (0x0C, 0x0D) else 0
         # spare bytes: what a prize box holds (word & 15) and flags (bit 0: the first hit only changes the box)
         triggers.append(struct.pack("<IBBHHBB", at, kind, content & 15, block_of(real), block_of(under),
                                     SHAPES[(under >> 12) & 7], 1 if kind == 2 and content & 0x8000 else 0))
@@ -1895,6 +1913,8 @@ def convert(rom, level):
     data += chunk(b"GROW", struct.pack("<H", empty_block))
     if effects:
         data += chunk(b"FXBK", struct.pack("<3H", *effects))
+    if wobble:  # a charged rubber block's pictures (0x10DA4)
+        data += chunk(b"WOBL", struct.pack("<4H", *wobble))
     if spikes:
         data += chunk(b"SPIK", struct.pack("<20H", *spikes))
     anim = animation_chunk(rom, h, animated)

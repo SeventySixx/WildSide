@@ -457,6 +457,19 @@ void draw_shots(Framebuffer& fb, const World& world, const EnemyArt& art, int ca
     }
 }
 
+// Bits of turrets, flying machines, splitters and eggs, in the art of what they came from.
+void draw_chips(Framebuffer& fb, const World& world, const EnemyArt& art, int cam_x, int cam_y) {
+    for (const Chip& c : world.chips) {
+        const SpriteSet* set = c.art < art.size() && c.art < kEnemyPalettes ? art[c.art] : nullptr;
+        if (set == nullptr) continue;
+        const auto& list = set->actions[static_cast<size_t>(EnemyAction::kChips)];
+        // A shell changes its picture at its first bounce; the splash of an egg is two pictures of 3 frames.
+        const size_t at = c.kind == Chip::Kind::kShell ? (c.hits != 0 ? 1 : 0) : c.kind == Chip::Kind::kSplash ? c.age : 0;
+        draw_sprite(fb, set->frames[list[std::min(at, list.size() - 1)]], c.x.to_int() - cam_x, c.y.to_int() - cam_y,
+                    c.mirrored, kEnemyBase + 16 * c.art);
+    }
+}
+
 // What the helmet powers send out: the art of the player's helmet file when it has some, else the box.
 // The skull of helmet 5 and the wave and beam of helmet 4, from items.wss. The skull and the wave take the level's
 // colour line, the beam the player's.
@@ -647,6 +660,26 @@ void draw_loose(Framebuffer& fb, const Level& level, const ItemArt& art, int cam
             draw_item(fb, *art[0], 9u + p.dir, 0, p.x - cam_x, p.y - cam_y, 0);
         else
             fb.fill_rect(p.x - cam_x - 2, p.y - cam_y - 2, 4, 4, kBolt);
+    }
+}
+
+// Broken blocks: what is left of one, then its fragments. A group is gone once the last of the five (the one the
+// original checks, 0x2A94) is off the screen.
+void draw_debris(Framebuffer& fb, const Level& level, const SpriteSet* set, int cam_x, int cam_y) {
+    if (set == nullptr || set->actions.size() <= 24) return;
+    for (const Debris& d : level.debris) {
+        if (d.age < debris_hold(d)) {
+            draw_item(fb, *set, d.ice ? 23 : 22, 0, d.x - cam_x, d.y - cam_y, 0);
+            continue;
+        }
+        const int steps = d.age - debris_hold(d) + 1;
+        int x = 0, y = 0;
+        debris_piece(d, kDebrisPieces - 1, steps, x, y);
+        if (x - cam_x < 0 || x - cam_x >= fb.width() || y - cam_y < -100 || y - cam_y >= fb.height()) continue;
+        for (int piece = 0; piece < kDebrisPieces; ++piece) {
+            debris_piece(d, piece, steps, x, y);
+            draw_item(fb, *set, 24, 0, x - cam_x, y - cam_y, 0);
+        }
     }
 }
 
@@ -931,7 +964,9 @@ void render_level(Framebuffer& fb, const Level& level, const World& world, const
     draw_items(fb, world, items, cam_x, cam_y);
     if (traps != nullptr) draw_traps(fb, level, *traps, cam_x, cam_y);
     draw_attacks(fb, world, sprites, items[0], cam_x, cam_y);
+    draw_chips(fb, world, enemies, cam_x, cam_y);
     draw_cells(fb, level, cam_x, cam_y, true);
+    draw_debris(fb, level, items[0], cam_x, cam_y);
     draw_wall(fb, level, world, cam_x, cam_y);
     if (!status) return;
     if (hud != nullptr) {

@@ -189,6 +189,12 @@ ws::Level make_level(const std::vector<std::string>& rows, int start_x, int star
     return level;
 }
 
+bool only_puffs(const ws::World& w) {
+    for (const ws::Attack& a : w.attacks)
+        if (a.kind != ws::Attack::Kind::kPuff) return false;
+    return true;
+}
+
 void run(ws::World& w, ws::Level& level, uint16_t held, int frames) {
     for (int i = 0; i < frames; ++i) ws::level_world_step(w, ws::Input{held}, level);
 }
@@ -2665,7 +2671,38 @@ void test_power_bolt() {
         run(w2, l2, 0, 10);
         CHECK(w2.attacks.size() == 1);  // the block at x 160 is 120 pixels away: 24 frames
         run(w2, l2, 0, 20);
-        CHECK(w2.attacks.empty());
+        CHECK(only_puffs(w2));  // what landed has gone up in its puff
+    }
+    // A beaten winged dragon leaves a dragon on foot, which hurt as its spawn word says.
+    {
+        ws::Level l4 = make_level(arena, 160, 111);
+        ws::EnemyKind bat;
+        bat.kind = 12;
+        bat.style = ws::EnemyStyle::kBat;
+        bat.flags = ws::kStompImmune;
+        bat.box_x = -8;
+        bat.box_y = 0;
+        bat.box_w = 16;
+        bat.box_h = 32;
+        bat.die_ticks = 8;
+        ws::EnemyKind dragon;
+        dragon.kind = 13;
+        l4.enemy_kinds = {bat, dragon};
+        ws::Spawn sp;
+        sp.kind = 12;
+        sp.x = 220;
+        sp.y = 79;  // in the air: the other one is born 16 px lower
+        sp.pace = 1;
+        l4.spawns.push_back(sp);
+        l4.health = 9;
+        ws::World w4;
+        w4.helmet = 8;
+        ws::level_world_init(w4, l4);
+        run(w4, l4, 0, 10);
+        CHECK(w4.enemies.size() == 1);
+        run(w4, l4, ws::kBtnRight | ws::kBtnSpecial, 1);
+        run(w4, l4, 0, 40);
+        CHECK(w4.enemies.size() == 2 && w4.enemies[1].kind == 1 && w4.enemies[1].hits == 2);
     }
     // An enemy that cannot be stomped dies of it.
     for (const bool facing_left : {false, true}) {
@@ -2697,7 +2734,7 @@ void test_power_bolt() {
         CHECK(w3.attacks.size() == 1 && w3.enemies[0].state == ws::Enemy::State::kWalking);
         run(w3, l3, 0, 14);
         CHECK(w3.enemies[0].state == ws::Enemy::State::kDying || w3.enemies[0].state == ws::Enemy::State::kGone);
-        CHECK(w3.attacks.empty());
+        CHECK(only_puffs(w3));  // what landed has gone up in its puff
         CHECK(w3.health == ws::max_health(w3.helmet, l3));
     }
 }
@@ -2740,7 +2777,7 @@ void test_power_strike() {
         // 28 pixels ahead of the player, facing right
         CHECK(w.attacks[0].x.to_int() == w.x.to_int() + 28);
         run(w, level, 0, 5);
-        CHECK(w.attacks.empty());
+        CHECK(only_puffs(w));  // what landed has gone up in its puff
         const bool hit = w.enemies[0].state != ws::Enemy::State::kWalking;
         CHECK(hit == (enemy_x == 190));  // 130 is behind the player, 230 is out of reach
         CHECK(w.pose == 0);              // 12 frames after the press

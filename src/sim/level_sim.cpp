@@ -1,5 +1,7 @@
 #include "sim/level_sim.hpp"
 
+#include "sim/effects.hpp"
+
 #include <algorithm>
 #include <cstdlib>
 
@@ -533,13 +535,13 @@ bool reveal(World& w, Level& level, int first, int last, int by) {
     return found;
 }
 
-void react(World& w, Level& level, Trigger& t);
-void break_block(World& w, Level& level, Trigger& t);
-void head_hit(World& w, Level& level, Trigger& t);
+void react(World& w, Level& level, Trigger& t, int dir = 0);
+void break_block(World& w, Level& level, Trigger& t, int dir);
+void head_hit(World& w, Level& level, Trigger& t, int dir);
 
 // One block reacts per hit: the leftmost solid one, or the next when the player is mostly under it.
 // Returns true if the block throws the player back.
-bool strike(World& w, Level& level, int first, int last, int by) {
+bool strike(World& w, Level& level, int first, int last, int by, int dir = 0) {
     int bx = first;
     while (bx <= last && level.shape_at(bx, by) != Shape::kSolid) ++bx;
     if (bx > last) return false;
@@ -547,7 +549,7 @@ bool strike(World& w, Level& level, int first, int last, int by) {
     const Block kind = block_kind(level, bx, by);
     if (kind == Block::kPlain || kind == Block::kCrumbler || kind == Block::kSpiker) return false;  // nothing moves these by force
     if (kind == Block::kRubber) return true;
-    head_hit(w, level, *level.trigger_at(bx, by));
+    head_hit(w, level, *level.trigger_at(bx, by), dir);
     return false;
 }
 
@@ -581,7 +583,7 @@ void launch_shards(Level& level, uint32_t cell, int dir) {
 // A block that gives way to a charge, a shard or a blow from above; ice fires `dir`-wards.
 void burst(World& w, Level& level, Trigger& t, int dir) {
     if (t.kind == Block::kIce) launch_shards(level, t.cell, dir);
-    break_block(w, level, t);
+    break_block(w, level, t, dir);
 }
 
 void sort_triggers(Level& level) {
@@ -624,6 +626,10 @@ void bump(Level& level, uint32_t cell, uint16_t picture, Bump::Kind kind) {
 }
 
 void step_bumps(Level& level) {
+    for (Debris& d : level.debris) ++d.age;
+    level.debris.erase(std::remove_if(level.debris.begin(), level.debris.end(),
+                                      [](const Debris& d) { return d.age >= kDebrisLife; }),
+                       level.debris.end());
     for (Bump& b : level.bumps) ++b.age;
     level.bumps.erase(std::remove_if(level.bumps.begin(), level.bumps.end(),
                                      [](const Bump& b) {
@@ -684,7 +690,14 @@ void shows_step(World& w, Level& level) {
         const uint32_t cell = s.block.cell;
         ++s.age;
         bool ends = false;
-        if (s.kind == BlockShow::Kind::kCount) {
+        if (s.kind == BlockShow::Kind::kWobble) {
+            // The two pictures of its pair by turns; the second comes first and stays for 2, 1, 2 and 3 frames.
+            static constexpr char kTurns[] = "BBABAABBAABBBAA";
+            const int pair = s.block.content != 0 ? 0 : 2;
+            ends = s.age >= static_cast<int>(sizeof kTurns) - 1;
+            level.map[cell] = ends ? s.block.revealed
+                                   : static_cast<uint16_t>(level.wobble_pictures[pair + (kTurns[s.age] == 'B' ? 1 : 0)]);
+        } else if (s.kind == BlockShow::Kind::kCount) {
             if (s.age == kCountShake && level.count_picture >= 0)
                 level.map[cell] = static_cast<uint16_t>(level.count_picture);
             if (s.age >= kCountEnd) {
@@ -728,10 +741,10 @@ void shows_step(World& w, Level& level) {
     }
 }
 
-// The player's head (0xBB54).
-void head_hit(World& w, Level& level, Trigger& t) {
+// A blow to the block from the player's head (0xBB54); `dir` is the way it goes, up unless he comes down on it.
+void head_hit(World& w, Level& level, Trigger& t, int dir) {
     switch (t.kind) {
-        case Block::kIce: burst(w, level, t, 0); return;
+        case Block::kIce: burst(w, level, t, dir); return;
         case Block::kRiser: rise(level, t); w.events |= kEventRise; break;
         case Block::kGrower: grow(w, level, t); break;  // no sound of its own found
         case Block::kSlider:  // only bumps
@@ -744,13 +757,26 @@ void head_hit(World& w, Level& level, Trigger& t) {
             t.kind = Block::kPlain;  // only once
             note_change(w, t);
             break;
-        default: react(w, level, t); break;
+        default: react(w, level, t, dir); break;
     }
 }
 
-void break_block(World& w, Level& level, Trigger& t) {
+void break_block(World& w, Level& level, Trigger& t, int dir) {
+    const bool ice = t.kind == Block::kIce;
     t.kind = Block::kBreakable;
-    react(w, level, t);
+    react(w, level, t, dir);
+    if (ice) level.debris.back().ice = true;
+}
+
+// What is left of a broken block, and the fragments about to fly from it.
+void shatter(Level& level, uint32_t cell, int dir) {
+    static constexpr int kKnock[4][2] = {{0, -4}, {4, 0}, {0, 4}, {-4, 0}};
+    Debris d;
+    d.x = static_cast<int>(cell % static_cast<uint32_t>(level.width)) * kBlockSize + kKnock[dir][0];
+    d.y = static_cast<int>(cell / static_cast<uint32_t>(level.width)) * kBlockSize + kKnock[dir][1];
+    d.dir = static_cast<uint8_t>(dir);
+    if (level.debris.size() == kDebrisGroups) level.debris.erase(level.debris.begin());
+    level.debris.push_back(d);
 }
 
 constexpr int kCrumbleTicks = 14;  // the block is gone,
@@ -1056,7 +1082,7 @@ void spikers_step(World& w, Level& level) {
 }
 
 // What a breakable block or a prize box does when something runs into it.
-void react(World& w, Level& level, Trigger& t) {
+void react(World& w, Level& level, Trigger& t, int dir) {
     const Block kind = t.kind;
     if (kind == Block::kPrize) bump(level, t.cell, level.map[t.cell], Bump::Kind::kBox);
     if (kind == Block::kPrize && t.two_hits) {
@@ -1072,6 +1098,7 @@ void react(World& w, Level& level, Trigger& t) {
         level.map[t.cell] = t.under;
         level.shapes[t.cell] = t.under_shape;
         t.kind = Block::kPlain;
+        shatter(level, t.cell, dir);
     }
     note_change(w, t);
     w.events |= kind == Block::kPrize ? kEventPrize : kEventBlock;
@@ -1131,12 +1158,30 @@ void check_exit(World& w, const Level& level) {
     w.to_y = e->y;
 }
 
+// A rubber block a charge has run into shakes (0x10DA4); at most ten do at once.
+void wobble(World& w, Level& level, const Trigger& block) {
+    w.cues.push_back(0x56);
+    size_t shaking = 0;
+    for (const BlockShow& s : level.shows) {
+        if (s.kind != BlockShow::Kind::kWobble) continue;
+        if (s.block.cell == block.cell) return;
+        ++shaking;
+    }
+    const int first = level.wobble_pictures[block.content != 0 ? 0 : 2];
+    if (shaking >= 10 || first < 0) return;
+    Trigger shown = block;
+    shown.revealed = level.map[block.cell];
+    start_show(level, shown, BlockShow::Kind::kWobble);
+    level.map[block.cell] = static_cast<uint16_t>(level.wobble_pictures[block.content != 0 ? 1 : 3]);
+}
+
 // A charge runs through the breakable blocks and prize boxes of the column it meets; a box gives nothing that way.
 void charge_into(World& w, Level& level, int bx, int top, int bottom) {
     for (int by = floor_block(top); by <= floor_block(bottom); ++by) {
         const Block kind = block_kind(level, bx, by);
         const int dir = bx * kBlockSize > w.x.to_int() ? 1 : -1;
         if (kind == Block::kSlider) slide_off(level, bx, by, dir);
+        if (kind == Block::kRubber) wobble(w, level, *level.trigger_at(bx, by));
         if (kind != Block::kBreakable && kind != Block::kPrize && kind != Block::kIce) continue;
         burst(w, level, *level.trigger_at(bx, by), dir > 0 ? 1 : 3);
     }
@@ -1227,7 +1272,7 @@ bool break_under(World& w, Level& level, int x, int row, int32_t bounce) {
     if (kind == Block::kIce)
         burst(w, level, *level.trigger_at(bx, row), 2);
     else if (kind == Block::kBreakable || kind == Block::kPrize)
-        strike(w, level, bx, bx, row);
+        strike(w, level, bx, bx, row, 2);
     else
         return false;
     w.vy = Fixed::from_raw(bounce);
@@ -1764,6 +1809,7 @@ void level_world_step(World& w, Input in, Level& level) {
     // The body is as wide as the helmet makes it.
     if (const int32_t half = level.physics.helmet_half[w.helmet % 10]; half != 0) level.physics.half_width = half;
     step_bumps(level);
+    step_chips(w, level);
     w.events = 0;
     w.cues.clear();
     apply_contacts(w, level);
@@ -1809,11 +1855,12 @@ void level_world_step(World& w, Input in, Level& level) {
     if (w.y.to_int() > level.height * kBlockSize + 4 * kBlockSize) respawn(w, level);
     follow_camera(w, level, in.pressed(kBtnDown));  // enemies are created and removed by what the camera sees
     if (!changing) enemies_step(w, level, prev_x, prev_y);  // they wait while a helmet goes on
-    for (const uint32_t cell : w.drilled) {
+    for (const World::Drilled& drilled : w.drilled) {
+        const uint32_t cell = drilled.cell;
         const int bx = static_cast<int>(cell % static_cast<uint32_t>(level.width));
         const int by = static_cast<int>(cell / static_cast<uint32_t>(level.width));
         const Block kind = block_kind(level, bx, by);
-        if (kind == Block::kBreakable || kind == Block::kPrize) react(w, level, *level.trigger_at(bx, by));
+        if (kind == Block::kBreakable || kind == Block::kPrize) react(w, level, *level.trigger_at(bx, by), drilled.right ? 1 : 3);
     }
     if (was_stalled) w.stalled = false;
     if (w.against_wall != 0 && !w.on_ground) {
