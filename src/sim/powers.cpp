@@ -38,6 +38,7 @@ constexpr size_t kMaxTosses = 8;
 // It follows the player and ends when its tip leaves the window.
 constexpr int kWaveCost = 2;
 constexpr uint16_t kWavePoseFrames = 10;
+constexpr uint16_t kPuffFrames = 8;  // four pictures of two frames
 constexpr int kWaveAhead = 34, kWaveSpeed = 8, kWaveRise = 19;
 constexpr int kWaveBoxX = -1, kWaveBoxW = 8, kWaveMinH = 16, kWaveMaxH = 80;
 
@@ -192,7 +193,32 @@ void peeks_step(World& w, Level& level) {
 }
 
 // The wave of helmet 4. `a.age` is the frame it is on; its geometry is recomputed from the player each frame.
+// The free beam (0xE4EC..0xE79C): four first shapes beside the player, then 12 pixels a frame, growing 12.
+bool step_beam(World& w, Level& level, Attack& a) {
+    const int s = a.age++;
+    const int k = s - 2;
+    const int ahead = s < 4 ? kWaveAhead + kWaveSpeed * s : 50 + 12 * k;  // the column it looks at
+    const int top = w.y.to_int() - 15 + (s < 4 ? -8 - 4 * s : -6 * k - 16);
+    const int bottom = w.y.to_int() - 15 + (s < 4 ? 16 + 4 * s : 6 * k + 24);
+    a.x = w.x + Fixed::from_int(a.mirrored ? -ahead : ahead);
+    a.y = Fixed::from_int(top);
+    a.box_x = kWaveBoxX;
+    a.box_y = 0;
+    a.box_w = kWaveBoxW;
+    a.box_h = static_cast<int16_t>(bottom - top);
+    if (s >= 4) {  // its picture has left the screen (0xE672)
+        const int near = w.x.to_int() - w.camera_x.to_int() + (a.mirrored ? -18 - 12 * k - 32 : 18 + 12 * k);
+        if (a.mirrored ? near <= -32 : near >= 320) return false;
+    }
+    // It shows hidden blocks: at its tip and, from the third frame, one column behind.
+    const int column = floor_block(a.x.to_int());
+    peek(w, level, column, top, bottom);
+    if (s >= 2) peek(w, level, column + (a.mirrored ? 1 : -1), top, bottom);
+    return true;
+}
+
 bool step_wave(World& w, Level& level, Attack& a) {
+    if (a.kind == Attack::Kind::kBeam) return step_beam(w, level, a);
     const int s = a.age++;
     const int ahead = kWaveAhead + kWaveSpeed * s;
     a.x = w.x + Fixed::from_int(a.mirrored ? -ahead : ahead);
@@ -205,15 +231,7 @@ bool step_wave(World& w, Level& level, Attack& a) {
         const int along = (w.x.to_int() - w.camera_x.to_int()) + (a.mirrored ? -kWaveSpeed * s : kWaveSpeed * s);
         if (a.mirrored ? along <= 2 : along >= 318) return false;
     }
-    if (a.kind == Attack::Kind::kWave) {
-        enemies_strike(w, level, a.x.to_int() + a.box_x, a.y.to_int() + a.box_y, a.box_w, a.box_h);
-    } else {
-        // The free beam shows hidden blocks instead: at its tip and, from the third frame, one column behind.
-        const int column = floor_block(a.x.to_int());
-        const int top = a.y.to_int(), bottom = top + a.box_h;
-        peek(w, level, column, top, bottom);
-        if (s >= 2) peek(w, level, column + (a.mirrored ? 1 : -1), top, bottom);
-    }
+    enemies_strike(w, level, a.x.to_int() + a.box_x, a.y.to_int() + a.box_y, a.box_w, a.box_h);
     return true;
 }
 
@@ -283,7 +301,16 @@ bool step_toss(World& w, const Level& level, Attack& a) {
 // Moves one attack. Returns false when it is used up.
 bool step_attack(World& w, Level& level, Attack& a) {
     ++a.age;
-    if (a.kind == Attack::Kind::kToss) return step_toss(w, level, a);
+    if (a.kind == Attack::Kind::kToss) {
+        if (step_toss(w, level, a)) return true;
+        if (outside_view(w, a.x.to_int(), a.y.to_int())) return false;
+        a.kind = Attack::Kind::kPuff;  // a skull that hit something or has no bounce left goes in a puff (0x8BDE)
+        a.age = 0;
+        a.box_w = a.box_h = 0;
+        w.cues.push_back(0x24);
+        return true;
+    }
+    if (a.kind == Attack::Kind::kPuff) return a.age < kPuffFrames;
     if (a.kind == Attack::Kind::kWave || a.kind == Attack::Kind::kBeam) {
         --a.age;  // step_wave counts frames from 0
         return step_wave(w, level, a);

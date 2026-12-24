@@ -17,6 +17,7 @@ constexpr uint8_t kSeqTitle = 0x03, kSeqOptions = 0x65, kSeqMenu = 0x2D, kSeqEnd
                   kSeqExit = 0x76, kSeqTrap = 0x1E, kSeqColumnHurt = 0x6C, kSeqBallHurt = 0x6B;
 // Putting on each helmet (table 0x7ED8).
 constexpr uint8_t kSeqHelmet[10] = {kSeqHelmetOff, 0x30, 0x32, 0x2E, 0x31, 0x34, 0x1A, 0x2F, 0x1B, 0x33};
+constexpr uint8_t kSeqMotor = 0x19;
 constexpr int kBeepRate = 22050;
 
 }  // namespace
@@ -87,6 +88,7 @@ void GameSound::follow(SoundScene scene, int level_number, const Level& level, c
                     music_level_ = level_number;
                 }
                 changing_ = false;
+                motor_ = false;
                 diamonds_ = world.diamonds;
                 break;
             case SoundScene::kLeaving:
@@ -138,6 +140,13 @@ void GameSound::effects(const Level& level, const World& world) {
         }
     }
     for (const uint8_t sequence : world.cues) play(sequence);
+    if (world.motor != motor_) {
+        motor_ = world.motor;
+        if (motor_)
+            play(kSeqMotor);
+        else
+            original_->driver.stop(kSeqMotor);
+    }
     const uint32_t e = world.events;
     const auto on = [&](uint32_t bit, uint8_t sequence) {
         if ((e & bit) != 0) play(sequence);

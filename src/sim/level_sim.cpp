@@ -157,6 +157,32 @@ bool wall_beside(const World& w, const Level& level, int from, int to) {
     return false;
 }
 
+// The plain kid in the air against a wall (0xAB6E..0xAC3E): if there is room 20 px above the feet, ahead and above,
+// jump puts him on top of what is ahead.
+bool climb_ledge(World& w, const Level& level) {
+    const int height = level.physics.height;
+    const int last = w.y.to_int() - 1;  // the lowest row of the body, where the original counts its feet
+    if (!wall_beside(w, level, last - height + 1, last)) return false;
+    const int ahead = w.x.to_int() + (w.facing_left ? -1 : 1) * (level.physics.half_width + 5);
+    const int look = last - 20;
+    const int column = floor_block(ahead), row = floor_block(look);
+    if (ahead < 0 || column >= level.width || row < 1) return false;
+    const int behind = column + (w.facing_left ? 1 : -1);
+    if (level.shape_at(column, row) == Shape::kSolid || level.shape_at(column, row - 1) == Shape::kSolid ||
+        level.shape_at(behind, row - 1) == Shape::kSolid)
+        return false;
+    int below = row + 1;
+    while (below < level.height && level.shape_at(column, below) != Shape::kSolid) ++below;
+    const int feet = below * kBlockSize;
+    if (below >= level.height || feet <= kBlockSize) return false;
+    w.x = Fixed::from_int(ahead);
+    w.y = Fixed::from_int(feet);
+    w.vy = Fixed{};
+    w.on_ground = true;
+    w.cues.push_back(0x64);
+    return true;
+}
+
 // What the ground is made of (0x8600): 1 ice if more than half of the solid cells underfoot are ice blocks, 2 if at
 // least half are rubber - which is also the case with no solid cell there at all, as on a slope.
 int surface_under(const World& w, const Level& level) {
@@ -271,6 +297,7 @@ void control(World& w, Input in, const Level& level) {
         w.events |= kEventJump;
         return;  // gravity starts on the next frame
     }
+    if (!w.on_ground && w.helmet == 0 && !w.latched && new_press && climb_ledge(w, level)) return;
     // Helmet 9 kicks off a wall it is touching: up at 4 pixels per frame and away at 2.
     if (!w.on_ground && w.helmet == 9 && new_press &&
         wall_beside(w, level, w.y.to_int() - standing_height(p, w.helmet) + 1, w.y.to_int())) {
@@ -298,6 +325,9 @@ void control(World& w, Input in, const Level& level) {
             w.lift += 0x400;
             w.lift = tap ? std::max(w.lift - 0x3000, -0x7FFF) : std::min(w.lift, 0x1200);
             w.vy = Fixed::from_raw(std::clamp(w.vy.raw + w.lift, -0x30000, 0x28000));
+            // The turn goes faster the harder it pulls up (0xB2AC): three pictures in 0x300.
+            const uint16_t pull = static_cast<uint16_t>((0x2000 - w.lift) * 4);
+            w.spin_phase = static_cast<uint16_t>((w.spin_phase + (pull >> 8)) % 0x300);
             return;
         }
         if (tap) {
@@ -508,6 +538,10 @@ void step_bumps(Level& level) {
                       level.bumps.end());
 }
 
+void start_show(Level& level, const Trigger& block, BlockShow::Kind kind) {
+    level.shows.push_back({block, kind, 0});
+}
+
 void rise(Level& level, const Trigger block) {
     const uint32_t width = static_cast<uint32_t>(level.width);
     if (block.cell < width) return;
@@ -530,10 +564,73 @@ void grow(World& w, Level& level, const Trigger block) {
         if (x < 0 || x >= level.width) continue;
         const uint32_t cell = static_cast<uint32_t>(level.index(x, by - 1));
         if (level.map[cell] != level.empty_block || level.shapes[cell] != Shape::kEmpty) continue;
-        place_block(level, block, cell, picture);
+        Trigger copy = block;
+        copy.kind = Block::kPlain;  // inert until it has appeared
+        const int first = level.grow_pictures[0];
+        place_block(level, copy, cell, first >= 0 ? static_cast<uint16_t>(first) : picture);
+        Trigger shown = *level.trigger_at(x, by - 1);
+        shown.kind = block.kind;
+        shown.revealed = picture;
+        start_show(level, shown, BlockShow::Kind::kAppear);
         grown = true;
     }
-    if (!grown) break_block(w, level, *level.trigger_at(bx, by));
+    if (grown) return;
+    Trigger* self = level.trigger_at(bx, by);
+    start_show(level, *self, BlockShow::Kind::kVanish);
+    self->kind = Block::kPlain;
+    if (level.grow_pictures[1] >= 0) level.map[block.cell] = static_cast<uint16_t>(level.grow_pictures[1]);
+    note_change(w, *self);
+}
+
+// Appearing, vanishing and counting blocks (0x114C0, 0x114F4, 0xFB3E), and the lids of the last.
+void shows_step(World& w, Level& level) {
+    for (size_t i = 0; i < level.shows.size();) {
+        BlockShow& s = level.shows[i];
+        const uint32_t cell = s.block.cell;
+        ++s.age;
+        bool ends = false;
+        if (s.kind == BlockShow::Kind::kCount) {
+            if (s.age == kCountShake && level.count_picture >= 0)
+                level.map[cell] = static_cast<uint16_t>(level.count_picture);
+            if (s.age >= kCountEnd) {
+                Lid lid;
+                lid.x = static_cast<int>(cell % static_cast<uint32_t>(level.width)) * kBlockSize;
+                lid.y = static_cast<int32_t>(cell / static_cast<uint32_t>(level.width)) * kBlockSize * 0x10000;
+                level.lids.push_back(lid);
+                w.cues.push_back(0x27);
+                lift_block(level, s.block);
+                ends = true;
+            }
+        } else if (s.age == kShowStage) {
+            const int next = level.grow_pictures[s.kind == BlockShow::Kind::kAppear ? 1 : 0];
+            if (next >= 0) level.map[cell] = static_cast<uint16_t>(next);
+        } else if (s.age >= 2 * kShowStage) {
+            if (s.kind == BlockShow::Kind::kAppear) {
+                level.map[cell] = s.block.revealed;
+                if (Trigger* t = level.trigger_at(static_cast<int>(cell % static_cast<uint32_t>(level.width)),
+                                                  static_cast<int>(cell / static_cast<uint32_t>(level.width))))
+                    t->kind = s.block.kind;
+            } else {
+                lift_block(level, s.block);
+            }
+            ends = true;
+        }
+        if (ends)
+            level.shows.erase(level.shows.begin() + static_cast<std::ptrdiff_t>(i));
+        else
+            ++i;
+    }
+    for (size_t i = 0; i < level.lids.size();) {
+        Lid& lid = level.lids[i];
+        const int before = lid.y >> 16;
+        lid.y += lid.vy;
+        if ((lid.y >> 16) != before) ++lid.moves;
+        lid.vy += lid.moves <= 50 ? -0x708 : 0x7D0;
+        if ((lid.y >> 16) >= level.height * kBlockSize)
+            level.lids.erase(level.lids.begin() + static_cast<std::ptrdiff_t>(i));
+        else
+            ++i;
+    }
 }
 
 // The player's head (0xBB54).
@@ -546,6 +643,12 @@ void head_hit(World& w, Level& level, Trigger& t) {
             bump(level, t.cell, level.map[t.cell], Bump::Kind::kSlider);
             w.events |= kEventSlide;
             break;
+        case Block::kCountdown:
+            start_show(level, t, BlockShow::Kind::kCount);
+            level.map[t.cell] = t.under;
+            t.kind = Block::kPlain;  // only once
+            note_change(w, t);
+            break;
         default: react(w, level, t); break;
     }
 }
@@ -555,7 +658,8 @@ void break_block(World& w, Level& level, Trigger& t) {
     react(w, level, t);
 }
 
-constexpr int kCrumbleTicks = 13;
+constexpr int kCrumbleTicks = 13;  // the block is gone,
+constexpr int kDebrisTicks = 22;   // its last pieces too
 
 // A crumbling block is set off (0xDF68): a shard flies from its centre each way its number says.
 void set_off(World& w, Level& level, Trigger& t) {
@@ -583,13 +687,16 @@ void crumbling_step(Level& level) {
     for (size_t i = 0; i < level.crumbling.size();) {
         Crumble& c = level.crumbling[i];
         const uint32_t cell = c.block.cell;
-        if (++c.age >= kCrumbleTicks) {
+        ++c.age;
+        if (c.age == kCrumbleTicks) {
             level.map[cell] = c.block.under;
             level.shapes[cell] = c.block.under_shape;
+        }
+        if (c.age >= kDebrisTicks) {
             level.crumbling.erase(level.crumbling.begin() + static_cast<std::ptrdiff_t>(i));
             continue;
         }
-        level.map[cell] = (c.age & 1) != 0 ? c.block.under : c.picture;
+        if (c.age < kCrumbleTicks) level.map[cell] = (c.age & 1) != 0 ? c.block.under : c.picture;
         ++i;
     }
 }
@@ -1212,6 +1319,7 @@ void level_world_step(World& w, Input in, Level& level) {
     timed_step(level);
     if (!w.dead) touch_blocks(w, level);
     shards_step(w, level);
+    shows_step(w, level);
     crumbling_step(level);
     slides_step(level);
     check_hurting(w, level);
@@ -1220,7 +1328,10 @@ void level_world_step(World& w, Input in, Level& level) {
     check_goal(w, level);
     check_exit(w, level);
     if (!changing) ++w.play_ticks;
-    if (!changing && w.time_left > 0 && --w.time_left == 0) w.dead = true;  // 0xBED2
+    if (!changing && w.time_left > 0 && --w.time_left == 0) {  // 0xBED2
+        w.dead = true;
+        w.cues.push_back(0x51);
+    }
     if (!w.climbing) animate(w, in);
     follow_camera(w, level);
     w.rng.next();

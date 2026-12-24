@@ -194,9 +194,11 @@ ENEMIES = (FACE, PILLAR, PILLAR_HEADS, HEADS, ORB_HEADS, GUARD, DROPPER, BOUNDER
            AIRSHIP, DRIFTER)
 PARAMS = 32  # style specific values per ENMY entry
 # The sounds of each type, the calls of 0xE1328 in its code (ws::EnemyCue).
-CUE_ORDER = ("attack", "shot", "hurt", "die", "out", "in", "", "")
+CUE_ORDER = ("attack", "shot", "hurt", "die", "out", "in", "step", "special")
 CUES = {TURRET: {"out": 0x54, "in": 0x53, "die": 0x5E}, SPIKE: {"die": 0x5D}, NEST: {"attack": 0x58},
-        ARCHER: {"shot": 0x59}, AIRSHIP: {"attack": 0x3A}, THROWER: {"shot": 0x3A},
+        ARCHER: {"shot": 0x59}, AIRSHIP: {"attack": 0x3A, "special": 0x19},
+        THROWER: {"shot": 0x3A, "step": 0x5F}, HOPPER: {"out": 0x3F, "die": 0x3F}, DRILLER: {"out": 0x0B},
+        GUARD: {"special": 0x52},
         DROPPER: {"out": 0x60, "die": 0x11}, BOUNDER: {"hurt": 0x5C, "die": 0x26}, BITER: {"attack": 0x1F},
         SPITTER: {"shot": 0x41}, DRAGON: {"shot": 0x46}, FACE: {"shot": 0x60, "die": 0x48},
         **{k: {"shot": 0x60, "hurt": 0x5C, "die": 0x48} for k in (HEADS, ORB_HEADS, PILLAR_HEADS)}}
@@ -223,13 +225,13 @@ def animations(rom, kind):
         return [body, body, die, body, body, body, body, body]
     if kind == BAT:  # walk = flying, walk fast = after a bounce, attack = swoop poses, effect = egg
         fly, quick = (animation(rom, at) for at in (0x34600, 0x34652))
-        die = [0x594] * 8  # the original's puff lives in another graphics set
+        die = [0x594] * 8  # not drawn: these go in the common puff (kPuffDeath)
         swoop = [u16(rom, 0x345F6 + 2 * i) for i in range(5)]
         egg = [0x57C] * 7 + [0x580] * 60
         return [fly, quick, die, swoop, egg, fly, fly, fly]
     if kind == SPIKE:  # walk = spinning, die = puff, attack = embers
         spin = [u16(rom, 0x33026 + 2 * i) for i in range(18) for _ in range(5)]
-        puff, ember = [0x7A8] * 8, animation(rom, 0x330A8)  # the original's puff lives in another graphics set
+        puff, ember = [0x7A8] * 8, animation(rom, 0x330A8)  # the puff is not drawn (kPuffDeath)
         return [spin, spin, puff, ember, spin, spin, spin, spin]
     if kind == POUNCER:  # walk, walk, die, leap, effect, head, head, latched
         walk, leap, die = animation(rom, 0x32B6A), animation(rom, 0x32B56), animation(rom, 0x32B78)
@@ -271,9 +273,9 @@ def animations(rom, kind):
         # effect = its dart, head = the face in a socket (0x372E8: a pose, 100 frames, another pose)
         grow, peek, leave = (animation(rom, at) for at in (0x37BD8, 0x37BEA, 0x37BFC))
         waiting = animation(rom, 0x37C0E)
-        rest = [0xDF0]
+        rest, popping = [0xDF0], animation(rom, 0x37BC6)
         return [[0xDF0, 0xE18], [0xDF4, 0xDF8, 0xDFC, 0xE04], grow, waiting, [0xE08],
-                peek + [0xE14] * 100 + leave, rest, rest]
+                peek + [0xE14] * 100 + leave, popping, rest]
     if kind == PILLAR:  # walk = the top, middle and bottom piece
         return [[0xEDC, 0xED8, 0xED4]] * 8
     if kind == BOSS_PARTS:  # walk = an eye in its 8 directions, die = orb popping, attack = orb, effect = orb at rest
@@ -662,7 +664,9 @@ def face_kind(rom, variant):
               len(sets[2]), 0x2710, 0x78, 0x7D0, len(sets[3]), 0xFA0, 0x3C, len(sets[5])]
     # which eye each blow lands on: offsets into the object table after the mouth (0x3795E)
     blows = [s16(rom, 0x3795E + 2 * i) // 4 - 1 for i in range(1, 37)]
-    return entry + params(*values) + struct.pack(f"<{PATH_WORDS}i", *blows, *[0] * (PATH_WORDS - len(blows)))
+    # from word 64 on, the shades its colour 15 runs through (0x379E8)
+    words = blows + [0] * (64 - len(blows)) + [u16(rom, 0x379A8 + 2 * i) for i in range(32)]
+    return entry + params(*values) + struct.pack(f"<{PATH_WORDS}i", *words, *[0] * (PATH_WORDS - len(words)))
 
 
 def pillar_kind(rom, variant):
@@ -736,7 +740,7 @@ def spike_kind(rom, variant):
     entry = struct.pack("<BBiiHHhhhhHHHH", SPIKE, variant, sides[0], sides[1], 4, 8, *frame_box(rom, 0x77C), 0, 0, 1,
                         len(sets[2]))
     entry += struct.pack("<HHHhhhhh", 0, 0, 0, 0, 0, 0, 0, 0)
-    entry += struct.pack("<BBiiih", 0, 9, sides[2], rows[0][0], 8 << 16, 0)
+    entry += struct.pack("<BBiiih", 32, 9, sides[2], rows[0][0], 8 << 16, 0)
     entry += struct.pack("<HHHihhhhhh", 0, 0, 0, 0, 0, 0, 0, 0, 0, 0)
     # the bounce cap, embers last 150 frames, five at most, box of an ember (facing left)
     return entry + params(rows[0][1], 150, 5, 1, *frame_box(rom, 0x7B0))
@@ -747,7 +751,7 @@ def path_kind(rom, kind, variant, box_frame, die_ticks, hurt_ticks, params_, pat
     entry = struct.pack("<BBiiHHhhhhHHHH", kind, variant, 0, 0, 14, 20, *frame_box(rom, box_frame), 0, 0, hurt_ticks,
                         die_ticks)
     entry += struct.pack("<HHHhhhhh", 0, 0, 0, 0, 0, 0, 0, 0)
-    entry += struct.pack("<BBiiih", 0, 10 if kind != BAT else 11, 0, 1 << 14, 8 << 16, 0)
+    entry += struct.pack("<BBiiih", 32 if kind == BAT else 0, 10 if kind != BAT else 11, 0, 1 << 14, 8 << 16, 0)
     entry += struct.pack("<HHHihhhhhh", 0, 0, 0, 0, 0, 0, 0, 0, 0, 0)
     entry += params(*params_)
     return entry + struct.pack(f"<{PATH_WORDS}i", *path, *[0] * (PATH_WORDS - len(path)))
@@ -1182,9 +1186,9 @@ def music(rom, h):
 def behaviour(word):
     """What a map word does when hit: 0 nothing, 1 breakable, 2 prize, 3 rubber, 4 ice, 5 riser, 6 grower,
     7 slider,
-    8 crumbling, 9 spiked (docs/public/RESEARCH.md)."""
+    8 crumbling, 9 spiked, 10 countdown (docs/public/RESEARCH.md)."""
     if word & 0x8000 and (word >> 12) & 7 == 6:
-        return {0: 1, 1: 2, 6: 3, 2: 4, 7: 5, 9: 6, 5: 7, 10: 8, 12: 9}.get((word >> 8) & 15, 0)
+        return {0: 1, 1: 2, 6: 3, 2: 4, 7: 5, 9: 6, 5: 7, 10: 8, 12: 9, 11: 10}.get((word >> 8) & 15, 0)
     return 0
 
 
@@ -1387,6 +1391,71 @@ def item_sprites(rom):
                   >> (0 if (7 - x if flip_x else x) % 2 else 4) & 15 for y in range(8) for x in range(8)]
         frames.append((left, top, 8, 8, pixels))
         actions.append([len(frames) - 1])
+    # 13..17: the piece left of a crumbled block, and a countdown block's copy, digits, flash and lid; all from the
+    # tiles of the block at VRAM 0x4400 (tile 0x220), placed from their top left corner
+    def plain(tile, width, height, left=0, top=0):
+        at = (tile - 0x220) * 32
+        rows = height // 8
+        pixels = [shared[at + 32 * (x // 8 * rows + y // 8) + 4 * (y % 8) + x % 8 // 2] >> (0 if x % 2 else 4) & 15
+                  for y in range(height) for x in range(width)]
+        frames.append((left, top, width, height, pixels))
+        return len(frames) - 1
+
+    actions.append([plain(0x294, 8, 8)])
+    actions.append([plain(0x2BF, 16, 16)])
+    actions.append([plain(0x2C5 + i, 8, 8) for i in range(10)])
+    actions.append([plain(0x2CF + 9 * i, 24, 24, -12, -12) for i in range(4)])
+    actions.append([plain(0x2C3, 16, 8)])
+
+    # 18..21: what helmets 5 and 4 send out. Their tiles are loaded with every level: the skull's two pictures from
+    # 0x129CE, the wave's and the beam's from the block at 0x12D70 (VRAM 0xCEC0, tile 0x676).
+    power, _ = decompress(rom, 0x12D70)
+
+    def sprite(data, at, wide, high):
+        """Rows of the pixels of a hardware sprite of wide x high tiles; its tiles run down its columns."""
+        return [[data[at + 32 * (x // 8 * high + y // 8) + 4 * (y % 8) + x % 8 // 2] >> (0 if x % 2 else 4) & 15
+                 for x in range(wide * 8)] for y in range(high * 8)]
+
+    def put(rows, left, top):
+        frames.append((left, top, len(rows[0]), len(rows), [v for row in rows for v in row]))
+        return len(frames) - 1
+
+    # the skull, offsets as records 0x49C and 0x4A0 give them: (x 6, y 4, height 14) and (6, 7, 16)
+    actions.append([put(sprite(rom, 0x12A08, 2, 2), -6, -10), put(sprite(rom, 0x12A8C, 2, 2), -6, -9)])
+    # the wave: top, middle and upside-down top, 2, 3 and 4 tiles wide, ending at the position
+    wave = []
+    for wide in (2, 3, 4):
+        top = sprite(power, (0x68E - 0x676) * 32, wide, 1)
+        middle = sprite(power, (0x692 - 0x676) * 32, wide, 1)
+        wave += [put(rows, -8 * wide, 0) for rows in (top, middle, top[::-1])]
+    actions.append(wave)
+
+    def beam(tile, wide, high):
+        return sprite(power, (tile - 0x676) * 32, wide, high)
+
+    # the beam's first four frames (tables 0xE570..0xE5FA): pieces (y, size, tile, x, upside down), put together
+    starts = []
+    for table in (0xE570, 0xE596, 0xE5C4, 0xE5FA):
+        pieces, at = [], table
+        while u16(rom, at) != 0x8000:
+            y, size, word, x = struct.unpack_from(">hHHh", rom, at)
+            wide, high = (size >> 10 & 3) + 1, (size >> 8 & 3) + 1
+            rows = beam(word & 0x7FF, wide, high)
+            pieces.append((x, y, rows[::-1] if word & 0x1000 else rows))
+            at += 8
+        left, top = min(p[0] for p in pieces), min(p[1] for p in pieces)
+        width = max(x + len(r[0]) for x, _, r in pieces) - left
+        height = max(y + len(r) for _, y, r in pieces) - top
+        canvas = [[0] * width for _ in range(height)]
+        for x, y, rows in pieces:
+            for dy, row in enumerate(rows):
+                for dx, v in enumerate(row):
+                    if v:
+                        canvas[y - top + dy][x - left + dx] = v
+        starts.append(put(canvas, left, top))
+    actions.append(starts)
+    cap = beam(0x676, 4, 2)
+    actions.append([put(rows, 0, 0) for rows in (cap, beam(0x67E, 4, 4), cap[::-1])])
     grey = [(i * 17, i * 17, i * 17) for i in range(16)]
     files = {"items": pictures_file(grey, frames, actions)}
 
@@ -1622,6 +1691,9 @@ def convert(rom, level):
     spikes = []  # five stages of spikes, each up, right, down, left (words 0x8D3D on, table 0xF376)
     if any(behaviour(revealed.get(at, w)) == 9 for at, w in enumerate(words)):
         spikes = [block_of(0x8D3D + i) for i in range(20)]
+    effects = None  # the pictures of a growing block's copy appearing and of a countdown's face
+    if any(behaviour(revealed.get(at, w)) in (6, 10) for at, w in enumerate(words)):
+        effects = [block_of(w) for w in (0xEF1A, 0xEF1B, 0xEF2C)]
     triggers = []
     for at, w in enumerate(words):
         real = revealed.get(at, w)
@@ -1686,6 +1758,8 @@ def convert(rom, level):
     data += chunk(b"SURF", surfaces(rom))
     data += chunk(b"CHNG", change_chunk(rom))
     data += chunk(b"GROW", struct.pack("<H", empty_block))
+    if effects:
+        data += chunk(b"FXBK", struct.pack("<3H", *effects))
     if spikes:
         data += chunk(b"SPIK", struct.pack("<20H", *spikes))
     anim = animation_chunk(rom, h, animated)

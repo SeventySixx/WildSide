@@ -14,10 +14,8 @@ Kinds: **Simplified** (we know what the original does and did something easier),
 |---|---|
 | Unverified | Collision probes: which points of the body test walls, ceiling, ground and slopes is our own choice (the slope shape itself is the original's). The two sides of the body resting on solid blocks may differ. |
 | Simplified | Hidden blocks are not solid. Classes 1 and 3 are empty: the floor, wall and slope probes read do not look at them; other code might. |
-| Simplified | Prize boxes, sliders and risers bounce or climb as in the original, but with the block's own picture, and what a box holds comes out at once instead of after the bounce. Growing or vanishing blocks (type 9) change at once; the original animates them over 16 frames. |
+| Simplified | Prize boxes, sliders and risers bounce or climb as in the original, but with the block's own picture, and what a box holds comes out at once instead of after the bounce. |
 | Unverified | What a sliding block (type 5) does to enemies or items in its way; here nothing. |
-| Simplified | Crumbling blocks (type 10): the debris shown after they go is not drawn. |
-| Missing | Looks only: a type 11 block (25 levels, 108 cells) hit from below does not shake, flash and throw off its lid. |
 | Missing | On ice the walking animation keeps its usual pace; the original holds it constant. |
 | Unverified | Conveyor belts: listed as missing before, but no block or object has been found that acts as one. |
 | Unverified | A timed block that comes back where the player stands: what the original does is not known; here the usual wall and floor rules apply. |
@@ -30,7 +28,7 @@ Kinds: **Simplified** (we know what the original does and did something easier),
 | Unverified | That the card is shown exactly after a death and a flag, and not through exit blocks (read from the flag `0xFFFFFC29`). |
 | Simplified | The ending (`0x1D128`): where the original draws random numbers (explosions, shaking, the falling pieces) we use a fixed sequence; the letters fade in four steps instead of eight; start or jump can leave it after two seconds. Not compared with the running game. |
 | Unverified | Enemy and helmet sounds: each sequence number comes from the code of its type; when it starts is our reading of the surrounding code and has not been compared by ear. Enemies are heard only when in view. |
-| Missing | Footsteps of type 0, the drill of type 26, the hopper's and the guard's sounds, those of the flying machine's motion, some puffs of helmet powers, the glide, the pound; a sound of the level card, if the original has one (none was identified). |
+| Missing | Some puffs of helmet powers, the glide, the pound; a sound of the level card, if the original has one (none was identified); the sound of a continue arriving at its counter (`0x6A`). |
 | Unverified | The rubber's sound. |
 | Approximated | The sound driver is rewritten: it acts once a picture frame or tick, without the console's processor time, sample stalls or the writes' exact order; the square and noise chip is our own, its level against the FM chip chosen by ear-less guess. |
 | Simplified | Level-end screen: the whole backdrop dissolves (the original's dissolve touches the background tiles); the plan appears over the view without the plane being rewritten first; only the plan dims before the counting. |
@@ -48,16 +46,14 @@ Kinds: **Simplified** (we know what the original does and did something easier),
 | Kind | Difference |
 |---|---|
 | Unverified | Helmet 3 pointing its sword down: the speed from which it starts (any fall here); whether it also hurts enemies. |
-| Unverified | Helmet 4: the beam and the wave are drawn as boxes; whether the wave hits each enemy once or every frame. |
-| Simplified | Helmet 6 on a wall: only solid cells count (slopes and harmful blocks are not told apart); the upward kick's sound and the jump's horizontal push are not reproduced. |
+| Unverified | Helmet 4: whether the wave hits each enemy once or every frame. |
 | Simplified | Helmet 7's charge: it kills whatever it touches from the side or below (the guard takes a hit), while the original chooses per enemy; blocks already sliding do not react to it. |
-| Simplified | Helmet 9: the wall kick does not restrict steering afterwards; the short body is 16 px (the original probes 15); the flutter sound. |
+| Simplified | Helmet 9: the flutter sound. |
 | Simplified | Helmet 1 upside down: only solid cells hold on the ceiling (no slopes or block reactions there), the top of the level stops the player, and the turning board is not animated. |
-| Missing | Helmet 2 while spinning: ignoring one contact code and the whirlwind's push. The spin turns at a fixed speed (the original's follows the lift). |
-| Missing | The thrown object of helmet 5 and the wave have no art. |
-| Simplified | Helmet change: the helmet above the head is not mirrored for helmets 3, 6 and 7. |
+| Unverified | Helmet 2 while spinning against the whirlwind: which touches push (here every one). Ignoring one contact code is missing. |
 | Unverified | Helmet change: what goes on around the player meanwhile (here enemies move and cannot hurt). |
 | Unverified | How each enemy reacts to each power; hurt boxes of the powers against enemy shots. |
+| Simplified | The plain kid's climb onto a ledge moves him at once; the climbing picture (`0x8BB4`) and its short pause are not shown. |
 | Unverified | Helmet 8's bolt in the air; whether helmet 5's sweep hits one enemy or all; the run button for helmet 1. |
 
 ## Items, HUD, sound
@@ -75,13 +71,12 @@ Kinds: **Simplified** (we know what the original does and did something easier),
 
 | Kind | Difference |
 |---|---|
-| Missing | The three-head bosses 34, 35 and 36: no hits count for 10 frames after one; at death the eyes vanish instead of flying off; the eyes are not touchable on their own; the orb pops without its animation; the flag is simply hidden until all heads are gone. The column of boss 34 is removed 300 frames after it starts to fall, not when it leaves the view; its pieces drop the fraction the script left in their upward speed. |
-| Missing | The last boss: the little head and its dart vanish without their popping animation; the colour cycling at `0x379E8` is not there. |
+| Missing | The three-head bosses 34, 35 and 36: no hits count for 10 frames after one; the eyes are not touchable on their own; the flag is simply hidden until all heads are gone. The column of boss 34 is removed 300 frames after it starts to fall, not when it leaves the view; its pieces drop the fraction the script left in their upward speed. |
 | Simplified | Walkers turn at slopes, uphill and down, as their probes in the original do; for the other enemies slopes act as walls or floors, where the original may have its own handling. |
 | Simplified | Creation and removal of enemies follow the original, but the camera is our own and "objects active" counts live enemies only (the original also counts shots and effects). |
 | Simplified | Random choices use the engine's generator or the spawn order, not the original's sequence. |
 | Missing | Being knocked away when the player has flag `0xFFFFFA6E` set (types 4, 8, 9, 16, 17, 19, 20, 27; meaning of the flag unknown). |
-| Missing | Death puffs and debris whose graphics are in another set. |
+| Missing | The debris of the bombs of types 15 and 24. |
 | Simplified | Hit points are capped at 64; a few spawns ask for 68 or more. |
 
 ## Enemies: by type
@@ -94,16 +89,16 @@ Kinds: **Simplified** (we know what the original does and did something easier),
 | 7 | Simplified | The first wait follows the spawn order instead of being random; every arrow has one 8 x 6 box instead of the box of its frame. |
 | 8 | Missing | Turning back on slopes during the leap, and the crouch on slopes. |
 | 10, 11 | Unverified | The 5-frame stagger after a hit. |
-| 12 | Missing | Splash of the egg; its death puff. |
+| 12 | Missing | Splash of the egg. |
 | 14 | Missing | Bolt graphics not located: drawn as a box. |
-| 15, 24 | Unverified | Bombs assumed harmful; no debris; the whirlwind does not push the player. |
+| 15, 24 | Unverified | Bombs assumed harmful; no debris; |
 | 17 | Missing | Helmet 7 hurting it from the side; the low shield against helmet 8 is our reading; ledge behaviour before its first guard. |
 | 18 | Simplified | On slopes the orb bounces as on a block; the original swaps its two velocities. |
 | 19 | Missing | An invisible collision object over its rear half, of unknown purpose. |
 | 20 | Missing | The rising effect at the split; the pace of the circling piece is our choice. |
 | 22 | Simplified | No random part in the drip wait; creature frames are rotated on walls and ceilings (original art unknown). |
 | 23 | Unverified | One plain-form action stays enabled while it clings (that action does not exist yet). |
-| 25 | Missing | Slope behaviour, sparks, death puff; frames cycle instead of following the direction. |
+| 25 | Missing | Slope behaviour and sparks; frames cycle instead of following the direction. |
 | 26 | Unverified | That touching a drill hurts. |
 | 27 | Unverified | The random part of its wait. |
 | 29 | Simplified | No slope handling; it does not fall while dying. |

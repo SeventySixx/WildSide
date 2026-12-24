@@ -487,7 +487,10 @@ void hit(Enemy& e, const EnemyKind& k) {
         return;
     }
     if (k.style == EnemyStyle::kGuard) {
-        if (e.stage == kShieldUp || e.stage == kShieldLow) return;  // the shield takes it
+        if (e.stage == kShieldUp || e.stage == kShieldLow) {  // the shield takes it
+            ++e.deflects;
+            return;
+        }
         if (e.stage == kVaulting) {
             if (--e.hits == 0) e.stage = kShotDown;
             e.vy = Fixed::from_raw(k.param[kGuardKnock]);
@@ -781,12 +784,26 @@ void hurl(World& w, Enemy& e, const Level& level, const EnemyKind& k) {
 }
 
 // A guided shot meeting the player: a stomp takes it down, anything else hurts.
+// An orb of a boss (0x3A1E0) and the last boss's little head (0x37BC6) pop when struck down; other shots just go.
+void pop(Shot& s) {
+    if (s.guide != Shot::kOrbTrap && s.guide != Shot::kSpit) {
+        s.box_w = 0;
+        return;
+    }
+    const bool orb = s.guide == Shot::kOrbTrap;
+    s.look = static_cast<uint8_t>(orb ? EnemyAction::kDie : EnemyAction::kHeadFast);
+    s.owner = orb ? 4 : 40;
+    s.guide = Shot::kPopping;
+    s.age = 0;
+    s.vx = s.vy = Fixed{};
+}
+
 void meet_guided(World& w, const Level& level, Shot& s, bool spent) {
     const int left = s.x.to_int() + s.box_x, top = s.y.to_int() + s.box_y;
     if (w.dead || !overlaps(w, level, left, top, s.box_w, s.box_h)) return;
     if (w.vy > Fixed{} && w.y.to_int() <= s.y.to_int()) {  // stomped
         w.vy = Fixed::from_raw(-level.stomp_speed);
-        s.box_w = 0;
+        pop(s);
     } else {
         hurt_player(w, level);
         if (spent) s.box_w = 0;
@@ -860,6 +877,7 @@ void face_lose_eye(World& w, Enemy& e, const Level& level, const EnemyKind& k, i
         Shot s = face_shot(k, static_cast<uint8_t>(i), Shot::kEyeball, EnemyAction::kWalk, kFaceSpitBox, x, y);
         s.vx = Fixed::from_raw(w.x >= x ? -0x7FFF : 0x7FFF);  // away from the player
         s.vy = Fixed::from_int(-4);
+        s.owner = 0xBB8;
         w.shots.push_back(s);
     }
 }
@@ -948,13 +966,32 @@ void face_leftover(const World& w, const Level& level, Shot& s) {
         if (s.age >= s.owner) s.box_w = 0;
         return;
     }
-    s.vy += Fixed::from_raw(0xBB8);
+    s.vy += Fixed::from_raw(s.owner);
     s.x += s.vx;
     s.y += s.vy;
     const int dx = w.x.to_int() - s.x.to_int(), dy = w.y.to_int() - s.y.to_int();
     s.frame = static_cast<uint16_t>(dy > 4 ? (dx < -4 ? 3 : dx > 4 ? 5 : 4) : dy < -4 ? (dx < -4 ? 1 : dx > 4 ? 7 : 0)
                                                                                  : (dx < -8 ? 2 : 6));
     if (s.age >= 200 || s.y.to_int() > level.height * kBlockSize + 64) s.box_w = 0;
+}
+
+// The eyes of a head that has just died drop out (0x38CF2): up at 3 px/frame and apart, then down off the level.
+void drop_eyes(World& w, const Level& level, const EnemyKind& k, const Enemy& was, const Enemy& now) {
+    if (k.style != EnemyStyle::kHead || was.state == Enemy::State::kDying || now.state != Enemy::State::kDying) return;
+    for (size_t i = 0; i < level.enemy_kinds.size(); ++i) {
+        if (level.enemy_kinds[i].kind != kBossParts) continue;
+        for (const int eye : {0, 5}) {
+            if (w.shots.size() >= kMaxShots) return;
+            const int dx = k.param[static_cast<size_t>(kHeadEyes + eye)];
+            Shot s = face_shot(k, static_cast<uint8_t>(i), Shot::kEyeball, EnemyAction::kWalk, kFaceSpitBox,
+                               now.x + Fixed::from_int(now.right ? -dx : dx), now.y + Fixed::from_int(k.param[kHeadEyeY]));
+            s.vx = Fixed::from_raw(eye == 0 ? -0x4000 : 0x4000);
+            s.vy = Fixed::from_int(-3);
+            s.owner = 0x7D0;
+            w.shots.push_back(s);
+        }
+        return;
+    }
 }
 
 // A head of a boss: it follows its script whatever is in the way, and throws at a player level with it.
@@ -1189,6 +1226,10 @@ void fly_shots(World& w, const Level& level) {
         }
         if (s.guide == Shot::kSpit || s.guide == Shot::kDart) {
             face_fly(w, level, s, fired);
+            continue;
+        }
+        if (s.guide == Shot::kPopping) {
+            if (++s.age >= s.owner) s.box_w = 0;
             continue;
         }
         if (s.guide == Shot::kPeek || s.guide == Shot::kEyeball) {
@@ -2052,6 +2093,8 @@ void guard(const World& w, Enemy& e, const Level& level, const EnemyKind& k) {
 }
 
 // Boxes overlap: landing on the enemy's top hits it and bounces, anything else hurts the player.
+constexpr uint8_t kWhirlwind = 24;
+
 void touch(World& w, const Level& level, Enemy& e, const EnemyKind& k, Fixed prev_x, Fixed prev_y) {
     const Physics& p = level.physics;
     const int half = w.crouching ? p.crouch_half_width : p.half_width;
@@ -2061,6 +2104,19 @@ void touch(World& w, const Level& level, Enemy& e, const EnemyKind& k, Fixed pre
     const int left = e.x.to_int() + k.box_x, top = e.y.to_int() + k.box_y + sag;
     const int right = left + k.box_w;
     if (!overlaps(w, level, left, top, k.box_w, k.box_h)) return;
+
+    // A whirlwind (type 24) throws a spinning player aside at 2 px/frame and itself back at half that (0x35986); from
+    // above the player destroys it, level with it or below he is hurt.
+    if (k.kind == kWhirlwind && w.spinning) {
+        const Fixed push = Fixed::from_int(px >= e.x.to_int() ? 2 : -2);
+        w.vx = push;
+        e.vx = Fixed::from_raw(-push.raw / 2);
+        if (py >= e.y.to_int())
+            hurt_player(w, level);
+        else
+            die(e, k);
+        return;
+    }
 
     // Only a falling player can stomp; faces are judged by the velocity relative to the enemy.
     const int32_t rel_x = w.vx.raw - e.vx.raw, rel_y = w.vy.raw - e.vy.raw;
@@ -2240,6 +2296,15 @@ void voice(World& w, const EnemyKind& k, const Enemy& was, const Enemy& now, siz
         say(kCueDie);
     else if (now.hits < was.hits)
         say(kCueHurt);
+    if (now.deflects != was.deflects) say(kCueSpecial);
+    // Those with stages of hiding say so themselves; the others when they appear.
+    if (was.state == Enemy::State::kAsleep && now.state != Enemy::State::kAsleep && k.style != EnemyStyle::kTurret &&
+        k.style != EnemyStyle::kDropper)
+        say(kCueOut);
+    // The headless walker's feet (0x3A890): once in the 54 frames of their animation.
+    if (k.style == EnemyStyle::kThrower && now.stage == kPatrol && now.state == Enemy::State::kWalking && !now.falling &&
+        now.age % 54 == 5)
+        say(kCueStep);
     if (now.stage != was.stage) {
         if (k.style == EnemyStyle::kTurret && (now.stage == kRise || now.stage == kRiseTurned)) say(kCueOut);
         if (k.style == EnemyStyle::kTurret && (now.stage == kSink || now.stage == kSinkAgain)) say(kCueIn);
@@ -2275,6 +2340,7 @@ void enemies_init(World& w, const Level& level) {
 void hurt_player_from_terrain(World& w, const Level& level) { hurt_player(w, level); }
 
 void enemies_step(World& w, const Level& level, Fixed prev_x, Fixed prev_y) {
+    w.motor = false;
     if (w.hurt_timer != 0) --w.hurt_timer;
     create_nearby(w, level);
     // Hatchlings join after the loop: adding them inside would move the enemies being stepped.
@@ -2465,6 +2531,12 @@ void enemies_step(World& w, const Level& level, Fixed prev_x, Fixed prev_y) {
         // A stomp ends the attack with it.
         if (e.state == Enemy::State::kAttacking && !w.dead) touch_attack(w, level, e, k);
         voice(w, k, was, e, shots_before);
+        drop_eyes(w, level, level.enemy_kinds[e.kind], was, e);
+        // The motor of a flying machine (0x34F18): heard from 160 px to the sides, 160 above to 80 below.
+        if (k.style == EnemyStyle::kPathFlyer && k.cues[kCueSpecial] != 0 && alive) {
+            const int dx = e.x.to_int() - w.x.to_int(), dy = e.y.to_int() - w.y.to_int();
+            if (dx >= -160 && dx <= 160 && dy >= -160 && dy <= 80) w.motor = true;
+        }
     }
     w.enemies.erase(std::remove_if(w.enemies.begin(), w.enemies.end(),
                                    [](const Enemy& e) { return e.crawler && e.state == Enemy::State::kGone; }),
@@ -2478,10 +2550,10 @@ void enemies_step(World& w, const Level& level, Fixed prev_x, Fixed prev_y) {
 bool enemies_strike(World& w, const Level& level, int left, int top, int width, int height) {
     for (Shot& s : w.shots) {  // an orb or an arrow can be struck down
         const int sx = s.x.to_int() + s.box_x, sy = s.y.to_int() + s.box_y;
-        if (s.guide == 0 || s.guide == Shot::kPeek || s.guide == Shot::kEyeball || s.box_w == 0 || sx >= left + width || sx + s.box_w <= left || sy >= top + height ||
+        if (s.guide == 0 || s.guide == Shot::kPeek || s.guide == Shot::kEyeball || s.guide == Shot::kPopping || s.box_w == 0 || sx >= left + width || sx + s.box_w <= left || sy >= top + height ||
             sy + s.box_h <= top)
             continue;
-        s.box_w = 0;  // removed with the next flight of the shots
+        pop(s);  // without a popping animation it is removed with the next flight of the shots
         return true;
     }
     for (Enemy& e : w.enemies) {
@@ -2514,6 +2586,7 @@ bool enemies_strike(World& w, const Level& level, int left, int top, int width, 
         if (base.style == EnemyStyle::kShy) {
             if (!hit_shy(w, e, base)) continue;
             voice(w, base, was, e, w.shots.size());
+            drop_eyes(w, level, level.enemy_kinds[e.kind], was, e);
             return true;
         }
         // Unlike a stomp, a power also beats the kinds that cannot be stomped.
@@ -2523,6 +2596,7 @@ bool enemies_strike(World& w, const Level& level, int left, int top, int width, 
             hit(e, base);
         }
         voice(w, base, was, e, w.shots.size());
+        drop_eyes(w, level, level.enemy_kinds[e.kind], was, e);
         return true;
     }
     return false;

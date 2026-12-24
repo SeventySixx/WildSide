@@ -36,6 +36,7 @@ enum class Block : uint8_t {
     kSlider = 7,     // a charge sends the far end of its row sliding
     kCrumbler = 8,   // touched: fires shards (directions in `content`), blinks and is gone
     kSpiker = 9,     // grows spikes on the sides in `content` while the player is near
+    kCountdown = 10,  // hit from below: shakes, counts from 9 to 0 and throws off its lid
 };
 
 struct Trigger {
@@ -77,6 +78,7 @@ inline constexpr uint8_t kStopsWhenHit = 2;   // a hit that does not kill leaves
 inline constexpr uint8_t kStompImmune = 4;    // landing on it does nothing to it (it is still bounced off)
 inline constexpr uint8_t kHoldsAtWalls = 8;   // waits at a wall instead of turning round
 inline constexpr uint8_t kStrikeImmune = 16;  // the helmet attacks do nothing to it
+inline constexpr uint8_t kPuffDeath = 32;     // goes in the common puff (0x345E4) instead of pictures of its own
 
 // The movement code of a kind.
 enum class EnemyStyle : uint8_t {
@@ -112,6 +114,8 @@ enum EnemyCue {
     kCueDie,
     kCueOut,  // comes out of hiding, appears
     kCueIn,   // goes back into hiding
+    kCueStep,     // a footfall of a walker
+    kCueSpecial,  // a guard's shield taking a blow; a flying machine's motor, on while the player is near
     kEnemyCues = 8
 };
 inline constexpr int kEnemyParams = 32;
@@ -281,6 +285,8 @@ enum FaceParam {
 static_assert(kFacePeek < kEnemyParams);
 inline constexpr int kFaceEyes = 12;
 inline constexpr int kFaceBlows = 36;  // on eyes
+// Its colour 15 runs through 32 shades of red (0x379E8); they are in EnemyKind::path from here, as console colour words.
+inline constexpr int kFaceColours = 64, kFaceColourCount = 32;
 inline constexpr int kFaceEyeDx = 12, kFaceEyeTop = -86, kFaceEyeStep = 16;  // where the eyes are, from its position
 
 inline constexpr uint8_t kBossParts = 33;
@@ -650,6 +656,39 @@ struct TileTrack {
     std::vector<uint8_t> pixels;   // ticks.size() x tiles.size() x 64
 };
 
+// A block going through a change of its looks: a growing block's copy appearing, one with no room vanishing, or a
+// countdown block counting.
+struct BlockShow {
+    enum class Kind : uint8_t { kAppear, kVanish, kCount };
+    Trigger block;  // as it was (and, for a copy, as it will be)
+    Kind kind = Kind::kAppear;
+    int age = 0;
+};
+constexpr int kShowStage = 8;                  // frames of each of the two pictures of appearing or vanishing
+constexpr int kCountShake = 31;                // a countdown block: frames it shakes,
+constexpr int kCountDigit = 40;                // shows each of the ten digits
+constexpr int kCountFlash = 24;                // and flashes before the lid flies
+constexpr int kCountEnd = kCountShake + 10 * kCountDigit + kCountFlash;
+// How far the shaking picture is off its cell (0xFB92..0xFBE2).
+inline int count_shake_offset(int age) {
+    static constexpr int kRuns[6] = {6, 6, 5, 5, 4, 5};
+    int y = 0, dir = -2;
+    for (const int run : kRuns) {
+        const int n = age < run ? age + 1 : run;
+        y += dir * n;
+        if (age < run) break;
+        age -= run;
+        dir = -dir;
+    }
+    return y;
+}
+// The lid of a countdown block (0xFCA6): it rises ever faster for 50 pixel moves, then slows and falls off the level.
+struct Lid {
+    int x = 0;
+    int32_t y = 0, vy = -0x10000;  // 16.16
+    int moves = 0;
+};
+
 struct Level {
     int width = 0;  // in blocks
     int height = 0;
@@ -675,6 +714,11 @@ struct Level {
     std::vector<Slide> slides;
     std::vector<Crumble> crumbling;
     std::vector<Bump> bumps;
+    std::vector<BlockShow> shows;
+    std::vector<Lid> lids;
+    // Pictures for them (chunk FXBK): the two stages of appearing, and the face a countdown shows; -1 = none.
+    int grow_pictures[2] = {-1, -1};
+    int count_picture = -1;
     std::vector<Spiker> spikers;
     std::vector<Trap> traps;
     TrapArt trap_art;

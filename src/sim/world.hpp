@@ -14,6 +14,7 @@ namespace ws {
 inline constexpr int kSimHz = 60;  // fixed timestep rate
 
 struct Enemy {
+    uint8_t deflects = 0;  // blows a shield has taken (for the sound)
     enum class State : uint8_t { kWalking, kStunned, kDying, kGone, kAttacking, kAsleep, kAbsent };
     static constexpr uint16_t kNoHome = 0xFFFF;
     uint16_t home = kNoHome;  // index into Level::spawns; none for enemies made by other enemies
@@ -60,7 +61,8 @@ struct Shot {
     static constexpr uint8_t kSpit = 5;     // the last boss's little head: falls, follows, stops and fires
     static constexpr uint8_t kDart = 6;     // what the little head fires: follows the player for a while
     static constexpr uint8_t kPeek = 7;     // harmless: the little face in an emptied socket
-    static constexpr uint8_t kEyeball = 8;  // harmless: an eye falling out; `frame` is where it looks
+    static constexpr uint8_t kEyeball = 8;  // harmless: an eye falling out; `frame` is where it looks, `owner` its gravity
+    static constexpr uint8_t kPopping = 9;  // harmless: an orb or a little head going; `owner` frames long
     uint8_t guide = 0;    // 0: flies straight; guided ones (but the harmless two) can be stomped and struck down
     uint8_t coast = 0;    // orb: frames without steering; arrow: frames to its next turn
     uint8_t heading = 0;  // arrow
@@ -72,7 +74,7 @@ inline constexpr size_t kMaxShots = 64;
 
 // Something a helmet power sends out. It hurts enemies, never the player. Boxes are already turned the right way.
 struct Attack {
-    enum class Kind : uint8_t { kBolt, kStrike, kSweep, kToss, kWave, kBeam };
+    enum class Kind : uint8_t { kBolt, kStrike, kSweep, kToss, kWave, kBeam, kPuff };
     Kind kind = Kind::kBolt;
     bool mirrored = false;
     int16_t box_x = 0, box_y = 0, box_w = 0, box_h = 0;  // from the position
@@ -183,6 +185,8 @@ struct World {
     // the number of the level being played, set from outside; both outlast a level.
     uint16_t place = 0;
     std::vector<uint32_t> emptied;
+    bool motor = false;         // a flying machine is close enough to be heard
+    uint16_t spin_phase = 0;    // helmet 2: which picture of the spin, in 256ths
     std::vector<uint8_t> cues;  // sounds of the last level step, by the original's sequence numbers; not hashed
     uint32_t changes = 0;     // running hash of the blocks changed in the level
     std::vector<uint32_t> drilled;  // cells the enemies broke into this frame; the level applies them

@@ -235,11 +235,18 @@ void draw_eyes(Framebuffer& fb, const Level& level, const World& world, const En
     }
 }
 
-void draw_enemies(Framebuffer& fb, const Level& level, const World& world, const EnemyArt& art, int cam_x, int cam_y) {
+void draw_enemies(Framebuffer& fb, const Level& level, const World& world, const EnemyArt& art, const SpriteSet* items,
+                  int cam_x, int cam_y) {
     for (const Enemy& e : world.enemies) {
         const EnemyKind& k = level.enemy_kinds[e.kind];
         if (e.state == Enemy::State::kGone || e.state == Enemy::State::kAbsent || e.state == Enemy::State::kAsleep) continue;
         const int x = e.x.to_int() - cam_x, y = e.y.to_int() - cam_y;
+        if (e.state == Enemy::State::kDying && (k.flags & kPuffDeath) != 0 && items != nullptr && items->actions.size() > 16) {
+            const auto& puff = items->actions[16];
+            const size_t at = std::min<size_t>(static_cast<size_t>(k.die_ticks - e.timer) / 2u, puff.size() - 1);
+            draw_sprite(fb, items->frames[puff[at]], x, y, false, 0);
+            continue;
+        }
         const SpriteSet* set = e.kind < art.size() && e.kind < kEnemyPalettes ? art[e.kind] : nullptr;
         if (set == nullptr) {
             fb.fill_rect(x + k.box_x, y + k.box_y, k.box_w, k.box_h, kSpawnMarker);
@@ -451,11 +458,72 @@ void draw_shots(Framebuffer& fb, const World& world, const EnemyArt& art, int ca
 }
 
 // What the helmet powers send out: the art of the player's helmet file when it has some, else the box.
-void draw_attacks(Framebuffer& fb, const World& world, const SpriteSet* sprites, int cam_x, int cam_y) {
+// The skull of helmet 5 and the wave and beam of helmet 4, from items.wss. The skull and the wave take the level's
+// colour line, the beam the player's.
+bool draw_thrown(Framebuffer& fb, const World& world, const Attack& a, const SpriteSet* items, int cam_x, int cam_y) {
+    if (items == nullptr || items->actions.size() <= 21) return false;
+    const auto put = [&](size_t action, size_t frame, int x, int y, int base) {
+        const auto& list = items->actions[action];
+        if (frame < list.size()) draw_sprite(fb, items->frames[list[frame]], x, y, a.mirrored, base);
+    };
+    const int x = a.x.to_int() - cam_x, y = a.y.to_int() - cam_y;
+    if (a.kind == Attack::Kind::kToss) {
+        put(18, static_cast<size_t>(a.age / 7 % 2), x, y, 0);
+        return true;
+    }
+    if (a.age == 0) return false;
+    const int s = a.age - 1;  // the original's frame number
+    if (a.kind == Attack::Kind::kWave) {
+        const size_t wide = static_cast<size_t>(std::min(s, 2)) * 3;
+        int at = s < 2 ? world.y.to_int() - 23 - cam_y : y;
+        put(19, wide, x, at, 0);
+        at += 8;
+        for (int i = 0; i < std::max(1, s / 2); ++i, at += 8) put(19, wide + 1, x, at, 0);
+        if (s > 2 && (s & 1) != 0) {
+            put(19, wide + 1, x, at - 4, 0);
+            at += 4;
+        }
+        put(19, wide + 2, x, at, 0);
+        return true;
+    }
+    const int ahead = a.mirrored ? -18 : 18;
+    const int px = world.x.to_int() - cam_x + ahead, py = world.y.to_int() - 15 - cam_y;
+    if (s < 4) {
+        put(20, static_cast<size_t>(s), px, py, kSpriteBase);
+        return true;
+    }
+    const int k = s - 2;
+    // drawn from its near edge: mirrored pictures lie to the left of where they are put
+    const int near = px + (a.mirrored ? -12 * k : 12 * k);
+    int at = py - 6 * k - 16;
+    put(21, 0, near, at, kSpriteBase);
+    at += 16;
+    int left = 3 * k + 2;  // in fours of pixels
+    for (; left >= 8; left -= 8, at += 32) put(21, 1, near, at, kSpriteBase);
+    if (left != 0) {
+        at += 4 * (left - 8);
+        put(21, 1, near, at, kSpriteBase);
+        at += 32;
+    }
+    put(21, 2, near, at, kSpriteBase);
+    return true;
+}
+
+void draw_attacks(Framebuffer& fb, const World& world, const SpriteSet* sprites, const SpriteSet* items, int cam_x,
+                  int cam_y) {
     for (const Attack& a : world.attacks) {
         if (a.kind == Attack::Kind::kStrike) continue;  // only a box that hurts, nothing to see
+        if (a.kind == Attack::Kind::kPuff) {
+            if (items != nullptr && items->actions.size() > 16) {
+                const auto& puff = items->actions[16];
+                draw_sprite(fb, items->frames[puff[a.age / 2u % puff.size()]], a.x.to_int() - cam_x, a.y.to_int() - cam_y,
+                            false, 0);
+            }
+            continue;
+        }
         const int x = a.x.to_int() - cam_x, y = a.y.to_int() - cam_y;
-        // The art of a toss is not known: it is drawn as its box.
+        const bool thrown = a.kind == Attack::Kind::kToss || a.kind == Attack::Kind::kWave || a.kind == Attack::Kind::kBeam;
+        if (thrown && draw_thrown(fb, world, a, items, cam_x, cam_y)) continue;  // without its picture: the box
         const PowerAction look = a.kind == Attack::Kind::kSweep ? PowerAction::kSweep : PowerAction::kBolt;
         const size_t slot = size_t{kActions} + static_cast<size_t>(look);
         if (sprites == nullptr || sprites->actions.size() <= slot || a.kind == Attack::Kind::kToss ||
@@ -537,6 +605,30 @@ void draw_loose(Framebuffer& fb, const Level& level, const ItemArt& art, int cam
         else
             fb.fill_rect(p.x - cam_x - 2, p.y - cam_y - 2, 4, 4, kBolt);
     }
+}
+
+// The pictures over changing blocks: what is left of a crumbled one, and a countdown's shaking copy, digits, flash
+// and lid.
+void draw_block_shows(Framebuffer& fb, const Level& level, const SpriteSet* set, int cam_x, int cam_y) {
+    if (set == nullptr || set->actions.size() <= 17) return;
+    const auto column = [&](uint32_t cell) { return static_cast<int>(cell % static_cast<uint32_t>(level.width)) * kBlockSize - cam_x; };
+    const auto row = [&](uint32_t cell) { return static_cast<int>(cell / static_cast<uint32_t>(level.width)) * kBlockSize - cam_y; };
+    for (const Crumble& c : level.crumbling)
+        if ((c.age & 1) != 0) draw_item(fb, *set, 13, 0, column(c.block.cell) + 4, row(c.block.cell) + 4, 0);
+    for (const BlockShow& s : level.shows) {
+        if (s.kind != BlockShow::Kind::kCount) continue;
+        const int x = column(s.block.cell), y = row(s.block.cell);
+        const int digits = s.age - kCountShake;
+        if (digits < 0) {
+            draw_item(fb, *set, 14, 0, x, y + count_shake_offset(s.age), 0);
+        } else if (digits < 10 * kCountDigit) {
+            draw_item(fb, *set, 15, static_cast<unsigned>(digits / kCountDigit), x + 4, y + 7, 0);
+        } else {
+            const int t = digits - 10 * kCountDigit;
+            draw_item(fb, *set, 16, t < 4 ? 0 : t < 10 ? 1 : t < 20 ? 2 : 3, x + 8, y + 8, 0);
+        }
+    }
+    for (const Lid& lid : level.lids) draw_item(fb, *set, 17, 0, lid.x - cam_x, (lid.y >> 16) - cam_y, 0);
 }
 
 // Without its picture a pick-up is a box, coloured by what it is.
@@ -681,9 +773,13 @@ void draw_player(Framebuffer& fb, const Level& level, const World& world, const 
         if ((change->flags & 2) != 0 && change_helmet >= 1 && change_helmet <= 9) {
             const int n = change_helmet - 1;
             const size_t file = n < 4 ? 1 : 2;
-            if (items[file] != nullptr)
-                draw_item(fb, *items[file], static_cast<size_t>(n < 4 ? n : n - 4), 0, px, py - 14,
-                          kHelmetItemBase + 16 * static_cast<int>(file - 1));
+            if (items[file] != nullptr) {
+                // it faces as the player does, the other way round for helmets 3, 6 and 7 (0x7DB6)
+                const bool other = change_helmet == 3 || change_helmet == 6 || change_helmet == 7;
+                const auto& list = items[file]->actions[static_cast<size_t>(n < 4 ? n : n - 4)];
+                draw_sprite(fb, items[file]->frames[list[0]], px, py - 14, world.facing_left != other,
+                            kHelmetItemBase + 16 * static_cast<int>(file - 1));
+            }
         }
     } else if (blink) {
         // not drawn this frame
@@ -691,7 +787,7 @@ void draw_player(Framebuffer& fb, const Level& level, const World& world, const 
                sprites->actions.size() > size_t{kActions} + static_cast<size_t>(PowerAction::kSpin)) {
         // The spin of helmet 2 replaces the jump and fall frames.
         const auto& spin = sprites->actions[size_t{kActions} + static_cast<size_t>(PowerAction::kSpin)];
-        draw_sprite(fb, sprites->frames[spin[world.pose_age % spin.size()]], px, py, world.facing_left, kSpriteBase);
+        draw_sprite(fb, sprites->frames[spin[(world.spin_phase >> 8u) % spin.size()]], px, py, world.facing_left, kSpriteBase);
     } else if (sprites != nullptr && world.climbing &&
                sprites->actions.size() > size_t{kActions} + static_cast<size_t>(PowerAction::kExtra)) {
         const auto& poses = sprites->actions[size_t{kActions} + static_cast<size_t>(PowerAction::kExtra)];
@@ -767,6 +863,7 @@ void render_level(Framebuffer& fb, const Level& level, const World& world, const
     }
     draw_cells(fb, level, cam_x, cam_y, false);
     draw_bumps(fb, level, cam_x, cam_y);
+    draw_block_shows(fb, level, items[0], cam_x, cam_y);
 
     // Kinds without behaviour yet: show where they would appear.
     for (const Spawn& s : level.spawns) {
@@ -774,7 +871,7 @@ void render_level(Framebuffer& fb, const Level& level, const World& world, const
         for (const EnemyKind& k : level.enemy_kinds) known = known || k.kind == s.kind;
         if (!known) fb.fill_rect(s.x - cam_x - 4, s.y - cam_y - 8, 8, 8, kSpawnMarker);
     }
-    draw_enemies(fb, level, world, enemies, cam_x, cam_y);
+    draw_enemies(fb, level, world, enemies, items[0], cam_x, cam_y);
     draw_shots(fb, world, enemies, cam_x, cam_y);
 
     if (level.next_level >= 0 && goal_open(world, level)) {
@@ -789,7 +886,7 @@ void render_level(Framebuffer& fb, const Level& level, const World& world, const
     draw_loose(fb, level, items, cam_x, cam_y);
     draw_items(fb, world, items, cam_x, cam_y);
     if (traps != nullptr) draw_traps(fb, level, *traps, cam_x, cam_y);
-    draw_attacks(fb, world, sprites, cam_x, cam_y);
+    draw_attacks(fb, world, sprites, items[0], cam_x, cam_y);
     draw_cells(fb, level, cam_x, cam_y, true);
     if (!status) return;
     if (hud != nullptr) {
@@ -817,6 +914,14 @@ void animate_scenery(Level& level, uint32_t frame) {
 
 Palette turned_colours(const Palette& palette, const Level& level, uint32_t frame) {
     Palette out = palette;
+    for (size_t i = 0; i < level.enemy_kinds.size() && i < kEnemyPalettes; ++i) {
+        const EnemyKind& k = level.enemy_kinds[i];
+        if (k.style != EnemyStyle::kFace) continue;
+        const uint32_t word =
+            static_cast<uint32_t>(k.path[static_cast<size_t>(kFaceColours) + frame % kFaceColourCount]);
+        const auto channel = [word](unsigned shift) { return static_cast<uint8_t>(((word >> shift) & 7u) * 255u / 7u); };
+        out.colors[kEnemyBase + 16 * i + 15] = {channel(1), channel(5), channel(9)};
+    }
     // the traps turn colours 4..7 of line 1 every five frames (0x14B28)
     if (!level.traps.empty())
         for (uint32_t k = 0; k < 4; ++k) out.colors[20 + k] = palette.colors[20 + (k + 4 - frame / 5 % 4) % 4];

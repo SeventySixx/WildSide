@@ -657,6 +657,21 @@ void test_demos() {
     CHECK(demos.empty());
 }
 
+void test_ledge_climb() {
+    // In the air against a ledge, a fresh press of jump puts the plain kid on top of it.
+    ws::Level level = make_level({"......", "......", "......", "......", "...###", "######"}, 34, 79);
+    ws::World w;
+    ws::level_world_init(w, level);
+    run(w, level, 0, 20);
+    CHECK(w.on_ground);
+    w.x = ws::Fixed::from_int(48 - level.physics.half_width - 1);
+    w.y = ws::Fixed::from_int(72);  // feet 8 px below the top of the ledge
+    w.on_ground = false;
+    run(w, level, ws::kBtnRight, 0);
+    run(w, level, ws::kBtnJump, 1);
+    CHECK(w.on_ground && w.y.to_int() == 64 && w.x.to_int() == 48 - level.physics.half_width - 1 + level.physics.half_width + 5);
+}
+
 void test_walkers_and_slopes() {
     // A walker turns where the floor begins to slope down, as in the original.
     ws::Level level = make_level({"..........", "..........", "##########"}, 24, 32);
@@ -932,8 +947,19 @@ void test_block_types() {
     jump(w, grower);
     for (int x = 2; x <= 4; ++x) CHECK(grower.shape_at(x, 2) == ws::Shape::kSolid);
     CHECK(grower.shape_at(3, 3) == ws::Shape::kSolid && grower.triggers.size() == 4);
+    CHECK(grower.shows.empty() && grower.trigger_at(2, 2)->kind == ws::Block::kGrower);  // the copies have appeared
     jump(w, grower);  // the copies above leave no room: it disappears
-    CHECK(grower.shape_at(3, 3) == ws::Shape::kEmpty && grower.trigger_at(3, 3)->kind == ws::Block::kPlain);
+    CHECK(grower.shape_at(3, 3) == ws::Shape::kEmpty && grower.trigger_at(3, 3) == nullptr);
+
+    // A countdown block: blank while it shakes, then it counts, and at the end its lid flies and it is gone.
+    ws::Level count = make(ws::Block::kCountdown);
+    jump(w, count);
+    CHECK(count.shows.size() == 1 && count.shape_at(3, 3) == ws::Shape::kSolid);
+    run(w, count, 0, ws::kCountEnd);
+    CHECK(count.shows.empty() && count.lids.size() == 1 && count.shape_at(3, 3) == ws::Shape::kEmpty);
+    run(w, count, 0, 900);
+    CHECK(count.lids.empty());
+    CHECK(ws::count_shake_offset(5) == -12 && ws::count_shake_offset(11) == 0 && ws::count_shake_offset(30) == 2);
 
     // A ice block fires upwards and the shards break what they meet.
     ws::Level ice = make(ws::Block::kIce);
@@ -3016,6 +3042,7 @@ int main() {
     test_bumps();
     test_emptied_boxes();
     test_walkers_and_slopes();
+    test_ledge_climb();
     test_controls();
     test_demos();
     if (g_failures) {

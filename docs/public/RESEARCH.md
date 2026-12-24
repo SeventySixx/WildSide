@@ -889,7 +889,7 @@ maximum from the table at `0xBDB6` (`0xB704..0xB72C`). So helmet 4's A+C attack 
   taken when it started), top at feet - 19 - 2 s, height 16 + 4 (s & ~1) capped at 80 (the frames `0x1160..0x1180`, boxes 8 wide
   and 16..80 tall). It follows the player's position each frame and ends when its tip leaves the window. The effect is drawn
   with hardware sprites built from tile tables (not extractable yet): the engine draws its box. UNVERIFIED: whether it hurts
-  each enemy once or every frame. The C-only mode (digging type-2 cells, `0xE446`) is not built.
+  each enemy once or every frame. The C-only mode (showing hidden blocks, `0xE446`) is the beam.
 
 ## Prize box contents (read 2026-12-22)
 
@@ -1038,7 +1038,7 @@ VERIFIED by reading; not compared against the running game. It replaces the note
 VERIFIED by reading; not compared against the running game. It corrects the "digging" reading below: cells of class 2 are
 the **hidden** blocks, not a kind of rock.
 
-- C alone (`0x7750`) starts a beam with the same geometry as the wave (it costs nothing and hurts nothing); A+C is the wave.
+- C alone (`0x7750`) starts the beam (it costs nothing and hurts nothing; its geometry: "Helmet power art"); A+C is the wave.
 - From the third frame, the column at the tip and the one behind it are processed (`0xE446`): a hidden cell is replaced by
   its block and put on a list with a timer of `0x12C` (300) frames (`0xE9C2`). When it runs out the cell is hidden again,
   unless its word changed in the meantime.
@@ -1215,11 +1215,21 @@ frame, ended by `0xFFFF`. Handler 0 shows a helmet-less frame, 4 a frame in the 
 frame, 12 a helmet-less frame with the helmet item floating 14 px above. The old helmet's script is played backwards, then
 the new one forwards. The player is held still and the clock stops (`0xFA6D`).
 
-## Helmet power art not found yet (2026-12-23)
+## Helmet power art (2026-12-24, replaces "not found" of 2026-12-23)
 
-The toss of helmet 5 (animation `0x8B98`, frames `0x49C`, `0x4A0`) is drawn from static records pointing at tile `0x66E`
-(VRAM `0xCDC0`, object tile base 0). None of the loader calls resolved by `tools/extract_vram.py` writes there, nor does the
-level's own graphics. UNVERIFIED how it is filled.
+VERIFIED (code and rendered tiles; not compared with the running game). Every level load writes these tiles
+(`0x11EFA..0x11F22`):
+- `0x129CE`: the two pictures of helmet 5's skull, raw at `0x12A08` and `0x12A8C`, to VRAM `0xCDC0` (tiles `0x66E..0x675`);
+  a star at `0x12B0C` to `0xDF40` (user not identified).
+- `0x12D64`: 32 packed tiles at `0x12D70` to VRAM `0xCEC0` (`0x676..0x695`): helmet 4's beam (`0x676..0x68D`, drawn in
+  colour line 3, the helmet's) and wave (`0x68E..0x695`, line 0).
+
+The sprites of both are built by `0xE49A..0xE994`, `s` the frame from 0:
+- **Wave** (A+C): a top, a middle repeated `s / 2` times (and once more, 4 px up, for an odd `s`) and the top upside down,
+  8 px rows; 16, 24 and then 32 px wide, ending at the tip `player x +- (34 + 8 s)`; top at `y - 19 - 2 s`.
+- **Beam** (C): frames 0..3 are four shapes (tables `0xE570..0xE5FA`) from `(x +- 18, y - 15)`. From frame 4, with
+  `k = s - 2`: 32 px wide from `x +- (18 + 12 k)`, a cap, `12 k + 8` px of body and the cap upside down, top at
+  `y - 31 - 6 k`; the column it looks at is `x +- (50 + 12 k)`. It ends when the picture leaves the screen.
 
 ## Crumbling blocks, type 10 (2026-12-23)
 
@@ -1242,12 +1252,64 @@ start over or sleep. While fully out (states 2..5) each side has two hurt rectan
 `0xF568`, tested by `0x1F52`, contact code `0x28` as for an enemy). Pictures are the special-table blocks `0x3D..0x50`
 (table `0xF376`): five stages of four sides.
 
-## Type 11 blocks (2026-12-23)
+## Type 11 blocks: the countdown (2026-12-24, corrects the note of 2026-12-23)
 
-VERIFIED (code `0xFAFE`..`0xFCA2`; not compared with the running game). Only a blow from below does anything. The cell goes
-blank but stays solid (type 15) while a copy of the block shakes for 31 frames, flashes (animations `0xFD10`, `0xFD3A`), and
-the cell returns as a type 15 word with the same picture; a lid (tile `0x2C3`, 16x8) flies up and falls off the level. No
-counter, item or game object is touched: it changes nothing but the looks, once.
+VERIFIED (code `0xFAFE`..`0xFD08`, tiles rendered; not compared with the running game). Only a blow from below does
+anything. The cell shows the layout block under it but stays solid while a copy of the block (tile `0x2BF`) shakes for 31
+frames; then it shows special block `0x2C` and the digits 9 to 0 (tiles `0x2C5..0x2CE`, stream `0xFD10`, 40 frames each)
+count in its window, followed by a flash (stream `0xFD3A`, tiles from `0x2CF`, 24 frames). Then a lid (tile `0x2C3`, 16x8,
+sound `0x27`) flies up, 1 px/frame at first and `0x708` faster each frame for 50 pixel moves, then `0x7D0` slower each
+frame, until below the level; the cell becomes the layout block with that block's collision (`0x11542`).
+
+## Growing blocks (2026-12-24)
+
+VERIFIED (code `0x11430`..`0x1152C`). A new copy shows special block `0x1A` for 8 frames, then `0x1B` for 8, then the
+grower (`0x19`); it is solid and inert meanwhile. A block with no room shows `0x1B` then `0x1A` for 8 frames each and gives
+way to the layout block. No sound.
+
+## The common puff (2026-12-24)
+
+VERIFIED (streams `0x8BDE`, `0x345E4`; code `0x32E8C`, `0x3492E`). Four 24x24 pictures (frames `0x10D4..0x10E0`, tiles from
+`0x2CF` of the block at VRAM `0x4400`, colour line 0), 2 ticks each. The bat (type 12/13) and the spiked ball die in it,
+and helmet 5's skull goes in it (sound `0x24`) when it hits something or has bounced out. This replaces the earlier notes
+that these puffs are in another graphics set.
+
+## More sounds (2026-12-24)
+
+VERIFIED (the calls read; not compared by ear): `0x5F` footfalls of type 3 (not type 0), frame `0xD1C` with 4 ticks left,
+and once more after its head's action; `0x0B` a driller's drills when they are created; `0x52` the guard's shield taking a
+blow; `0x3F` a hopper appearing, and 15 frames after its death; `0x19` the motor of the flying machine, started when one is
+within 160 px sideways and 160 above to 80 below the player and stopped (`0xE132C`) when none is; `0x68` a helmet lost;
+`0x51` the clock running out; `0x6A` a continue reaching its counter; `0x64` the plain kid's climb onto a ledge: with no
+helmet and button A, the wall ahead free at `y - 20`, the cells above and behind free and ground at least 16 px below the
+top, the player is put on it (`x` moved by half width + 5) with animation `0x8BB4`.
+
+## Helmet details (2026-12-24)
+
+VERIFIED by reading. The spin's picture (`0xB2AC`): a phase word grows by `((0x2000 - lift) * 4 & 0xFFFF) >> 8` a frame,
+modulo `0x300`; its high byte picks frame `0x398`, `0x39C` or `0x3A0`. While a helmet is put on (`0x7D7C`) the helmet above
+the head is mirrored as the player is, the other way round for helmets 3, 6 and 7. After helmet 9's wall kick nothing
+restricts steering (`0xFA66`/`0xFA67` only govern the glide and the frame chooser). The wall jump of helmet 6 is the common
+jump (`0xA426`): with no speed it has no push sideways. Helmet 6 takes only class `0x6000` cells as a wall, so slopes are none.
+
+## Boss animations (2026-12-24)
+
+VERIFIED by reading. A head that dies lets both eyes fall: up at 3 px/frame, 0.25 px/frame apart, gravity `0x7D0`, until
+below the level (`0x38CF2`). A struck orb plays `0x3A1E0` (4 frames), a struck little head `0x37BC6` (40 frames); its
+dart just goes. The last boss turns colour 15 of its line through 32 shades (`0x379A8`, one a frame, `0x379E8`).
+
+## Ledge climb and whirlwind (2026-12-24)
+
+VERIFIED (code `0xAB6E..0xAC3E`, `0xAF10`, `0x35986`). In the air, against a wall (any class `0x6000`/`0x7000` cell beside
+the body), a press of jump with no helmet and no clinging enemy: see "More sounds" for the cells tested; built. A
+spinning player (`0xFA68`) touching a type 24 whirlwind is set to 2 px/frame away, the whirlwind to 1 px/frame the other
+way; if the player is higher it dies (stream `0x35B1E`), else the player gets contact code `0x28`. UNVERIFIED which contact
+codes reach it.
+
+## Crumbling debris (2026-12-24)
+
+VERIFIED (code `0xEC22`, table `0xECEC`). On the odd frames after it is set off an 8x8 piece (tile `0x294`) shows at the
+cell's centre; the block is gone on the 13th frame and the piece blinks on until the 22nd.
 
 ## Reaching the flag (2026-12-23)
 

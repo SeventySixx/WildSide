@@ -47,6 +47,7 @@ private:
     SoundScene scene_ = SoundScene::kQuiet;
     int music_level_ = -1;  // the level whose music is loaded, -1 = it has to start again
     bool changing_ = false;  // a helmet is being put on
+    bool motor_ = false;     // a flying machine is being heard
     int diamonds_ = 0;
 };
 
