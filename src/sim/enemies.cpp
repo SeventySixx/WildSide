@@ -2231,6 +2231,10 @@ bool make_enemy(World& w, const Level& level, size_t spawn, size_t slot, Enemy& 
             e.timer = static_cast<uint16_t>((slot * 23 & 0x3F) + 1);
         }
         e.attack_timer = k.attack_first;
+        if (k.style == EnemyStyle::kCharger) {  // no rush for the first two seconds, no leap for the first five
+            e.attack_timer = static_cast<uint16_t>(k.param[kChargeCooldown]);
+            if (k.param[kChargeLeapEvery] != 0) e.turn_timer = static_cast<uint16_t>(k.param[kChargeLeapEvery]);
+        }
         if (k.style == EnemyStyle::kGuard) e.attack_timer = static_cast<uint16_t>(k.param[kGuardWaitLong]);
         if (k.style == EnemyStyle::kArcher)  // they do not all start together
             e.attack_timer = static_cast<uint16_t>((slot * 37 + 13) & 0xFF);

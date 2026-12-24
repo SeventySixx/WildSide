@@ -1568,6 +1568,9 @@ void test_enemy_charger() {
     CHECK(w.enemies[0].stage == 0);  // the player is far away
     w.x = ws::Fixed::from_int(180);
     run(w, level, 0, 1);
+    CHECK(w.enemies[0].stage == 0);  // and a new one does not rush yet
+    run(w, level, 0, 10);
+    w.x = ws::Fixed::from_int(w.enemies[0].x.to_int() - 20);
     CHECK(w.enemies[0].stage == 1 && !w.enemies[0].right);
     run(w, level, 0, 30);
     CHECK(w.health < 9);

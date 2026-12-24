@@ -1643,3 +1643,5 @@ VERIFIED with `tools/compare_enemies.py` and by tracing single objects:
 
 Where positions still differ: types 15 and 24 pick headings at random and type 25 adds random speed to each bounce, so
 they cannot agree frame by frame.
+- the walkers that rush (types 4, 8, 16) are created with their 120 frame pause between rushes already running, and type 8
+  with its 300 frame leap counter full (VERIFIED in the emulator, the pause word `0x42` at creation).
