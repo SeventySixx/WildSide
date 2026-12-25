@@ -801,7 +801,7 @@ def bat_kind(rom, variant):
     path = []
     for v in range(3):
         at, words = u32(rom, 0x346EE + 4 * v), []
-        while u16(rom, at) < 0x8000 and len(words) < 7:
+        while u16(rom, at) < 0x8000 and len(words) < 14:  # up to seven commands, two values each
             word = u16(rom, at)
             words += [word >> 8, (word & 0xFF) // 4]
             at += 2

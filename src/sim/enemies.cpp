@@ -1356,7 +1356,8 @@ enum FlyStage : uint8_t { kCruising, kAimSide, kAimDown, kAimDiagonal };
 
 // Which shot would reach the player from here, or kCruising.
 uint8_t aim(const World& w, const Enemy& e, const EnemyKind& k) {
-    const int dx = w.x.to_int() - e.x.to_int(), dy = w.y.to_int() - e.y.to_int();
+    // The original compares its own y values: the player's is the lowest pixel of the body, one above ours.
+    const int dx = w.x.to_int() - e.x.to_int(), dy = w.y.to_int() - 1 - e.y.to_int();
     const bool ahead = e.right ? dx >= 0 : dx < 0;
     const int away = dx < 0 ? -dx : dx;
     const int band = k.param[kFlyAimBand];
@@ -1860,7 +1861,7 @@ enum BatMode : uint8_t { kModeWait, kModeMove, kModeWatch };
 
 // The player lies on the line the swoop follows: further down than aside, by the kind's ratio.
 bool dive_wanted(const World& w, const Enemy& e, const EnemyKind& k) {
-    const int ey = e.y.to_int(), py = w.y.to_int();
+    const int ey = e.y.to_int(), py = w.y.to_int() - 1;  // the original's y of the player
     if (py < ey) return false;
     int d = (e.right ? k.param[kBatDiveBehind] : k.param[kBatDiveFront]) * (e.x.to_int() - w.x.to_int()) + ey;
     if (py > d) return false;
@@ -1896,8 +1897,7 @@ void resume_script(Enemy& e) {
     e.vx = e.vy = Fixed{};
 }
 
-void bat(World& w, Enemy& e, const Level& level, const EnemyKind& k) {
-    ++e.age;
+void bat_act(World& w, Enemy& e, const Level& level, const EnemyKind& k) {
     switch (e.stage) {
         case kBatFlying: {
             for (int guard = 0; guard < 8 && e.timer == 0 && e.stage == kBatFlying; ++guard) {
@@ -2031,6 +2031,18 @@ void bat(World& w, Enemy& e, const Level& level, const EnemyKind& k) {
             }
             break;
         }
+    }
+}
+
+void bat(World& w, Enemy& e, const Level& level, const EnemyKind& k) {
+    ++e.age;
+    // The original reads its next line, and sets out climbing, on the very frame the last one ended (0x346E0, 0x34B44).
+    for (int guard = 0; guard < 4; ++guard) {
+        const uint8_t before = e.stage;
+        bat_act(w, e, level, k);
+        const bool ended = before != kBatFlying && e.stage == kBatFlying;
+        const bool climbs = before == kBatFlying && e.stage == kBatRising;
+        if (!ended && !climbs) break;
     }
 }
 
@@ -2273,12 +2285,25 @@ void touch(World& w, const Level& level, Enemy& e, const EnemyKind& k, Fixed pre
     const int sag = e.stopped && k.head_lift != 0 ? 2 : 0;
     const int left = e.x.to_int() + k.box_x, top = e.y.to_int() + k.box_y + sag;
     const int right = left + k.box_w;
-    if (!overlaps(w, level, left, top, k.box_w, k.box_h)) return;
+    // The original counts edges that only meet (0x1B76), a pixel more on three sides than overlaps(); only the bat
+    // needs it so far.
+    const int grow = k.style == EnemyStyle::kBat ? 1 : 0;
+    if (!overlaps(w, level, left - grow, top - grow, k.box_w + 2 * grow, k.box_h + 2 * grow)) return;
     // Still touching since the last frame, nothing reaches the enemy: the player is only hurt (0x1C30).
     w.touching = true;
     if (w.touched_before) {
         if (w.charge != kCharged) strike_player(w);
         return;
+    }
+    // A bat meeting him goes on with its script if it was bouncing or climbing, and turns away if it was flying level
+    // (0x34B30, 0x347D6).
+    if (k.style == EnemyStyle::kBat) {
+        if (e.stage == kBatRecoil || e.stage == kBatRising) {
+            resume_script(e);
+        } else if (e.stage == kBatFlying && e.side != kModeWait) {
+            e.right = !e.right;
+            e.vx = -e.vx;
+        }
     }
 
     // A whirlwind (type 24) throws a spinning player aside at 2 px/frame and itself back at half that (0x35986); from

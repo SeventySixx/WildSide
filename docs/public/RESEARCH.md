@@ -545,6 +545,8 @@ Terrain codes written by the object movement routine (`0x16F0`): 4/8 right/left 
 - flies horizontally, leftwards first, at 0.19 / 0.31 / 0.44 px/frame (spawn word 0..2), turning at walls; one hit kills;
 - aims when the player is level with it (within 24 px, ahead), straight below (within 16 px) or diagonally below; winds
   up, then shoots one bolt sideways, down or diagonally (6 px/frame, 3+3 when diagonal) until it hits something.
+The diagonal shot needs the player below and ahead with `dx - 16 <= dy <= dx` in the original's own `y` values
+(the player's is the lowest pixel of the body). VERIFIED (compared on level `18`).
 UNVERIFIED: where the bolt tiles (frames `0x720/0x724/0x728`, tile base `0x409`) are loaded from. The port draws a
 plain rectangle of the original hit box instead.
 
@@ -732,6 +734,8 @@ a glitch resets it from -0.94 to -0.5), 255 restart. A dive starts when the play
 `y = bat y + 3 * dx` (bat facing left, dx = bat x - player x) or `+ -2 * dx` (facing right), within 8 px. The swoop is a
 list of (vx, vy, frame, frames) at `0x34554` (pixels per frame; mirrored when facing right) with a turn round and an egg
 (drops with the bat's speed, 3 px/frame down, box 16x8) in the middle; the table has a second list that nothing uses.
+The next command of a script is read on the frame the previous one ends. A new contact with the player during a
+bounce or the climb home ends it, and turns a bat that is flying level; while the touch lasts nothing more reaches it.
 The list writes only the whole pixels of both speeds, so the fraction left by the flight stays (a "-1" may well be
 -0.25). VERIFIED (disassembly, compared on level `44`).
 Touching terrain in a swoop bounces it off (2 px/frame wall, 3 up from a floor, 3 down from a ceiling, slowing) and it

@@ -54,8 +54,8 @@ player standing still (`tools/compare_enemies.py`). Nothing else has been.
 | Simplified | The guard (type 17) leaps a frame early and stands a moment after landing where the original walks on, so it can end up a few pixels behind; its contact box is one pixel higher than the original's. |
 | Unverified | After some landings the player is a pixel ahead of the original (a fraction of x the original drops and this engine keeps); 6 of 105 levels in the four test runs. |
 | Unverified | Some walkers are a frame or two ahead or behind the original from the start of a level (a few pixels). |
-| Unverified | A player left standing on level `18` is hit and dies 4 to 6 frames earlier than on the original (the shots that do it are out of step). |
-| Unverified | The swooping bat starts its dive 2 to 4 frames early on level `44` and ends a few pixels further out. |
+| Unverified | Contacts between enemies and the player use boxes one pixel narrower on three sides than the original's, which counts edges that only meet (only the swooping bat uses the original rule). |
+| Unverified | Several enemy routines compare heights with the player without the one-pixel difference between the two `y` conventions (fixed for the flying ice's aim and the bat's dive). |
 
 ## Platforms
 
