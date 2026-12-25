@@ -1279,6 +1279,36 @@ def title_screen(rom):
     return data
 
 
+def pause_menu(rom):
+    """pause.wsi, the menu start opens in a level (0x6874): the box with "restart round", the box with "give up" (the
+    last life) and the cursor. Its letters are the 25 tiles at 0x6552, loaded as tiles 0x676 on."""
+    def tiles_of(words, columns):
+        width, height = 8 * columns, 8 * (len(words) // columns)
+        pixels = bytearray(width * height)
+        for i, word in enumerate(words):
+            at = 0x6554 + 32 * ((word & 0x7FF) - 0x676)
+            for y in range(8):
+                for x in range(8):
+                    sx, sy = 7 - x if word & 0x0800 else x, 7 - y if word & 0x1000 else y
+                    pixels[(i // columns * 8 + y) * width + i % columns * 8 + x] = (
+                        rom[at + 4 * sy + sx // 2] >> (0 if sx % 2 else 4) & 15)
+        return width, height, pixels
+
+    pictures = []
+    for table in (0x6D84, 0x6CE4):
+        words = [u16(rom, table + 2 * i) for i in range(5 * 16)]
+        words[16 + 1] = words[2 * 16 + 1]  # the cursor is a picture of its own
+        pictures.append(tiles_of(words, 16))
+    pictures.append(tiles_of([0x867C], 1))
+    data = b"WSPA" + struct.pack("<H", 1)
+    for i in range(64):  # the letters use colour 1 (the ground of the box) and 15
+        data += bytes((255, 255, 255) if i == 15 else (0, 0, 0))
+    data += struct.pack("<H", len(pictures))
+    for width, height, pixels in pictures:
+        data += struct.pack("<hhHH", 0, 0, width, height) + bytes(pixels)
+    return data
+
+
 def music(rom, h):
     """The level's sequence and tempo (0x11FF2, 0x7E14): by its kind, or those of the levels flagged in the header."""
     if rom[h["header"] + 2] & 0x80:  # the advancing wall (0x11FF2)
@@ -1975,6 +2005,8 @@ def main():
         f.write(over_sprites(rom))
     with open(os.path.join(a.out, "trap.wss"), "wb") as f:
         f.write(trap_sprites(rom))
+    with open(os.path.join(a.out, "pause.wsi"), "wb") as f:
+        f.write(pause_menu(rom))
     with open(os.path.join(a.out, "title.wsi"), "wb") as f:
         f.write(title_screen(rom))
     with open(os.path.join(a.out, "intro.wsi"), "wb") as f:

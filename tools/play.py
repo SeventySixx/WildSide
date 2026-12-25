@@ -42,6 +42,8 @@ def original(rom, script, level, every, start):
             machine.warp(0x31)
             machine.warp(level)
         machine.run(SETTLE)
+    # how long the level has been running: the port waits as long, so that what moves by itself is where it is here
+    age = machine.since_start + SETTLE if level is not None else 0
     shots, step = {}, 0
     for names, count in steps(script):
         held = "+".join(filter(None, (CONSOLE.get(n, n) for n in names.split("+"))))
@@ -50,36 +52,35 @@ def original(rom, script, level, every, start):
             if step % every == 0 and step >= start:
                 shots[step] = machine.rgb()
             step += 1
-    return shots
+    return shots, age
 
 
-def port(script, level, every, start, out):
+def port(script, level, every, start, out, age):
     folder = os.path.join(out, "port")
     os.makedirs(folder, exist_ok=True)
     for old in glob.glob(os.path.join(folder, "shot_*.ppm")):
         os.remove(old)
     name = os.path.join(ASSETS, "level_%02x.wsl" % (level or 0))
-    command = [GAME, "--level", name, "--script", script, "--shots", folder, "--every", str(every)]
-    if level is not None:
-        command += ["--play"]
-        script = "wait %d; %s" % (SETTLE, script)
-        command[4] = script
-        start += SETTLE
+    extra = []
+    if level is not None:  # the pictures must fall on the same steps: pad to a multiple of `every`
+        extra = ["--play"]
+        script = "wait %d; %s" % (age, script)
+    command = [GAME, "--level", name, "--script", script, "--shots", folder, "--every", "1" if age % every else str(every)]
+    command += extra
     subprocess.run(command, check=True, env=dict(os.environ, SDL_VIDEODRIVER="dummy"), timeout=1200)
-    skip = SETTLE if level is not None else 0
     shots = {}
     for path in glob.glob(os.path.join(folder, "shot_*.ppm")):
         step = int(os.path.basename(path)[5:10])
-        if step >= start:
+        if step - age >= start and (step - age) % every == 0:
             with open(path, "rb") as f:
                 magic, size, _, pixels = f.read().split(b"\n", 3)
             w, h = map(int, size.split())
-            shots[step - skip] = (w, h, pixels)
+            shots[step - age] = (w, h, pixels)
     with open(os.path.join(folder, "log.txt")) as f:
         for line in f:
             step, rest = line.split(" ", 1)
-            if int(step) >= start:
-                print(int(step) - skip, rest.strip())
+            if int(step) - age >= start and (int(step) - age) % every == 0:
+                print(int(step) - age, rest.strip())
     return shots
 
 
@@ -125,8 +126,8 @@ def main():
     parser.add_argument("--out", default=os.path.join("scratch", "play"))
     a = parser.parse_args()
     os.makedirs(a.out, exist_ok=True)
-    first = original(a.rom, a.script, a.level, a.every, a.start)
-    second = port(a.port_script or a.script, a.level, a.every, a.start, a.out)
+    first, age = original(a.rom, a.script, a.level, a.every, a.start)
+    second = port(a.port_script or a.script, a.level, a.every, a.start, a.out, age)
     sheets(a.out, first, second)
 
 

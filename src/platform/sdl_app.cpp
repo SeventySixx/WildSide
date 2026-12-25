@@ -142,6 +142,46 @@ Title read_title(const std::string& level_path) {
 
 // The scenes before the title (intro.wsi) and after the last level (ending.wsi). Without the first the title comes at
 // once; without the second the ending is a plain banner.
+Title read_pause(const std::string& level_path) {
+    Title pictures;
+    size_t size = 0;
+    void* bytes = SDL_LoadFile((folder_of(level_path) + "pause.wsi").c_str(), &size);
+    if (bytes != nullptr) {
+        std::string error;
+        if (!load_screen(static_cast<const uint8_t*>(bytes), size, "WSPA", kPausePictures, pictures, error))
+            std::fprintf(stderr, "Ignoring pause.wsi: %s\n", error.c_str());
+        SDL_free(bytes);
+    }
+    return pictures;
+}
+
+// The pause as the original shows it (0x6874): every colour at half its value, and the menu's box with the cursor on
+// `item`, on the grid of the foreground's cells.
+void draw_pause(std::vector<uint8_t>& rgba, int width, int height, const Title& menu, const World& world, int item) {
+    for (size_t i = 0; i + 3 < rgba.size(); i += 4) {
+        // The original spares colour 15 of the first line, the white of the counters at the top.
+        const bool counter = i / 4 / static_cast<size_t>(width) < 48 && rgba[i] == 255 && rgba[i + 1] == 255 && rgba[i + 2] == 255;
+        for (size_t c = i; c < i + 3 && !counter; ++c)
+            rgba[c] = static_cast<uint8_t>((rgba[c] * 7 + 127) / 255 / 2 * 255 / 7);
+    }
+    const auto put = [&](const Frame& f, int left, int top) {
+        for (int y = 0; y < f.height; ++y)
+            for (int x = 0; x < f.width; ++x) {
+                const uint8_t v = f.pixels[static_cast<size_t>(y) * f.width + static_cast<size_t>(x)];
+                if (v == 0 || left + x < 0 || left + x >= width || top + y < 0 || top + y >= height) continue;
+                const size_t at = (static_cast<size_t>(top + y) * width + static_cast<size_t>(left + x)) * 4;
+                const LevelColour& colour = menu.palette[v];
+                rgba[at] = colour.r;
+                rgba[at + 1] = colour.g;
+                rgba[at + 2] = colour.b;
+            }
+    };
+    const int left = 96 - ((world.camera_x.to_int() + 96) & 7);
+    const int top = 64 - ((world.camera_y.to_int() + 64) & 7);
+    put(menu.pictures[world.lives > 1 ? kPauseRestart : kPauseGiveUp], left, top);
+    put(menu.pictures[kPauseCursor], left + 8, top + 8 + 16 * item);
+}
+
 Intro read_scenes(const std::string& level_path, const char* name) {
     Intro intro;
     size_t size = 0;
@@ -345,7 +385,7 @@ int run_app(const AppOptions& opts) {
     }
     // The title screen waits for start (windowed play only; runs with --frames go straight to the game); a game over
     // shows its screen for a while and then starts a new game from the first level.
-    enum class Screen { kIntro, kTitle, kOptions, kDemo, kPlay, kGameOver, kFade, kCard, kTally, kEnding };
+    enum class Screen { kIntro, kTitle, kOptions, kDemo, kPlay, kGameOver, kFade, kCard, kTally, kEnding, kPaused };
     // Runs with --frames are headless checks: no sound.
     const std::vector<uint16_t> script = read_script(opts.script);
     const bool scripted = !script.empty();
@@ -382,6 +422,9 @@ int run_app(const AppOptions& opts) {
     IntroCursor ending_at;
     if (opts.ending && playing_level) screen = Screen::kEnding;
     const Title title = playing_level && (opts.max_frames == 0 || opts.intro) ? read_title(opts.level_path) : Title{};
+    const Title pause = playing_level && opts.max_frames == 0 ? read_pause(opts.level_path) : Title{};
+    int pause_item = 0;
+    bool restarted = false;  // the round is being left through the pause menu
     bool menu = false;  // the title's menu is open, with the cursor on menu_item
     int menu_item = 0;
     unsigned title_frames = 0;
@@ -516,6 +559,17 @@ int run_app(const AppOptions& opts) {
         }
     };
 
+    // The last life: the screen of the game over comes over the level as it was, without its enemies.
+    const auto to_game_over = [&]() {
+        left_world = world;
+        left_level = level;
+        left_world.enemies.clear();
+        left_world.shots.clear();
+        left_world.attacks.clear();
+        left_world.items.clear();
+        change_level();
+    };
+
     SDL_Window* window = nullptr;
     SDL_Renderer* renderer = nullptr;
     const SDL_WindowFlags flags = SDL_WINDOW_RESIZABLE | (opts.fullscreen ? SDL_WINDOW_FULLSCREEN : 0);
@@ -580,7 +634,7 @@ int run_app(const AppOptions& opts) {
         if (scripted) acc = kStepNs;  // one step a picture, however long it takes
 
         while (acc >= kStepNs && running) {
-            ++scenery_frames;
+            if (screen != Screen::kPaused) ++scenery_frames;
             if (opts.intro || opts.ending) ++intro_steps;
             Input in;
             if (opts.use_test_replay) {
@@ -658,7 +712,8 @@ int run_app(const AppOptions& opts) {
                 }
             } else if (screen == Screen::kFade) {
                 if (++screen_frames >= kFadeFrames) {
-                    const bool card = world.dead || !world.to_point;
+                    // A round given up from the pause menu starts again at once: no card, and the turn stays.
+                    const bool card = !restarted && (world.dead || !world.to_point);
                     screen = Screen::kPlay;
                     if (tallied && level_number(level_path) == kLastLevel) {
                         screen = Screen::kEnding;
@@ -666,13 +721,14 @@ int run_app(const AppOptions& opts) {
                         screen_frames = 0;
                     } else {
                         const uint32_t elapsed = world.frame;
-                        const bool died = world.dead;
+                        const bool died = world.dead && !restarted;
                         change_level();
                         world.frame = elapsed;
                         if (died && screen == Screen::kPlay) swap_players();
                         if (screen == Screen::kPlay && card) show_card(level_path);
                     }
                     tallied = false;
+                    restarted = false;
                 }
             } else if (screen == Screen::kEnding) {
                 // The scene plays out and the game starts over. Ours: start or jump leaves it after two seconds.
@@ -708,6 +764,32 @@ int run_app(const AppOptions& opts) {
                         new_game();
                     }
                 }
+            } else if (screen == Screen::kPaused) {
+                if ((fresh & kBtnUp) != 0) pause_item = 0;
+                if ((fresh & kBtnDown) != 0) pause_item = 1;
+                if ((fresh & kBtnStart) != 0) {
+                    screen = Screen::kPlay;
+                    if (pause_item != 0 && world.lives > 1) {
+                        // Restart round (0x6B40): a life is gone, with the helmet.
+                        world.dead = restarted = true;
+                        fade_to = Rgb{};
+                        screen = Screen::kFade;
+                        screen_frames = 0;
+                    } else if (pause_item != 0) {
+                        // Give up: the last life is lost.
+                        world.dead = true;
+                        if (have_over) {
+                            to_game_over();
+                        } else {
+                            fade_to = Rgb{};
+                            screen = Screen::kFade;
+                            screen_frames = 0;
+                        }
+                    }
+                }
+            } else if (playing_level && (fresh & kBtnStart) != 0 && !pause.pictures.empty()) {
+                screen = Screen::kPaused;
+                pause_item = 0;
             } else if (playing_level) {
                 world.place = static_cast<uint16_t>(std::max(level_number(level_path), 0));
                 Input pressed_now = in;
@@ -729,13 +811,7 @@ int run_app(const AppOptions& opts) {
                     screen = Screen::kTally;
                 } else if (world.dead && world.lives <= 1 && have_over) {
                     // The last life: no fade, the screen of the game over comes over the level (0xB838).
-                    left_world = world;
-                    left_level = level;
-                    left_world.enemies.clear();
-                    left_world.shots.clear();
-                    left_world.attacks.clear();
-                    left_world.items.clear();
-                    change_level();
+                    to_game_over();
                 } else if (world.dead || world.finished) {
                     fade_to = world.finished && world.to_point ? Rgb{255, 255, 0} : Rgb{};
                     screen = Screen::kFade;
@@ -747,6 +823,7 @@ int run_app(const AppOptions& opts) {
             }
             if (playing_level && opts.max_frames == 0) {
                 const SoundScene scene = screen == Screen::kPlay     ? SoundScene::kPlay
+                                         : screen == Screen::kPaused ? SoundScene::kPaused
                                          : screen == Screen::kFade   ? SoundScene::kLeaving
                                          : screen == Screen::kTally  ? SoundScene::kTally
                                          : screen == Screen::kEnding ? SoundScene::kEnding
@@ -822,10 +899,12 @@ int run_app(const AppOptions& opts) {
         } else {
             fb.to_rgba(moving, rgba.data());
         }
+        if (screen == Screen::kPaused) draw_pause(rgba, fb.width(), fb.height(), pause, world, pause_item);
         if (scripted) {
             if (shot_log != nullptr && step_at % std::max(opts.shots_every, 1u) == 0) {
                 static constexpr const char* kScreens[] = {"intro", "title",    "options", "demo",  "play",
-                                                           "gameover", "fade",  "card",    "tally", "ending"};
+                                                           "gameover", "fade",  "card",    "tally", "ending",
+                                                           "pause"};
                 std::fprintf(shot_log, "%zu %s level %02x x %d y %d\n", step_at, kScreens[static_cast<int>(screen)],
                              static_cast<unsigned>(std::max(level_number(level_path), 0)), world.x.to_int(),
                              world.y.to_int() - 1);

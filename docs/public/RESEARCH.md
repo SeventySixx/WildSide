@@ -1807,3 +1807,16 @@ the puff at its own position, except frames `0x1160..0x1180`. Helmet 8's bolt al
 speed that its own spawn word gives that type, and falls to the ground.
 
 Not reproduced: the sparks left on slopes by the spiked ball.
+
+## Pause (2026-12-25)
+
+VERIFIED by reading the code and by running both sides (`tools/play.py`).
+
+- Start (without A held) in a level sets `0xFFFFFAD0` (`0x74C8`); the main loop then runs `0x6874`: every colour of the
+  level is halved (`0x6C54`, except colour 15 of the first line, the white of the counters) and a box of 16 x 5 tiles is
+  written over the foreground at camera + (96, 64), in whole tiles. Its letters are the 25 tiles at `0x6552`.
+- Up and down choose; only start confirms. The maps are at `0x6D84` ("resume play", "restart round") and, with one life
+  left, `0x6CE4` ("resume play", "give up").
+- "Restart round" (`0x6B40`) takes a life and the helmet, sets the hit points to 2 and loads the level again with the
+  clock at 3:00: a fade to black and the level, without the card a death brings.
+- "Give up" plays sequence `0x68` and kills the player: game over.

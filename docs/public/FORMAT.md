@@ -165,6 +165,10 @@ menu for each of its values in the plain and in the chosen colour: one or two co
 `WSDM`, u16 version 1, u16 count; per demo u16 level file number, u16 frame count and a controller byte per frame (up,
 down, left, right, B, C, A, start from bit 0).
 
+## Pause menu: pause.wsi
+
+The layout of title.wsi with `WSPA` and 3 pictures: the box with "restart round", the box with "give up", the cursor.
+
 ## Title screen: title.wsi
 
 `WSTI`, u16 version 1, 64 RGB colours, u16 count (13), then per picture s16 left, s16 top, u16 width, u16 height and one

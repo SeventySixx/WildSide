@@ -225,3 +225,6 @@ which plays intro, title, cards and tally as in a window, one step a picture, wi
 original above and the port below, plus the screen the port was on at each step. The two boots differ in length, so the
 menus need their own port script. Use it for anything that is *seen*: the position sweeps do not find missing screens,
 drawing order or effects, and `--frames` runs skip the title and the cards altogether.
+
+With `--level N` both sides start inside the level at the same age. On level 00 the dragon walks into a player who stands
+still, so for menus and other flows pick a quiet place (`--level 2`).

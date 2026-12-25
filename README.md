@@ -43,7 +43,7 @@ python -I -B tools/convert_levels.py "<your rom>"
 wildside --level assets_generated/wsl/level_00.wsl
 ```
 
-Keys: arrows, Z or Space jump, X run, C helmet power, down crouch, Alt+Enter full screen, Esc quit.
+Keys: arrows, Z or Space jump, X run, C helmet power, down crouch, Enter pause menu, Alt+Enter full screen, Esc quit.
 
 | `--helmet` | Name | What it does |
 |---|---|---|
@@ -64,7 +64,7 @@ wildside [--level file.wsl] [--scale N] [--fullscreen]
          [--frames N] [--replay] [--dump out.ppm]   # automation: run N frames, print state hash
 ```
 
-Controls: arrows = move, Z/Space = jump, X = run, C = helmet power, Alt+Enter = full screen on/off, Esc = quit. Gamepad: D-pad/left stick, A = jump.
+Controls: arrows = move, Z/Space = jump, X = run, C = helmet power, Enter = pause menu, Alt+Enter = full screen on/off, Esc = quit. Gamepad: D-pad/left stick, A = jump.
 
 ## Documentation
 

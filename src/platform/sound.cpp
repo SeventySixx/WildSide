@@ -91,7 +91,11 @@ void GameSound::follow(SoundScene scene, int level_number, const Level& level, c
                 motor_ = false;
                 diamonds_ = world.diamonds;
                 break;
+            case SoundScene::kPaused:
+                driver.pause();
+                break;
             case SoundScene::kLeaving:
+                if (before == SoundScene::kPaused) music_level_ = -1;  // the round starts again, music and all
                 if (before != SoundScene::kPlay) break;  // the bonus screen keeps its sound while it fades
                 driver.pause();
                 if (world.dead) {

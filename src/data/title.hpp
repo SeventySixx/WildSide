@@ -29,6 +29,9 @@ struct Title {
     std::vector<Frame> pictures;
 };
 
+// The pictures of pause.wsi (magic "WSPA").
+enum PausePicture { kPauseRestart = 0, kPauseGiveUp, kPauseCursor, kPausePictures };
+
 // Parses a file of this layout with the given four letters and picture count (the options screen's is another).
 bool load_screen(const uint8_t* bytes, size_t size, const char* magic, int count, Title& out, std::string& error);
 
