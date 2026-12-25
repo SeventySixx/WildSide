@@ -31,8 +31,6 @@ bool is_helmet(uint8_t kind) { return kind >= kContentFirstHelmet && kind <= kCo
 void collect(World& w, const Level& level, uint8_t kind) {
     if (is_helmet(kind)) {
         set_helmet(w, level, static_cast<uint8_t>(kind - kContentFirstHelmet + 1));
-    } else if (kind == 0 || kind == 15) {
-        w.diamonds = std::min(kDiamondCap, w.diamonds + 1);
     } else if (kind == 11) {
         w.lives = std::min(kLifeCap, w.lives + 1);
         w.cues.push_back(0x29);
@@ -197,6 +195,15 @@ void items_step(World& w, const Level& level) {
             continue;
         }
         ++it.age;
+        if (it.kind == kContentTaken) {
+            if (it.age >= kTakenFlight) {
+                w.diamonds = std::min(kDiamondCap, w.diamonds + 1);
+                w.items.erase(w.items.begin() + static_cast<std::ptrdiff_t>(i));
+            } else {
+                ++i;
+            }
+            continue;
+        }
         if (is_burst(it.kind)) {
             if (it.kind == kContentDiamonds && it.age >= kBurstFlight)
                 w.diamonds = std::min(kDiamondCap, w.diamonds + 1);
@@ -230,7 +237,13 @@ void items_step(World& w, const Level& level) {
             if (it.kind >= 11 && it.kind <= 13) w.events |= kEventBonus;
             else if (!is_helmet(it.kind)) w.events |= kEventItem;
         }
-        if (touched || gone) {
+        if (touched && (it.kind == 0 || it.kind == 15)) {  // it flies to the counter and is counted there
+            it.kind = kContentTaken;
+            it.age = 0;
+            it.x -= Fixed::from_int(w.camera_x.to_int());
+            it.y -= Fixed::from_int(w.camera_y.to_int());
+            ++i;
+        } else if (touched || gone) {
             w.items.erase(w.items.begin() + static_cast<std::ptrdiff_t>(i));
         } else {
             ++i;

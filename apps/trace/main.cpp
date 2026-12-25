@@ -94,8 +94,9 @@ int main(int argc, char** argv) {
                     std::fprintf(stderr, "f%d shot %d at %d %d age %d\n", frame, static_cast<int>(s.guide), s.x.to_int(),
                                  s.y.to_int(), static_cast<int>(s.age));
             // the original's y is the lowest pixel of the body
-            std::printf("%d %d %d %.3f %.3f %d\n", frame, w.x.to_int(), w.y.to_int() - 1, w.vx.raw / 65536.0,
-                        w.vy.raw / 65536.0, w.health);
+            std::printf("%d %d %d %.3f %.3f %d %d %d %u\n", frame, w.x.to_int(), w.y.to_int() - 1, w.vx.raw / 65536.0,
+                        w.vy.raw / 65536.0, w.health, static_cast<int>(w.helmet), static_cast<int>(w.diamonds),
+                        static_cast<unsigned>(w.score));
         }
     }
     return 0;

@@ -12,6 +12,9 @@ inline constexpr uint8_t kContentScore = 1;       // 10000 points
 inline constexpr uint8_t kContentFirstHelmet = 2;  // kinds 2..10 are the helmets 1..9 (UNVERIFIED mapping)
 inline constexpr uint8_t kContentLastHelmet = 10;
 inline constexpr uint8_t kContentDiamonds = 14;   // a handful of diamonds (UNVERIFIED count)
+// A diamond just taken, on its way to the counter (not a box content): its x and y are places on the screen.
+inline constexpr uint8_t kContentTaken = 16;
+inline constexpr int kTakenFlight = 33;  // frames until it is counted (measured)
 
 // Puts the content of the prize at cell (bx, by) on top of it.
 void items_spawn(World& w, uint8_t content, int bx, int by);

@@ -725,6 +725,16 @@ void draw_items(Framebuffer& fb, const World& world, const ItemArt& art, int cam
     for (const Item& it : world.items) {
         if (item_blinks(it)) continue;
         const int x = it.x.to_int() - cam_x, y = it.y.to_int() - cam_y;
+        if (it.kind == kContentTaken) {  // over the screen, not the level: to the counter at (294, 48)
+            const int t = std::min<int>(it.age, kTakenFlight - 1);
+            const int sx = it.x.to_int() + (294 - it.x.to_int()) * t / (kTakenFlight - 1);
+            const int sy = it.y.to_int() + (48 - it.y.to_int()) * t / (kTakenFlight - 1);
+            if (art[0] != nullptr)
+                draw_item(fb, *art[0], 0, it.age, sx, sy, 0);
+            else
+                fb.fill_rect(sx - 6, sy - 13, 12, 12, kItemDiamond);
+            continue;
+        }
         const bool helmet = it.kind >= kContentFirstHelmet && it.kind <= kContentLastHelmet;
         if (helmet) {
             const int n = it.kind - kContentFirstHelmet;  // 0..8

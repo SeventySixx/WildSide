@@ -966,6 +966,7 @@ opened; reproduced in the engine).
   has finished bouncing, falls out through the bottom of the box, and a crouching player picks it up with the lower box.
 - The item starts just inside the box, falls through open cells (gravity `0x1388` per frame, as in the original) and lives 500 frames
   (800 for helmets, UNVERIFIED lifetime; original is 300 + a blink phase). Only one helmet item lies around.
+- A diamond taken flies to the counter and is counted on arrival, 33 frames later (VERIFIED, compared on level `02`).
 - Pick-up by overlap of the player's box with a 16x16 box. Kind 0/15 = 1 diamond (cap 99), 1 = 10000 points, 2..10 = helmet 1..9
   (UNVERIFIED mapping), 14 = 4 diamonds (UNVERIFIED), 11..13 = taken, no effect.
 - A death in the app (`level_player_died`) costs a life and the helmet; with no life left the counters start over (a game over screen
