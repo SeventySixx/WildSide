@@ -387,6 +387,7 @@ void control(World& w, Input in, const Level& level) {
         w.facing_left = w.against_wall > 0;
         w.against_wall = 0;
         w.hovered = false;
+        w.kicked_off = true;  // nothing moves on the frame of the kick (0xAC84 goes straight to the next one)
         w.events |= kEventJump;
         w.cues.push_back(0x22);
         return;
@@ -1949,6 +1950,7 @@ void level_world_step(World& w, Input in, Level& level) {
         leave_ground(w);
     } else if (!try_grab(w, in, level)) {
         w.changing_stance = false;
+        w.kicked_off = false;
         control(w, in, level);
         const bool grounded = w.on_ground;
         const bool from_flat = grounded && level.has_slopes && !w.flipped && uphill(w, level) == 0;
@@ -1956,17 +1958,28 @@ void level_world_step(World& w, Input in, Level& level) {
         const bool thrusting = w.helmet == 3 && !w.on_ground && w.vy > Fixed{} && in.pressed(kBtnSpecial) && w.pose == 0;
         w.thrust = static_cast<uint8_t>(thrusting ? std::min(w.thrust + 0x10, 0x7F) : 0);
         bool caught = false;
-        if (w.flipped)
+        const bool rising = w.vy < Fixed{};
+        if (w.kicked_off) {
+            // the speeds are set; they take effect from the next frame
+        } else if (w.flipped)
             move_on_ceiling(w, level);
         else
             caught = move_vertically(w, in, level);
         if (!grounded && !caught && enter_gap(w, in, level, prev_y.to_int())) w.nudge = 0;
+        // A head bump next to a wall: its end is judged from where the bump leaves the player, on the same frame.
+        const int held = static_cast<int>(in.pressed(kBtnRight)) - static_cast<int>(in.pressed(kBtnLeft));
+        if (!grounded && !caught && rising && w.vy == Fixed{} && w.against_wall != 0 && held == w.against_wall && !w.on_ground &&
+            !wall_at(level, w.x.to_int() + held * (body_of(w, level.physics).half + 1), w.y.to_int(),
+                     body_of(w, level.physics).height, 0)) {
+            w.nudge = w.against_wall;
+            w.against_wall = 0;
+        }
         if (!caught) w.x += Fixed::from_int(w.nudge);  // unless a slope has just thrown him back
         w.nudge = 0;
         // The frame that walks from flat ground onto a slope leaves y alone (state 2 becomes 6).
         if (from_flat && w.on_ground && uphill(w, level) != 0) w.y = prev_y;
         // In the air vertical comes first, as in the original: the frame that lands does not move sideways.
-        if (!grounded && !w.on_ground && !caught) move_horizontally(w, level);
+        if (!grounded && !w.on_ground && !caught && !w.kicked_off) move_horizontally(w, level);
     }
     if (w.riding != 0 && !w.on_ground) {  // jumping off keeps its speed
         w.vx += level.platforms[static_cast<size_t>(w.riding - 1)].vx;

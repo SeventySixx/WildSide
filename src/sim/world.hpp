@@ -196,6 +196,7 @@ struct World {
     bool stalled = false;     // bumped into a wall in the air: no steering on the next frame
     int8_t nudge = 0;      // the pixel owed this frame for having got past that wall
     bool changing_stance = false;  // getting down or up this frame: the player does not move
+    bool kicked_off = false;  // helmet 9: left a wall with a kick on this frame
     bool hovered = false;     // helmet 9: has stopped on the wall it is on and now floats down it
     uint8_t thrust = 0;       // helmet 3 falling with the special button held: the sword points down, 1..127
     uint8_t surface = 0;      // what is underfoot: 0 normal, 1 ice, 2 rubber

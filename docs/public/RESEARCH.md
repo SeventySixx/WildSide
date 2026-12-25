@@ -1818,6 +1818,12 @@ the air, a hole in it exactly as high as the body (one block for helmets 5 and 9
 one pixel into it, stands on its floor and the vertical speed is dropped. Rising, the hole is looked for on the frame the
 feet pass into another row of blocks; falling, on the frame the head does.
 
+## Helmet 9's kick (2026-12-26)
+
+VERIFIED (code `0xAB74`-`0xAC84`, compared on level `55`): the kick exists only while the player is on the wall (pressing
+away from it lets go first), nothing moves on the frame it starts, and a head bump beside a wall's end lets go of the
+wall on the same frame.
+
 ## A head bump while moving sideways (2026-12-24, corrected 2026-12-25)
 
 VERIFIED (code `0xA75A`/`0xA762` and `0x914A`; compared on levels `19`, `31`, `4d`, `5b`, `65`): in the air the player is
