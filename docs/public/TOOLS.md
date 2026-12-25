@@ -241,3 +241,9 @@ still, so for menus and other flows pick a quiet place (`--level 2`).
   The player pointer at `0xFFF85E` is a long: use `m.player()`, not `u16`.
 - **Start in the middle of play** opens the pause menu; level `00` is a bad place for flows (the dragon kills a player
   who stands), use `warp(2)`.
+
+## Comparing a screen that needs the player somewhere
+For the flag, a death or a game over, add for the time of the test a block in `src/platform/sdl_app.cpp` that reads an
+environment variable and, at one step of the script, sets `world.x` / `world.y`; poke the same place into the original
+at the same step (`tools/emu.py`, object fields `+0x1A` and `+0x1E`). Remove the block afterwards. Check that converted
+pictures are not empty: a sprite placed off the screen converts without any error.
