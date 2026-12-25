@@ -21,6 +21,14 @@ int main(int argc, char** argv) {
             opts.diamonds = std::atoi(argv[++i]);
         } else if (!std::strcmp(argv[i], "--auto-special") && i + 1 < argc) {
             opts.auto_special = static_cast<unsigned>(std::atoi(argv[++i]));
+        } else if (!std::strcmp(argv[i], "--script") && i + 1 < argc) {
+            opts.script = argv[++i];
+        } else if (!std::strcmp(argv[i], "--shots") && i + 1 < argc) {
+            opts.shots = argv[++i];
+        } else if (!std::strcmp(argv[i], "--every") && i + 1 < argc) {
+            opts.shots_every = static_cast<unsigned>(std::atoi(argv[++i]));
+        } else if (!std::strcmp(argv[i], "--play")) {
+            opts.play = true;
         } else if (!std::strcmp(argv[i], "--intro")) {
             opts.intro = true;
         } else if (!std::strcmp(argv[i], "--ending")) {
@@ -32,7 +40,8 @@ int main(int argc, char** argv) {
         } else {
             std::fprintf(stderr,
                          "Usage: wildside [--level file.wsl] [--scale N] [--fullscreen] [--frames N] [--intro] [--ending] "
-                         "[--replay] [--dump file.ppm] [--helmet N] [--diamonds N] [--auto-special N]\n");
+                         "[--replay] [--dump file.ppm] [--helmet N] [--diamonds N] [--auto-special N] "
+                         "[--script \"buttons count; ...\"] [--shots folder] [--every N] [--play]\n");
             return 2;
         }
     }

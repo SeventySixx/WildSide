@@ -217,3 +217,11 @@ Random movement and enemies that depend on the player account for part of what r
 difference of each: the quickest way to find movement rules that are wrong.
 
 `tools/sweep_play.py` lets positions differ by 2 px; set `TOL=0` to see every pixel.
+
+## Playing both and looking: `tools/play.py`
+`python -I -B tools/play.py "<rom>" "wait 900; start 5; wait 120" [--port-script S] [--level N] [--every K] [--out DIR]`
+runs the buttons on the original (libretro core) and on the whole game (`wildside --script S --shots DIR --every K`,
+which plays intro, title, cards and tally as in a window, one step a picture, without sound) and writes sheets with the
+original above and the port below, plus the screen the port was on at each step. The two boots differ in length, so the
+menus need their own port script. Use it for anything that is *seen*: the position sweeps do not find missing screens,
+drawing order or effects, and `--frames` runs skip the title and the cards altogether.

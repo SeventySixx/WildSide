@@ -35,7 +35,7 @@ bool parse(Reader r, Cards& out) {
         f.width = r.u16();
         f.height = r.u16();
         const size_t n = static_cast<size_t>(f.width) * static_cast<size_t>(f.height);
-        if (f.width > 64 || f.height > 64 || !r.has(n)) return false;
+        if (f.width > kCardGlyphMax || f.height > kCardGlyphMax || !r.has(n)) return false;
         const uint8_t* at = r.take(n);
         f.pixels.assign(at, at + n);
         for (const uint8_t v : f.pixels)

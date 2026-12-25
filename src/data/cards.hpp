@@ -12,6 +12,7 @@
 namespace ws {
 
 inline constexpr int kCardWidth = 320, kCardHeight = 224;
+inline constexpr int kCardGlyphMax = 128;  // "PLAYER" is 96 wide
 
 // One picture per level kind, with the colours of the picture (0..15) and of the letters (16..31).
 struct CardPicture {

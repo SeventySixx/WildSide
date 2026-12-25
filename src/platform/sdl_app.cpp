@@ -5,6 +5,7 @@
 #include <algorithm>
 #include <array>
 #include <cstdio>
+#include <sstream>
 #include <string>
 #include <utility>
 #include <vector>
@@ -204,6 +205,29 @@ Tally read_tally(const std::string& level_path) {
 }
 
 // The number in a level file's name (level_XX.wsl), or -1.
+// "right+jump 20; wait 5" as the buttons of each step.
+std::vector<uint16_t> read_script(const std::string& script) {
+    static constexpr struct { const char* name; uint16_t bit; } kNames[] = {
+        {"up", kBtnUp},       {"down", kBtnDown},      {"left", kBtnLeft},    {"right", kBtnRight},
+        {"jump", kBtnJump},   {"run", kBtnAction},     {"special", kBtnSpecial}, {"start", kBtnStart}};
+    std::vector<uint16_t> steps;
+    std::istringstream parts(script);
+    std::string part;
+    while (std::getline(parts, part, ';')) {
+        std::istringstream words(part);
+        std::string names, name;
+        int count = 0;
+        if (!(words >> names >> count) || count <= 0) continue;
+        uint16_t held = 0;
+        std::istringstream each(names);
+        while (std::getline(each, name, '+'))
+            for (const auto& n : kNames)
+                if (name == n.name) held = static_cast<uint16_t>(held | n.bit);
+        steps.insert(steps.end(), static_cast<size_t>(count), held);
+    }
+    return steps;
+}
+
 int level_number(const std::string& path) {
     const std::string name = path.substr(folder_of(path).size());
     unsigned number = 0;
@@ -323,7 +347,12 @@ int run_app(const AppOptions& opts) {
     // shows its screen for a while and then starts a new game from the first level.
     enum class Screen { kIntro, kTitle, kOptions, kDemo, kPlay, kGameOver, kFade, kCard, kTally, kEnding };
     // Runs with --frames are headless checks: no sound.
-    GameSound sound(playing_level && opts.max_frames == 0 ? folder_of(opts.level_path) + "sound.wsa" : std::string{});
+    const std::vector<uint16_t> script = read_script(opts.script);
+    const bool scripted = !script.empty();
+    size_t step_at = 0;  // of the script
+    std::FILE* shot_log = nullptr;
+    if (scripted && !opts.shots.empty()) shot_log = std::fopen((opts.shots + "/log.txt").c_str(), "w");
+    GameSound sound(playing_level && opts.max_frames == 0 && !scripted ? folder_of(opts.level_path) + "sound.wsa" : std::string{});
     Screen screen = playing_level && opts.max_frames == 0 && !opts.use_test_replay ? Screen::kTitle : Screen::kPlay;
     unsigned screen_frames = 0;
     uint32_t scenery_frames = 0;  // for what moves by itself in the picture
@@ -347,6 +376,7 @@ int run_app(const AppOptions& opts) {
     const Intro intro = before_title ? read_scenes(opts.level_path, "intro.wsi") : Intro{};
     IntroCursor intro_at;
     if (!intro.scenes.empty()) screen = Screen::kIntro;
+    if (opts.play) screen = Screen::kPlay;
     unsigned intro_steps = 0;  // of a --intro or --ending run, which counts them for --frames
     const Intro ending = playing_level ? read_scenes(opts.level_path, "ending.wsi") : Intro{};
     IntroCursor ending_at;
@@ -496,7 +526,7 @@ int run_app(const AppOptions& opts) {
         SDL_Quit();
         return 1;
     }
-    SDL_SetRenderVSync(renderer, 1);
+    SDL_SetRenderVSync(renderer, scripted ? 0 : 1);
     // Integer scaling with letterboxing: pixels stay square and crisp.
     SDL_SetRenderLogicalPresentation(renderer, fb.width(), fb.height(),
                                      SDL_LOGICAL_PRESENTATION_INTEGER_SCALE);
@@ -547,6 +577,7 @@ int run_app(const AppOptions& opts) {
         const Uint64 now = SDL_GetTicksNS();
         acc += std::min<Uint64>(now - last, 5 * kStepNs);  // avoid a spiral of death
         last = now;
+        if (scripted) acc = kStepNs;  // one step a picture, however long it takes
 
         while (acc >= kStepNs && running) {
             ++scenery_frames;
@@ -560,6 +591,7 @@ int run_app(const AppOptions& opts) {
                 in.held = own_pad ? read_gamepad(second_pad) : static_cast<uint16_t>(read_keyboard() | read_gamepad(pad));
             }
             if (opts.max_frames != 0 && !opts.use_test_replay) in.held = 0;  // a headless check must repeat: no live input
+            if (scripted) in.held = script[step_at];
             if (opts.auto_special != 0 && world.frame != 0 && world.frame % opts.auto_special == 0)
                 in.held |= kBtnSpecial;
             // start or jump, newly pressed
@@ -790,6 +822,23 @@ int run_app(const AppOptions& opts) {
         } else {
             fb.to_rgba(moving, rgba.data());
         }
+        if (scripted) {
+            if (shot_log != nullptr && step_at % std::max(opts.shots_every, 1u) == 0) {
+                static constexpr const char* kScreens[] = {"intro", "title",    "options", "demo",  "play",
+                                                           "gameover", "fade",  "card",    "tally", "ending"};
+                std::fprintf(shot_log, "%zu %s level %02x x %d y %d\n", step_at, kScreens[static_cast<int>(screen)],
+                             static_cast<unsigned>(std::max(level_number(level_path), 0)), world.x.to_int(),
+                             world.y.to_int() - 1);
+                char name[32];
+                std::snprintf(name, sizeof name, "/shot_%05u.ppm", static_cast<unsigned>(step_at));
+                if (std::FILE* out = std::fopen((opts.shots + name).c_str(), "wb")) {
+                    std::fprintf(out, "P6\n%d %d\n255\n", fb.width(), fb.height());
+                    for (size_t i = 0; i + 3 < rgba.size(); i += 4) std::fwrite(&rgba[i], 1, 3, out);
+                    std::fclose(out);
+                }
+            }
+            if (++step_at >= script.size()) running = false;
+        }
         SDL_UpdateTexture(tex, nullptr, rgba.data(), fb.width() * 4);
         SDL_RenderClear(renderer);
         SDL_RenderTexture(renderer, tex, nullptr, nullptr);
@@ -811,6 +860,7 @@ int run_app(const AppOptions& opts) {
     if (opts.max_frames) std::printf("frames=%u world_hash=%016llx\n", world.frame,
                                      static_cast<unsigned long long>(world_hash(world)));
 
+    if (shot_log != nullptr) std::fclose(shot_log);
     if (pad) SDL_CloseGamepad(pad);
     if (second_pad) SDL_CloseGamepad(second_pad);
     SDL_DestroyTexture(tex);

@@ -616,6 +616,13 @@ void test_cards() {
     CHECK(ws::load_cards(file.data(), file.size(), cards, error));
     CHECK(!ws::load_cards(file.data(), file.size() - 1, cards, error));
     CHECK(ws::load_cards(file.data(), file.size(), cards, error));
+    // "PLAYER" is one picture 96 pixels wide: a narrower limit once threw the whole file away.
+    std::vector<uint8_t> wide = file;
+    const size_t glyph = 8 + 32 * 3 + ws::kCardWidth * ws::kCardHeight + 2;
+    wide[glyph + 4] = 96;
+    wide.insert(wide.begin() + static_cast<std::ptrdiff_t>(glyph + 8), 95, 0);
+    ws::Cards labelled;
+    CHECK(ws::load_cards(wide.data(), wide.size(), labelled, error));
     int x = 0, y = 0;
     ws::card_letter_position(cards.levels[0].letters[0], 0, 0, 0, x, y);
     CHECK(x < 0 || x >= ws::kCardWidth || y < 0 || y >= ws::kCardHeight);  // comes in from outside
