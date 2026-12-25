@@ -378,12 +378,13 @@ void control(World& w, Input in, const Level& level) {
     }
     if (!w.on_ground && w.helmet == 0 && !w.latched && new_press && dir != (w.facing_left ? 1 : -1) && climb_ledge(w, level))
         return;
-    // Helmet 9 kicks off a wall it is touching: up at 4 pixels per frame and away at 2.
-    if (!w.on_ground && w.helmet == 9 && new_press &&
+    // Helmet 9 kicks off the wall it is on: up at 4 pixels per frame and away at 2. Pressing away from the wall
+    // leaves it first, and then there is nothing to kick (0xAAA0 before 0xAC42).
+    if (!w.on_ground && w.helmet == 9 && new_press && w.against_wall != 0 && dir != -w.against_wall &&
         wall_beside(w, level, w.y.to_int() - standing_height(p, w.helmet) + 1, w.y.to_int())) {
         w.vy = Fixed::from_int(-4);
-        w.vx = Fixed::from_int(w.facing_left ? 2 : -2);
-        w.facing_left = !w.facing_left;
+        w.vx = Fixed::from_int(-2 * w.against_wall);
+        w.facing_left = w.against_wall > 0;
         w.against_wall = 0;
         w.hovered = false;
         w.events |= kEventJump;
