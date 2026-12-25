@@ -276,6 +276,11 @@ int level_number(const std::string& path) {
 
 // `palette` part way (0..kFadeFrames) towards one colour.
 constexpr int kFadeFrames = 16;
+// Frames the screen stays of the fade's colour while the original loads what comes next (measured): a level, then a
+// card. A level is already running for the last frames of that, still black, and then comes in over kFadeFrames.
+constexpr int kLevelLoadFrames = 53;
+constexpr int kLevelDarkFrames = 5;
+constexpr int kCardLoadFrames = 20;
 Palette faded(const Palette& palette, Rgb to, int step) {
     Palette out = palette;
     for (Rgb& c : out.colors) {
@@ -385,7 +390,7 @@ int run_app(const AppOptions& opts) {
     }
     // The title screen waits for start (windowed play only; runs with --frames go straight to the game); a game over
     // shows its screen for a while and then starts a new game from the first level.
-    enum class Screen { kIntro, kTitle, kOptions, kDemo, kPlay, kGameOver, kFade, kCard, kTally, kEnding, kPaused };
+    enum class Screen { kIntro, kTitle, kOptions, kDemo, kPlay, kGameOver, kFade, kCard, kTally, kEnding, kPaused, kLoad, kCardOut };
     // Runs with --frames are headless checks: no sound.
     const std::vector<uint16_t> script = read_script(opts.script);
     const bool scripted = !script.empty();
@@ -425,6 +430,9 @@ int run_app(const AppOptions& opts) {
     const Title pause = playing_level && opts.max_frames == 0 ? read_pause(opts.level_path) : Title{};
     int pause_item = 0;
     bool restarted = false;  // the round is being left through the pause menu
+    Screen after_load = Screen::kPlay;
+    int load_left = 0, fade_in = 0;  // fade_in: steps of black still over the level
+    unsigned card_frames = 0;        // the card's age when it started to leave
     bool menu = false;  // the title's menu is open, with the cursor on menu_item
     int menu_item = 0;
     unsigned title_frames = 0;
@@ -480,6 +488,7 @@ int run_app(const AppOptions& opts) {
         menu_item = 0;
         two_players = false;
         player = 0;
+        fade_in = 0;
     };
 
     // The other player's turn, if they have a life left.
@@ -729,6 +738,11 @@ int run_app(const AppOptions& opts) {
                     }
                     tallied = false;
                     restarted = false;
+                    if (screen == Screen::kPlay || screen == Screen::kCard) {
+                        after_load = screen;
+                        load_left = screen == Screen::kCard ? kCardLoadFrames : kLevelLoadFrames;
+                        screen = Screen::kLoad;
+                    }
                 }
             } else if (screen == Screen::kEnding) {
                 // The scene plays out and the game starts over. Ours: start or jump leaves it after two seconds.
@@ -745,7 +759,24 @@ int run_app(const AppOptions& opts) {
                 }
             } else if (screen == Screen::kCard) {
                 ++screen_frames;
-                if (go) screen = Screen::kPlay;
+                if (go) {
+                    card_frames = screen_frames;
+                    screen = Screen::kCardOut;
+                    screen_frames = 0;
+                }
+            } else if (screen == Screen::kCardOut) {
+                if (++screen_frames >= kFadeFrames) {
+                    fade_to = Rgb{};
+                    after_load = Screen::kPlay;
+                    load_left = kLevelLoadFrames;
+                    screen = Screen::kLoad;
+                }
+            } else if (screen == Screen::kLoad) {
+                if (--load_left <= 0) {
+                    screen = after_load;
+                    screen_frames = 0;
+                    if (screen == Screen::kPlay) fade_in = kFadeFrames + kLevelDarkFrames;
+                }
             } else if (screen == Screen::kGameOver) {
                 // With a continue in hand start carries on in the same level; without one it, or time, ends the game.
                 ++screen_frames;
@@ -787,10 +818,13 @@ int run_app(const AppOptions& opts) {
                         }
                     }
                 }
-            } else if (playing_level && (fresh & kBtnStart) != 0 && !pause.pictures.empty()) {
+            } else if (playing_level && (fresh & kBtnStart) != 0 && (in.held & kBtnAction) == 0 && fade_in == 0 &&
+                       !pause.pictures.empty()) {
+                // Not with A held (the console's A is our run button): the original ignores that press (0x74C8).
                 screen = Screen::kPaused;
                 pause_item = 0;
             } else if (playing_level) {
+                if (fade_in > 0) --fade_in;
                 world.place = static_cast<uint16_t>(std::max(level_number(level_path), 0));
                 Input pressed_now = in;
                 if (opts.max_frames == 0) pressed_now.held = apply_controls(controls, in.held);
@@ -821,9 +855,11 @@ int run_app(const AppOptions& opts) {
             } else {
                 world_step(world, in);
             }
-            if (playing_level && opts.max_frames == 0) {
+            // While something loads the sound is left as it is.
+            if (playing_level && opts.max_frames == 0 && screen != Screen::kLoad && screen != Screen::kCardOut) {
                 const SoundScene scene = screen == Screen::kPlay     ? SoundScene::kPlay
                                          : screen == Screen::kPaused ? SoundScene::kPaused
+                                         : screen == Screen::kGameOver ? SoundScene::kGameOver
                                          : screen == Screen::kFade   ? SoundScene::kLeaving
                                          : screen == Screen::kTally  ? SoundScene::kTally
                                          : screen == Screen::kEnding ? SoundScene::kEnding
@@ -852,9 +888,10 @@ int run_app(const AppOptions& opts) {
         } else if (screen == Screen::kGameOver && have_over) {
             render_level(fb, left_level, left_world, sprites, enemy_art, item_art, 0, nullptr, nullptr, false);
             render_over(fb, over_set, static_cast<int>(screen_frames), world.continues, left_world.score);
-        } else if (playing_level && screen == Screen::kCard) {
+        } else if (playing_level && (screen == Screen::kCard || screen == Screen::kCardOut)) {
             const int number = level_number(level_path);
-            render_card(fb, cards, number, static_cast<int>(screen_frames), two_players ? player + 1 : 0);
+            const unsigned age = screen == Screen::kCard ? screen_frames : card_frames;
+            render_card(fb, cards, number, static_cast<int>(age), two_players ? player + 1 : 0);
         } else if (playing_level) {
             int change_helmet = 0;
             const ChangeStep* change = change_step(world, level, change_helmet);
@@ -888,23 +925,32 @@ int run_app(const AppOptions& opts) {
             fb.to_rgba(title_palette(title), rgba.data());
         } else if (screen == Screen::kGameOver && have_over) {
             fb.to_rgba(over_palette(moving, over_set, static_cast<int>(screen_frames)), rgba.data());
-        } else if (screen == Screen::kCard) {
+        } else if (screen == Screen::kCard || screen == Screen::kCardOut) {
             const LevelCard& card = cards.levels[static_cast<size_t>(level_number(level_path))];
-            fb.to_rgba(card_palette(cards.pictures[card.picture]), rgba.data());
+            const Palette shown = card_palette(cards.pictures[card.picture]);
+            fb.to_rgba(screen == Screen::kCard ? shown : faded(shown, Rgb{}, static_cast<int>(screen_frames)), rgba.data());
         } else if (screen == Screen::kFade) {
             const Palette now_showing = tallied ? tally_palette(moving, tally, tally_at, static_cast<int>(tally_frames)) : moving;
             fb.to_rgba(faded(now_showing, fade_to, static_cast<int>(screen_frames)), rgba.data());
         } else if (screen == Screen::kTally) {
             fb.to_rgba(tally_palette(moving, tally, tally_at, static_cast<int>(tally_frames)), rgba.data());
+        } else if (screen == Screen::kPlay && fade_in > 0) {
+            fb.to_rgba(faded(moving, Rgb{}, std::min(fade_in, kFadeFrames)), rgba.data());
         } else {
             fb.to_rgba(moving, rgba.data());
         }
+        if (screen == Screen::kLoad)
+            for (size_t i = 0; i + 3 < rgba.size(); i += 4) {
+                rgba[i] = fade_to.r;
+                rgba[i + 1] = fade_to.g;
+                rgba[i + 2] = fade_to.b;
+            }
         if (screen == Screen::kPaused) draw_pause(rgba, fb.width(), fb.height(), pause, world, pause_item);
         if (scripted) {
             if (shot_log != nullptr && step_at % std::max(opts.shots_every, 1u) == 0) {
                 static constexpr const char* kScreens[] = {"intro", "title",    "options", "demo",  "play",
                                                            "gameover", "fade",  "card",    "tally", "ending",
-                                                           "pause"};
+                                                           "pause", "load",     "cardout"};
                 std::fprintf(shot_log, "%zu %s level %02x x %d y %d\n", step_at, kScreens[static_cast<int>(screen)],
                              static_cast<unsigned>(std::max(level_number(level_path), 0)), world.x.to_int(),
                              world.y.to_int() - 1);

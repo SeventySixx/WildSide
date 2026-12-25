@@ -1819,4 +1819,16 @@ VERIFIED by reading the code and by running both sides (`tools/play.py`).
   left, `0x6CE4` ("resume play", "give up").
 - "Restart round" (`0x6B40`) takes a life and the helmet, sets the hit points to 2 and loads the level again with the
   clock at 3:00: a fade to black and the level, without the card a death brings.
-- "Give up" plays sequence `0x68` and kills the player: game over.
+- "Give up" plays sequence `0x68` and kills the player: game over. The music stays held (no `0x000E1338`), so only that
+  sequence and the death's (`0x60`) are heard. After a last death without the pause the level's music plays on under the
+  game over screen (both measured on the emulator's sound output).
+- Start with A held does not pause (`0x74C8`). The level skip of the code (`0x74E0`: hold A, C and start) needs
+  `0xFFFFFC37`, which is only set if the ROM word at `0x7190` is not zero (`0x0B98`); here it is zero, so the skip is
+  switched off (VERIFIED: A+C+start changes nothing in the emulator).
+
+## The wait between pictures (2026-12-25)
+
+VERIFIED (measured frame by frame on the emulator, level `02`): a fade takes 16 frames; the screen then stays of that
+colour while the next thing loads, about 20 frames before a level card and 58 before a level. The level starts running
+some 5 frames before the end of that wait and fades in over 16 frames, taking the pad all the while. A card left with
+start fades out like a level. Through an exit block the wait is yellow and the fade in starts from black.

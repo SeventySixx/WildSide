@@ -16,7 +16,7 @@ namespace ws {
 
 // What the screen shows, as far as the sound is concerned. kLeaving is a level fading out, kQuiet the screens without
 // sound of their own (title, card, game over).
-enum class SoundScene { kQuiet, kTitle, kOptions, kPlay, kPaused, kLeaving, kTally, kEnding };
+enum class SoundScene { kQuiet, kTitle, kOptions, kPlay, kPaused, kLeaving, kTally, kEnding, kGameOver };
 
 class GameSound {
 public:

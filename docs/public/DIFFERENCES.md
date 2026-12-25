@@ -41,8 +41,9 @@ player standing still (`tools/compare_enemies.py`). Nothing else has been.
 | Simplified | Logo and story: only the first of the three sets of lettering, title figure and story pieces the original takes in turn (language byte `0xFC82`), and the first of its four groups of figures in the third scene. |
 | Unverified | Logo and story: the story's first scenes were compared by eye with the running game (same pictures and text); their lengths differ by some tens of frames, and the logo and title were not compared. Every scene starts from black. |
 | Unverified | Game over screen: which of the level's colours dim, and that the player stays in the picture, follow our reading; the status bar goes at once instead of sliding out. |
-| Simplified | Pause menu: every pure white pixel of the top 48 lines stays bright (the original spares one colour entry wherever it is); the "give up" sound is missing; A + start, a cheat of the original, does nothing. |
-| Simplified | A level is loaded at once: after a fade the original stays black for about a second and fades in; here the level appears as soon as the fade out ends. |
+| Simplified | Pause menu: every pure white pixel of the top 48 lines stays bright (the original spares one colour entry wherever it is). |
+| Unverified | The wait after a fade lasts a fixed time, measured on level `02`; the original's depends on what it loads. The logo, story and title screens do not have it. |
+| Simplified | After the last life the game over screen comes at once, without the death animation the original plays under it. |
 
 ## Found by comparison, not reproduced
 
