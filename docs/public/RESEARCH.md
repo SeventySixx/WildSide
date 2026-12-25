@@ -1804,6 +1804,12 @@ VERIFIED (compared on level `12` with helmet 5): a wide body that starts against
 VERIFIED (read: the writes of `0xFC40` are the new game, the death, a hit, a heal and the helmet change): the hit points
 are not filled again by a level starting; they carry over.
 
+## Slopes and crouching (2026-12-26)
+
+VERIFIED (compared on levels `01`, `06`, `38`): on a slope holding down walks down it instead of crouching; getting down
+on the flat beside the foot of a slope, the wider crouching body is pushed off it as off a wall; and pushing from the
+flat at the foot of a slope that the helmet cannot walk onto builds up no speed (helmets 3, 4, 5, 8).
+
 ## A head bump while moving sideways (2026-12-24, corrected 2026-12-25)
 
 VERIFIED (code `0xA75A`/`0xA762` and `0x914A`; compared on levels `19`, `31`, `4d`, `5b`, `65`): in the air the player is

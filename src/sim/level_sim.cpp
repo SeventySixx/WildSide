@@ -119,9 +119,14 @@ void try_crouch(World& w, const Level& level) {
     const Body body{level.physics.crouch_half_width, level.physics.crouch_height};
     const int feet = w.y.to_int();
     int x = w.x.to_int();
-    if (wall_at(level, x - body.half, feet, body.height, 0)) {
+    // Seen from the flat, the foot of a slope is in the way of the wider body like a wall.
+    const auto slope = [&](int at) {
+        const Shape s = level.shape_at(floor_block(at), floor_block(feet - 1));
+        return s == Shape::kSlopeUpRight || s == Shape::kSlopeUpLeft;
+    };
+    if (wall_at(level, x - body.half, feet, body.height, 0) || (!slope(x) && slope(x - body.half))) {
         x = (floor_block(x - body.half) + 1) * kBlockSize + body.half;
-    } else if (wall_at(level, x + body.half, feet, body.height, 0)) {
+    } else if (wall_at(level, x + body.half, feet, body.height, 0) || (!slope(x) && slope(x + body.half))) {
         x = floor_block(x + body.half) * kBlockSize - body.half - 1;
     }
     x = std::clamp(x, body.half, level.width * kBlockSize - body.half - 1);  // the edges of the map push too
@@ -342,7 +347,8 @@ void control(World& w, Input in, const Level& level) {
                 if (dir == 0) w.vx = Fixed{};
                 return;
             }
-        } else if (!w.crouching && down && !new_press && !short_helmet(w.helmet)) {
+        } else if (!w.crouching && down && !new_press && !short_helmet(w.helmet) &&
+                   !(level.has_slopes && uphill(w, level) != 0)) {  // on a slope down walks down it
             try_crouch(w, level);
             if (w.crouching) {  // and so does getting down: same speed, no movement
                 w.changing_stance = true;
