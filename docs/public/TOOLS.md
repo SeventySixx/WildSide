@@ -226,6 +226,12 @@ original above and the port below, plus the screen the port was on at each step.
 menus need their own port script. Use it for anything that is *seen*: the position sweeps do not find missing screens,
 drawing order or effects, and `--frames` runs skip the title and the cards altogether.
 
+`python -I -B tools/long_play.py "<rom>" [levels] [--frames 1500] [--seeds 3] [--show]` plays longer, seeded random
+games (repeatable) on both and prints for each the first difference in position, hit points, helmet, diamonds or score
+that lasts 8 frames. All levels take some minutes. Many hit point differences come from enemies with random timing
+(archers, chasers): check the objects before changing anything. To see the frames around one, run `compare_play.py`
+with `--all` and the script that `long_play.script_of(level, seed, frames)` returns.
+
 With `--level N` both sides start inside the level at the same age. On level 00 the dragon walks into a player who stands
 still, so for menus and other flows pick a quiet place (`--level 2`).
 
