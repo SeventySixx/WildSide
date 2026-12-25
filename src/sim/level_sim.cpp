@@ -1565,13 +1565,9 @@ bool move_vertically(World& w, Input in, Level& level) {
             w.vy = Fixed{};
             return false;
         }
-        const int reach = level.physics.half_width - 1;
-        // Where this frame takes him sideways, unless a wall beside the body below the head would stop him.
-        const int next = (w.x + w.vx).to_int(), side = w.vx < Fixed{} ? -1 : 1;
-        const int edge = next + side * level.physics.half_width, under = (floor_block(head) + 1) * kBlockSize;
-        const bool stopped = wall_at(level, edge, before, standing_height(level.physics, w.helmet), 0) ||
-                             (after > under && wall_at(level, edge, after, after - under, 0));
-        const int ahead = stopped ? x : next;
+        const int reach = level.physics.half_width;  // both edges count (0x914A)
+        // The original moves him up first and sideways afterwards (0xA75A, 0xA762): the ceiling is looked for where he is.
+        const int ahead = x;
         const int first = floor_block(ahead - reach), last = floor_block(ahead + reach);
         int row = floor_block(head);
         // Hidden blocks (0xDFB0) are looked for two pixels higher than a visible ceiling stops the head, only in a row

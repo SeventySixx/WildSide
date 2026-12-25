@@ -1766,10 +1766,12 @@ UNVERIFIED (assumed: they are the same kind of object in the engine).
 VERIFIED (emulator, level `55`): for the roughly 60 frames of the change after picking up a helmet the enemies stand still.
 Whether platforms, timed blocks and shards stop too is UNVERIFIED (the engine lets them go on).
 
-## A head bump while moving sideways (2026-12-24)
+## A head bump while moving sideways (2026-12-24, corrected 2026-12-25)
 
-VERIFIED (levels `4d` and `31`, frame by frame): the ceiling is looked for at the x this frame leads to, unless a wall
-beside the body would stop the player first; the wall test reaches the topmost pixel of the body.
+VERIFIED (code `0xA75A`/`0xA762` and `0x914A`; compared on levels `19`, `31`, `4d`, `5b`, `65`): in the air the player is
+moved up first and sideways afterwards, so the ceiling is looked for at the x they are at before the frame's sideways
+step. It is looked for in every block from x - half width to x + half width, both included. (The earlier rule, "at the x
+this frame leads to", looked right only because the width used was one pixel short.)
 
 ## Wide and narrow bodies (2026-12-24)
 
