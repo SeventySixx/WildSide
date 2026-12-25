@@ -1941,10 +1941,18 @@ void level_world_step(World& w, Input in, Level& level) {
     const Fixed prev_x = w.x, prev_y = w.y;
     const bool was_stalled = w.stalled;
     const bool changing = w.change_age < w.change_length;
+    // The original reads no controller while a helmet goes on: the first frame after it still acts on what was held
+    // when it began.
+    if (!changing) {
+        if (w.stale_input) in.held = w.last_input;
+        w.stale_input = false;
+        w.last_input = in.held;
+    }
     if (changing) {
         ++w.change_age;
         w.vx = Fixed{};
         w.vy = Fixed{};
+        w.stale_input = w.change_age >= w.change_length;
     } else if (w.hoisting != 0) {
         --w.hoisting;
     } else if (w.climbing) {

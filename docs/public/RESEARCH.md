@@ -1829,6 +1829,11 @@ wall on the same frame.
 VERIFIED (compared on level `1e`): standing level with the top of a slope that lies in the row below, and heading up it,
 is still flat ground: no slope pace applies.
 
+## The frame after a helmet change (2026-12-26)
+
+VERIFIED (watched in the emulator, level `05`): no controller is read while a helmet goes on (`0x7C40`-`0x7EB0`), and the
+speeds are cleared at the end; the first frame after it still acts on the buttons held when the change began.
+
 ## A head bump while moving sideways (2026-12-24, corrected 2026-12-25)
 
 VERIFIED (code `0xA75A`/`0xA762` and `0x914A`; compared on levels `19`, `31`, `4d`, `5b`, `65`): in the air the player is
