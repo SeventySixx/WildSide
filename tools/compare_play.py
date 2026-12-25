@@ -24,14 +24,13 @@ def signed(value):
 def original(rom, level, script, helmet):
     machine = Emu(rom)
     machine.boot()
-    if level:
+    if level or helmet:
         machine.warp(2)
         machine.warp(0x31)
-        machine.warp(level)
+        machine.warp(level, helmet=helmet)
     machine.run(SETTLE)
-    if helmet:
-        machine.poke16(Emu.HELMET, helmet)
-    helmet = machine.u16(Emu.HELMET)  # one may have been picked up while the level settled
+    # asked for, it is worn from the start (it may be lost while the level settles); else one may have been picked up
+    helmet = "+%d" % helmet if helmet else str(machine.u16(Emu.HELMET))
     age = machine.since_start + SETTLE
     out = []
     for part in script.split(";"):
@@ -58,7 +57,7 @@ def main():
         sys.exit(__doc__)
     rom, level, script = args[0], int(args[1], 16), args[2]
     theirs, age, helmet = original(rom, level, script, helmet)  # the game acts on the pad a frame after it is read
-    lines = subprocess.run([TRACE, "assets_generated/wsl/level_%02x.wsl" % level, str(age), "wait 1; " + script, str(helmet)],
+    lines = subprocess.run([TRACE, "assets_generated/wsl/level_%02x.wsl" % level, str(age), "wait 1; " + script, helmet],
                            capture_output=True, text=True, check=True, timeout=60).stdout.split("\n")
     ours = [(int(w[1]), int(w[2]), float(w[3]), float(w[4]), int(w[5])) for w in map(str.split, lines) if w]
     worst = first = 0

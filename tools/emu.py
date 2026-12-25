@@ -156,6 +156,7 @@ class Emu:
 
     PLAYER = 0xFFF85E  # long: the player's object, 0 while no level is running
     LEVEL, HELMET, HEALTH, LIVES = 0xFFFC44, 0xFFFC46, 0xFFFC40, 0xFFFC3E
+    NEXT_HELMET = 0xFFFBD0  # the one being put on
 
     def player(self):
         """Address of the player's object: +0x1A x, +0x1E y (16.16), +0x26 vx, +0x2A vy."""
@@ -197,11 +198,14 @@ class Emu:
             self.run(frames, buttons)
         self._leave_card()
 
-    def warp(self, level, after=120):
+    def warp(self, level, after=120, helmet=0):
         """From a running level to another one (0..): sets the level number and drops the player out of the map.
 
         The death goes differently for some pairs of levels and then nothing happens: every level can be reached
-        from 0x31, which itself can be reached from 2."""
+        from 0x31, which itself can be reached from 2.
+
+        With a helmet the player starts the level wearing it. It has to be given while the level loads: written
+        later, the number changes but the body stays the one without a helmet."""
         self.poke16(self.LIVES, 9)
         self.poke16(self.LEVEL, level)
         self.poke16(self.player() + 0x1E, 0x2000)
@@ -209,7 +213,22 @@ class Emu:
             self.run(1)
             if not self.player():
                 break
-        self._leave_card(after)
+        run = self.run
+
+        def wearing(frames, buttons=""):
+            for _ in range(frames):
+                if not self.player():
+                    self.poke16(self.HELMET, helmet)
+                    self.poke16(self.NEXT_HELMET, helmet)
+                run(1, buttons)
+
+        if helmet:
+            self.run = wearing
+        try:
+            self._leave_card(after)
+        finally:
+            if helmet:
+                del self.run
         if self.u16(self.LIVES) >= 9:
             raise RuntimeError("the level did not change (no life was lost)")
 

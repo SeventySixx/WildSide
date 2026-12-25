@@ -1221,7 +1221,7 @@ void move_horizontally(World& w, Level& level) {
     const Shape rising = dir > 0 ? Shape::kSlopeUpRight : Shape::kSlopeUpLeft;
     const bool climb = w.crouching && level.shape_at(floor_block(edge), floor_block(w.y.to_int() - 1)) == rising;
     const int skip = w.on_ground && !w.crouching && !w.flipped
-                         ? std::min(step_up(level.physics), standing_height(level.physics, w.helmet) - 1)
+                         ? std::min({step_up(level.physics), standing_height(level.physics, w.helmet) - 1, kBlockSize - 1})
                          : 0;
     // The edges of the map are no walls: they only hold the position, and drop its fraction (0x8F90).
     const bool in_map = edge >= 0 && edge < level.width * kBlockSize;

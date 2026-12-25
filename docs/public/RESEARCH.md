@@ -1787,6 +1787,17 @@ ledge.
 VERIFIED (code `0xAC16..0xAC2C` waits for an animation; measured on level `35`): after the climb onto a ledge nothing
 moves the player for 21 frames; steering starts on the one after.
 
+## A wide body steps over no block (2026-12-25)
+
+VERIFIED (compared on level `06` with helmet 1): walking against a one block high wall stops the player however wide the
+body is.
+
+## A helmet given to the running game (tool note, 2026-12-25)
+
+VERIFIED (measured): writing `0xFFFC46` in a running level changes the number only; the body (width `0xFA78`) stays the
+helmet-less one. Written (with `0xFFFBD0`) while the level loads, the player is created wearing it
+(`Emu.warp(level, helmet=N)`, used by `--helmet`). Comparisons made with the old way are not valid.
+
 ## A head bump while moving sideways (2026-12-24, corrected 2026-12-25)
 
 VERIFIED (code `0xA75A`/`0xA762` and `0x914A`; compared on levels `19`, `31`, `4d`, `5b`, `65`): in the air the player is

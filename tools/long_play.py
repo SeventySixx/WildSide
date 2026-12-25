@@ -2,9 +2,10 @@
 """Plays long, repeatable random games on every level, on the original and on the engine, and prints the first thing
 that differs: the position, the hit points, the helmet, the diamonds or the score.
 
-long_play.py ROM [--frames N] [--seeds N] [--show] [LEVEL ...]   (levels in hex; 1..69 by default)
+long_play.py ROM [--frames N] [--seeds N] [--helmet N] [--show] [LEVEL ...]   (levels in hex; 1..69 by default)
 
 A game is a chain of button holds picked from the level number and the seed, leaning to the right so it gets somewhere.
+--helmet N puts that helmet on (1..9) once the level has started.
 --show prints the script and the 20 frames before the difference. Needs the converted assets and the built game. Run
 with `python -I -B` from the repository root.
 """
@@ -54,7 +55,7 @@ def original(machine, parts):
 
 def engine(level, age, helmet, parts):
     script = "wait 1; " + "; ".join("%s %d" % p for p in parts)
-    out = subprocess.run([TRACE, "assets_generated/wsl/level_%02x.wsl" % level, str(age), script, str(helmet)],
+    out = subprocess.run([TRACE, "assets_generated/wsl/level_%02x.wsl" % level, str(age), script, helmet],
                          capture_output=True, text=True, check=True, timeout=120).stdout.split("\n")
     states = []
     for w in map(str.split, out):
@@ -90,6 +91,7 @@ def main():
     parser.add_argument("levels", nargs="*", type=lambda v: int(v, 16))
     parser.add_argument("--frames", type=int, default=1500)
     parser.add_argument("--seeds", type=int, default=3)
+    parser.add_argument("--helmet", type=int, default=0)
     parser.add_argument("--show", action="store_true")
     a = parser.parse_args()
     machine = Emu(a.rom)
@@ -102,7 +104,7 @@ def main():
         for seed in range(a.seeds):
             machine.load(start)
             try:
-                machine.warp(level)
+                machine.warp(level, helmet=a.helmet)
             except RuntimeError as e:
                 out.append("s%d %s" % (seed, e))
                 continue
@@ -110,7 +112,7 @@ def main():
             age, helmet = machine.since_start + SETTLE, machine.u16(machine.HELMET)
             parts = script_of(level, seed, a.frames)
             theirs = original(machine, parts)
-            ours = engine(level, age, helmet, parts)
+            ours = engine(level, age, "+%d" % a.helmet if a.helmet else str(helmet), parts)
             path = "assets_generated/wsl/level_%02x.wsl" % level
             with open(path, "rb") as f:
                 data = f.read()
