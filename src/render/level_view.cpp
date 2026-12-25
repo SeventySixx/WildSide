@@ -839,7 +839,10 @@ void draw_player(Framebuffer& fb, const Level& level, const World& world, const 
     int change_helmet = 0;
     const ChangeStep* change = change_step(world, level, change_helmet);
     const bool blink = change == nullptr && (world.hurt_timer & 4) != 0;
-    if (change != nullptr && sprites != nullptr) {
+    if (world.dying == 1 && sprites != nullptr && sprites->actions.size() > size_t{kActions} + 1) {
+        const auto& death = sprites->actions[size_t{kActions} + 1];  // of the file without a helmet
+        draw_sprite(fb, sprites->frames[death[0]], px, py, world.facing_left, kSpriteBase);
+    } else if (change != nullptr && sprites != nullptr) {
         // The caller passes the sprite file the step asks for (see change_step).
         const size_t action = size_t{kActions} + ((change->flags & 1) != 0 ? size_t{kPowerActions} : 0);
         if (action < sprites->actions.size()) {

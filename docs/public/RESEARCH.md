@@ -1832,3 +1832,14 @@ VERIFIED (measured frame by frame on the emulator, level `02`): a fade takes 16 
 colour while the next thing loads, about 20 frames before a level card and 58 before a level. The level starts running
 some 5 frames before the end of that wait and fades in over 16 frames, taking the pad all the while. A card left with
 start fades out like a level. Through an exit block the wait is yellow and the fade in starts from black.
+
+## The death as it is shown (2026-12-25)
+
+VERIFIED (code `0xB79C`; path compared frame by frame with the emulator on level `02`).
+
+- Sequence `0x60`; then the pose (frame `0x54`) for one frame, and each frame after it `vy += 0x3000` from -4 pixels and
+  `x += 0x8000`. A helmet is taken off first (`0x7C40`).
+- Out of the bottom of the level (`0x9142`) the pose is left alone and the fall goes on, with `0x4000` of gravity.
+- The camera stays, the clock and the enemies go on, the music plays. About 384 pixels below the picture's top the
+  player is gone: only then is the life taken, and the fade or the game over screen follows.
+- A new game has 3 continues (`0x06AA`).

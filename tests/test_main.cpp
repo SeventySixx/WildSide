@@ -322,7 +322,22 @@ void test_level_play() {
     run(w, pit, 0, 30);
     CHECK(!w.on_ground);  // a hidden block does not hold the player
     run(w, pit, 0, 30);
-    CHECK(w.y.to_int() < 3 * 16 + 4 * 16 + 8);  // fell out and respawned
+    CHECK(w.dead && w.dying == 2);  // fallen out of the level
+    run(w, pit, 0, 60);
+    CHECK(w.gone);
+
+    // Struck down: the pose first, then up and to the right, and gone once far below the picture.
+    ws::Level flat = make_level({"....", "....", "####"}, 24, 8);
+    ws::level_world_init(w, flat);
+    run(w, flat, 0, 30);
+    w.dead = true;
+    const int was_x = w.x.raw, was_y = w.y.raw;
+    run(w, flat, 0, 1);
+    CHECK(w.dying == 1 && w.x.raw == was_x && w.y.raw == was_y);
+    run(w, flat, 0, 1);
+    CHECK(w.x.raw == was_x + 0x8000 && w.y.raw == was_y - 0x40000 + 0x3000);
+    run(w, flat, 0, 100);
+    CHECK(w.gone);
 
     ws::World a, b;
     ws::level_world_init(a, level);
@@ -566,6 +581,8 @@ void test_time_and_bonuses() {
     CHECK(!w.dead);
     run(w, level, 0, 1);
     CHECK(w.dead);
+    CHECK(w.continues == 3);  // a new game's
+    w.continues = 0;
     CHECK(!ws::use_continue(w));
     w.continues = 1;
     w.score = 700;

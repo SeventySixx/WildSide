@@ -166,6 +166,9 @@ struct World {
     int health = 0;
     int hurt_timer = 0;  // frames of invulnerability left
     bool dead = false;
+    // The death as it is shown (0xB79C): 0 not yet, 1 struck (thrown up, then down), 2 fallen out of the level.
+    uint8_t dying = 0;
+    bool gone = false;  // it has left the picture: the life can be taken
     bool latched = false;  // something clings to the player: jumps are weaker
     // What touching an enemy or its shots does comes to the player on the next frame: a hit, or the bounce of a stomp
     // from where he was before the touch.
@@ -206,7 +209,7 @@ struct World {
     uint8_t climb_phase = 0;  // 0..191, three poses of 64
     // Counters and pick-ups; all of them stay when a level starts, a lost life clears the helmet.
     int lives = 3;
-    int continues = 0;       // spent on the game over screen to carry on
+    int continues = 3;       // spent on the game over screen to carry on; a new game has three (0x06AA)
     // Frames of play left; three minutes for each level number, and the player dies when they run out.
     uint32_t time_left = 3 * 60 * 60;
     bool was_hit = false;    // on this try at the level: the "no hit" bonus is lost

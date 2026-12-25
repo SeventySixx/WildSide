@@ -349,7 +349,7 @@ int run_app(const AppOptions& opts) {
                                                            : nullptr;
     };
     if (playing_level) {
-        have_player[0] = read_sprites(opts.level_path, "player.wss", player_sets[0], kActions + 1);  // and the helmet change
+        have_player[0] = read_sprites(opts.level_path, "player.wss", player_sets[0], kActions + 2);  // the helmet change, the death
         for (int h = 1; h < 10; ++h) {
             char name[32];
             std::snprintf(name, sizeof name, "player_%d.wss", h);
@@ -531,7 +531,7 @@ int run_app(const AppOptions& opts) {
 
     // What leaving a level does: a lost life, or the destination loaded.
     const auto change_level = [&]() {
-        if (world.dead) {
+        if (world.gone) {
             // A life and the helmet are lost; the level starts over.
             level_player_died(world);
             if (world.game_over) {
@@ -717,7 +717,7 @@ int run_app(const AppOptions& opts) {
                     recorded.held = demo_buttons(demos[demo_at].inputs[demo_frame]);
                     level_world_step(world, recorded, level);
                     // A death, the flag or the end of the recording: back to the start (0x0BF0).
-                    if (++demo_frame >= demos[demo_at].inputs.size() || world.dead || world.finished) new_game();
+                    if (++demo_frame >= demos[demo_at].inputs.size() || world.gone || world.finished) new_game();
                 }
             } else if (screen == Screen::kFade) {
                 if (++screen_frames >= kFadeFrames) {
@@ -802,23 +802,15 @@ int run_app(const AppOptions& opts) {
                     screen = Screen::kPlay;
                     if (pause_item != 0 && world.lives > 1) {
                         // Restart round (0x6B40): a life is gone, with the helmet.
-                        world.dead = restarted = true;
+                        world.dead = world.gone = restarted = true;  // at once, without the death
                         fade_to = Rgb{};
                         screen = Screen::kFade;
                         screen_frames = 0;
                     } else if (pause_item != 0) {
-                        // Give up: the last life is lost.
-                        world.dead = true;
-                        if (have_over) {
-                            to_game_over();
-                        } else {
-                            fade_to = Rgb{};
-                            screen = Screen::kFade;
-                            screen_frames = 0;
-                        }
+                        world.dead = true;  // give up: the last life is lost, with the death shown
                     }
                 }
-            } else if (playing_level && (fresh & kBtnStart) != 0 && (in.held & kBtnAction) == 0 && fade_in == 0 &&
+            } else if (playing_level && (fresh & kBtnStart) != 0 && (in.held & kBtnAction) == 0 && fade_in == 0 && !world.dead &&
                        !pause.pictures.empty()) {
                 // Not with A held (the console's A is our run button): the original ignores that press (0x74C8).
                 screen = Screen::kPaused;
@@ -843,10 +835,10 @@ int run_app(const AppOptions& opts) {
                     tally_at = tally_times(level, world, bonuses);
                     tally_frames = tally_rest = 0;
                     screen = Screen::kTally;
-                } else if (world.dead && world.lives <= 1 && have_over) {
+                } else if (world.gone && world.lives <= 1 && have_over) {
                     // The last life: no fade, the screen of the game over comes over the level (0xB838).
                     to_game_over();
-                } else if (world.dead || world.finished) {
+                } else if (world.gone || world.finished) {
                     fade_to = world.finished && world.to_point ? Rgb{255, 255, 0} : Rgb{};
                     screen = Screen::kFade;
                     screen_frames = 0;
@@ -895,7 +887,8 @@ int run_app(const AppOptions& opts) {
         } else if (playing_level) {
             int change_helmet = 0;
             const ChangeStep* change = change_step(world, level, change_helmet);
-            const int wanted = change == nullptr ? world.helmet : (change->flags & 1) != 0 ? change_helmet : 0;
+            // struck down, the player is shown without the helmet (0xB7EA)
+            const int wanted = world.dying == 1 ? 0 : change == nullptr ? world.helmet : (change->flags & 1) != 0 ? change_helmet : 0;
             if (wanted != shown_helmet) {  // a new helmet brings its own sprites and colours
                 choose_sprites(wanted);
                 palette = level_palette(level, sprites, enemy_art, item_art);

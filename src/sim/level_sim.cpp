@@ -1805,6 +1805,61 @@ void level_world_init(World& w, const Level& level) {
     enemies_init(w, level);
 }
 
+// The death routine (0xB79C) on its first frame: the pose, and the speed it sets off with. Past the bottom of the level
+// the player keeps the speed of the fall and only gravity changes.
+static void start_dying(World& w, const Level& level) {
+    w.dying = w.y.to_int() > level.height * kBlockSize ? 2 : 1;
+    w.change_age = w.change_length;
+    w.hurt_timer = 0;
+    w.riding = 0;
+    w.on_ground = false;
+    if (w.dying == 1) {
+        w.vx = Fixed::from_raw(0x8000);  // always to the right
+        w.vy = Fixed::from_int(-4);
+    } else {
+        w.vx = Fixed{};
+    }
+    w.cues.push_back(0x60);
+}
+
+// One frame of it. The camera stays where it was, and the player is gone once far enough below the picture.
+static void dying_step(World& w) {
+    constexpr int kGoneBelow = 384;  // of the picture's top (measured on the running game)
+    if (w.y.to_int() - 1 - w.camera_y.to_int() >= kGoneBelow) {
+        w.gone = true;
+        return;
+    }
+    if (w.dying == 1) {
+        w.vy += Fixed::from_raw(0x3000);
+        w.x += w.vx;
+        w.y += w.vy;
+    } else {
+        w.y += w.vy;
+        w.vy += Fixed::from_raw(0x4000);
+    }
+}
+
+// What goes on around a dying player: the enemies, the blocks' clocks and the level's own.
+static void step_around_the_dead(World& w, Level& level) {
+    if (w.dying == 0)
+        start_dying(w, level);
+    else if (!w.gone)
+        dying_step(w);
+    enemies_step(w, level, w.x, w.y);
+    w.drilled.clear();
+    items_step(w, level);
+    timed_step(level);
+    shards_step(w, level);
+    shows_step(w, level);
+    crumbling_step(level);
+    slides_step(level);
+    spikers_step(w, level);
+    traps_step(w, level);
+    if (w.time_left > 0) --w.time_left;  // the clock runs on
+    w.rng.next();
+    ++w.frame;
+}
+
 void level_world_step(World& w, Input in, Level& level) {
     // The body is as wide as the helmet makes it.
     if (const int32_t half = level.physics.helmet_half[w.helmet % 10]; half != 0) level.physics.half_width = half;
@@ -1812,6 +1867,10 @@ void level_world_step(World& w, Input in, Level& level) {
     step_chips(w, level);
     w.events = 0;
     w.cues.clear();
+    if (w.dead) {
+        step_around_the_dead(w, level);
+        return;
+    }
     apply_contacts(w, level);
     platforms_step(w, level);
     const bool riding = ride(w, level);
@@ -1852,7 +1911,7 @@ void level_world_step(World& w, Input in, Level& level) {
         w.riding = 0;
     }
     if (!w.dead) meet_platforms(w, level);
-    if (w.y.to_int() > level.height * kBlockSize + 4 * kBlockSize) respawn(w, level);
+    if (w.y.to_int() > level.height * kBlockSize) w.dead = true;  // out of the bottom of the level (0x9142)
     follow_camera(w, level, in.pressed(kBtnDown));  // enemies are created and removed by what the camera sees
     if (!changing) enemies_step(w, level, prev_x, prev_y);  // they wait while a helmet goes on
     for (const World::Drilled& drilled : w.drilled) {
@@ -1894,7 +1953,6 @@ void level_world_step(World& w, Input in, Level& level) {
                                             : w.wall_x.to_int() + kWallFar <= x + half;
         if (caught) {
             w.dead = true;
-            w.cues.push_back(0x60);
         }
     }
     if (!changing) ++w.play_ticks;
@@ -1903,6 +1961,7 @@ void level_world_step(World& w, Input in, Level& level) {
         w.cues.push_back(0x51);
     }
     if (!w.climbing) animate(w, in);
+    if (w.dead) start_dying(w, level);
     w.rng.next();
     ++w.frame;
 }

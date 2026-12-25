@@ -13,7 +13,7 @@ namespace {
 constexpr uint8_t kSeqTitle = 0x03, kSeqOptions = 0x65, kSeqMenu = 0x2D, kSeqEnding = 0x05, kSeqPrize = 0x0D, kSeqBonus = 0x0E, kSeqBreak = 0x11, kSeqSlide = 0x12,
                   kSeqCrumble = 0x14, kSeqRise = 0x15, kSeqJump = 0x17, kSeqBolt = 0x20, kSeqStrike = 0x23,
                   kSeqHelmetOff = 0x2A, kSeqDiamond = 0x2D, kSeqDiamondMark = 0x28, kSeqBeam = 0x35, kSeqWave = 0x3B,
-                  kSeqSweep = 0x3E, kSeqBounce = 0x56, kSeqDeath = 0x60, kSeqHurt = 0x61, kSeqTally = 0x74,
+                  kSeqSweep = 0x3E, kSeqBounce = 0x56, kSeqHurt = 0x61, kSeqTally = 0x74,
                   kSeqExit = 0x76, kSeqGiveUp = 0x68, kSeqTrap = 0x1E, kSeqColumnHurt = 0x6C, kSeqBallHurt = 0x6B;
 // Putting on each helmet (table 0x7ED8).
 constexpr uint8_t kSeqHelmet[10] = {kSeqHelmetOff, 0x30, 0x32, 0x2E, 0x31, 0x34, 0x1A, 0x2F, 0x1B, 0x33};
@@ -81,7 +81,10 @@ void GameSound::follow(SoundScene scene, int level_number, const Level& level, c
         switch (scene) {
             case SoundScene::kPlay:
                 if (music_level_ == level_number) {
-                    driver.resume();
+                    if (before == SoundScene::kPaused && world.dead)
+                        play(kSeqGiveUp);  // the music stays held
+                    else
+                        driver.resume();
                 } else {
                     driver.stop_all();
                     if (level.music >= 0) play(static_cast<uint8_t>(level.music));
@@ -99,17 +102,14 @@ void GameSound::follow(SoundScene scene, int level_number, const Level& level, c
                 if (before != SoundScene::kPlay) break;  // the bonus screen keeps its sound while it fades
                 driver.pause();
                 if (world.dead) {
-                    play(kSeqDeath);
-                    music_level_ = -1;
+                    music_level_ = -1;  // its sound was heard as the player fell
                 } else if (world.to_point) {
                     play(kSeqExit);
                 }
                 break;
             case SoundScene::kGameOver:
                 // No command silences the screen of the game over: after the last death the level's music plays on;
-                // after "give up" it stays held, as the pause left it, and only the two effects are heard.
-                if (before == SoundScene::kPaused) play(kSeqGiveUp);
-                if (before == SoundScene::kPaused || before == SoundScene::kPlay) play(kSeqDeath);
+                // after "give up" it stays held, as the pause left it.
                 music_level_ = -1;
                 break;
             case SoundScene::kTally:
@@ -170,7 +170,7 @@ void GameSound::effects(const Level& level, const World& world) {
         // the traps have hurt sounds of their own (0xB73C)
         if ((e & kEventTrapColumn) != 0) play(kSeqColumnHurt);
         else if ((e & kEventTrapBall) != 0) play(kSeqBallHurt);
-        else on(kEventHurt, kSeqHurt);
+        else if (!world.dead) on(kEventHurt, kSeqHurt);  // the blow that kills has the death's sound
     }
     on(kEventBlock, kSeqBreak);
     on(kEventPrize, kSeqPrize);

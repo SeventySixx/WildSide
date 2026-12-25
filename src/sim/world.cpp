@@ -165,6 +165,7 @@ uint64_t world_hash(const World& w) {
         h.add_u32(static_cast<uint32_t>(w.health));
         h.add_u32(static_cast<uint32_t>(w.hurt_timer));
         h.add_u32(w.dead ? 1u : 0u);
+        if (w.dying != 0) h.add_u32(w.dying + (w.gone ? 4u : 0u));
     }
     if (w.facing_left || w.action != 0 || w.anim_phase != 0) {
         h.add_u32(w.facing_left ? 1u : 0u);
