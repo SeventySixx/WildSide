@@ -67,10 +67,11 @@ The game loads all nine and shows the one the player wears (it changes with a pi
 
 Same layout as `player.wss`, with their own action lists; all optional (a missing file draws boxes).
 
-- `items.wss`, 22 actions (after these seven: two pictures of a vanishing timed block, the shard of a ice block
+- `items.wss`, 27 actions (after these seven: two pictures of a vanishing timed block, the shard of a ice block
   pointing up, right, down, left, the piece left of a crumbled block, then a countdown block's shaking copy, ten
   digits, four flash pictures and lid; then the two pictures of helmet 5's skull, the nine pieces of helmet 4's wave,
-  the four first shapes of its beam and the three pieces of the long beam): diamond; bonuses of prize kinds 11, 12, 13; digit "1" and digit "0" of the score burst; the small
+  the four first shapes of its beam and the three pieces of the long beam, what stays of a breaking rock or ice block and
+  its fragment, then the goal flag's waving cloth and the foot of its pole): diamond; bonuses of prize kinds 11, 12, 13; digit "1" and digit "0" of the score burst; the small
   diamond of the diamond burst. One frame per tick. Its own palette is unused: the values index line 0 of the level palette.
 - `items_a.wss` (4 actions: helmets 1..4) and `items_b.wss` (5 actions: helmets 5..9), one frame each, with a palette each
   (drawn as palette lines 2 and 3, which level art does not use).

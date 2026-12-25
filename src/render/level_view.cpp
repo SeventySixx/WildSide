@@ -596,6 +596,19 @@ void draw_wall(Framebuffer& fb, const Level& level, const World& world, int cam_
     }
 }
 
+// The goal: the foot of the pole and the waving cloth above it (0xBFA6), in the level's first colour line.
+void draw_flag(Framebuffer& fb, const Level& level, const SpriteSet* items, int x, int y) {
+    constexpr size_t kCloth = 25, kFoot = 26;
+    if (items == nullptr || items->actions.size() <= kFoot) {
+        fb.fill_rect(x - 1, y - 16, 2, 32, kFlagPole);
+        fb.fill_rect(x + 1, y - 16, 12, 9, kFlagCloth);
+        return;
+    }
+    const auto& cloth = items->actions[kCloth];
+    draw_sprite(fb, items->frames[items->actions[kFoot][0]], x, y, false, 0);
+    draw_sprite(fb, items->frames[cloth[level.scenery_frame % cloth.size()]], x, y, false, 0);
+}
+
 void draw_timed(Framebuffer& fb, const Level& level, const ItemArt& art, int cam_x, int cam_y) {
     if (art[0] == nullptr) return;
     for (const TimedBlocks& t : level.timed) {
@@ -955,8 +968,7 @@ void render_level(Framebuffer& fb, const Level& level, const World& world, const
 
     if (level.next_level >= 0 && goal_open(world, level)) {
         const int gx = level.goal_x - cam_x, gy = level.goal_y - cam_y;
-        fb.fill_rect(gx - 1, gy - 16, 2, 32, kFlagPole);
-        fb.fill_rect(gx + 1, gy - 16, 12, 9, kFlagCloth);
+        draw_flag(fb, level, items[0], gx, gy);
     }
 
     draw_platforms(fb, level, cam_x, cam_y);

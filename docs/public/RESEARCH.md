@@ -1384,6 +1384,14 @@ codes reach it.
 VERIFIED (code `0xEC22`, table `0xECEC`). On the odd frames after it is set off an 8x8 piece (tile `0x294`) shows at the
 cell's centre; the block is gone on the 13th frame and the piece blinks on until the 22nd.
 
+## The goal flag (2026-12-25)
+
+VERIFIED (code `0xBFA6`, compared with the running game). Two objects at the header's second position: frame `0x112C`,
+the foot of the pole (16x16 below the point, tiles `0x696`, data at `0x12BA4`), and frame `0x1140` above it, 40x32 with
+the pole and the cloth (tiles `0x69A`). The cloth waves by copying six pictures of 640 bytes (`0x4C92`, `0x4F12`,
+`0x5192`, `0x5412`, `0x5692`, `0x5912`) over those tiles, six frames each (`0x4640`, table `0x465A`, DMA at `0x5DA6`).
+Both use colour line 0 of the level. Hidden in levels `0x10`, `0x1E`, `0x2A` and `0x33` until something turns them on.
+
 ## Reaching the flag (2026-12-23)
 
 VERIFIED by reading the code and drawing its tiles; not compared with the running game. `0xC048`: everything but the player

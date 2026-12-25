@@ -1618,6 +1618,12 @@ def item_sprites(rom):
     actions.append([plain(0x224, 16, 16)])
     actions.append([plain(0x241, 16, 16)])
     actions.append([plain(0x228, 8, 8)])
+    # 25, 26: the goal flag (0xBFA6). Frame 0x1140 is the cloth: six pictures of 20 tiles, copied over 0x69A in turn, six
+    # frames each (0x4640, table 0x465A). Frame 0x112C is the foot of the pole, tiles 0x696 (at 0x12BA4).
+    record = ptrs[0x1140 // 4]
+    cloth = [picture(record, rom, 0x4C92 + 0x280 * i) for i in range(6)]
+    actions.append([n for n in cloth for _ in range(6)])
+    actions.append([picture(ptrs[0x112C // 4], rom, 0x12BA4)])
     grey = [(i * 17, i * 17, i * 17) for i in range(16)]
     files = {"items": pictures_file(grey, frames, actions)}
 
