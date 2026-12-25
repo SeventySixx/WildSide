@@ -1810,6 +1810,13 @@ VERIFIED (compared on levels `01`, `06`, `38`): on a slope holding down walks do
 on the flat beside the foot of a slope, the wider crouching body is pushed off it as off a wall; and pushing from the
 flat at the foot of a slope that the helmet cannot walk onto builds up no speed (helmets 3, 4, 5, 8).
 
+## A hole in a wall, entered from the air (2026-12-26)
+
+VERIFIED (disassembly `0xAAC8`, `0xADB8`, `0xAE6E`; compared on level `55`): while the player pushes against a wall in
+the air, a hole in it exactly as high as the body (one block for helmets 5 and 9, two otherwise) takes him in: he moves
+one pixel into it, stands on its floor and the vertical speed is dropped. Rising, the hole is looked for on the frame the
+feet pass into another row of blocks; falling, on the frame the head does.
+
 ## A head bump while moving sideways (2026-12-24, corrected 2026-12-25)
 
 VERIFIED (code `0xA75A`/`0xA762` and `0x914A`; compared on levels `19`, `31`, `4d`, `5b`, `65`): in the air the player is

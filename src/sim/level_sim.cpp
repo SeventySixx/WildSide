@@ -1290,6 +1290,32 @@ void move_horizontally(World& w, Level& level) {
     }
 }
 
+// Pushing against a wall in the air, a hole in it exactly as high as the body takes him in and stands him on its floor
+// (0xAAC8: 0xAE6E rising, 0xADB8 falling). It is looked for on the frame the feet (rising) or the head (falling) pass
+// into another row of blocks.
+bool enter_gap(World& w, Input in, const Level& level, int before) {
+    const int dir = w.against_wall != 0 ? w.against_wall : w.nudge;  // nudge: this frame finds the wall gone beside him
+    const int held = static_cast<int>(in.pressed(kBtnRight)) - static_cast<int>(in.pressed(kBtnLeft));
+    if (dir == 0 || w.on_ground || w.flipped || held != dir) return false;
+    const int tall = standing_height(level.physics, w.helmet);
+    const int feet = w.y.to_int() - 1, old = before - 1, beside = w.x.to_int() + dir * (body_of(w, level.physics).half + 1);
+    const bool rising = w.vy < Fixed{};
+    const int edge = rising ? feet : feet - tall + 1;  // the feet, or the head
+    if (rising ? ((-(feet + 1)) & 15) >= old - feet : (edge & 15) >= feet - old) return false;
+    const int row = floor_block(edge), away = rising ? -1 : 1;  // from that row towards the other end of the body
+    const auto solid = [&](int r) { return solid_at(level, beside, r * kBlockSize); };
+    const int rows = tall / kBlockSize;
+    for (int i = 0; i < rows; ++i)
+        if (solid(row + away * i)) return false;
+    if (!solid(row - away) || !solid(row + away * rows)) return false;
+    w.y = Fixed::from_int((rising ? row : row + rows - 1) * kBlockSize + kBlockSize);
+    w.x += Fixed::from_int(dir);
+    w.vy = Fixed{};
+    w.on_ground = true;
+    w.against_wall = 0;
+    return true;
+}
+
 // Hits the block under the player as a blow from below would, if it is one that gives way, and throws him up.
 bool break_under(World& w, Level& level, int x, int row, int32_t bounce) {
     const int bx = floor_block(x);
@@ -1934,6 +1960,7 @@ void level_world_step(World& w, Input in, Level& level) {
             move_on_ceiling(w, level);
         else
             caught = move_vertically(w, in, level);
+        if (!grounded && !caught && enter_gap(w, in, level, prev_y.to_int())) w.nudge = 0;
         if (!caught) w.x += Fixed::from_int(w.nudge);  // unless a slope has just thrown him back
         w.nudge = 0;
         // The frame that walks from flat ground onto a slope leaves y alone (state 2 becomes 6).
