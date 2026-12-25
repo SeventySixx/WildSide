@@ -45,7 +45,7 @@ void render_options(Framebuffer& fb, const Title& pictures, const Controls& cont
     if (pictures.pictures.size() < static_cast<size_t>(kOptionsPictures)) return;
     const auto put = [&](int picture) { draw_sprite(fb, pictures.pictures[static_cast<size_t>(picture)], 0, 0, false, 0); };
     put(kOptionsBack);
-    put(kOptionsOrnament + static_cast<int>(frames % 2));
+    put(kOptionsFace + static_cast<int>(frames % 2));
     put(kOptionsPads + 2 * (controls.two_pads ? 1 : 0) + (cursor == 0 ? 1 : 0));
     put(kOptionsModes + 2 * (controls.mode % kControlModes) + (cursor == 1 ? 1 : 0));
     put(kOptionsFast + 2 * (controls.fast ? 1 : 0) + (cursor == 2 ? 1 : 0));

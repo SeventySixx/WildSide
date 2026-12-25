@@ -36,6 +36,7 @@ player standing still (`tools/compare_enemies.py`). Nothing else has been.
 | Simplified | Level-end screen: the whole backdrop dissolves (the original's dissolve touches the background tiles); the plan appears over the view without the plane being rewritten first; only the plan dims before the counting. |
 | Unverified | Level-end screen: whether the score and diamond bursts of a box lose the "no prize" bonus (here they do not). |
 | Unverified | Demo play: the 16 frames of the recording taken to pass before the player moves are our reading (both demos then play through); it is silent, and it ends by going back to the logo. Whether the player takes the same hits as in the original has not been compared. |
+| Unverified | On the level card the name's letters land about 5 frames sooner after the picture appears than on the original. |
 | Simplified | Options: kept for the session only; the fades and the scroll with which the screen comes in are left out. |
 | Simplified | Two players: whoever's turn it is restarts their level afresh, as after any death; the card's "PLAYER" and number come in straight lines. |
 | Simplified | Logo and story: only the first of the three sets of lettering, title figure and story pieces the original takes in turn (language byte `0xFC82`), and the first of its four groups of figures in the third scene. |

@@ -13,6 +13,7 @@ PLAIN, CHOSEN = 0xC000, 0xE000   # colour lines 2 and 3
 HEADING, VALUE = 0x4DC, 0x509    # the font, and the same with another colour
 DEMOS = ((0x1E2FE, 0x1B), (0x1E4F1, 0x15))  # inputs and level id, in the order they are played
 DEMO_FRAMES = 0x3F2
+FACE_TOP = 40
 
 
 class Lines:
@@ -73,14 +74,16 @@ def options_screen(rom):
                 back[(top + i // width) * 320 + left + i % width] = value
     pictures = [(0, 0, 320, 224, back)]
 
-    # The two ornaments are drawn half at a time in a chequer, changing every frame (0x1CCAE, 0x1CC88).
-    left, top, width, height, pixels = screen.sprite(0x11B4, 0x2AC, 1)
+    # The face behind the text is two sprites, the right one mirrored, each drawn half at a time in a chequer that
+    # changes every frame (0x1CCAE, 0x1CC88). Its place on the screen is measured: x 48..271, y 40..199.
+    _, _, width, height, pixels = screen.sprite(0x11B4, 0x2AC, 1)
     for phase in (0, 1):
         both = bytearray(320 * 224)
-        for x, turn in ((0x30, 0), (0x110, 1)):
+        for mirrored in (False, True):
             for i, value in enumerate(pixels):
-                px, py = x + left + i % width, 0x48 + top + i // width
-                if value and (px + py + phase + turn) % 2 == 0 and 0 <= px < 320 and 0 <= py < 224:
+                px, py = i % width, FACE_TOP + i // width
+                px = 0x110 - 1 - px if mirrored else 0x30 + px
+                if value and (px + py + phase) % 2 == 0:
                     both[py * 320 + px] = value
         pictures.append(cropped(0, 0, 320, 224, both))
 

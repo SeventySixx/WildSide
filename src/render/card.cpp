@@ -54,10 +54,10 @@ void render_card(Framebuffer& fb, const Cards& cards, int level, int frame, int 
         put(card.letters[i].glyph, x, y);
     }
     if (player == 0) return;
-    // The word comes in from the left and the number from the right (0x1AD80).
-    const int t = std::clamp(frame, 0, kCardFlight);
-    put(cards.player[0], -0x30 + (0x60 + 0x30) * t / kCardFlight, 0xC0);
-    put(cards.player[player == 2 ? 2 : 1], 0x160 - (0x160 - 0xD0) * t / kCardFlight, 0xC8);
+    // Once the name has landed, the word comes in from the left and the number from the right, 4 px a frame (0x1AD80).
+    const int in = 4 * std::clamp(frame - kCardFlight, 0, 36);
+    put(cards.player[0], -0x30 + in, 0xC0);
+    put(cards.player[player == 2 ? 2 : 1], 0x160 - in, 0xC8);
 }
 
 }  // namespace ws

@@ -1531,12 +1531,17 @@ VERIFIED by reading the code and composing the screens from it; not compared wit
 - Options (state `0x14`, `0x1CA06`): sequence `0x65`. Rows: `0xFDC8` one or two controllers; `0xFDCA` 0..5, what the
   buttons A, B and C do (table `0x1CF28`; mode 0 is run, jump, special); `0xFDC9` the run button inverted; "exit".
   Left and right change a row, on "exit" they leave, as start does anywhere. The setting survives a reset.
+- The face behind the options text is frame `0x11B4` (tiles at `0x1DD5C`), two sprites with the right one mirrored,
+  covering x 48..271, y 40..199, each half of a chequer on alternate frames. VERIFIED (compared).
+- From the title or the game over to a level card the picture fades out and the screen stays black: 37 to 39 frames
+  from the press to the card's picture. VERIFIED (measured on levels `00` and `02`).
 - Demo (state `0x10`, `0x11996`): 640 frames on the title without a press. Levels `0x1B` and `0x15` in turn, one
   recorded controller byte for two frames (`0x1E2FE`, `0x1E4F1`), 1010 frames; start goes to the title, the end to
   state 0. The recorded bytes are not remapped by the options.
 - Two players (`0xFC38`, set by "start two"): each has a block of eleven words (`0xFC54`, `0xFC6A`: lives, hit points,
   diamonds, level and so on). After a death or a continue the other one plays, if they have a life (`0xB872..0xB8E2`,
-  `0xFC39`); with neither, the game starts over. The level card adds "PLAYER" and the number (`0x1AD80`).
+  `0xFC39`); with neither, the game starts over. The level card adds "PLAYER" and the number (`0x1AD80`): after 64
+  frames, when the name has landed, they come in at 4 px a frame for 36 frames (VERIFIED, compared).
 
 ## The game over screen (2026-12-24)
 

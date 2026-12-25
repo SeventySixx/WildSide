@@ -281,6 +281,8 @@ constexpr int kFadeFrames = 16;
 constexpr int kLevelLoadFrames = 53;
 constexpr int kLevelDarkFrames = 5;
 constexpr int kCardLoadFrames = 20;
+// From the title or the game over to a card (measured, 37 to 39): the picture left fades out, then black.
+constexpr int kLeaveForCardFrames = 38;
 Palette faded(const Palette& palette, Rgb to, int step) {
     Palette out = palette;
     for (Rgb& c : out.colors) {
@@ -465,6 +467,18 @@ int run_app(const AppOptions& opts) {
         screen_frames = 0;
         return true;
     };
+    // The title and the game over fade out before the card: the picture they leave, and whether one is fading.
+    std::vector<uint8_t> left_picture;
+    bool leaving = false;
+    const auto leave_for_card = [&](const std::string& path) {
+        if (!show_card(path)) return false;
+        screen = Screen::kLoad;
+        after_load = Screen::kCard;
+        load_left = kLeaveForCardFrames;
+        fade_to = Rgb{};
+        leaving = true;
+        return true;
+    };
     const std::string first_level_path = opts.level_path;
     const Replay replay = make_test_replay(opts.max_frames ? opts.max_frames : 1);
 
@@ -510,7 +524,7 @@ int run_app(const AppOptions& opts) {
         two_players = two;
         player = 0;
         if (two) other = Seat{world, level, level_path};
-        if (!show_card(level_path)) screen = Screen::kPlay;
+        if (!leave_for_card(level_path)) screen = Screen::kPlay;
     };
 
     // A recorded demo in place of the player, on the level it was recorded on.
@@ -775,6 +789,7 @@ int run_app(const AppOptions& opts) {
                 if (--load_left <= 0) {
                     screen = after_load;
                     screen_frames = 0;
+                    leaving = false;
                     if (screen == Screen::kPlay) fade_in = kFadeFrames + kLevelDarkFrames;
                 }
             } else if (screen == Screen::kGameOver) {
@@ -786,11 +801,11 @@ int run_app(const AppOptions& opts) {
                 if (pressed && use_continue(world)) {
                     screen = Screen::kPlay;
                     swap_players();
-                    show_card(level_path);
+                    leave_for_card(level_path);
                 } else if ((pressed && have_over) || at >= (have_over ? over_end(offered) : offered ? 600 : 240)) {
                     if (swap_players()) {
                         screen = Screen::kPlay;
-                        show_card(level_path);
+                        leave_for_card(level_path);
                     } else {
                         new_game();
                     }
@@ -938,6 +953,13 @@ int run_app(const AppOptions& opts) {
                 rgba[i + 1] = fade_to.g;
                 rgba[i + 2] = fade_to.b;
             }
+        if (screen == Screen::kLoad && leaving && left_picture.size() == rgba.size()) {
+            const int still = std::max(0, kFadeFrames - (kLeaveForCardFrames - load_left));
+            for (size_t i = 0; i + 3 < rgba.size(); i += 4)
+                for (size_t c = 0; c < 3; ++c) rgba[i + c] = static_cast<uint8_t>(left_picture[i + c] * still / kFadeFrames);
+        } else if (screen != Screen::kLoad) {
+            left_picture.assign(rgba.begin(), rgba.end());
+        }
         if (screen == Screen::kPaused) draw_pause(rgba, fb.width(), fb.height(), pause, world, pause_item);
         if (scripted) {
             if (shot_log != nullptr && step_at % std::max(opts.shots_every, 1u) == 0) {

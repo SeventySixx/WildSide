@@ -12,7 +12,7 @@ namespace ws {
 // The pictures of options.wsi, in order; each row has one per value, in the plain and in the chosen colour.
 enum OptionsPicture {
     kOptionsBack = 0,
-    kOptionsOrnament = 1,  // two, for alternate frames
+    kOptionsFace = 1,  // two, for alternate frames
     kOptionsPads = 3,      // one controller, two
     kOptionsModes = 7,     // six modes
     kOptionsFast = 19,     // the run button as it is, inverted
