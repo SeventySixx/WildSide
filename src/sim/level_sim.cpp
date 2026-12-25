@@ -1235,7 +1235,7 @@ void move_horizontally(World& w, Level& level) {
         }
     } else {
         // Pushing at a wall he already touches leaves him with no speed, before any pixel is crossed.
-        const bool pushing = w.on_ground && w.helmet != 1 && w.vx != Fixed{} && next.to_int() == w.x.to_int() &&
+        const bool pushing = w.on_ground && !w.crouching && w.helmet != 1 && w.vx != Fixed{} && next.to_int() == w.x.to_int() &&
                              w.facing_left == (dir < 0) &&  // gliding on while facing away keeps its speed
                              edge + dir >= 0 && edge + dir < level.width * kBlockSize &&  // not the map's edge
                              wall_at(level, edge + dir, w.y.to_int(), body.height, skip) &&

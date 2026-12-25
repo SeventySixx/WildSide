@@ -1709,7 +1709,8 @@ they cannot agree frame by frame.
   with its 300 frame leap counter full (VERIFIED in the emulator, the pause word `0x42` at creation).
 - pushing on the ground at a wall he already touches, the player's `vx` stays zero (the edge of the map only clamps the
   position); a rubber wall throws him back whichever of the body's cells hits it. VERIFIED in the emulator (levels `02`,
-  `49`). UNVERIFIED where the original zeroes the speed.
+  `49`). UNVERIFIED where the original zeroes the speed. A crouching player is different: the speed goes on growing until a
+  whole pixel would be crossed into the wall (VERIFIED, compared on level `5d`, 2026-12-25).
 - type 23 always sets out leftwards (`0x327BE`), wherever the player is (VERIFIED in the emulator, level `66`).
 - the edge of the map is not a wall: it takes the speed and the fraction of x (`0x8F90`), in the air too.
 - a crumbling block stays solid for 14 frames from the touch (VERIFIED in the emulator, levels `4c`, `2e`).
