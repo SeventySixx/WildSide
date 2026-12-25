@@ -17,7 +17,7 @@ from extract_sprites import load_streamed_frames, pieces_for, set_palette, md_co
 from md_enigma import decompress as enigma  # noqa: E402
 from md_lz import decompress  # noqa: E402
 from md_entities import enemies, enemy_graphics, static_frame, variant_of  # noqa: E402
-from md_intro import intro  # noqa: E402
+from md_intro import Screen, intro  # noqa: E402
 from md_ending import ending
 from md_options import demos, options_screen  # noqa: E402
 
@@ -1687,7 +1687,7 @@ def tally(rom):
     plan, _ = decompress(rom, 0xCAB2)
     art, _ = decompress(rom, u32(rom, 0xA1A52))
     ptrs, _, _, _ = load_streamed_frames(rom)
-    data = b"WSTL" + struct.pack("<H", 1)
+    data = b"WSTL" + struct.pack("<H", 2)
     data += bytes(c for i in range(15) for c in md_color(u16(rom, 0xD00C + 2 * i))[:3])
 
     def pixel(tiles, at, x, y):
@@ -1698,6 +1698,14 @@ def tally(rom):
         words = [u16(rom, 0xC2C2 + 8 * kind + 2 * i) for i in range(4)]
         data += bytes(pixel(plan, ((words[y // 8 * 2 + x // 8] & 0x7FF) - 0x409) * 32, x % 8, y % 8)
                       for y in range(16) for x in range(16))
+    # the room behind the plan (0xC136..0xC19A): tiles at 0xC65A, an Enigma map of 40x28 at 0xCC0E, the plan's colours
+    screen = Screen(rom)
+    screen.load(0xC65A, 0x2FB * 32)
+    left, top, width, height, pixels = screen.plane(screen.map(0xCC0E, 0x2FB, 40, 28))
+    room = bytearray(320 * 224)
+    for y in range(height):
+        room[(top + y) * 320 + left:(top + y) * 320 + left + width] = pixels[y * width:(y + 1) * width]
+    data += room
     words = (0xEF4, 0xEF8, 0xF18, 0xF1C, 0xF24, 0xF2C, 0xF30, 0xF3C, 0xF44, 0xF4C)
     ids = list(words) + [u16(rom, 0xC550 + 2 * d) for d in range(10)]
     data += struct.pack("<H", len(ids))

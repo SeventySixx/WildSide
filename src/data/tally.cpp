@@ -8,7 +8,7 @@ namespace ws {
 namespace {
 
 bool parse(Reader r, Tally& out) {
-    if (!r.has(6) || std::memcmp(r.take(4), "WSTL", 4) != 0 || r.u16() != 1) return false;
+    if (!r.has(6) || std::memcmp(r.take(4), "WSTL", 4) != 0 || r.u16() != 2) return false;
     if (!r.has(15 * 3 + kPlanBlocks * 256)) return false;
     for (size_t i = 1; i < 16; ++i) {
         out.palette[i].r = r.u8();
@@ -22,6 +22,12 @@ bool parse(Reader r, Tally& out) {
             block[i] = at[i];
         }
     }
+    constexpr size_t kRoom = 320 * 224;
+    if (!r.has(kRoom)) return false;
+    const uint8_t* room = r.take(kRoom);
+    out.room.assign(room, room + kRoom);
+    for (const uint8_t v : out.room)
+        if (v > 15) return false;
     if (!r.has(2) || r.u16() != kWordDigit + 10) return false;
     out.frames.resize(kWordDigit + 10);
     for (Frame& f : out.frames) {

@@ -29,7 +29,8 @@ struct LevelFigures {
 struct Tally {
     std::array<LevelColour, 16> palette{};  // of the plan; entry 0 is unused
     std::array<std::array<uint8_t, 256>, kPlanBlocks> blocks{};
-    std::vector<Frame> frames;         // drawn with the level's first colour line
+    std::vector<uint8_t> room;         // 320x224 in the plan's colours, behind the plan
+    std::vector<Frame> frames;         // in the plan's colours, never dimmed
     std::vector<LevelFigures> levels;  // by level number; levels past the end have neither bonus
 };
 

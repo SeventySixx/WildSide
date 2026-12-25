@@ -1401,6 +1401,14 @@ for empty, the two slopes, solid, class 7 and special words (bit 15), tiles at `
 | PATH | table `0xD8E8` x 1000 | levels below `0x49` with a figure |
 | SPEED, "UNDER n SECONDS!" | 10000 | levels below `0x49`, seconds played (`0xFFFFFC3D`, clocks included) within table `0xD934` |
 
+Measured on the console (which takes more than a frame a step here): the level dissolves from 4 to 54 frames after
+the flag, the plan starts at 86. From when the words set off, the count waits 90 frames, 8 to dim and 20 more
+(`0xD702`); the console stretches that too, by 20 to 50 frames. Once the level is gone a wireframe room replaces the background and fades in over 16 steps (tiles at
+`0xC65A`, Enigma map of 40x28 at `0xCC0E`, loaded at tile `0x2FB`, `0xC136..0xC19A`); it, the plan and the words all use
+the colours at `0xD00C`, and only the room and the plan are dimmed before the count. VERIFIED (compared). During the
+count the original often takes two frames a step (the console cannot keep up), and a score that brings an extra life
+sends "EXTRA LIFE" flying round the screen.
+
 The counting moves 40 points a frame into the score, four times as many after every 120 frames. Then the next level
 number; after level `0x33` the ending starts instead (`0xD806`).
 

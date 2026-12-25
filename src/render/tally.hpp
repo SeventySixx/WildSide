@@ -9,15 +9,18 @@
 
 namespace ws {
 
+// The first figures are measured: the original takes more than a frame a step while it dissolves the level.
 struct TallyTimes {
-    int plan = 36;   // the first cell of the plan
+    int room = 62;   // the level is gone: the room behind it comes in over 16 frames
+    int plan = 85;   // the first cell of the plan
     int words = 0;   // the words set off
     int count = 0;   // the counting starts
 };
 
 TallyTimes tally_times(const Level& level, const World& world, const BonusCount& bonuses);
 
-// The colours of the screen `frame` frames in: the level's, with the plan's in entries 32..47.
+// The colours of the screen `frame` frames in: the level's, with the room's and the plan's in entries 32..47 and the
+// words' in 48..63.
 Palette tally_palette(const Palette& level, const Tally& tally, const TallyTimes& times, int frame);
 
 void render_tally(Framebuffer& fb, const Level& level, const World& world, const SpriteSet* sprites, const Tally& tally,

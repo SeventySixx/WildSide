@@ -6,6 +6,7 @@ namespace ws {
 namespace {
 
 constexpr int kPlanBase = 32;  // palette lines 2 and 3, which no level art uses
+constexpr int kWordBase = 48;
 constexpr int kBudget = 12;    // the plan's work a frame: an empty cell costs 2, any other 6 (0xC254)
 constexpr int kColumns = 21, kRows = 15;
 
@@ -48,14 +49,8 @@ int for_plan(const Level& level, const World& world, int frames, Visit visit) {
 
 int fly_frames(int line) { return 28 + 8 * line; }
 
-int line_count(const BonusCount& bonuses) {
-    int lines = 2 + static_cast<int>(bonuses.bonuses.size());
-    for (const Bonus& b : bonuses.bonuses) lines += b.kind == kBonusSpeed ? 1 : 0;
-    return lines;
-}
-
 void draw_word(Framebuffer& fb, const Tally& tally, int word, int x, int y) {
-    draw_sprite(fb, tally.frames[static_cast<size_t>(word)], x, y, false, 0);
+    draw_sprite(fb, tally.frames[static_cast<size_t>(word)], x, y, false, kWordBase);
 }
 
 // Seven places, leading noughts left out (0xC460).
@@ -76,19 +71,21 @@ TallyTimes tally_times(const Level& level, const World& world, const BonusCount&
     TallyTimes t;
     const int drawn = for_plan(level, world, 0, [](int, int, PlanBlock) {});
     t.words = t.plan + drawn + 20;
-    // the words fly in, a wait of 90 frames, the plan dims over 8 and 20 more go by
-    t.count = t.words + fly_frames(line_count(bonuses) - 1) + 90 + 8 + 20;
+    // from when the words set off: a wait of 90 frames, the plan dims over 8 and 20 more go by (0xD702)
+    t.count = t.words + 90 + 8 + 20;
     return t;
 }
 
 Palette tally_palette(const Palette& level, const Tally& tally, const TallyTimes& times, int frame) {
     Palette out = level;
     const int dim = std::clamp(frame - (times.count - 28), 0, 8);  // to half
+    const int in = std::clamp(frame - times.room, 0, 16);
+    out.colors[kPlanBase] = {};
     for (size_t i = 1; i < 16; ++i) {
         const LevelColour& c = tally.palette[i];
-        out.colors[kPlanBase + i] = {static_cast<uint8_t>(c.r * (16 - dim) / 16),
-                                     static_cast<uint8_t>(c.g * (16 - dim) / 16),
-                                     static_cast<uint8_t>(c.b * (16 - dim) / 16)};
+        const auto shade = [&](uint8_t v) { return static_cast<uint8_t>(v * in * (16 - dim) / 256); };
+        out.colors[kPlanBase + i] = {shade(c.r), shade(c.g), shade(c.b)};
+        out.colors[kWordBase + i] = {c.r, c.g, c.b};
     }
     return out;
 }
@@ -102,15 +99,20 @@ void render_tally(Framebuffer& fb, const Level& level, const World& world, const
     alone.shots.clear();
     alone.items.clear();
     const TallyTimes times = tally_times(level, world, bonuses);
-    render_level(fb, level, alone, sprites, {}, {}, std::min(16, frame / 2), hud);
+    render_level(fb, level, alone, sprites, {}, {}, std::clamp((frame - 4) * 16 / 50, 0, 16), hud);
     const int cam_x = world.camera_x.to_int(), cam_y = world.camera_y.to_int();
+    if (frame >= times.room && tally.room.size() == size_t{320} * 224)
+        for (int y = 0; y < std::min(fb.height(), 224); ++y)
+            for (int x = 0; x < std::min(fb.width(), 320); ++x)
+                fb.set_pixel(x, y, static_cast<uint8_t>(kPlanBase + tally.room[static_cast<size_t>(y * 320 + x)]));
     for_plan(level, world, frame - times.plan, [&](int bx, int by, PlanBlock block) {
         const auto& pixels = tally.blocks[static_cast<size_t>(block)];
         for (int y = 0; y < kBlockSize; ++y)
             for (int x = 0; x < kBlockSize; ++x) {
                 const uint8_t v = pixels[static_cast<size_t>(y * kBlockSize + x)];
-                fb.set_pixel(bx * kBlockSize + x - cam_x, by * kBlockSize + y - cam_y,
-                             static_cast<uint8_t>(v != 0 ? kPlanBase + v : 0));
+                if (v != 0)
+                    fb.set_pixel(bx * kBlockSize + x - cam_x, by * kBlockSize + y - cam_y,
+                                 static_cast<uint8_t>(kPlanBase + v));
             }
     });
     if (frame >= times.plan) draw_player(fb, level, alone, sprites);
