@@ -1599,8 +1599,13 @@ bool move_vertically(World& w, Input in, Level& level) {
         const bool low = w.helmet == 5 || w.helmet == 9;
         const int wide = w.helmet == 5 ? 16 : w.helmet == 9 ? 2 : 4, tall = (low ? 16 : 32) + 2;
         const int above = floor_block(after - tall);
+        // They are looked for after the sideways step (0xDFB0 runs on the moved player), unless a wall stops it.
+        const int next = (w.x + w.vx).to_int(), side = w.vx < Fixed{} ? -1 : 1;
+        const int edge = next + side * level.physics.half_width;
+        const bool stopped = wall_at(level, edge, before, standing_height(level.physics, w.helmet), 0);
+        const int moved = stopped ? x : next;
         const bool revealed = above < floor_block(before - tall) &&
-                              reveal(w, level, floor_block(x - wide), floor_block(x + wide - 1), above);
+                              reveal(w, level, floor_block(moved - wide), floor_block(moved + wide - 1), above);
         if (revealed) row = above;
         bool hit = false;
         for (int at = ahead - reach; !hit; at = std::min(at + kBlockSize, ahead + reach)) {
