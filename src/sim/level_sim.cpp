@@ -1268,6 +1268,9 @@ void move_horizontally(World& w, Level& level) {
             const Shape s = level.shape_at(floor_block(x), row);
             return s == Shape::kSlopeUpRight || s == Shape::kSlopeUpLeft;
         };
+        // Already standing at the foot and pushing on: no speed builds up, as at a wall.
+        const int way = w.vx > Fixed{} ? 1 : -1;
+        if (w.helmet != 1 && !slope(w.x.to_int()) && slope(w.x.to_int() + way) && w.facing_left == (way < 0)) w.vx = Fixed{};
         if (slope(w.x.to_int()) && !slope((w.x - w.vx).to_int())) {
             const int cell = floor_block(w.x.to_int()) * kBlockSize;
             w.x = Fixed::from_raw(Fixed::from_int(dir > 0 ? cell - 1 : cell + kBlockSize).raw | (w.x.raw & 0xFFFF));
