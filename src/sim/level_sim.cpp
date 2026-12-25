@@ -124,6 +124,7 @@ void try_crouch(World& w, const Level& level) {
     } else if (wall_at(level, x + body.half, feet, body.height, 0)) {
         x = floor_block(x + body.half) * kBlockSize - body.half - 1;
     }
+    x = std::clamp(x, body.half, level.width * kBlockSize - body.half - 1);  // the edges of the map push too
     if (!fits(level, x, feet, body)) return;
     place(w, x);
     w.crouching = true;

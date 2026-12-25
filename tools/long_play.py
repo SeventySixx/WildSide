@@ -24,7 +24,9 @@ MOVES = (("right", 6), ("right+run", 5), ("right+jump", 4), ("right+run+jump", 4
          ("left", 2), ("left+run", 1), ("left+jump", 2), ("down", 1), ("down+right", 1), ("up", 1), ("special", 1))
 DIAMONDS, SCORE = 0xFFFC42, 0xFFFC4C
 FIELDS = ("position", "hp", "helmet", "diamonds", "score")
-STAYS = 8  # frames a difference must last: the two need not change a figure on the same frame
+# Frames a difference must last: the two need not change a figure on the same frame. The original changes the helmet
+# number only once the old one has come off, some 80 frames after the engine does.
+STAYS = {"position": 8, "hp": 8, "helmet": 130, "diamonds": 8, "score": 8}
 
 
 def script_of(level, seed, frames):
@@ -80,8 +82,8 @@ def first_difference(theirs, ours, bottom):
             x, y = (a, b) if f in (0, 1, 2) else (((0, 0), 0, 0, a[3] - theirs[0][3], a[4] - theirs[0][4]),
                                                    ((0, 0), 0, 0, b[3] - ours[0][3], b[4] - ours[0][4]))
             runs[f] = runs[f] + 1 if differs(x, y, f) else 0
-            if runs[f] == STAYS:
-                return i - STAYS + 1, FIELDS[f]
+            if runs[f] == STAYS[FIELDS[f]]:
+                return i - runs[f] + 1, FIELDS[f]
     return None
 
 
