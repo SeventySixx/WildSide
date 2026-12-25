@@ -228,3 +228,16 @@ drawing order or effects, and `--frames` runs skip the title and the cards altog
 
 With `--level N` both sides start inside the level at the same age. On level 00 the dragon walks into a player who stands
 still, so for menus and other flows pick a quiet place (`--level 2`).
+
+## Measuring the original: pictures, sound, RAM (2026-12-25)
+
+- **Waits and fades**: run `emu.Emu` one frame at a time and print each change of the mean brightness of the picture
+  (`sum(rgb()[2][::97])`), next to the state word `0xFFFBCA` and `player()`.
+- **What is heard**: replace the core's audio callback and take the RMS of 30 frames at a time; a held level music
+  shows as silence after the effects:
+  `CB = emu.AUDIO_BATCH(lambda data, frames: (buf.append(C.string_at(data, frames * 4)), frames)[1])`,
+  `m.core.retro_set_audio_sample_batch(CB)` (keep `CB` referenced).
+- **Forcing a death**: word 4 at player object `+0x38` and `0x30` at `+0x3A`; `LIVES` poked to 1 gives the game over.
+  The player pointer at `0xFFF85E` is a long: use `m.player()`, not `u16`.
+- **Start in the middle of play** opens the pause menu; level `00` is a bad place for flows (the dragon kills a player
+  who stands), use `warp(2)`.
