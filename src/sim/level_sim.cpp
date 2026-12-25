@@ -364,7 +364,8 @@ void control(World& w, Input in, const Level& level) {
         w.events |= kEventJump;
         return;  // gravity starts on the next frame
     }
-    if (!w.on_ground && w.helmet == 0 && !w.latched && new_press && climb_ledge(w, level)) return;
+    if (!w.on_ground && w.helmet == 0 && !w.latched && new_press && dir != (w.facing_left ? 1 : -1) && climb_ledge(w, level))
+        return;
     // Helmet 9 kicks off a wall it is touching: up at 4 pixels per frame and away at 2.
     if (!w.on_ground && w.helmet == 9 && new_press &&
         wall_beside(w, level, w.y.to_int() - standing_height(p, w.helmet) + 1, w.y.to_int())) {
