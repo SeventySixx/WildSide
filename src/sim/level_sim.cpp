@@ -412,8 +412,10 @@ void control(World& w, Input in, const Level& level) {
         w.vx = Fixed::from_raw(approach_zero(w.vx.raw, w.on_ground ? p.walk_decel : p.air_friction));
     } else {
         const int v = w.vx.raw * dir;
-        const int next = w.on_ground ? ground_speed(p, v, run, dir > 0 ? p.turn_decel_right : p.turn_decel, dir < 0)
-                                     : air_speed(p, v, run);
+        const int turn = dir > 0 ? p.turn_decel_right : p.turn_decel;
+        int next = w.on_ground ? ground_speed(p, v, run, turn, dir < 0) : air_speed(p, v, run);
+        // Braking to exactly no speed hands over to the standing state, which steers again in the same frame (0x8E26).
+        if (w.on_ground && v < 0 && next == 0 && w.helmet != 1) next = ground_speed(p, 0, run, turn, dir < 0);
         w.vx = Fixed::from_raw(next * dir);
     }
     if (!w.on_ground) {

@@ -1772,6 +1772,11 @@ Whether platforms, timed blocks and shards stop too is UNVERIFIED (the engine le
 VERIFIED (compared on levels `4d` and `12`): after bumping into a wall in the air, the frame on which the opposite
 direction is first held has no sideways step; steering starts on the next one.
 
+## Braking to nothing on the ground (2026-12-25)
+
+VERIFIED (code `0x8E22..0x8E3A`; compared on level `12`): when the walking speed reaches exactly zero the player becomes
+standing and the standing routine runs in the same frame, so a held direction gives its first step at once.
+
 ## A head bump while moving sideways (2026-12-24, corrected 2026-12-25)
 
 VERIFIED (code `0xA75A`/`0xA762` and `0x914A`; compared on levels `19`, `31`, `4d`, `5b`, `65`): in the air the player is
