@@ -589,22 +589,27 @@ The debris thrown by the projectile and on death is described under "Effects" be
 **Enemy type 4** (code `0x3C6DC`, walker shared with the dragon, `0x3E392`), a charger, read from disassembly:
 - patrols like the dragon (turns every 300 / 50 frames, and at walls; falls off ledges) at 0.5, 1.5 or 2.5 px/frame
   (spawn word 0, 1, 2+); hit points = word + 1;
-- when the player is within 96 px sideways it turns to them and rushes at 3 px/frame (4 for word 2+); the rush ends
+- when the player is within 96 px sideways it turns to them and rushes at 3.5 px/frame (4.5 for word 2+); the rush ends
   when the player is further than 112 px or at a wall, followed by 120 frames without rushing;
 - while rushing it cannot be hurt (a stomp only bounces the player); a hit staggers it 20 frames and resets the pause.
 Not reproduced: knocked away by a helmeted player's side hit.
 
 **Enemy type 16** (code `0x3C9F8`, hurt `0x3CC18`, same walker as type 4: `0x3E392` rightwards, `0x3E546` leftwards),
 VERIFIED (disassembly; not compared against the running original):
-- 0.5 / 1.5 / 2.5 px/frame and rush speed 3 / 3 / 4 (spawn word 0, 1, 2+); hit points = word + 3; body 18 x 16;
+- 0.5 / 1.5 / 2.5 px/frame and rush speed 3.5 / 3.5 / 4.5 (spawn word 0, 1, 2+); hit points = word + 3; body 18 x 16;
 - the charger's proximity rule (96 / 112 px, 120 frames between rushes), but every stomp or attack counts, also during a
   rush;
+- the charger's walker (all of types 4, 8, 16), VERIFIED (disassembly `0x3E392`..`0x3E8B6`, and compared on levels `44`
+  and `60`): a rush writes only the whole pixels of the speed (`move.w`), so the walk's fraction stays (3.5, 3.5 and
+  4.5 px/frame for the three paces); a walker that stands pushing at a wall starts the 120 frames again on every frame,
+  so it never rushes from there; setting out on a rush, turning to the player or giving a rush up takes one frame
+  without a step; landing starts the wait again;
 - while not rushing it turns to a player more than 32 px away; its class byte `0x10` makes the walker stand at a wall instead of
   turning (the walker probe `0x36972` reports walls only; with no floor under the body it falls, as type 4 does).
 Not reproduced: knocked away by a player with flag `0xFFFFFA6E` set.
 
 **Enemy type 8** (code `0x3D158`, per-frame `0x3D21E`/`0x3D2DE`, same walker), VERIFIED (disassembly):
-- 0.5 px/frame, rush 3 px/frame with the charger's distances; 4 hit points whatever the spawn word; half width 14,
+- 0.5 px/frame, rush 3.5 px/frame with the charger's distances; 4 hit points whatever the spawn word; half width 14,
   height 27;
 - every 300 frames, and at any time while rushing, a player within 48 px sideways triggers a leap: 6 frames crouched,
   then vx 3 px/frame gaining 1/128 per frame, vy -2.5, gravity 3/32; a wall stops the sideways motion; 6 frames after
@@ -727,8 +732,11 @@ a glitch resets it from -0.94 to -0.5), 255 restart. A dive starts when the play
 `y = bat y + 3 * dx` (bat facing left, dx = bat x - player x) or `+ -2 * dx` (facing right), within 8 px. The swoop is a
 list of (vx, vy, frame, frames) at `0x34554` (pixels per frame; mirrored when facing right) with a turn round and an egg
 (drops with the bat's speed, 3 px/frame down, box 16x8) in the middle; the table has a second list that nothing uses.
+The list writes only the whole pixels of both speeds, so the fraction left by the flight stays (a "-1" may well be
+-0.25). VERIFIED (disassembly, compared on level `44`).
 Touching terrain in a swoop bounces it off (2 px/frame wall, 3 up from a floor, 3 down from a ceiling, slowing) and it
-then climbs home. Beaten, it goes on on foot (see "Effects"). Not reproduced: the random bombing of type 15.
+then climbs home. Off a floor or ceiling it keeps moving sideways while it bounces; a second contact, the climb home or
+the end of the list all go on with the next command of the script, both speeds cleared (`0x346C4`). Beaten, it goes on on foot (see "Effects"). Not reproduced: the random bombing of type 15.
 
 **Enemy type 0** (code `0x3A392`, walker `0x3C026`/`0x3C0D2`), VERIFIED (disassembly): a 14x30 creature, hits = spawn word + 3
 (3, 4, 5), speed 0.5 / 1 / 1.5 px/frame by the word, body half-width 11 and height 32; no timed turns. Only the player's
@@ -1278,7 +1286,8 @@ block already inside, as at the start of a level, sleeps until it is left and re
 0, UNVERIFIED). States advance every 3 frames: spikes come out, loop four
 pictures up to 10 times while the player is near (4 columns, 6 rows above, 3 below), go in, wait 50 frames, and then either
 start over or sleep. While fully out (states 2..5) each side has two hurt rectangles, 8 and 12 pixels deep (builder
-`0xF568`, tested by `0x1F52`, contact code `0x28` as for an enemy). Pictures are the special-table blocks `0x3D..0x50`
+`0xF568`, tested by `0x1F52`, contact code `0x28` as for an enemy). The rectangles are compared with the player's frame
+box, whose lowest row is one above the engine's `y`. VERIFIED (compared on level `18`). Pictures are the special-table blocks `0x3D..0x50`
 (table `0xF376`): five stages of four sides.
 
 ## Type 11 blocks: the countdown (2026-12-24, corrects the note of 2026-12-23)

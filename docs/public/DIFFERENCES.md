@@ -54,7 +54,8 @@ player standing still (`tools/compare_enemies.py`). Nothing else has been.
 | Simplified | The guard (type 17) leaps a frame early and stands a moment after landing where the original walks on, so it can end up a few pixels behind; its contact box is one pixel higher than the original's. |
 | Unverified | After some landings the player is a pixel ahead of the original (a fraction of x the original drops and this engine keeps); 6 of 105 levels in the four test runs. |
 | Unverified | Some walkers are a frame or two ahead or behind the original from the start of a level (a few pixels). |
-| Simplified | On levels `18`, `44`, `4F` and `60` some of the sweep's scripts (`tools/sweep_play.py`) kill the player where the original does not; on `44` and `60` already before the first button. Cause not looked into. |
+| Unverified | A player left standing on level `18` is hit and dies 4 to 6 frames earlier than on the original (the shots that do it are out of step). |
+| Unverified | The swooping bat starts its dive 2 to 4 frames early on level `44` and ends a few pixels further out. |
 
 ## Platforms
 

@@ -497,6 +497,11 @@ def walker_fall(rom):
     return u32(rom, 0x3E784), u32(rom, 0x3E78A)
 
 
+def rush_speeds(rush, walk):
+    """A rush writes only the whole pixels of the speed (move.w), so the walk's fraction stays: 3.5, 3.5 and 4.5."""
+    return [(whole << 16) | (speed & 0xFFFF) for whole, speed in zip((rush, rush, rush + 1), walk)]
+
+
 def charger_kind(rom, variant):
     sets = animations(rom, CHARGER)
     s0 = u32(rom, 0x3C76E)
@@ -509,12 +514,12 @@ def charger_kind(rom, variant):
     entry += struct.pack("<HHHhhhhh", 0, 0, 0, 0, 0, 0, 0, 0)
     entry += struct.pack("<BBiiih", 0, 7, speeds[2], *walker_fall(rom), 0)
     entry += struct.pack("<HHHihhhhhh", 0, 0, 0, 0, 0, 0, 0, 0, 0, 0)
-    # rushes at 3, 3 and 4 px/frame; starts within 96 px, ends beyond 112; 120 frames between rushes
-    return entry + params(rush << 16, rush << 16, (rush + 1) << 16, 0x60, 0x70, 0x78, 1)
+    # starts a rush within 96 px, ends it beyond 112; 120 frames between rushes
+    return entry + params(*rush_speeds(rush, speeds), 0x60, 0x70, 0x78, 1)
 
 
 def stalwart_kind(rom, variant):
-    """Type 16 (code 0x3C9F8, walker 0x3E392 as the charger): speed 0.5, 1.5, 2.5 px/frame, rush 3, 3, 4; turns to a
+    """Type 16 (code 0x3C9F8, walker 0x3E392 as the charger): speed 0.5, 1.5, 2.5 px/frame, rush 3.5, 3.5, 4.5; turns to a
     player further than 32 px, waits at walls, and every hit counts, also during a rush."""
     sets = animations(rom, STALWART)
     entry = struct.pack("<BBiiHHhhhhHHHH", STALWART, variant, 0x8000, 0x18000, 9, 16, *frame_box(rom, 0x978), 0, 0,
@@ -522,11 +527,11 @@ def stalwart_kind(rom, variant):
     entry += struct.pack("<HHHhhhhh", 0, 0, 0, 0, 0, 0, 0, 0)
     entry += struct.pack("<BBiiih", 8, 7, 0x28000, *walker_fall(rom), 0)
     entry += struct.pack("<HHHihhhhhh", 0, 0, 0, 0, 0, 0, 0, 0, 0, 0)
-    return entry + params(3 << 16, 3 << 16, 4 << 16, 0x60, 0x70, 0x78, 0, 0x20)
+    return entry + params(*rush_speeds(3, (0x8000, 0x18000, 0x28000)), 0x60, 0x70, 0x78, 0, 0x20)
 
 
 def leaper_kind(rom, variant):
-    """Type 8 (code 0x3D158): the charger's walker at 0.5 px/frame, rush 3, 4 hits. Every 300 frames (at any time while
+    """Type 8 (code 0x3D158): the charger's walker at 0.5 px/frame, rush 3.5, 4 hits. Every 300 frames (at any time while
     rushing) a player within 48 px makes it crouch 6 frames and leap: vx 3 gaining 1/128 per frame, vy -2.5, gravity
     3/32."""
     sets = animations(rom, LEAPER)
@@ -535,7 +540,7 @@ def leaper_kind(rom, variant):
     entry += struct.pack("<HHHhhhhh", 0, 0, 0, 0, 0, 0, 0, 0)
     entry += struct.pack("<BBiiih", 0, 7, 0x8000, *walker_fall(rom), 0)
     entry += struct.pack("<HHHihhhhhh", 0, 0, 0, 0, 0, 0, 0, 0, 0, 0)
-    return entry + params(3 << 16, 3 << 16, 3 << 16, 0x60, 0x70, 0x78, 0, 0,
+    return entry + params(*[0x38000] * 3, 0x60, 0x70, 0x78, 0, 0,
                           0x12C, 0x30, 6, 0x30000, 0x28000, 0x200, 0x1800)
 
 

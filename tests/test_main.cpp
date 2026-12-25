@@ -1660,6 +1660,10 @@ void test_enemy_stalwart() {
     k.box_w = 12;
     k.box_h = 16;
     k.param[ws::kChargeFollow] = 32;
+    k.param[ws::kChargeSpeed] = 3 << 16;
+    k.param[ws::kChargeNear] = 96;
+    k.param[ws::kChargeKeep] = 112;
+    k.param[ws::kChargeCooldown] = 20;
     level.enemy_kinds.push_back(k);
     ws::Spawn s;
     s.kind = 5;
@@ -1676,6 +1680,10 @@ void test_enemy_stalwart() {
     CHECK(!w.enemies[0].right && !w.enemies[0].falling);
     CHECK(w.enemies[0].x.to_int() >= 80 && w.enemies[0].x.to_int() < 90);  // waiting at the wall
     CHECK(w.enemies[0].y.to_int() == 47);
+    for (int i = 0; i < 60; ++i) {  // pushing at it, it never gets to rush, near as the player is
+        run(w, level, 0, 1);
+        CHECK(w.enemies[0].stage == 0);
+    }
 }
 
 // A charger that leaps at a player close by.
@@ -2632,6 +2640,14 @@ void test_enemy_bat() {
     CHECK(lowest == 30);                               // it dived ten pixels
     CHECK(w.enemies[0].x.to_int() == 190);             // ten pixels to the left
     CHECK(w.enemies[0].y.to_int() <= 20 && w.enemies[0].y.to_int() >= 18);  // and climbed back
+
+    // a dive right after facing the player keeps the half pixel of that: ten frames at half the list's speed
+    const int32_t faced[] = {0, ws::kBatFace, 0, ws::kBatSwoop, 255, ws::kBatWait, 0, ws::kBatEnd};
+    std::copy(std::begin(faced), std::end(faced), level.enemy_kinds[0].path.begin());
+    ws::World w2;
+    ws::level_world_init(w2, level);
+    run(w2, level, 0, 20);
+    CHECK(w2.enemies[0].x.to_int() == 195);
 }
 
 }  // namespace

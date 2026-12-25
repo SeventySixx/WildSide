@@ -933,7 +933,8 @@ constexpr int kTrapBeats = 30;  // times a full column changes its length (0x147
 void trap_touch(World& w, Level& level, int left, int right, int top, int bottom, uint32_t event) {
     const Body body = body_of(w, level.physics);
     const int x = w.x.to_int(), y = w.y.to_int();
-    if (w.dead || x + body.half < left || x - body.half > right || y - body.height > bottom || y < top) return;
+    // The rectangles are the original's, whose y is the lowest pixel of the body: one above ours (0x1F52).
+    if (w.dead || x + body.half < left || x - body.half > right || y - body.height > bottom || y - 1 < top) return;
     const uint32_t before = w.events;
     w.events &= ~static_cast<uint32_t>(kEventHurt);
     hurt_player_from_terrain(w, level);
@@ -1073,7 +1074,7 @@ void spikers_step(World& w, Level& level) {
                 if ((s.sides & (1 << side)) == 0) continue;
                 for (const Box& b : kBoxes[side])
                     hit = hit || (x - body.half <= bx * kBlockSize + b.right && x + body.half >= bx * kBlockSize + b.left &&
-                                  y - body.height <= by * kBlockSize + b.bottom && y >= by * kBlockSize + b.top);
+                                  y - body.height <= by * kBlockSize + b.bottom && y - 1 >= by * kBlockSize + b.top);
             }
         }
         ++i;

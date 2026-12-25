@@ -322,6 +322,7 @@ void charge(const World& w, Enemy& e, const Level& level, const EnemyKind& k) {
     }
     if (e.falling) {  // the walker asks for nothing new in the air
         walk(e, level, k);
+        if (!e.falling) end_rush(e, k);  // landing starts the wait between rushes again (0x3E750)
         return;
     }
     const int dx = w.x.to_int() - e.x.to_int();
@@ -347,17 +348,26 @@ void charge(const World& w, Enemy& e, const Level& level, const EnemyKind& k) {
         } else if (distance <= k.param[kChargeNear]) {
             e.right = dx > 0;
             e.stage = kRushing;
+            set_pose(e, e.pace == 2 ? EnemyAction::kHeadFast : EnemyAction::kAttack);
+            return;  // setting out anew takes a frame without a step (0x3E392, 0x3E546)
         }
-    } else if (distance > k.param[kChargeKeep]) {
+    } else if (distance > k.param[kChargeKeep]) {  // given up: it turns round and stands for a frame (0x3E48E)
         end_rush(e, k);
+        e.right = !e.right;
+        return;
     }
     const int follow = k.param[kChargeFollow];
-    if (e.stage == kProwling && follow != 0 && distance > follow) e.right = dx > 0;
+    if (e.stage == kProwling && follow != 0 && distance > follow && e.right != (dx > 0)) {
+        e.right = dx > 0;
+        return;  // so does turning round
+    }
     const bool was_right = e.right;
     const Fixed was_x = e.x;
     walk(e, level, k);
     const bool held = (k.flags & kHoldsAtWalls) != 0 && !e.falling && e.x == was_x;
-    if (e.stage == kRushing && (e.right != was_right || held)) end_rush(e, k);  // a wall ends the rush
+    // A wall ends the rush. One that stands pushing at a wall starts the wait again every frame, so it never rushes
+    // from there (0x3E41C).
+    if (held || (e.stage == kRushing && e.right != was_right)) end_rush(e, k);
     set_pose(e, e.stage == kRushing ? (e.pace == 2 ? EnemyAction::kHeadFast : EnemyAction::kAttack)
                                     : e.pace == 0 ? EnemyAction::kWalk : EnemyAction::kWalkFast);
 }
@@ -1861,20 +1871,29 @@ bool dive_wanted(const World& w, const Enemy& e, const EnemyKind& k) {
 void begin_swoop(Enemy& e) {
     e.stage = kBatSwooping;
     e.turn_timer = 0;
-    e.attack_timer = 0;
-    e.vx = e.vy = Fixed{};
+    e.attack_timer = 0;  // the speed stays: the swoop's list replaces only its whole pixels
 }
 
+// A move.w to a 16.16 speed: new whole pixels, the fraction stays.
+Fixed with_whole(Fixed speed, int whole) { return Fixed::from_raw(whole * 0x10000 + (speed.raw & 0xFFFF)); }
+
+// Off a wall it loses its height speed; off a floor or a ceiling it goes on sideways while it bounces (0x34A00..0x34A88).
 void recoil(Enemy& e, Edge edge) {
     e.stage = kBatRecoil;
-    e.vx = e.vy = Fixed{};
     e.acc_x = e.acc_y = 0;
     switch (edge) {
-        case kLeftEdge: e.vx = Fixed::from_int(2); e.acc_x = 0x1000; break;
-        case kRightEdge: e.vx = Fixed::from_int(-2); e.acc_x = 0x1000; break;
-        case kTopEdge: e.vy = Fixed::from_int(3); e.acc_y = 0x2000; break;
-        case kBottomEdge: e.vy = Fixed::from_int(-3); e.acc_y = 0x5000; break;
+        case kLeftEdge: e.vx = with_whole(e.vx, 2); e.vy = Fixed{}; e.acc_x = 0x1000; break;
+        case kRightEdge: e.vx = with_whole(e.vx, -2); e.vy = Fixed{}; e.acc_x = 0x1000; break;
+        case kTopEdge: e.vy = with_whole(e.vy, 3); e.acc_y = 0x2000; break;
+        case kBottomEdge: e.vy = with_whole(e.vy, -3); e.acc_y = 0x5000; break;
     }
+}
+
+// On with the next line of its script, standing (0x346C4): after a swoop, a climb home, or a second knock.
+void resume_script(Enemy& e) {
+    e.stage = kBatFlying;
+    e.timer = 0;
+    e.vx = e.vy = Fixed{};
 }
 
 void bat(World& w, Enemy& e, const Level& level, const EnemyKind& k) {
@@ -1886,20 +1905,27 @@ void bat(World& w, Enemy& e, const Level& level, const EnemyKind& k) {
                 const int32_t count = word[0], command = word[1];
                 if (command == kBatEnd || e.step >= 7) {
                     e.step = 0;
+                    e.vx = e.vy = Fixed{};  // a restart stops it (0x346D2)
                     continue;
                 }
                 ++e.step;
-                e.vx = Fixed{};
                 switch (command) {
-                    case kBatWait: e.timer = static_cast<uint16_t>(count + 1); e.side = kModeWait; break;
+                    case kBatWait:
+                        e.timer = static_cast<uint16_t>(count + 1);
+                        e.side = kModeWait;
+                        e.vx = Fixed{};
+                        break;
                     case kBatMove:
                     case kBatMoveWatch:
                         e.timer = static_cast<uint16_t>(count + 1);
                         e.side = command == kBatMove ? kModeMove : kModeWatch;
                         e.vx = Fixed::from_raw(e.right ? 0x800 : -0x800);
                         break;
-                    case kBatTurn: e.right = !e.right; break;
-                    case kBatFace: e.right = e.x < w.x; break;
+                    case kBatTurn: e.right = !e.right; e.vx = -e.vx; break;
+                    case kBatFace:  // it keeps the half pixel of this into a swoop that follows (0x34758)
+                        e.right = e.x < w.x;
+                        e.vx = Fixed::from_raw(e.right ? 0x8000 : -0x8000);
+                        break;
                     case kBatSwoop: begin_swoop(e); break;
                     case kBatRise: e.stage = kBatRising; break;
                     default: break;
@@ -1928,8 +1954,8 @@ void bat(World& w, Enemy& e, const Level& level, const EnemyKind& k) {
                 ++e.turn_timer;
                 switch (entry[0]) {
                     case 0:
-                        e.vx = Fixed::from_int(e.right ? -entry[1] : entry[1]);
-                        e.vy = Fixed::from_int(entry[2]);
+                        e.vx = with_whole(e.vx, e.right ? -entry[1] : entry[1]);
+                        e.vy = with_whole(e.vy, entry[2]);
                         e.side = static_cast<uint8_t>(entry[3] >> 16);
                         e.attack_timer = static_cast<uint16_t>(entry[3] & 0xFFFF);
                         break;
@@ -1937,15 +1963,11 @@ void bat(World& w, Enemy& e, const Level& level, const EnemyKind& k) {
                     case 2:
                         shoot(w, e.kind, static_cast<uint8_t>(EnemyAction::kEffect), false, false,
                               e.x.to_int() + (e.right ? k.param[kBatEggDx] : -k.param[kBatEggDx]),
-                              e.y.to_int() + k.param[kBatEggDy], -e.vx.raw, k.param[kBatEggSpeed],
+                              e.y.to_int() + k.param[kBatEggDy], -(e.vx.raw & ~0xFFFF), k.param[kBatEggSpeed],
                               k.param[kBatEggBox], k.param[kBatEggBox + 1], k.param[kBatEggBox + 2],
                               k.param[kBatEggBox + 3]);
                         break;
-                    default:
-                        e.stage = kBatFlying;
-                        e.timer = 0;
-                        e.vx = e.vy = Fixed{};
-                        break;
+                    default: resume_script(e); break;
                 }
             }
             if (e.stage != kBatSwooping) break;
@@ -1968,21 +1990,35 @@ void bat(World& w, Enemy& e, const Level& level, const EnemyKind& k) {
             }
             break;
         }
-        case kBatRecoil:
+        case kBatRecoil: {
             set_pose(e, EnemyAction::kWalkFast);
+            e.x += e.vx;
+            if (e.vx != Fixed{} &&
+                edge_blocked(level, k, e.x.to_int(), e.y.to_int(), e.vx > Fixed{} ? kRightEdge : kLeftEdge)) {
+                e.x -= e.vx;
+                resume_script(e);
+                break;
+            }
+            e.y += e.vy;
+            if (e.vy != Fixed{} &&
+                edge_blocked(level, k, e.x.to_int(), e.y.to_int(), e.vy > Fixed{} ? kBottomEdge : kTopEdge)) {
+                e.y -= e.vy;
+                resume_script(e);
+                break;
+            }
             approach(e.vx, Fixed{}, e.acc_x);
             approach(e.vy, Fixed{}, e.acc_y);
-            e.x += e.vx;
-            e.y += e.vy;
-            if (e.vx == Fixed{} && e.vy == Fixed{}) e.stage = kBatRising;
+            if ((e.acc_x != 0 ? e.vx : e.vy) == Fixed{}) {
+                e.vx = Fixed{};
+                e.stage = kBatRising;
+            }
             break;
+        }
         case kBatRising: {
             set_pose(e, EnemyAction::kWalk);
             e.vx = Fixed{};
             if (e.y <= e.anchor_y) {
-                e.stage = kBatFlying;
-                e.timer = 0;
-                e.vy = Fixed{};
+                resume_script(e);
                 break;
             }
             int32_t v = e.vy.raw - 0x400;
@@ -1991,9 +2027,7 @@ void bat(World& w, Enemy& e, const Level& level, const EnemyKind& k) {
             e.y += e.vy;
             if (edge_blocked(level, k, e.x.to_int(), e.y.to_int(), kTopEdge)) {
                 e.y -= e.vy;
-                e.stage = kBatFlying;
-                e.timer = 0;
-                e.vy = Fixed{};
+                resume_script(e);
             }
             break;
         }

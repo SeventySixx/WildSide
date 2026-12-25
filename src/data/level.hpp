@@ -814,7 +814,7 @@ struct Level {
     int empty_block = -1;  // the block of a cell with nothing in it, which a growing block may take (chunk GROW)
     std::vector<EnemyKind> enemy_kinds;
     int health = 2;               // hits the player takes before dying
-    int invulnerable_ticks = 60;  // after being hurt
+    int invulnerable_ticks = 66;  // after being hurt: 11 blinks of 6 frames (levels without enemies keep this)
     int32_t stomp_speed = 4 << 16;  // upward speed after landing on an enemy
     uint16_t used_block = 0;        // what a spent prize looks like
     uint16_t second_block = 0;      // what a two-hit prize looks like after the first hit
