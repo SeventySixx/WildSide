@@ -89,8 +89,12 @@ int uphill(const World& w, const Level& level) {
     const int x = floor_block(w.x.to_int()), y = w.y.to_int() - 1;
     for (const int at : {y, y + kBlockSize, y - 1}) {
         const Shape shape = level.shape_at(x, floor_block(at));
-        if (shape == Shape::kSlopeUpRight) return 1;
-        if (shape == Shape::kSlopeUpLeft) return -1;
+        const int up = shape == Shape::kSlopeUpRight ? 1 : shape == Shape::kSlopeUpLeft ? -1 : 0;
+        if (up == 0) continue;
+        // Level with the top of a slope a row further down and heading up it: that is still flat ground.
+        if (at == y + kBlockSize && floor_block(y) != floor_block(at) && w.y.to_int() % kBlockSize == 0 && w.vx.raw * up > 0)
+            continue;
+        return up;
     }
     return 0;
 }

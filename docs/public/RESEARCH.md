@@ -1824,6 +1824,11 @@ VERIFIED (code `0xAB74`-`0xAC84`, compared on level `55`): the kick exists only 
 away from it lets go first), nothing moves on the frame it starts, and a head bump beside a wall's end lets go of the
 wall on the same frame.
 
+## The top of a slope (2026-12-26)
+
+VERIFIED (compared on level `1e`): standing level with the top of a slope that lies in the row below, and heading up it,
+is still flat ground: no slope pace applies.
+
 ## A head bump while moving sideways (2026-12-24, corrected 2026-12-25)
 
 VERIFIED (code `0xA75A`/`0xA762` and `0x914A`; compared on levels `19`, `31`, `4d`, `5b`, `65`): in the air the player is
