@@ -231,6 +231,12 @@ games (repeatable) on both and prints for each the first difference in position,
 that lasts 8 frames. All levels take some minutes. Many hit point differences come from enemies with random timing
 (archers, chasers): check the objects before changing anything. To see the frames around one, run `compare_play.py`
 with `--all` and the script that `long_play.script_of(level, seed, frames)` returns.
+`--helmet N` plays with a helmet worn from the start of the level: `emu.warp(level, helmet=N)` writes it while the
+level builds its player. Writing the helmet number into a running level does not widen the body, so comparisons made
+that way are not valid.
+
+A "hit points differ at frame 0" result means something hit the idle player while the level settled: the port's trace
+only ages the enemies during that time, so it is not a difference in the game (level `3F`).
 
 With `--level N` both sides start inside the level at the same age. On level 00 the dragon walks into a player who stands
 still, so for menus and other flows pick a quiet place (`--level 2`).
