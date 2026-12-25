@@ -1834,6 +1834,12 @@ is still flat ground: no slope pace applies.
 VERIFIED (watched in the emulator, level `05`): no controller is read while a helmet goes on (`0x7C40`-`0x7EB0`), and the
 speeds are cleared at the end; the first frame after it still acts on the buttons held when the change began.
 
+## Picking items up (2026-12-26)
+
+VERIFIED (measured in the emulator by placing the player around a helmet item): contact needs |dx| < half width + 7 and,
+vertically, the player's feet between 12 pixels above the item's origin and 31 below it (32 tall player). It is tested
+against where the player was before this frame's movement. An item at rest has its origin 2 pixels below the port's.
+
 ## A head bump while moving sideways (2026-12-24, corrected 2026-12-25)
 
 VERIFIED (code `0xA75A`/`0xA762` and `0x914A`; compared on levels `19`, `31`, `4d`, `5b`, `65`): in the air the player is

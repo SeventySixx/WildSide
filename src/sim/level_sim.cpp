@@ -1911,7 +1911,7 @@ static void step_around_the_dead(World& w, Level& level) {
         dying_step(w);
     enemies_step(w, level, w.x, w.y);
     w.drilled.clear();
-    items_step(w, level);
+    items_step(w, level, w.x, w.y);
     timed_step(level);
     shards_step(w, level);
     shows_step(w, level);
@@ -2021,7 +2021,7 @@ void level_world_step(World& w, Input in, Level& level) {
         w.against_wall = 0;
     }
     if (!changing) powers_step(w, in, level);
-    items_step(w, level);
+    items_step(w, level, prev_x, prev_y);
     timed_step(level);
     if (!w.dead) touch_blocks(w, level);
     shards_step(w, level);

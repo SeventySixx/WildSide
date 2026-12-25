@@ -20,7 +20,7 @@ inline constexpr int kTakenFlight = 33;  // frames until it is counted (measured
 void items_spawn(World& w, uint8_t content, int bx, int by);
 
 // One frame: items fall, wait, are picked up by the player or expire.
-void items_step(World& w, const Level& level);
+void items_step(World& w, const Level& level, Fixed x, Fixed y);  // x, y: where the player started the frame
 
 // How many frames an item waits, and whether its picture is hidden this frame (the last frames flicker).
 uint16_t item_life(uint8_t kind);

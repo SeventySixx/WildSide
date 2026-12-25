@@ -10,6 +10,7 @@ namespace {
 constexpr int32_t kGravity = 0x1388;  // per frame, 16.16 (read from the item code)
 constexpr uint8_t kBoxFrames = 34;  // the box bounces before the item appears (measured)
 constexpr int kHalf = 8;      // the item's box is 16x16 on its feet
+constexpr int kContactHalf = 7, kContactTop = 12;  // what the player has to reach
 constexpr int kDiamondCap = 99;
 constexpr int kLifeCap = 99;
 constexpr size_t kEmptiedKept = 40;  // the original's list is this long, the oldest forgotten first
@@ -181,12 +182,13 @@ void items_spawn(World& w, uint8_t content, int bx, int by) {
     w.items.push_back(it);
 }
 
-void items_step(World& w, const Level& level) {
+void items_step(World& w, const Level& level, Fixed x, Fixed y) {
     if (w.items.empty()) return;
     // a crouching player is lower and narrower
     const int half = w.crouching ? level.physics.crouch_half_width : level.physics.half_width;
     const int height = w.crouching ? level.physics.crouch_height : standing_height(level.physics, w.helmet);
-    const int px = w.x.to_int(), py = w.y.to_int();
+    // The original tests contact before it moves the player, so against where the frame started (measured).
+    const int px = x.to_int(), py = y.to_int();
     for (size_t i = 0; i < w.items.size();) {
         Item& it = w.items[i];
         if (it.wait > 0) {
@@ -228,8 +230,11 @@ void items_step(World& w, const Level& level) {
             }
         }
         const bool gone = it.age >= item_life(it.kind) || it.y.to_int() > level.height * kBlockSize + kBlockSize;
-        const bool touched = !w.dead && std::abs(it.x.to_int() - px) < half + kHalf && it.y.to_int() > py - height &&
-                             it.y.to_int() - 2 * kHalf < py;
+        // Contact is narrower than the picture: measured in the original, 7 pixels to each side and 12 above its
+        // origin. An item at rest has that origin 2 pixels lower there than here; a falling one does not.
+        const int iy = it.y.to_int() + (it.vy.raw == 0 ? 2 : 0);
+        const bool touched = !w.dead && std::abs(it.x.to_int() - px) < half + kContactHalf &&
+                             py >= iy - kContactTop && py - height < iy;
         if (touched) {
             collect(w, level, it.kind);
             w.took_item = true;
