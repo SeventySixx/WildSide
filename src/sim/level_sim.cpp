@@ -186,6 +186,9 @@ bool wall_beside(const World& w, const Level& level, int from, int to) {
     return false;
 }
 
+// The animation that hauls him onto a ledge (0xAC16..0xAC2C): measured on the running game.
+constexpr uint8_t kHoistFrames = 21;
+
 // The plain kid in the air against a wall (0xAB6E..0xAC3E): if there is room 20 px above the feet, ahead and above,
 // jump puts him on top of what is ahead.
 bool climb_ledge(World& w, const Level& level) {
@@ -206,8 +209,9 @@ bool climb_ledge(World& w, const Level& level) {
     if (below >= level.height || feet <= kBlockSize) return false;
     w.x = Fixed::from_int(ahead);
     w.y = Fixed::from_int(feet);
-    w.vy = Fixed{};
+    w.vx = w.vy = Fixed{};
     w.on_ground = true;
+    w.hoisting = kHoistFrames;
     w.cues.push_back(0x64);
     return true;
 }
@@ -1884,6 +1888,8 @@ void level_world_step(World& w, Input in, Level& level) {
         ++w.change_age;
         w.vx = Fixed{};
         w.vy = Fixed{};
+    } else if (w.hoisting != 0) {
+        --w.hoisting;
     } else if (w.climbing) {
         climb(w, in, level);
     } else if (w.on_ground && !riding && !w.flipped && floor_under(w, level) == kNoSurface &&

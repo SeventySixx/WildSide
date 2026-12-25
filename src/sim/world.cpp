@@ -137,6 +137,7 @@ uint64_t world_hash(const World& w) {
         h.add_u32(static_cast<uint32_t>(w.helmet) | (w.prev_special ? 0x100u : 0u) | (w.spinning ? 0x200u : 0u) | (w.climbing ? 0x400u : 0u) | (w.hovered ? 0x800u : 0u) | (static_cast<uint32_t>(w.pose) << 16));
         h.add_u32(static_cast<uint32_t>(w.climb_accel));
         h.add_u32(w.climb_phase);
+        h.add_u32(w.hoisting);
         h.add_u32(w.thrust);
         h.add_u32(w.charge);
         h.add_u32((w.flipped ? 0x100u : 0u) | w.flipping);

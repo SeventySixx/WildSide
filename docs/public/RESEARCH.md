@@ -1782,6 +1782,11 @@ standing and the standing routine runs in the same frame, so a held direction gi
 VERIFIED (compared on level `35`): jump pressed together with the direction away from the wall does not climb onto the
 ledge.
 
+## Hauling onto a ledge takes time (2026-12-25)
+
+VERIFIED (code `0xAC16..0xAC2C` waits for an animation; measured on level `35`): after the climb onto a ledge nothing
+moves the player for 21 frames; steering starts on the one after.
+
 ## A head bump while moving sideways (2026-12-24, corrected 2026-12-25)
 
 VERIFIED (code `0xA75A`/`0xA762` and `0x914A`; compared on levels `19`, `31`, `4d`, `5b`, `65`): in the air the player is

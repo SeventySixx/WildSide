@@ -207,6 +207,7 @@ struct World {
     bool climbing = false;    // helmet 6: hanging on the wall the player faces
     int32_t climb_accel = 0;  // 16.16, added to the vertical speed each frame
     uint8_t climb_phase = 0;  // 0..191, three poses of 64
+    uint8_t hoisting = 0;     // frames left of hauling onto a ledge, during which nothing moves him
     // Counters and pick-ups; all of them stay when a level starts, a lost life clears the helmet.
     int lives = 3;
     int continues = 3;       // spent on the game over screen to carry on; a new game has three (0x06AA)
