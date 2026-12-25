@@ -403,7 +403,9 @@ void control(World& w, Input in, const Level& level) {
         // Pushing into the wall he has bumped into gives no speed while some of it is still beside him (0xAAA0, 0xAF10).
         // Past its end he is first set one pixel on (0xAD34).
         // where this frame's fall, gravity included, takes him
-        const int fall = std::min(w.vy.raw + (w.vy.raw < 0 && jump ? p.gravity_jump_held : p.gravity), p.max_fall);
+        const int fall = w.spinning  // the spin has its own limit
+                             ? std::min(w.vy.raw + w.lift, 0x28000)
+                             : std::min(w.vy.raw + (w.vy.raw < 0 && jump ? p.gravity_jump_held : p.gravity), p.max_fall);
         const int beside = w.x.to_int() + dir * (body_of(w, p).half + 1), y = (w.y + Fixed::from_raw(fall)).to_int();
         if (!wall_at(level, beside, y, body_of(w, p).height, 0) ||
             rubber_at(const_cast<Level&>(level), beside, y, body_of(w, p).height, 0)) {
