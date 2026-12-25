@@ -1767,6 +1767,11 @@ UNVERIFIED (assumed: they are the same kind of object in the engine).
 VERIFIED (emulator, level `55`): for the roughly 60 frames of the change after picking up a helmet the enemies stand still.
 Whether platforms, timed blocks and shards stop too is UNVERIFIED (the engine lets them go on).
 
+## Leaving a wall in the air (2026-12-25)
+
+VERIFIED (compared on levels `4d` and `12`): after bumping into a wall in the air, the frame on which the opposite
+direction is first held has no sideways step; steering starts on the next one.
+
 ## A head bump while moving sideways (2026-12-24, corrected 2026-12-25)
 
 VERIFIED (code `0xA75A`/`0xA762` and `0x914A`; compared on levels `19`, `31`, `4d`, `5b`, `65`): in the air the player is

@@ -403,6 +403,9 @@ void control(World& w, Input in, const Level& level) {
             w.against_wall = 0;
         }
         w.vx = Fixed{};
+    } else if (!w.on_ground && dir != 0 && dir == -w.against_wall) {
+        w.vx = Fixed{};  // the frame that leaves the wall has no sideways step
+        w.against_wall = 0;
     } else if (!w.on_ground && w.stalled) {
         w.vx = Fixed{};  // the frame after a bump in the air has no steering (0xA9E4, state 3 skips the move)
     } else if (dir == 0) {
