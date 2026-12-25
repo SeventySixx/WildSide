@@ -308,7 +308,8 @@ void control(World& w, Input in, const Level& level) {
         if (p.helmet_air_accel[h] != 0) p.air_accel = p.helmet_air_accel[h];
         if (p.helmet_air_max[h] != 0) p.air_max = p.helmet_air_max[h];
     }
-    if (w.on_ground || w.helmet != 9) w.hovered = w.kicked = false;
+    // Helmet 9's float lasts only while it stays on the wall: every way out ends it (0xA6F8, 0xAD34).
+    if (w.on_ground || w.helmet != 9 || w.against_wall == 0) w.hovered = false;
     // Helmet 1: the special button in the air turns the board over, which turns gravity over half way (0x98F2).
     if (w.helmet != 1) {
         if (w.flipped) w.on_ground = false;
@@ -383,8 +384,8 @@ void control(World& w, Input in, const Level& level) {
         w.vy = Fixed::from_int(-4);
         w.vx = Fixed::from_int(w.facing_left ? 2 : -2);
         w.facing_left = !w.facing_left;
+        w.against_wall = 0;
         w.hovered = false;
-        w.kicked = true;
         w.events |= kEventJump;
         w.cues.push_back(0x22);
         return;
@@ -458,9 +459,9 @@ void control(World& w, Input in, const Level& level) {
         }
         int gravity = w.vy.raw < 0 && jump ? p.gravity_jump_held : p.gravity;
         if (w.helmet == 9) {
-            // At the top of a wall kick (only there: 0xAA5C) it stops, then floats down gathering 0x600 per frame up
-            // to 1 pixel per frame.
-            if (w.kicked && !w.hovered && w.vy >= Fixed{}) {
+            // On a wall it has bumped into, once it is no longer rising it stops, then floats down gathering 0x600
+            // per frame up to 1 pixel per frame (0xA9FE, 0xAA5C).
+            if (w.against_wall != 0 && !w.hovered && w.vy >= Fixed{}) {
                 w.hovered = true;
                 w.vy = Fixed{};
             }
@@ -1247,7 +1248,6 @@ void move_horizontally(World& w, Level& level) {
         if (!w.on_ground && !rubber) {
             w.against_wall = static_cast<int8_t>(dir);
             w.stalled = w.helmet != 9;
-            if (w.helmet == 9) w.kicked = true;  // any wall in the air sets it floating, not only a kick (0xA9E4)
         }
         if (w.charge == kCharged) {
             // In the air the charge breaks nothing: it only ends (0x92E4).
@@ -1800,7 +1800,6 @@ void respawn(World& w, const Level& level) {
     w.anim_phase = 0;
     w.climbing = false;
     w.hovered = false;
-    w.kicked = false;
     w.charge = 0;
     w.flipped = false;
     w.flipping = 0;
@@ -1992,7 +1991,7 @@ void level_world_step(World& w, Input in, Level& level) {
     }
     w.drilled.clear();
     if (w.on_ground) {
-        w.hovered = w.kicked = false;
+        w.hovered = false;
         w.against_wall = 0;
     }
     if (!changing) powers_step(w, in, level);

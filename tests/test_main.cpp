@@ -2306,7 +2306,7 @@ void test_power_thrust() {
     }
 }
 
-// Helmet 9 is short, kicks off walls and floats down after a kick.
+// Helmet 9 is short and kicks off walls.
 void test_power_micro() {
     ws::Level level = make_level({"....................", "..........#.........", "..........#.........",
                                   "..........#.........", "..........#.........", "..........#.........",

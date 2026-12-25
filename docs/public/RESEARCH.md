@@ -1622,7 +1622,7 @@ VERIFIED (`tools/compare_play.py`: the same buttons on the original in an emulat
 - the edge of the level stops the speed as a wall does;
 - being hurt does not knock the player back; the blinking lasts 66 frames.
 - a helmet's power takes one hit point from an enemy that cannot be stomped (`0x3A5A0`); it does not kill it outright.
-- helmet 9 floats only after a wall kick (the float at `0xAA5C` is in the state the kick enters), not after a jump;
+- helmet 9 floats only on a wall (see below), not after a plain jump;
 - helmet 1 (the board) never stands still on the ground: it accelerates the way it faces with nothing held, and past
   2 pixels per frame without run it loses `0x2000`, from exactly 2 as well, so it hovers between 1.875 and 2 (`0x9A20`).
   Its ledge behaviour could not be compared: with the helmet number forced into memory the original stops there.
@@ -1671,8 +1671,9 @@ wall. Helmets 1 and 5 are thrown back (-2, -2 px/frame).
 VERIFIED (code `0x8E98`, compared with helmets 1, 3, 4, 8): helmets 1, 3, 4, 5 and 8 cannot walk up onto a slope from
 the flat.
 
-VERIFIED (code `0xA8DE`, `0xA9E4`, compared): helmet 9 floats after any bump into a wall in the air, not only after
-a kick.
+VERIFIED (code `0xA8DE`, `0xA9E4`, `0xAA5C`, `0xAD34`, compared on level `55`): helmet 9 floats only while it stays on a
+wall it has bumped into in the air (from the moment it stops rising). Every way off the wall ends the float, the kick
+included; a kick into open air falls normally.
 
 VERIFIED (code `0xB092` calls `0x9A20`, compared): the board of helmet 1 steers in the air as on the ground.
 - A wall stops the player by taking back the whole pixels and clearing the fraction of x (`0x8F6E`-`0x8F74`; an earlier
