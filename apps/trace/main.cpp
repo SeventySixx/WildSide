@@ -56,7 +56,10 @@ int main(int argc, char** argv) {
     };
     // "+N": worn from the start of the level; "N": put on after the settling.
     const bool from_start = argc > 4 && argv[4][0] == '+';
-    if (from_start) w.helmet = static_cast<uint8_t>(std::atoi(argv[4] + 1));
+    if (from_start) {
+        w.helmet = static_cast<uint8_t>(std::atoi(argv[4] + 1));
+        ws::level_world_init(w, level);  // a level starts with the helmet brought along
+    }
     for (int i = std::atoi(argv[2]); i > 0; --i) step(0);
     if (argc > 4 && !from_start) w.helmet = static_cast<uint8_t>(std::atoi(argv[4]));
     std::istringstream parts(argv[3]);

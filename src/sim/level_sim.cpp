@@ -1743,11 +1743,15 @@ void respawn(World& w, const Level& level) {
     // body overlaps pushes him out sideways.
     w.on_ground = true;
     w.riding = 0;
-    const int half = level.physics.half_width, tall = level.physics.height;
+    // as wide as the helmet he brings along makes him
+    const int32_t worn = level.physics.helmet_half[w.helmet % 10];
+    const int half = worn != 0 ? static_cast<int>(worn) : static_cast<int>(level.physics.half_width);
+    const int tall = level.physics.height;
     if (wall_at(level, level.start_x - half, level.start_y, tall, 0))
         w.x = Fixed::from_int((floor_block(level.start_x - half) + 1) * kBlockSize + half);
     else if (wall_at(level, level.start_x + half, level.start_y, tall, 0))
         w.x = Fixed::from_int(floor_block(level.start_x + half) * kBlockSize - half - 1);
+    w.x = fx_clamp(w.x, Fixed::from_int(half), Fixed::from_int(level.width * kBlockSize - half - 1));  // and so do the edges
     w.crouching = false;
     w.facing_left = false;
     w.action = 0;
@@ -1802,6 +1806,8 @@ void level_world_init(World& w, const Level& level) {
     const uint32_t score = w.score;
     const uint16_t place = w.place;
     std::vector<uint32_t> emptied = std::move(w.emptied);
+    // Hit points are written by a new game, a death, a hit and a new helmet, never by a level starting.
+    const int health = w.dead ? 0 : w.health;
     w = World{};
     w.place = place;
     w.emptied = std::move(emptied);
@@ -1813,6 +1819,7 @@ void level_world_init(World& w, const Level& level) {
     w.time_left = time_left;
     respawn(w, level);
     enemies_init(w, level);
+    if (health > 0) w.health = health;
 }
 
 // The death routine (0xB79C) on its first frame: the pose, and the speed it sets off with. Past the bottom of the level

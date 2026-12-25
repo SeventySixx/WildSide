@@ -1798,6 +1798,12 @@ VERIFIED (measured): writing `0xFFFC46` in a running level changes the number on
 helmet-less one. Written (with `0xFFFBD0`) while the level loads, the player is created wearing it
 (`Emu.warp(level, helmet=N)`, used by `--helmet`). Comparisons made with the old way are not valid.
 
+## A level starts with what the player brings (2026-12-25)
+
+VERIFIED (compared on level `12` with helmet 5): a wide body that starts against the edge of the map is pushed inside it.
+VERIFIED (read: the writes of `0xFC40` are the new game, the death, a hit, a heal and the helmet change): the hit points
+are not filled again by a level starting; they carry over.
+
 ## A head bump while moving sideways (2026-12-24, corrected 2026-12-25)
 
 VERIFIED (code `0xA75A`/`0xA762` and `0x914A`; compared on levels `19`, `31`, `4d`, `5b`, `65`): in the air the player is
