@@ -1975,3 +1975,10 @@ the next row: at the right edge he stays still or not according to what starts t
 
 VERIFIED on levels `0F`, `35` (and `0x7ACC`, width table `0xB408`). On the ground the original stops before that
 frame's step (in the air it takes it), and if the new helmet's body would be in a wall it is pushed clear at once.
+
+## The walking animation on ice (2026-12-27)
+
+VERIFIED (code `0x95A4`, frames watched on levels `08` and `0A`): the cycle advances `0x40` of a picture-per-`0x100` a
+frame whatever the speed, and with neither direction held the standing picture shows while he slides. VERIFIED
+(disassembly only, `0x95EA`): on other ground helmet 9 advances the cycle twice as fast; the skid picture is the plain
+kid's only.

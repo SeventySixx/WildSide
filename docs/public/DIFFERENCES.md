@@ -18,7 +18,6 @@ player standing still (`tools/compare_enemies.py`). Nothing else has been.
 | Simplified | Hidden blocks are not solid. Classes 1 and 3 are empty: the floor, wall and slope probes read do not look at them; other code might. |
 | Simplified | Prize boxes, sliders and risers bounce or climb as in the original, but with the block's own picture, and what a box holds comes out at once instead of after the bounce. |
 | Unverified | What a sliding block (type 5) does to enemies or items in its way; here nothing. |
-| Missing | On ice the walking animation keeps its usual pace; the original holds it constant. |
 | Unverified | Conveyor belts: listed as missing before, but no block or object has been found that acts as one. |
 | Unverified | A timed block that comes back where the player stands: what the original does is not known; here the usual wall and floor rules apply. |
 | Unverified | The lava jets follow the code read, not compared by eye; their sound always starts (one condition of the original is not understood). |

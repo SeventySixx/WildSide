@@ -1699,11 +1699,15 @@ void animate(World& w, Input in) {
     } else if (w.crouching) {
         action = Action::kCrouch;
         advance = speed >> 11;
-    } else if (forward < 0) {
+    } else if (forward < 0 && (w.surface != 1 || w.helmet == 0)) {
         action = Action::kSkid;
+    } else if (w.surface == 1) {
+        // On ice the legs go at one pace whatever the speed, and he stands when no direction is held (0x95A4).
+        action = in.pressed(kBtnLeft) || in.pressed(kBtnRight) ? Action::kWalk : Action::kIdle;
+        advance = 0x40;
     } else if (speed != 0) {
         action = Action::kWalk;
-        advance = speed >> 11;
+        advance = (speed >> 11) * (w.helmet == 9 ? 2 : 1);  // helmet 9 steps twice as fast (0x95EA)
     }
     w.action = static_cast<uint8_t>(action);
     // The charge of helmet 7: 16 frames of running forwards at a pixel per frame or more; jumps keep it.
