@@ -1557,7 +1557,10 @@ VERIFIED: read from `0x1D128..0x1DA86` and compared picture by picture with the 
 
 ## Options, demo and two players (2026-12-24)
 
-VERIFIED by reading the code and composing the screens from it; not compared with the running game.
+VERIFIED by reading the code and composing the screens from it. The options screen was also compared with the running
+game, frame by frame: from the press the title fades for 16 frames, black until frame 53, the panel comes down two
+pixels a frame until 165, the text appears at 166 (buttons count from 53); leaving fades out and the title is back at
+once on frame 59. Demo and two players were not compared this way.
 
 - Options (state `0x14`, `0x1CA06`): sequence `0x65`. Rows: `0xFDC8` one or two controllers; `0xFDCA` 0..5, what the
   buttons A, B and C do (table `0x1CF28`; mode 0 is run, jump, special); `0xFDC9` the run button inverted; "exit".

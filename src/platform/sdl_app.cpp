@@ -443,6 +443,7 @@ int run_app(const AppOptions& opts) {
     Controls controls;
     int options_cursor = 0;
     unsigned options_frames = 0, idle_frames = 0;  // idle: of the title, without a press
+    unsigned options_left = 0;                     // frames since the options screen was left, 0 while on it
     size_t next_demo = 0, demo_at = 0, demo_frame = 0;
     // Two players take turns, a life each (0xB872): the one waiting keeps their place here.
     struct Seat {
@@ -712,14 +713,19 @@ int run_app(const AppOptions& opts) {
                     screen = Screen::kOptions;
                     options_cursor = 0;
                     options_frames = 0;
+                    options_left = 0;
                 }
             } else if (screen == Screen::kOptions) {
                 ++options_frames;
                 bool moved = false;
-                if (!options_press(controls, options_cursor, fresh, moved)) {
-                    screen = Screen::kTitle;
-                    idle_frames = 0;
-                    menu = false;
+                if (options_left != 0) {
+                    if (++options_left >= kOptionsGoneAt) {
+                        screen = Screen::kTitle;
+                        idle_frames = 0;
+                        menu = false;
+                    }
+                } else if (options_frames >= kOptionsSeenFrom && !options_press(controls, options_cursor, fresh, moved)) {
+                    options_left = 1;
                 }
                 if (moved) sound.menu_move();
             } else if (screen == Screen::kDemo) {
@@ -888,8 +894,14 @@ int run_app(const AppOptions& opts) {
             render_intro(fb, intro, intro_at);
         } else if (screen == Screen::kEnding && !ending.scenes.empty()) {
             render_intro(fb, ending, ending_at);
+        } else if (screen == Screen::kOptions && options_left == 0 && options_frames <= kOptionsBlackFrom &&
+                   !title.pictures.empty()) {
+            render_title(fb, title, title_frames, menu, menu_item);  // fading out
         } else if (screen == Screen::kOptions) {
-            render_options(fb, options, controls, options_cursor, options_frames);
+            if (options_frames >= kOptionsSeenFrom)
+                render_options(fb, options, controls, options_cursor, options_frames);
+            else
+                fb.clear(0);
         } else if (titled) {
             render_title(fb, title, title_frames, menu, menu_item);
         } else if (screen == Screen::kGameOver && have_over) {
@@ -928,7 +940,13 @@ int run_app(const AppOptions& opts) {
         } else if (screen == Screen::kEnding && !ending.scenes.empty()) {
             fb.to_rgba(intro_palette(ending, ending_at), rgba.data());
         } else if (screen == Screen::kOptions) {
-            fb.to_rgba(title_palette(options), rgba.data());
+            const int step = static_cast<int>(std::min(options_left != 0 ? options_left : options_frames, kOptionsBlackFrom));
+            if (options_left != 0)
+                fb.to_rgba(faded(title_palette(options), Rgb{}, step), rgba.data());
+            else if (options_frames < kOptionsSeenFrom)
+                fb.to_rgba(faded(title_palette(title), Rgb{}, step), rgba.data());
+            else
+                fb.to_rgba(title_palette(options), rgba.data());
         } else if (titled) {
             fb.to_rgba(title_palette(title), rgba.data());
         } else if (screen == Screen::kGameOver && have_over) {

@@ -40,7 +40,7 @@ player standing still (`tools/compare_enemies.py`); later also long games, the w
 | Simplified | End of level: the count starts up to 50 frames sooner and runs at 40 points a frame, while the original often slows to half that; "EXTRA LIFE" does not fly round the screen. |
 | Unverified | On the first frame after a new helmet has gone on the original's player moves 0.375 px/frame whatever is held, although its code clears the speed; the engine starts from standing. |
 | Missing | The plain kid's animation while hauling onto a ledge: the engine holds him as long as the original does but shows him standing. |
-| Simplified | Options: kept for the session only; the fades and the scroll with which the screen comes in are left out. |
+| Simplified | Options: kept for the session only. The way in and out was compared frame by frame: the fades' steps differ slightly and the panel is a pixel off in some frames of its way down. |
 | Simplified | Two players: whoever's turn it is restarts their level afresh, as after any death; the card's "PLAYER" and number come in straight lines. |
 | Simplified | Logo and story: only the first of the three sets of lettering, title figure and story pieces the original takes in turn (language byte `0xFC82`), and the first of its four groups of figures in the third scene. |
 | Simplified | Logo, story and title: the waits while the original unpacks each scene's tiles are fixed, measured ones, and the console's 36 black frames at power-on are not shown. Compared picture by picture (`tools/compare_intro.py`): within 2 frames; the steps inside fades and turning glints are not exact. |

@@ -66,13 +66,8 @@ def options_screen(rom):
     screen.load(0x1DC8F, 0xA6C0)
     screen.palette(0x1C97C, 64)  # 0x1C896
 
-    back = bytearray(320 * 224)
-    for source, base_word in ((base + map_at, 0x00BC), (0x1E264, 0xA536)):
-        left, top, width, height, pixels = screen.plane(screen.map(source, base_word, 40, 28))
-        for i, value in enumerate(pixels):
-            if value:
-                back[(top + i // width) * 320 + left + i % width] = value
-    pictures = [(0, 0, 320, 224, back)]
+    # The grid stays; the panel hanging in front of it comes in from above.
+    pictures = [screen.plane(screen.map(base + map_at, 0x00BC, 40, 28)), screen.plane(screen.map(0x1E264, 0xA536, 40, 28))]
 
     # The face behind the text is two sprites, the right one mirrored, each drawn half at a time in a chequer that
     # changes every frame (0x1CCAE, 0x1CC88). Its place on the screen is measured: x 48..271, y 40..199.
