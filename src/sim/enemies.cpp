@@ -44,6 +44,9 @@ enum BallStage : uint8_t { kBallFree, kBallOnFloor, kBallOnCeiling, kBallOnRise,
 enum PounceStage : uint8_t { kPatrolling, kLeaping, kLatched };
 enum ThrowStage : uint8_t { kPatrol, kTurningHead, kThrowing, kFlinching, kTransforming, kFleeing };
 
+// A dragon walks on two frames after its flame is out (0x3CFE4, 0x3CFEA; 71 still frames measured).
+constexpr uint16_t kAfterFlame = 2;
+
 void walk(Enemy& e, const Level& level, const EnemyKind& k) {
     const bool fleeing = k.style == EnemyStyle::kThrower && e.stage == kFleeing;
     const bool rushing = k.style == EnemyStyle::kCharger && e.stage == 1;
@@ -2337,10 +2340,9 @@ void touch(World& w, const Level& level, Enemy& e, const EnemyKind& k, Fixed pre
     const int sag = e.stopped && k.head_lift != 0 ? 2 : 0;
     const int left = e.x.to_int() + k.box_x, top = e.y.to_int() + k.box_y + sag;
     const int right = left + k.box_w;
-    // The original counts edges that only meet (0x1B76), a pixel more on three sides than overlaps(); only the bat
-    // needs it so far.
-    const int grow = k.style == EnemyStyle::kBat ? 1 : 0;
-    if (!overlaps(w, level, left - grow, top - grow, k.box_w + 2 * grow, k.box_h + 2 * grow)) return;
+    // The original counts edges that only meet (0x1B76): a pixel more than overlaps() to the sides and above (below,
+    // where he stands a pixel lower here, it is already there).
+    if (!overlaps(w, level, left - 1, top - 1, k.box_w + 2, k.box_h + 1)) return;
     // Still touching since the last frame, nothing reaches the enemy: the player is only hurt (0x1C30).
     w.touching = true;
     if (w.touched_before) {
@@ -2867,18 +2869,18 @@ void enemies_step(World& w, const Level& level, Fixed prev_x, Fixed prev_y) {
                     patrol_and_throw(w, e, level, k);
                     break;
                 }
-                // Due while in the air, the attack is skipped.
+                spit(w, e, k);
+                ++e.age;
+                walk(e, level, k);
+                // The count is looked at after the step (the dragons of the second demo); due in the air, the attack
+                // is skipped.
                 if (k.attack_ticks != 0 && --e.attack_timer == 0) {
                     e.attack_timer = k.attack_period;
                     if (!e.falling) {
                         e.state = Enemy::State::kAttacking;
-                        e.timer = k.attack_ticks;
-                        break;
+                        e.timer = static_cast<uint16_t>(k.attack_ticks + kAfterFlame);
                     }
                 }
-                spit(w, e, k);
-                ++e.age;
-                walk(e, level, k);
                 break;
             case Enemy::State::kAttacking:
                 if (--e.timer == 0) e.state = Enemy::State::kWalking;
@@ -2923,7 +2925,7 @@ void enemies_step(World& w, const Level& level, Fixed prev_x, Fixed prev_y) {
             }
         }
         // A stomp ends the attack with it.
-        if (e.state == Enemy::State::kAttacking && !w.dead) touch_attack(w, level, e, k);
+        if (e.state == Enemy::State::kAttacking && e.timer > kAfterFlame && !w.dead) touch_attack(w, level, e, k);
         e.y -= drop;
         voice(w, k, was, e, shots_before);
         drop_eyes(w, level, level.enemy_kinds[e.kind], was, e);

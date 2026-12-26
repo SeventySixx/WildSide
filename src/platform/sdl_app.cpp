@@ -739,8 +739,8 @@ int run_app(const AppOptions& opts) {
                     if (demo_frame >= kDemoLead) recorded.held = demo_buttons(demos[demo_at].inputs[demo_frame]);
                     level_world_step(world, recorded, level);
                     // A death, the flag or the end of the recording: back to the start (0x0BF0).
-                    // The recording waits while a helmet goes on (measured on the running game).
-                    if (world.change_age >= world.change_length) ++demo_frame;
+                    // The recording waits from the touch of a helmet until it is on (measured on the running game).
+                    if (world.picked == 0 && world.change_age >= world.change_length) ++demo_frame;
                     if (demo_frame >= demos[demo_at].inputs.size() || world.gone || world.finished) new_game();
                 }
             } else if (screen == Screen::kFade) {

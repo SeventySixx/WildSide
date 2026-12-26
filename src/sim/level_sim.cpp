@@ -1973,6 +1973,12 @@ void level_world_step(World& w, Input in, Level& level) {
     const bool riding = ride(w, level);
     const Fixed prev_x = w.x, prev_y = w.y;
     const bool was_stalled = w.stalled;
+    // A helmet touched on the last frame goes on now: on the ground before his step, which is then not taken, in the
+    // air after it (measured in the demos and long games).
+    const uint8_t due = w.picked;
+    w.picked = 0;
+    const bool donned = due != 0 && w.on_ground;
+    if (donned) set_helmet(w, level, due);
     const bool changing = w.change_age < w.change_length;
     // The original reads no controller while a helmet goes on: the first frame after it still acts on what was held
     // when it began.
@@ -2054,10 +2060,12 @@ void level_world_step(World& w, Input in, Level& level) {
         w.against_wall = 0;
     }
     if (!changing) powers_step(w, in, level);
+    const bool donned_late = due != 0 && !donned;
+    if (donned_late) set_helmet(w, level, due);
     items_step(w, level, prev_x, prev_y);
-    // A helmet just taken on the ground stops him before that frame's step, as the original does; in the air it is taken.
-    if (w.change_age == 0 && w.change_length != 0) {
-        if (w.on_ground && w.vx != Fixed{}) w.x = prev_x;
+    // A helmet just taken off by a blow on the ground stops him before that frame's step, as the original does.
+    if (donned || donned_late || (w.change_age == 0 && w.change_length != 0)) {
+        if (!donned && !donned_late && w.on_ground && w.vx != Fixed{}) w.x = prev_x;
         // A wider helmet put on beside a wall pushes him clear of it at once.
         Body body = body_of(w, level.physics);
         if (const int32_t half = level.physics.helmet_half[w.helmet % 10]; half != 0) body.half = half;  // the new one's

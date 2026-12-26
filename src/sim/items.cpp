@@ -31,9 +31,9 @@ int floor_block(int px) { return px >= 0 ? px / kBlockSize : -((-px + kBlockSize
 bool is_helmet(uint8_t kind) { return kind >= kContentFirstHelmet && kind <= kContentLastHelmet; }
 
 // Kind 0 and 15 are diamonds, 11 an extra life, 12 a clock, 13 a continue. Kinds 1 and 14 are never picked up.
-void collect(World& w, const Level& level, uint8_t kind) {
+void collect(World& w, uint8_t kind) {
     if (is_helmet(kind)) {
-        set_helmet(w, level, static_cast<uint8_t>(kind - kContentFirstHelmet + 1));
+        w.picked = static_cast<uint8_t>(kind - kContentFirstHelmet + 1);  // put on on the next frame
     } else if (kind == 11) {
         w.lives = std::min(kLifeCap, w.lives + 1);
         w.cues.push_back(0x29);
@@ -237,10 +237,12 @@ void items_step(World& w, const Level& level, Fixed x, Fixed y) {
         // Contact is narrower than the picture: measured in the original, 7 pixels to each side and 12 above its
         // origin. An item at rest has that origin 2 pixels lower there than here; a falling one does not.
         const int iy = it.y.to_int() + (it.vy.raw == 0 ? 2 : 0);
-        const bool touched = !w.dead && std::abs(it.x.to_int() - px) < half + kContactHalf &&
-                             py >= iy - kContactTop && py - height < iy;
+        // A helmet goes on a frame after the touch, so its touch is tried where he is now: the same moment as above.
+        const int qx = is_helmet(it.kind) ? w.x.to_int() : px, qy = is_helmet(it.kind) ? w.y.to_int() : py;
+        const bool touched = !w.dead && std::abs(it.x.to_int() - qx) < half + kContactHalf &&
+                             qy >= iy - kContactTop && qy - height < iy;
         if (touched) {
-            collect(w, level, it.kind);
+            collect(w, it.kind);
             w.took_item = true;
             // a new helmet has its own sound, played while it is put on
             if (it.kind >= 11 && it.kind <= 13) w.events |= kEventBonus;

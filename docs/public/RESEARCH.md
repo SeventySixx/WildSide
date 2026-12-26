@@ -2042,3 +2042,12 @@ the original leaves the title for the demo about 837 frames after the figure's s
   fraction in the second demo).
 - A walker that has stood on ground keeps its sideways step on the frame it walks off a ledge; one created in mid-air
   does not move on its first frame. VERIFIED (the dragons of the second demo, position by position).
+
+## Contacts and pickups (2026-12-26)
+
+- Contact boxes that only meet count (`0x1B76`): the player's box is in `0xFA7A`..`0xFA80`, the other from the frame
+  table. VERIFIED (code; the stomp on a dragon in the second demo, edge on edge).
+- A helmet touched on one frame goes on in the next: on the ground before the step, which is not taken; in the air
+  after it. VERIFIED (both demos, long games, and the start of level `55`).
+- A dragon (type 13) walks on its attack frame before the count is looked at, and waits two frames after its flame
+  (`0x3CFE4`, `0x3CFEA`): 71 still frames. VERIFIED (code; pauses timed on levels `0D`, `15`, `44`).

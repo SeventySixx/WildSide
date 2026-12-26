@@ -89,6 +89,7 @@ uint64_t world_hash(const World& w) {
         h.add_u32(2);
         h.add_u32(w.to_level);
     }
+    if (w.picked != 0) h.add_u32(w.picked);
     if (w.exit_timer != 0) h.add_u32(w.exit_timer);
     if (w.changes != 0) h.add_u32(w.changes);
     for (const Peek& p : w.peeks) {

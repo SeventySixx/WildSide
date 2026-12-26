@@ -632,7 +632,6 @@ inline bool bump_offset(Bump::Kind kind, int age, int& dy) {
     static constexpr int8_t kBoxRuns[] = {-6, 6, -5, 5, -4, 5}, kSliderRuns[] = {-4, 4};
     // The box stands still two more frames before it opens: its object starts the frame after the blow and writes
     // the block the frame after its last step (measured in the first demo).
-    constexpr int kBoxOpens = 33;
     if (kind == Bump::Kind::kRiser) {  // 0x113F4: up to its new cell, back down, then up again at half the pace
         dy = age < 8 ? 16 - 2 * (age + 1) : 16 - (age - 7);
         return age < 24;

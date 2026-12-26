@@ -181,6 +181,7 @@ struct World {
     Fixed bounce_x{}, bounce_y{};
     // Helmet powers (src/sim/powers.hpp). Helmet 0 is none; the helmet is kept when a level starts over.
     uint8_t helmet = 0;
+    uint8_t picked = 0;  // a helmet touched on this frame, not yet put on
     // A helmet being taken off (`change_from`, its animation backwards) and put on: the player holds still meanwhile.
     uint8_t change_from = 0;
     uint16_t change_age = 0, change_length = 0;  // 0 = not changing

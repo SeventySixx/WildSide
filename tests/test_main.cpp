@@ -499,7 +499,9 @@ void test_items() {
     w.y = ws::Fixed::from_int(64);
     w.vx = w.vy = ws::Fixed{};
     run(w, level, 0, 1);
-    CHECK(w.items.empty() && w.helmet == 2);
+    CHECK(w.items.empty() && w.helmet == 0);  // touched: it goes on with the next frame
+    run(w, level, 0, 1);
+    CHECK(w.helmet == 2);
 
     // 10000-point items add up, and every 50000 points give a life.
     ws::items_spawn(w, 1, 6, 4);
