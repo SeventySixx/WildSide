@@ -2013,3 +2013,10 @@ frames on both sides). VERIFIED:
 Fought to the flag with `--weak` (one blow left): all four bosses agree in every bounce, death and in the frame the
 flag appears (the last boss: 23 blows alike as they come, then its 37th). The last boss counts its blows in `+0x3E` of
 an object of its own (`0xFFFFFB72`), not of the face. The ending itself is compared under "The ending".
+
+## Timing of the scenes before the title
+
+VERIFIED (running game in an emulator, picture by picture): the first five scenes fade out over 16 frames; between
+scenes the screen stays black for 29, 27, 27, 21 and 41 frames, and white for 34 after the flash before the title,
+while tiles are unpacked. The background of the fourth story scene sits one pixel higher than its map.
+UNVERIFIED: whether these waits are the same on real hardware.

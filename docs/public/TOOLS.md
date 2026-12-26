@@ -283,3 +283,6 @@ Trace words used: `safe` (health held), `weak` (one hit left).
 `compare_ending.py <rom> [--at FRAME ...] [--keep folder]`: plays the original to its ending (last boss, flag, tally),
 runs the engine with `--ending`, and for each frame asked for prints the nearest engine picture: differing samples and
 offset in frames. The panel's chequer alternates every frame, so compare frames of the same parity.
+
+`python -I -B tools/compare_intro.py <rom> [every]`: logo, story and title against the original, picture by picture,
+with the best shift in frames for each sample (needs the built game and converted levels).

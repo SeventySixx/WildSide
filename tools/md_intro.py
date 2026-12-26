@@ -296,7 +296,7 @@ def vanishing(screen, timeline):
     screen.load(FONT, 0xFA60)
     screen.palette(0x1C2F0, 35)
     scene = timeline.scene(FADE_FRAMES + 540, screen.colours)
-    timeline.show(scene, screen.plane(screen.map(base + map_at, 0x20BC, 40, 28)))
+    timeline.show(scene, screen.plane(screen.map(base + map_at, 0x20BC, 40, 28)), y=-1)  # as the original shows it
     typed_text(screen, timeline, scene, 0x1C6BE, dy=-4)
 
 
@@ -456,9 +456,31 @@ def arrival(screen, timeline):
             timeline.show(scene, screen.sprite(frame_id, 0x54C, 2), first + at, first + at + 4, x=x, y=y)
 
 
+FADE_OUT = 16
+# Frames between a scene and the next while the original unpacks its tiles (measured): black after the first five,
+# white after the flash that ends the sixth.
+WAITS = ((29, 0), (27, 0), (27, 0), (21, 0), (41, 0), (34, 0x0AAA))
+
+
+def paced(timeline):
+    """Gives the first five scenes the fade the original ends them with, and puts the loading waits between all."""
+    scenes = timeline.scenes[:]
+    for scene in scenes[:5]:
+        old = scene["length"]
+        scene["length"] = old + FADE_OUT
+        scene["fade_out"] = FADE_OUT
+        scene["elements"] = [(e[0], e[1], e[2] + FADE_OUT if e[2] == old else e[2], *e[3:]) for e in scene["elements"]]
+    timeline.scenes = []
+    for scene, wait in zip(scenes, WAITS):
+        timeline.scenes.append(scene)
+        timeline.scene(wait[0], [wait[1]] * 64, fade_in=0)
+    timeline.scenes.append(scenes[-1])
+
+
 def intro(rom):
     screen = Screen(rom)
     timeline = Timeline()
     for part in (logo, meeting, discovery, helmets, vanishing, hero, arrival):
         part(screen, timeline)
+    paced(timeline)
     return timeline.data()

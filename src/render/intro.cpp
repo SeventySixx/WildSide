@@ -19,8 +19,10 @@ bool step_intro(const Intro& intro, IntroCursor& at) {
 }
 
 bool skip_intro(const Intro& intro, IntroCursor& at) {
-    if (at.scene != 0 || intro.scenes.size() < 2) return false;
-    at = IntroCursor{1, 0};
+    size_t story = 1;  // the first scene with a picture after the logo: waits have none
+    while (story < intro.scenes.size() && intro.scenes[story].elements.empty()) ++story;
+    if (story >= intro.scenes.size() || at.scene >= story) return false;
+    at = IntroCursor{story, 0};
     return true;
 }
 
