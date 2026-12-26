@@ -9,6 +9,8 @@ import subprocess
 import sys
 
 MAX_SIZE = 256 * 1024
+# The project's own artwork: allowed to be large.
+LARGE_OK = {"images/logo.png", "images/icon.png"}
 BAD_EXT = {".gen", ".smd", ".bin", ".rom", ".68k", ".z80", ".sav", ".srm"}
 # Built at runtime so this file does not match its own check.
 MAGICS = (b"SEGA MEGA " + b"DRIVE", b"SEGA " + b"GENESIS")
@@ -29,7 +31,7 @@ def main() -> int:
                 data = f.read()
         except OSError:
             continue
-        if len(data) > MAX_SIZE:
+        if len(data) > MAX_SIZE and path not in LARGE_OK:
             bad.append((path, "larger than 256 KiB"))
         elif ext in BAD_EXT:
             bad.append((path, "ROM-like extension"))

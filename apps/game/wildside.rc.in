@@ -1,0 +1,2 @@
+// The program's icon (Windows). SDL gives the window the same one.
+1 ICON "@PROJECT_SOURCE_DIR@/images/icon.ico"

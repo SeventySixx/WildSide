@@ -8,7 +8,8 @@ not understood yet. They are to be fixed later. Details and code addresses are i
 Kinds: **Simplified** (we know what the original does and did something easier), **Missing** (not built),
 **Unverified** (our reading or guess). Compared with the original running in an emulator: the start of every level picture by picture (`tools/compare_levels.py`),
 the player's movement frame by frame on the first level (`tools/compare_play.py`) and the enemies' positions with the
-player standing still (`tools/compare_enemies.py`). Nothing else has been.
+player standing still (`tools/compare_enemies.py`); later also long games, the ways out, the boss fights and the ending
+(see [TOOLS.md](TOOLS.md)).
 
 ## Terrain, movement, levels
 

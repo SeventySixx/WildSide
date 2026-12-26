@@ -66,6 +66,11 @@ if(WILDSIDE_BUILD_GAME)
     wildside_warnings(ws_platform)
 
     add_executable(wildside apps/game/main.cpp)
+    if(WIN32)  # the icon of images/
+        enable_language(RC)
+        configure_file(apps/game/wildside.rc.in wildside.rc @ONLY)
+        target_sources(wildside PRIVATE ${CMAKE_CURRENT_BINARY_DIR}/wildside.rc)
+    endif()
     target_link_libraries(wildside PRIVATE ws_platform)
     wildside_warnings(wildside)
     add_custom_command(TARGET wildside POST_BUILD
