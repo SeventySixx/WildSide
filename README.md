@@ -67,17 +67,7 @@ A windowed game starts with the logo, the story and the title screen.
 
 What the buttons do can also be changed on the options screen.
 
-| Helmet | What it does |
-|---|---|
-| Skycutter | C in the air turns the board over: ride the ceiling |
-| Cyclone | C in the air spins; tap C to fly |
-| Red Stealth | C strikes; hold C while falling to point the sword down |
-| Eyeclops | C: a beam that shows hidden blocks; X+C: a wave (two diamonds) |
-| Juggernaut | C throws; short body |
-| Iron Knight | climbs walls; breaks blocks when landing hard |
-| Berzerker | run long enough to charge through blocks and enemies |
-| Maniaxe | C throws an axe |
-| Micromax | short body; floats down; jump again against a wall |
+The helmet power button does something different with each helmet: find out by playing.
 
 ## Command line
 
