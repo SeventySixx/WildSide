@@ -428,12 +428,12 @@ def arrival(screen, timeline):
     back = screen.plane([[w] * 40 for w in enigma(rom, 0x2F840, 0x331)[:28]])
     timeline.show(scene, back, after)
     final = screen.plane(figure(7), 168, 8)
-    move = after + 1 + 10  # 0x1B504: ten frames, then sixteen equal steps
+    move = after + 1 + 10 + 14  # 0x1B504: ten frames (14 more on the running game), then sixteen equal steps
     timeline.show(scene, final, after, move, x=-72, y=48)
     timeline.show(scene, final, move, move + 16, x=-72, y=48, vx=72 * ONE // 16, vy=-48 * ONE // 16)
     timeline.show(scene, final, move + 16)
 
-    start = after + 30  # 0x1B6AC and 0x1B5CE wait thirty frames
+    start = after + 30 + 16  # 0x1B6AC and 0x1B5CE wait thirty frames (16 more on the running game)
     mark = screen.sprite(0x10A8, 0x4BD, 2)
     timeline.show(scene, mark, start, start + 0x27, x=0x10C - 8 * 0x27, y=0x94, vx=8 * ONE)
     timeline.show(scene, mark, start + 0x27, x=0x10C, y=0x94)
@@ -459,7 +459,7 @@ def arrival(screen, timeline):
 FADE_OUT = 16
 # Frames between a scene and the next while the original unpacks its tiles (measured): black after the first five,
 # white after the flash that ends the sixth.
-WAITS = ((29, 0), (27, 0), (27, 0), (21, 0), (41, 0), (34, 0x0AAA))
+WAITS = ((29, 0), (27, 0), (27, 0), (21, 0), (41, 0), (24, 0x0AAA))
 
 
 def paced(timeline):
@@ -470,6 +470,10 @@ def paced(timeline):
         scene["length"] = old + FADE_OUT
         scene["fade_out"] = FADE_OUT
         scene["elements"] = [(e[0], e[1], e[2] + FADE_OUT if e[2] == old else e[2], *e[3:]) for e in scene["elements"]]
+    late = 10  # the sixth scene turns white this much later than its own count says
+    old = scenes[5]["length"]
+    scenes[5]["length"] = old + late
+    scenes[5]["elements"] = [(e[0], e[1], e[2] + late if e[2] == old else e[2], *e[3:]) for e in scenes[5]["elements"]]
     timeline.scenes = []
     for scene, wait in zip(scenes, WAITS):
         timeline.scenes.append(scene)

@@ -322,7 +322,7 @@ EnemyArt read_enemy_art(const std::string& level_path, const Level& level, std::
 }  // namespace
 
 // The frame of the arrival from which a press opens the menu rather than only showing the title.
-constexpr unsigned kIntroMenuFrame = 0xB9;
+constexpr unsigned kIntroMenuFrame = 0xB9 + 14;  // as late as the title slides on the running game
 
 int run_app(const AppOptions& opts) {
     if (!SDL_Init(SDL_INIT_VIDEO | SDL_INIT_GAMEPAD)) {

@@ -2020,3 +2020,5 @@ VERIFIED (running game in an emulator, picture by picture): the first five scene
 scenes the screen stays black for 29, 27, 27, 21 and 41 frames, and white for 34 after the flash before the title,
 while tiles are unpacked. The background of the fourth story scene sits one pixel higher than its map.
 UNVERIFIED: whether these waits are the same on real hardware.
+The title waits 14 frames more before sliding, and its lettering 2 more after that, than the code's counts alone give;
+the original leaves the title for the demo about 837 frames after the figure's scene begins.
