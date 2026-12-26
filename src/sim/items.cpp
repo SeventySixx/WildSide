@@ -47,7 +47,7 @@ void collect(World& w, const Level& level, uint8_t kind) {
 
 int max_health(uint8_t helmet, const Level& level) {
     // The original's table, minus its helmet-less entry (2).
-    static constexpr int kHelmetHealth[10] = {2, 3, 3, 3, 3, 3, 3, 5, 3, 3};
+    static constexpr int kHelmetHealth[10] = {2, 3, 3, 3, 3, 3, 5, 3, 3, 3};
     return level.health + kHelmetHealth[helmet % 10] - kHelmetHealth[0];
 }
 

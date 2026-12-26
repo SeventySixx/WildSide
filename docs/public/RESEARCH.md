@@ -514,7 +514,7 @@ height; mirrored with the sprite). The relative velocity decides which face was 
 both objects: `0x20`/`0x24` sides, `0x28` enemy above, `0x2C` player lands on the enemy (only while in movement state 3,
 falling; otherwise the player just gets `0x28`).
 - Player (`0xB610`): sides and `0x28` hurt; `0x2C` bounces (vy -4 px/frame, x velocity x1.5, `0xB6A8`) without damage.
-- Hurt (`0xB6F6`): hit points `0xFC40`, maximum per helmet in a table at `0xBDB6` (2 without helmet); then 11 blinks of
+- Hurt (`0xB6F6`): hit points `0xFC40`, maximum per helmet in a table at `0xBDB6` (2 without helmet, 3 with one, 5 with helmet 6: VERIFIED on level `0F` for helmet 7); then 11 blinks of
   6 frames of invulnerability (`0xBC40`).
 - Player projectiles give enemies code `0x1C` (`0x1D76`): the helmet powers of the engine use it.
 - `0xFA6E` is the helmet 7 charge (see below). Unknown: the role of `0xFA6A` in contacts; enemy culling when more than 10 are active (`0x3E8BA`).

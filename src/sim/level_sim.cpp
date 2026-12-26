@@ -2026,6 +2026,8 @@ void level_world_step(World& w, Input in, Level& level) {
     }
     if (!changing) powers_step(w, in, level);
     items_step(w, level, prev_x, prev_y);
+    // A helmet just taken on the ground stops him before that frame's step, as the original does; in the air it is taken.
+    if (w.change_age == 0 && w.change_length != 0 && w.on_ground && w.vx != Fixed{}) w.x = prev_x;
     timed_step(level);
     if (!w.dead) touch_blocks(w, level);
     shards_step(w, level);

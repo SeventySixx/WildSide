@@ -1266,7 +1266,7 @@ void test_helmet_health() {
     // A helmet adds hit points and takes the blow that would have killed; the next one kills.
     ws::Level level = make_arena(70, 0);
     ws::World w;
-    w.helmet = 7;
+    w.helmet = 6;  // the armoured one
     ws::level_world_init(w, level);
     CHECK(w.health == 5 && ws::max_health(0, level) == 2 && ws::max_health(3, level) == 3);
     w.health = 1;
