@@ -844,6 +844,9 @@ def gem_kind(rom, variant):
 def stalker_kind(rom, variant):
     """Type 0 (code 0x3A392): a burning walker that leaves flames on the floor."""
     sets = animations(rom, STALKER)
+    # three sets of the colours 1..7, which turn on the walker and its flames (0x3A48E)
+    at = u32(rom, 0xA1032 + 0xC * variant)
+    path = [u16(rom, at + 2 * i) for i in range(21)]
     entry = struct.pack("<BBiiHHhhhhHHHH", STALKER, variant, 0x8000, 0x10000, 11, 32, *frame_box(rom, 0x658), 0, 0,
                         len(sets[7]), len(sets[2]))
     entry += struct.pack("<HHHhhhhh", 0, 0, 0, 0, 0, 0, 0, 0)
@@ -851,7 +854,8 @@ def stalker_kind(rom, variant):
     entry += struct.pack("<BBiiih", 1 | 4, 0, 0x18000, u32(rom, 0x3C24C), u32(rom, 0x3C252), 0)
     entry += struct.pack("<HHHihhhhhh", 0, 0, 0, 0, 0, 0, 0, 0, 0, 0)
     # a flame at the start of every round of the walk (0x3A542), alive 150 frames, seven at most
-    return entry + params(0, 0, 0, 0, 0, 0, 0, 0, len(sets[1 if variant == 2 else 0]), 150, 7, 0, *frame_box(rom, sets[4][0]))
+    return (entry + params(0, 0, 0, 0, 0, 0, 0, 0, len(sets[1 if variant == 2 else 0]), 150, 7, 0, *frame_box(rom, sets[4][0]))
+            + struct.pack(f"<{PATH_WORDS}i", *path, *[0] * (PATH_WORDS - len(path))))
 
 
 def enemy_kind(rom, kind, variant):

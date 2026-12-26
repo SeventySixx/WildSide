@@ -752,8 +752,9 @@ is padding and is skipped by the converter. In the port only the helmet powers c
 It burns: at the first frame of each round of its walk (frame `0x658`, `0x3A542`) it leaves a flame on the floor
 (`0x3A63C`; frames `0x684`..`0x698`, six ticks each), if the three cells under it are solid and fewer than seven burn
 (`0xFB44`). A flame lasts 150 frames or until it is out of the picture, hurts on touch without a bounce, box 12x4 on the
-floor. VERIFIED (level `06`: a flame every 36 frames, 18 px apart; landing on one). Not reproduced: the colours that
-turn on it (`0x3A48E`).
+floor. VERIFIED (level `06`: a flame every 36 frames, 18 px apart; landing on one). The colours 1..7 of the walker and
+its flames turn (`0x3A48E`): three sets (longword at `0xA1032` + 12 x variant), in the order 0, 1, 2, 1, three frames
+each. VERIFIED (palette buffer watched on level `06`).
 Whether the player bounces off it when landing is UNVERIFIED (the port bounces).
 
 **Enemy type 27** (code `0x361AE`), a stone head, read from disassembly:

@@ -1031,11 +1031,21 @@ Palette turned_colours(const Palette& palette, const Level& level, uint32_t fram
     Palette out = palette;
     for (size_t i = 0; i < level.enemy_kinds.size() && i < kEnemyPalettes; ++i) {
         const EnemyKind& k = level.enemy_kinds[i];
+        const auto colour = [](int32_t word) {
+            const auto channel = [word](unsigned shift) {
+                return static_cast<uint8_t>(((static_cast<uint32_t>(word) >> shift) & 7u) * 255u / 7u);
+            };
+            return Rgb{channel(1), channel(5), channel(9)};
+        };
+        if (k.style == EnemyStyle::kWalker && k.param[kFireEvery] != 0) {  // the burning walker and its flames
+            const uint32_t turn = frame / kFireColourFrames % 4;
+            const uint32_t set = turn == 3 ? 1 : turn;
+            for (uint32_t c = 0; c < kFireColours; ++c)
+                out.colors[kEnemyBase + 16 * i + 1 + c] = colour(k.path[set * kFireColours + c]);
+        }
         if (k.style != EnemyStyle::kFace) continue;
-        const uint32_t word =
-            static_cast<uint32_t>(k.path[static_cast<size_t>(kFaceColours) + frame % kFaceColourCount]);
-        const auto channel = [word](unsigned shift) { return static_cast<uint8_t>(((word >> shift) & 7u) * 255u / 7u); };
-        out.colors[kEnemyBase + 16 * i + 15] = {channel(1), channel(5), channel(9)};
+        out.colors[kEnemyBase + 16 * i + 15] =
+            colour(k.path[static_cast<size_t>(kFaceColours) + frame % kFaceColourCount]);
     }
     // the traps turn colours 4..7 of line 1 every five frames (0x14B28)
     if (!level.traps.empty())

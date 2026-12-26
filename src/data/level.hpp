@@ -413,6 +413,10 @@ enum FireWalkerParam {
     kFireBox = 12,  // x, y, w, h of a flame
 };
 
+// EnemyKind::path of that walker: three sets of the colours 1..7 of its pictures, as console colour words. They turn
+// in the order 0, 1, 2, 1, three frames each.
+inline constexpr int kFireColours = 7, kFireColourSets = 3, kFireColourFrames = 3;
+
 // Meaning of EnemyKind::param for a path flyer. Values marked [3] are indexed by pace. EnemyKind::path holds
 // 16 headings to pick from at random (target vx, target vy, acceleration x, acceleration y, 16.16) and,
 // from word 64, 16 more to take in turn.
