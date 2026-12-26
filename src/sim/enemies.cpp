@@ -2188,8 +2188,7 @@ void vault(Enemy& e, const Level& level, const EnemyKind& k) {
         if (e.stage == kShotDown) {
             die(e, k);
         } else {
-            e.stage = kMarching;
-            e.wait = 4;  // it stands a moment before its walk starts over
+            e.stage = kMarching;  // it walks on at once
             set_pose(e, EnemyAction::kWalk);
         }
     } else if (e.y.to_int() > level.height * kBlockSize + 64) {
@@ -2213,17 +2212,21 @@ void guard(const World& w, Enemy& e, const Level& level, const EnemyKind& k) {
     const int dx = w.x.to_int() - e.x.to_int(), dy = w.y.to_int() - e.y.to_int();
     const int aside = dx < 0 ? -dx : dx;
     bool bolt = false;
+    int bolt_gap = 0;
     if (w.helmet == 8)
         for (const Attack& a : w.attacks) {
             const int gap = a.x.to_int() - e.x.to_int();
-            bolt = bolt || (gap >= -k.param[kGuardBoltWide] && gap < k.param[kGuardBoltWide]);
+            if (!bolt && gap >= -k.param[kGuardBoltWide] && gap < k.param[kGuardBoltWide]) {
+                bolt = true;
+                bolt_gap = gap;
+            }
         }
     const bool sword = w.helmet == 3 && aside <= k.param[kGuardLowWide];
     const bool overhead = w.helmet == 3 && dy < -k.param[kGuardLowDepth];
     uint8_t next = kMarching;
     if (e.stage == kShieldUp) {
         const bool still = dy >= -k.param[kGuardKeep] && dy < 0 && aside <= k.param[kGuardAboveWide];
-        if (overhead || still) next = kShieldUp;
+        if (still) next = kShieldUp;
     } else if (e.stage == kShieldLow) {
         if (overhead)
             next = kShieldUp;
@@ -2235,14 +2238,22 @@ void guard(const World& w, Enemy& e, const Level& level, const EnemyKind& k) {
     } else if ((sword && dy >= -k.param[kGuardLowDepth]) || bolt) {
         next = kShieldLow;
     }
+    // The way it faces behind the shield is chosen as the shield goes up (0x3D826, 0x3D84E), not every frame.
+    if (next != kMarching && next != e.stage) {
+        if (e.stage == kShieldLow)
+            e.right = true;
+        else
+            e.right = (next == kShieldLow && !sword ? bolt_gap : dx) >= 0;
+    }
     e.stage = next;
 
     // The wait over, it acts only at one point of its walk's 40-frame cycle (0x3D948).
     if (e.attack_timer > 0) --e.attack_timer;
-    if (e.attack_timer == 0 && next == kMarching && e.pose_age % 40 == 38) {
+    if (e.attack_timer == 0 && next == kMarching && e.pose_age % 40 == 39) {
         e.second_leg = !e.second_leg;
         e.attack_timer = static_cast<uint16_t>(k.param[e.second_leg ? kGuardWaitShort : kGuardWaitLong]);
         if (!e.falling) {
+            walk(e, level, k);  // that frame's step is still taken
             e.stage = kVaulting;
             e.vy = Fixed::from_raw(-k.param[kGuardLeapVy]);
             set_pose(e, EnemyAction::kAttack);
@@ -2250,7 +2261,6 @@ void guard(const World& w, Enemy& e, const Level& level, const EnemyKind& k) {
         }
     }
     if (next != kMarching) {
-        e.right = dx > 0;
         set_pose(e, next == kShieldUp ? EnemyAction::kWalkFast : EnemyAction::kHeadFast);
         if (!e.falling) return;  // it stands its ground
     } else {
@@ -2372,11 +2382,10 @@ bool side_parts(World& w, const Level& level, const Enemy& e, const EnemyKind& k
 }
 
 // The walkers of the original step down a pixel as they start and stand on the top of their floor, one row below where
-// this engine keeps them: their contact boxes are taken from there. Type 17 does the same, but is left out until its
-// leaps match: its x trails by a few pixels after one, and the extra row then makes contacts the original does not.
+// this engine keeps them: their contact boxes are taken from there.
 Fixed floor_drop(const EnemyKind& k) {
     switch (k.kind) {
-        case 0: case 1: case 3: case 4: case 8: case 9: case 10: case 11: case 13: case 16: case 18: case 19: case 26:
+        case 0: case 1: case 3: case 4: case 8: case 9: case 10: case 11: case 13: case 16: case 17: case 18: case 19: case 26:
             return Fixed::from_int(1);
         default: return Fixed{};
     }
