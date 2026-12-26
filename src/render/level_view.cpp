@@ -269,6 +269,11 @@ void draw_enemies(Framebuffer& fb, const Level& level, const World& world, const
             }
             continue;
         }
+        if (e.thrown) {  // one picture as it flies off
+            const auto& list = set->actions[static_cast<size_t>(EnemyAction::kChips)];
+            draw_sprite(fb, set->frames[list[0]], x, y, e.right, kEnemyBase + 16 * e.kind);
+            continue;
+        }
         if (k.style == EnemyStyle::kSpikeBall) {
             const auto& list = set->actions[e.pose % set->actions.size()];
             const size_t step = e.pose == static_cast<uint8_t>(EnemyAction::kDie)

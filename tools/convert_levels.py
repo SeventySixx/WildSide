@@ -1014,6 +1014,11 @@ def enemy_sprites(rom, kind, variant):
     # 8: what is thrown off (turret and nest shells, a flying machine's cover, a splitter's leaf, an egg's splash)
     chips = {TURRET: [0x6EC, 0x6F0], NEST: [0x900], AIRSHIP: [0xDD8], SPLITTER: [0x9C8],
              BAT: [0x584] * 3 + [0x588] * 3}.get(kind, actions[0][:1])
+    # the picture of one thrown away by a charging player (the tests of 0xFA6E)
+    thrown = {STALKER: 0x668, GEM: 0xC60, 4: 0x610, 8: 0x5C4, 13: 0x544, 16: 0x954, 17: 0xA00, 19: 0xA38, 20: 0x9A4,
+              28: 0xBAC}
+    if kind in thrown:
+        chips = [thrown[kind]]
     actions = actions + [chips]
     ids = sorted({fid for a in actions for fid in a})
     data = b"WSLS" + struct.pack("<HH", 1, 0)

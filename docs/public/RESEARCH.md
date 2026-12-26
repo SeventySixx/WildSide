@@ -590,13 +590,18 @@ not by its middle alone; its leading corner alone counts as a wall only if it we
   is not 0.
 (An earlier note here took type 24 for a moving platform: it is a whirlwind, see below.)
 
+**Thrown away.** A charging player (flag `0xFA6E`) who beats an enemy from the side does not leave it to die on the
+spot: it takes one picture of its own, goes up at 4.5 px/frame with gravity `0x4000`, meets nothing and is removed below
+the screen. Pictures: type 0 `0x668`, 1 `0xC60`, 4 `0x610`, 8 `0x5C4`, 13 `0x544`, 16 `0x954`, 17 `0xA00`, 19 `0xA38`,
+20 `0x9A4`, 28 `0xBAC`. Type 27 keeps its picture, takes the player's speed sideways and rises at 3 with gravity
+`0x6000`. VERIFIED (disassembly; not compared with the running game).
+
 **Enemy type 4** (code `0x3C6DC`, walker shared with the dragon, `0x3E392`), a charger, read from disassembly:
 - patrols like the dragon (turns every 300 / 50 frames, and at walls; falls off ledges) at 0.5, 1.5 or 2.5 px/frame
   (spawn word 0, 1, 2+); hit points = word + 1;
 - when the player is within 96 px sideways it turns to them and rushes at 3.5 px/frame (4.5 for word 2+); the rush ends
   when the player is further than 112 px or at a wall, followed by 120 frames without rushing;
 - while rushing it cannot be hurt (a stomp only bounces the player); a hit staggers it 20 frames and resets the pause.
-Not reproduced: knocked away by a helmeted player's side hit.
 
 **Enemy type 16** (code `0x3C9F8`, hurt `0x3CC18`, same walker as type 4: `0x3E392` rightwards, `0x3E546` leftwards),
 VERIFIED (disassembly; not compared against the running original):
@@ -610,7 +615,6 @@ VERIFIED (disassembly; not compared against the running original):
   without a step; landing starts the wait again;
 - while not rushing it turns to a player more than 32 px away; its class byte `0x10` makes the walker stand at a wall instead of
   turning (the walker probe `0x36972` reports walls only; with no floor under the body it falls, as type 4 does).
-Not reproduced: knocked away by a player with flag `0xFFFFFA6E` set.
 
 **Enemy type 8** (code `0x3D158`, per-frame `0x3D21E`/`0x3D2DE`, same walker), VERIFIED (disassembly):
 - 0.5 px/frame, rush 3.5 px/frame with the charger's distances; 4 hit points whatever the spawn word; half width 14,
@@ -652,7 +656,7 @@ VERIFIED in the emulator (level `55`): touching a drill hurts; landing on one th
   within 64 px;
 - while the player is within 64 px and faces it, it stands curled up (frame `0x944`);
 - stomps are not handled at all; the attack code `0x1C` counts only when it is not curled up and faces the player.
-Not reproduced: knocked away by a player with flag `0xFFFFFA6E` set.
+Not reproduced: its slide away from a charging player (twice the player's speed, slowing 0.25 px/frame^2, `0x3B180`).
 
 **Enemy type 20** (code `0x3B84A`), a splitter, read from disassembly:
 - stands still (64 x 31) with a piece circling 26 px above it (x offsets at `0x3B9A0`);
@@ -765,8 +769,7 @@ Whether the player bounces off it when landing is UNVERIFIED (the port bounces).
 - on the ground it faces the player and plays `0x363FE` (148 frames); a stomp or an attack destroys it (`0x36468`);
   otherwise it fades (`0x36456`, harmless) and starts waiting again.
 
-Port choice: the random part of the wait is 0..127 (UNVERIFIED). Not reproduced: thrown away by a player
-with flag `0xFFFFFA6E` set.
+Port choice: the random part of the wait is 0..127 (UNVERIFIED).
 
 **Enemy type 29** (code `0x364A0`), an armoured hopper, read from disassembly:
 
@@ -799,7 +802,7 @@ Not reproduced: its behaviour on slopes; falling while dying when the ground is 
   agreed no better in the games compared, and failed one fixed script. A shield already up is
   kept only by the player's place; helmet 3 overhead raises a low shield, it does not keep a high one (disassembly).
 
-Not reproduced: thrown away when flag `0xFFFFFA6E` is set (and the leap that flag triggers); helmet 7's low pose hurting it
+Not reproduced: the leap that flag `0xFFFFFA6E` triggers; helmet 7's low pose hurting it
 from the side in the air.
 
 **When objects run**, VERIFIED (disassembly):

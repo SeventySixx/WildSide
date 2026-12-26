@@ -124,6 +124,17 @@ void die(Enemy& e, const EnemyKind& k) {
     set_pose(e, EnemyAction::kDie);
 }
 
+// Thrown away by a charging player: up and over, through everything, until out of the picture.
+void throw_off(const World& w, Enemy& e, const EnemyKind& k) {
+    // Type 27 keeps the player's speed, rises less and falls faster (0x362F4); the others go straight up (0x3C8A6).
+    const bool sideways = k.kind == 27;
+    die(e, k);
+    e.thrown = true;
+    e.vx = sideways ? w.vx : Fixed{};
+    e.vy = Fixed::from_raw(sideways ? -0x30000 : -0x48000);
+    if (!sideways) set_pose(e, EnemyAction::kChips);
+}
+
 // The walkable surface in column x between the rows `from` and `to`, or -1.
 int surface_between(const Level& level, int x, int from, int to) {
     const int bx = block_of(x);
@@ -2408,10 +2419,13 @@ void touch(World& w, const Level& level, Enemy& e, const EnemyKind& k, Fixed pre
     if (w.charge == kCharged) {
         if (rebounds(e, k)) w.vx = Fixed::from_raw(-w.vx.raw);
         if (!run_down(k.kind)) return;
-        if (k.style == EnemyStyle::kGuard || k.style == EnemyStyle::kHead)
+        if (k.style == EnemyStyle::kHead)
             hit(e, k);
-        else if (k.style != EnemyStyle::kShy)  // the shy walker is only shoved along
-            die(e, k);
+        else if (k.style == EnemyStyle::kGuard) {
+            hit(e, k);
+            if (e.state == Enemy::State::kDying) throw_off(w, e, k);
+        } else if (k.style != EnemyStyle::kShy)  // the shy walker is only shoved along
+            throw_off(w, e, k);
         return;
     }
     if (k.style == EnemyStyle::kPouncer && e.stage == kLeaping) {
@@ -2920,6 +2934,13 @@ void enemies_step(World& w, const Level& level, Fixed prev_x, Fixed prev_y) {
                 }
                 break;
             case Enemy::State::kDying:
+                if (e.thrown) {
+                    e.x += e.vx;
+                    e.y += e.vy;
+                    e.vy += Fixed::from_raw(k.kind == 27 ? 0x6000 : 0x4000);
+                    if (e.vy.raw > 0 && e.y.to_int() - w.camera_y.to_int() > 224 + 64) e.state = Enemy::State::kGone;
+                    break;
+                }
                 if (k.style == EnemyStyle::kPathFlyer && k.param[kPfDeathFall] != 0 &&
                     !edge_blocked(level, k, e.x.to_int(), e.y.to_int() + 1, kBottomEdge))
                     e.y += Fixed::from_raw(k.param[kPfDeathFall]);

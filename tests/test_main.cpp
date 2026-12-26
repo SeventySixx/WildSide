@@ -864,6 +864,34 @@ void test_platforms() {
     CHECK(w.riding == 0 && w.on_ground && w.y.to_int() == 64);  // left on the floor
 }
 
+void test_thrown_away() {
+    // A charging player beats a walker from the side: it flies up, through everything, and is gone below the picture.
+    ws::Level level = make_level({"..........", "..........", "..........", "..........", "..........", "##########"}, 24, 80);
+    ws::EnemyKind kind;
+    kind.kind = 4;
+    kind.turn_first = 0;
+    kind.speed = 0;
+    level.enemy_kinds.push_back(kind);
+    ws::Spawn spawn;
+    spawn.kind = 4;
+    spawn.x = 60;
+    spawn.y = 79;
+    level.spawns.push_back(spawn);
+    ws::World w;
+    ws::level_world_init(w, level);
+    for (int i = 0; i < 60 && !w.enemies.empty() && w.enemies[0].state != ws::Enemy::State::kDying; ++i) {
+        w.charge = ws::kCharged;
+        w.x = ws::Fixed::from_int(58);
+        run(w, level, 0, 1);
+    }
+    CHECK(!w.enemies.empty() && w.enemies[0].thrown);
+    const int from = w.enemies.empty() ? 0 : w.enemies[0].y.to_int();
+    run(w, level, 0, 10);
+    CHECK(!w.enemies.empty() && w.enemies[0].y.to_int() < from - 20);
+    run(w, level, 0, 120);
+    CHECK(w.enemies.empty() || w.enemies[0].state == ws::Enemy::State::kGone);
+}
+
 void test_flames() {
     // The burning walker leaves a flame as it sets out and one every round of its walk; they burn out.
     ws::Level level = make_level({"....................", "....................", "####################"}, 24, 32);
@@ -3272,6 +3300,7 @@ int main() {
     test_wall();
     test_walkers_and_slopes();
     test_flames();
+    test_thrown_away();
     test_ledge_climb();
     test_controls();
     test_demos();

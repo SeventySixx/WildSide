@@ -18,6 +18,7 @@ player standing still (`tools/compare_enemies.py`); later also long games, the w
 | Unverified | Collision probes: which points of the body test walls, ceiling, ground and slopes is our own choice (the slope shape itself is the original's). The two sides of the body resting on solid blocks may differ. |
 | Simplified | Hidden blocks are not solid. Classes 1 and 3 are empty: the floor, wall and slope probes read do not look at them; other code might. |
 | Simplified | Prize boxes, sliders and risers bounce or climb as in the original, but with the block's own picture. |
+| Missing | A charging player does not send the shy walker (type 9) sliding away. |
 | Unverified | What a sliding block (type 5) does to enemies or items in its way; here nothing. |
 | Unverified | Conveyor belts: listed as missing before, but no block or object has been found that acts as one. |
 | Unverified | A timed block that comes back where the player stands: what the original does is not known; here the usual wall and floor rules apply. |

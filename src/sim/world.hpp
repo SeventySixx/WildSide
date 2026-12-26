@@ -30,6 +30,7 @@ struct Enemy {
     uint8_t side = 0;          // nest: puddle size; creature: surface it clings to (quarter turns)
     bool crawler = false;      // hatched by a nest
     bool born = false;         // a dragon left by a beaten winged one; forgotten once gone
+    bool thrown = false;       // beaten by a charging player: flies off and out of the picture
     Fixed drop_y{}, floor_y{};  // nest: the falling drop and the floor under it
     // Styles other than the walker drive their own animation and phases.
     uint8_t stage = 0;
