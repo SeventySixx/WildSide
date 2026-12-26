@@ -576,7 +576,8 @@ the original uses there is UNVERIFIED).
 The debris thrown by the projectile and on death is described under "Effects" below.
 
 **Enemy type 6** (code `0x35EF2`), a bouncing ball, read from disassembly (a wall is met by the whole height of its box,
-not by its middle alone: VERIFIED, levels `1A` and `3A`):
+not by its middle alone; its leading corner alone counts as a wall only if it went in further than its speeds account for,
+`0x1862`, and otherwise as floor or ceiling: VERIFIED, levels `1A`, `3A`, `4D`):
 - starts rightwards at 1 px/frame, gravity `0x800` per frame; walls turn it round, floors send it back up at the same
   speed, ceilings at half; any hit (player's stomp or shot) destroys it (30 frame explosion); touching it from the side
   hurts the player (player code). Off a slope (`0x36012`, `0x36032`) the frame after touching it, the last step is taken

@@ -159,6 +159,25 @@ int slope_contact(const Level& level, int left, int right, int bottom, Fixed vx,
     return 0;
 }
 
+// Whether a ball about to reach x = lead meets a wall (0x16F0). Any part of its side does; its leading corner alone does
+// only when it went in further, up or down, than its speeds account for, and otherwise lands or bumps (0x1862).
+bool ball_meets_wall(const Level& level, const Enemy& e, int lead, int half) {
+    const int y = e.y.to_int();
+    if (solid_cell(level, lead, y)) return true;
+    for (const int dir : {-1, 1}) {
+        const int corner = y + dir * half;
+        if (!solid_cell(level, lead, corner)) continue;
+        if (e.vy == Fixed{} || (e.vy > Fixed{}) != (dir > 0) || solid_cell(level, lead, corner - dir * kBlockSize))
+            return true;
+        const int left = block_of(lead) * kBlockSize, top = block_of(corner) * kBlockSize;
+        const int px = e.vx > Fixed{} ? lead - left + 1 : left + kBlockSize - lead;
+        const int py = dir > 0 ? corner - top + 1 : top + kBlockSize - corner;
+        const int vx = (e.vx.raw < 0 ? -e.vx.raw : e.vx.raw) >> 8, vy = (e.vy.raw < 0 ? -e.vy.raw : e.vy.raw) >> 8;
+        if (py * vx > px * vy) return true;
+    }
+    return false;
+}
+
 // Flight under gravity, bouncing off walls and ceilings. Returns true on landing.
 bool glide(Enemy& e, const Level& level, const EnemyKind& k) {
     const Fixed next = e.x + e.vx;
@@ -1520,11 +1539,8 @@ void bounce(Enemy& e, const Level& level, const EnemyKind& k) {
         e.x += e.vx;
     } else {
         const Fixed next = e.x + e.vx;
-        const int edge = next.to_int() + (e.vx > Fixed{} ? k.half - 1 : -k.half);
-        // The whole height of its box meets a wall (0x16F0), not only its middle.
-        const int y = e.y.to_int();
-        if (edge < 0 || edge >= level.width * kBlockSize || solid_cell(level, edge, y - k.half) ||
-            solid_cell(level, edge, y) || solid_cell(level, edge, y + k.half)) {
+        const int edge = next.to_int() + (e.vx > Fixed{} ? k.half : -k.half);
+        if (edge < 0 || edge >= level.width * kBlockSize || ball_meets_wall(level, e, edge, k.half)) {
             e.vx = Fixed::from_raw(-e.vx.raw);
         } else {
             e.x = next;
