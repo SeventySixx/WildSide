@@ -286,3 +286,6 @@ offset in frames. The panel's chequer alternates every frame, so compare frames 
 
 `python -I -B tools/compare_intro.py <rom> [every]`: logo, story and title against the original, picture by picture,
 with the best shift in frames for each sample (needs the built game and converted levels).
+
+With `--script` and `--shots`, `log.txt` has one line per saved frame: step, screen, level, x, y, hit points, vx, vy
+(16.16) and the raw 16.16 y; used to follow the demos against the original.

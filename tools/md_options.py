@@ -11,7 +11,9 @@ from md_intro import FONT, Screen, cropped, theme_tiles, u16
 TEXT = (7, 6)           # column and screen row the strings' offsets are counted from (0x1CE2A, scrolled by four rows)
 PLAIN, CHOSEN = 0xC000, 0xE000   # colour lines 2 and 3
 HEADING, VALUE = 0x4DC, 0x509    # the font, and the same with another colour
-DEMOS = ((0x1E2FE, 0x1B), (0x1E4F1, 0x15))  # inputs and level id, in the order they are played
+# Inputs, level id and whether it runs without enemies, in the order they are played. On the running game the demo
+# of level 0x1B shows none of its enemies and the other one does; why is not understood.
+DEMOS = ((0x1E2FE, 0x1B, 1), (0x1E4F1, 0x15, 0))
 DEMO_FRAMES = 0x3F2
 FACE_TOP = 40
 
@@ -115,9 +117,9 @@ def options_screen(rom):
 def demos(rom):
     """demo.wsd: per demo the level's file number (the level number of 0xFC44) and the controller byte of every
     frame."""
-    data = b"WSDM" + struct.pack("<HH", 1, len(DEMOS))
-    for inputs, level in DEMOS:
+    data = b"WSDM" + struct.pack("<HH", 2, len(DEMOS))
+    for inputs, level, alone in DEMOS:
         # one byte for two frames (0x0C22)
-        data += struct.pack("<HH", level, DEMO_FRAMES)
+        data += struct.pack("<HHH", level, alone, DEMO_FRAMES)
         data += bytes(rom[inputs + frame // 2] for frame in range(DEMO_FRAMES))
     return data

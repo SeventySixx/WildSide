@@ -687,11 +687,12 @@ void test_controls() {
 }
 
 void test_demos() {
-    std::vector<uint8_t> file = {'W', 'S', 'D', 'M', 1, 0, 1, 0, 0x1B, 0, 3, 0, 8, 8, 0x50};
+    std::vector<uint8_t> file = {'W', 'S', 'D', 'M', 2, 0, 1, 0, 0x1B, 0, 1, 0, 3, 0, 8, 8, 0x50};
     std::vector<ws::Demo> demos;
     std::string error;
     CHECK(ws::load_demos(file.data(), file.size(), demos, error));
-    CHECK(demos.size() == 1 && demos[0].level == 0x1B && demos[0].inputs.size() == 3 && demos[0].inputs[2] == 0x50);
+    CHECK(demos.size() == 1 && demos[0].level == 0x1B && demos[0].alone && demos[0].inputs.size() == 3 &&
+          demos[0].inputs[2] == 0x50);
     CHECK(!ws::load_demos(file.data(), file.size() - 1, demos, error));
     CHECK(demos.empty());
 }

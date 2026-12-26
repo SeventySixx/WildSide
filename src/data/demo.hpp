@@ -10,6 +10,7 @@ namespace ws {
 
 struct Demo {
     uint16_t level = 0;           // the number of the level file
+    bool alone = false;           // the level is played without its enemies
     std::vector<uint8_t> inputs;  // a controller byte a frame: up, down, left, right, B, C, A, start from bit 0
 };
 

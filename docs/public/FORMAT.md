@@ -163,7 +163,8 @@ menu for each of its values in the plain and in the chosen colour: one or two co
 
 ## Recorded demos: demo.wsd
 
-`WSDM`, u16 version 1, u16 count; per demo u16 level file number, u16 frame count and a controller byte per frame (up,
+`WSDM`, u16 version 2, u16 count; per demo u16 level file number, u16 flags (1: without the level's enemies), u16
+frame count and a controller byte per frame (up,
 down, left, right, B, C, A, start from bit 0).
 
 ## Pause menu: pause.wsi

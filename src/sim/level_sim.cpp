@@ -218,7 +218,7 @@ bool climb_ledge(World& w, const Level& level) {
     const int feet = below * kBlockSize;
     if (below >= level.height || feet <= kBlockSize) return false;
     w.x = Fixed::from_int(ahead);
-    w.y = Fixed::from_int(feet);
+    w.y = Fixed::from_raw(Fixed::from_int(feet).raw | (w.y.raw & 0xFFFF));  // the fraction of the height stays
     w.vx = w.vy = Fixed{};
     w.on_ground = true;
     w.hoisting = kHoistFrames;
@@ -458,8 +458,13 @@ void control(World& w, Input in, const Level& level) {
         const bool tap = w.helmet == 2 && in.pressed(kBtnSpecial) && !w.prev_special;
         if (tap) w.cues.push_back(0x1C);
         if (w.spinning) {
-            w.lift += 0x400;
-            w.lift = tap ? std::max(w.lift - 0x3000, -0x7FFF) : std::min(w.lift, 0x1200);
+            // The lift is a 16-bit word that wraps: a press on top of many others turns a strong pull upwards into
+            // a push down for a frame (measured in the demo). Only -0x8000 itself meets the code's floor.
+            w.lift = static_cast<int16_t>(w.lift + 0x400);
+            if (tap)
+                w.lift = std::max<int>(static_cast<int16_t>(w.lift - 0x3000), -0x7FFF);
+            else
+                w.lift = std::min(w.lift, 0x1200);
             w.vy = Fixed::from_raw(std::clamp(w.vy.raw + w.lift, -0x30000, 0x28000));
             // The turn goes faster the harder it pulls up (0xB2AC): three pictures in 0x300.
             const uint16_t pull = static_cast<uint16_t>((0x2000 - w.lift) * 4);
@@ -1610,8 +1615,9 @@ bool move_vertically(World& w, Input in, Level& level) {
     const int before = w.y.to_int();
     if (w.on_ground) {
         if (w.riding != 0) return false;
+        // Standing where the floor is, the height's fraction stays (seen after hauling onto a ledge).
         const int top = floor_under(w, level);
-        if (top != kNoSurface) w.y = Fixed::from_int(top);
+        if (top != kNoSurface && top != w.y.to_int()) w.y = Fixed::from_int(top);
         return false;
     }
     if (level.has_slopes && catch_slope(w, in, level)) return true;

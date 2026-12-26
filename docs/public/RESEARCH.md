@@ -1066,8 +1066,10 @@ VERIFIED by reading; not compared against the running game. It corrects the note
 
 - The jump clears `0xFA68` and sets the lift word `0xFA76` to `0x2000` (`0xA426`). **C** pressed in the air sets `0xFA68`
   (`0xACC4`, `0xA838`).
-- While spinning (`0xB214`), each frame: lift += `0x400`, capped at `0x1200`; a fresh C press subtracts `0x3000` (floor
-  `-0x7FFF`); vy += lift, kept within `-0x30000`..`0x28000`. Tapping C flies.
+- While spinning (`0xB214`), each frame: lift += `0x400`, capped at `0x1200`; a fresh C press subtracts `0x3000`; the lift
+  is a 16-bit word that wraps, so a press below `-0x5000` turns it positive (the floor `-0x7FFF` only meets `-0x8000`
+  itself); vy += lift, kept within `-0x30000`..`0x28000`. Tapping C flies. VERIFIED (lift and speed read from the running
+  game during the first demo).
 - Landing ends it (`0xDB22`).
 
 ### Helmet 7: the charge (read 2026-12-23)
@@ -1805,6 +1807,9 @@ ledge.
 
 VERIFIED (code `0xAC16..0xAC2C` waits for an animation; measured on level `35`): after the climb onto a ledge nothing
 moves the player for 21 frames; steering starts on the one after.
+
+The fraction of the height the player had is kept on the ledge (VERIFIED, second demo: 336.5 in the air becomes 319.5
+standing); later jumps are a pixel different without it.
 
 ## A wide body steps over no block (2026-12-25)
 

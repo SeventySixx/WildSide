@@ -19,13 +19,14 @@ bool load_demos(const uint8_t* bytes, size_t size, std::vector<Demo>& out, std::
     };
     if (size < 8 || std::memcmp(bytes, "WSDM", 4) != 0) return fail("not a demo file");
     at = 4;
-    if (u16() != 1) return fail("unknown version");
+    if (u16() != 2) return fail("unknown version");
     const uint16_t count = u16();
     if (count == 0 || count > 16) return fail("bad demo count");
     out.resize(count);
     for (Demo& demo : out) {
-        if (size - at < 4) return fail("truncated");
+        if (size - at < 6) return fail("truncated");
         demo.level = u16();
+        demo.alone = (u16() & 1) != 0;
         const size_t frames = u16();
         if (frames == 0 || size - at < frames) return fail("truncated");
         demo.inputs.assign(bytes + at, bytes + at + frames);

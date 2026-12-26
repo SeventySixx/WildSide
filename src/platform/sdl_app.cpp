@@ -537,6 +537,7 @@ int run_app(const AppOptions& opts) {
         if (!read_level(path, loaded)) return;
         level_path = path;
         level = std::move(loaded);
+        if (demos[demo_at].alone) level.spawns.clear();
         world = World{};
         enemy_art = read_enemy_art(level_path, level, enemy_sets);
         level_world_init(world, level);
@@ -738,7 +739,9 @@ int run_app(const AppOptions& opts) {
                     recorded.held = demo_buttons(demos[demo_at].inputs[demo_frame]);
                     level_world_step(world, recorded, level);
                     // A death, the flag or the end of the recording: back to the start (0x0BF0).
-                    if (++demo_frame >= demos[demo_at].inputs.size() || world.gone || world.finished) new_game();
+                    // The recording waits while a helmet goes on (measured on the running game).
+                    if (world.change_age >= world.change_length) ++demo_frame;
+                    if (demo_frame >= demos[demo_at].inputs.size() || world.gone || world.finished) new_game();
                 }
             } else if (screen == Screen::kFade) {
                 if (++screen_frames >= kFadeFrames) {
@@ -985,9 +988,10 @@ int run_app(const AppOptions& opts) {
                 static constexpr const char* kScreens[] = {"intro", "title",    "options", "demo",  "play",
                                                            "gameover", "fade",  "card",    "tally", "ending",
                                                            "pause", "load",     "cardout"};
-                std::fprintf(shot_log, "%zu %s level %02x x %d y %d\n", step_at, kScreens[static_cast<int>(screen)],
+                std::fprintf(shot_log, "%zu %s level %02x x %d y %d hp %d vx %d vy %d yraw %d\n", step_at, kScreens[static_cast<int>(screen)],
                              static_cast<unsigned>(std::max(level_number(level_path), 0)), world.x.to_int(),
-                             world.y.to_int() - 1);
+                             world.y.to_int() - 1, world.health,
+                             static_cast<int>(world.vx.raw), static_cast<int>(world.vy.raw), static_cast<int>(world.y.raw));
                 char name[32];
                 std::snprintf(name, sizeof name, "/shot_%05u.ppm", static_cast<unsigned>(step_at));
                 if (std::FILE* out = std::fopen((opts.shots + name).c_str(), "wb")) {
