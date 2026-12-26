@@ -39,6 +39,8 @@ enum SplitStage : uint8_t { kWhole, kThrownOut, kOnFoot, kBurst };
 enum DropStage : uint8_t { kAwaiting, kAppearing, kPlunging, kLying, kFading };
 enum BoundStage : uint8_t { kBounding, kResting, kRecoiling };
 void hop_off(Enemy& e, const EnemyKind& k);
+constexpr uint8_t kStalker = 0;  // the type of the burning walker
+
 enum GuardStage : uint8_t { kMarching, kShieldUp, kShieldLow, kVaulting, kShotDown };
 enum BallStage : uint8_t { kBallFree, kBallOnFloor, kBallOnCeiling, kBallOnRise, kBallOnFall };
 enum PounceStage : uint8_t { kPatrolling, kLeaping, kLatched };
@@ -815,7 +817,7 @@ void patrol_and_throw(World& w, Enemy& e, const Level& level, const EnemyKind& k
 // Leaves an ember on the floor under the ball, if that is flat and there are not too many.
 void ember(World& w, const Level& level, const EnemyKind& k, uint8_t kind, int x, int floor_y) {
     size_t alive = 0;
-    for (const Shot& s : w.shots) alive += s.life != 0 ? 1u : 0u;
+    for (const Shot& s : w.shots) alive += s.life != 0 && s.kind == kind ? 1u : 0u;
     if (k.param[kSpikeEmberLook] == 0 || alive >= static_cast<size_t>(k.param[kSpikeEmberMax]) ||
         w.shots.size() >= kMaxShots)
         return;
@@ -825,6 +827,21 @@ void ember(World& w, const Level& level, const EnemyKind& k, uint8_t kind, int x
           k.param[kSpikeEmberBox], k.param[kSpikeEmberBox + 1], k.param[kSpikeEmberBox + 2],
           k.param[kSpikeEmberBox + 3]);
     w.shots.back().life = static_cast<uint16_t>(k.param[kSpikeEmberLife]);
+}
+
+// The flame the burning walker leaves on the floor at its feet (0x3A63C): only on three solid cells, and only so many
+// at once.
+void leave_flame(World& w, const Level& level, const Enemy& e) {
+    const EnemyKind& k = level.enemy_kinds[e.kind];
+    const int x = e.x.to_int(), floor_y = (e.y.to_int() + kBlockSize) & ~(kBlockSize - 1);
+    size_t alive = 0;
+    for (const Shot& s : w.shots) alive += s.life != 0 && level.enemy_kinds[s.kind].kind == kStalker ? 1u : 0u;
+    if (alive >= static_cast<size_t>(k.param[kFireMax]) || w.shots.size() >= kMaxShots) return;
+    for (int column = block_of(x - 14), i = 0; i < 3; ++i)
+        if (level.shape_at(column + i, block_of(floor_y + kBlockSize / 2)) != Shape::kSolid) return;
+    shoot(w, e.kind, static_cast<uint8_t>(EnemyAction::kEffect), false, false, x, floor_y, 0, 0, k.param[kFireBox],
+          k.param[kFireBox + 1], k.param[kFireBox + 2], k.param[kFireBox + 3]);
+    w.shots.back().life = static_cast<uint16_t>(k.param[kFireLife]);
 }
 
 // Walks after the player and, every so often, throws an orb if its last one is gone.
@@ -1329,8 +1346,12 @@ void shoot_arrows(World& w, Enemy& e, const EnemyKind& k) {
 void fly_shots(World& w, const Level& level) {
     std::vector<Shot> fired;  // added afterwards: the list must not move while it is walked
     for (Shot& s : w.shots) {
-        if (s.life != 0) {  // an ember: stays put, hurts, and burns out
+        if (s.life != 0) {  // an ember or a flame: stays put, hurts, and burns out
             ++s.age;
+            // A flame also goes as soon as it is out of the picture.
+            const int seen_x = s.x.to_int() - w.camera_x.to_int(), seen_y = s.y.to_int() - w.camera_y.to_int();
+            if (level.enemy_kinds[s.kind].kind == kStalker && (seen_x < -16 || seen_x > 336 || seen_y < -16 || seen_y > 272))
+                s.box_w = 0;
             if (!w.dead && overlaps(w, level, s.x.to_int() + s.box_x, s.y.to_int() + s.box_y, s.box_w, s.box_h))
                 strike_player(w);
             if (s.age >= s.life) s.box_w = 0;
@@ -2873,6 +2894,8 @@ void enemies_step(World& w, const Level& level, Fixed prev_x, Fixed prev_y) {
                 spit(w, e, k);
                 ++e.age;
                 walk(e, level, k);
+                if (k.kind == kStalker && k.param[kFireEvery] != 0 && e.age % static_cast<uint32_t>(k.param[kFireEvery]) == 1)
+                    leave_flame(w, level, e);
                 // The count is looked at after the step (the dragons of the second demo); due in the air, the attack
                 // is skipped.
                 if (k.attack_ticks != 0 && --e.attack_timer == 0) {

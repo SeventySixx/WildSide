@@ -864,6 +864,34 @@ void test_platforms() {
     CHECK(w.riding == 0 && w.on_ground && w.y.to_int() == 64);  // left on the floor
 }
 
+void test_flames() {
+    // The burning walker leaves a flame as it sets out and one every round of its walk; they burn out.
+    ws::Level level = make_level({"....................", "....................", "####################"}, 24, 32);
+    ws::EnemyKind kind;
+    kind.kind = 0;
+    kind.turn_first = 0;
+    kind.speed = 0x8000;
+    kind.param[ws::kFireEvery] = 36;
+    kind.param[ws::kFireLife] = 100;
+    kind.param[ws::kFireMax] = 7;
+    kind.param[ws::kFireBox] = -6, kind.param[ws::kFireBox + 1] = -4;
+    kind.param[ws::kFireBox + 2] = 12, kind.param[ws::kFireBox + 3] = 4;
+    level.enemy_kinds.push_back(kind);
+    ws::Spawn spawn;
+    spawn.kind = 0;
+    spawn.x = 200;
+    spawn.y = 31;
+    level.spawns.push_back(spawn);
+    ws::World w;
+    ws::level_world_init(w, level);
+    run(w, level, 0, 80);
+    CHECK(w.shots.size() == 3);
+    CHECK(!w.shots.empty() && w.shots[0].y.to_int() == 32 && w.shots[0].life == 100);
+    w.enemies.clear();
+    run(w, level, 0, 100);
+    CHECK(w.shots.empty());
+}
+
 void test_spikers() {
     // A spiked block at foot level, spikes to the left, the player just beside it.
     ws::Level level = make_level({"..........", "...#......", "##########"}, 112, 32);
@@ -3243,6 +3271,7 @@ int main() {
     test_camera();
     test_wall();
     test_walkers_and_slopes();
+    test_flames();
     test_ledge_climb();
     test_controls();
     test_demos();

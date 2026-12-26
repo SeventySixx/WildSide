@@ -221,9 +221,9 @@ def params(*values):
 
 def animations(rom, kind):
     """One frame list per ws::EnemyAction."""
-    if kind == STALKER:  # walk, walk fast, die, ..., hurt
-        walk, quick, die, hurt = (animation(rom, at) for at in (0x3A31A, 0x3A334, 0x3A378, 0x3A34E))
-        return [walk, quick, die, walk, walk, walk, walk, hurt]
+    if kind == STALKER:  # walk, walk fast, die, ..., effect = the flame it leaves, hurt
+        walk, quick, die, hurt, flame = (animation(rom, at) for at in (0x3A31A, 0x3A334, 0x3A378, 0x3A34E, 0x3A622))
+        return [walk, quick, die, walk, flame, walk, walk, hurt]
     if kind == GEM:  # walk, walk fast, die, ..., hurt
         walk, die, hurt = animation(rom, 0x3ACA8), animation(rom, 0x3ACC4), animation(rom, 0x3ACBE)
         return [walk, walk, die, walk, walk, walk, walk, hurt]
@@ -842,6 +842,7 @@ def gem_kind(rom, variant):
 
 
 def stalker_kind(rom, variant):
+    """Type 0 (code 0x3A392): a burning walker that leaves flames on the floor."""
     sets = animations(rom, STALKER)
     entry = struct.pack("<BBiiHHhhhhHHHH", STALKER, variant, 0x8000, 0x10000, 11, 32, *frame_box(rom, 0x658), 0, 0,
                         len(sets[7]), len(sets[2]))
@@ -849,7 +850,8 @@ def stalker_kind(rom, variant):
     # turns at ledges, cannot be stomped; no timed turns
     entry += struct.pack("<BBiiih", 1 | 4, 0, 0x18000, u32(rom, 0x3C24C), u32(rom, 0x3C252), 0)
     entry += struct.pack("<HHHihhhhhh", 0, 0, 0, 0, 0, 0, 0, 0, 0, 0)
-    return entry + params()
+    # a flame at the start of every round of the walk (0x3A542), alive 150 frames, seven at most
+    return entry + params(0, 0, 0, 0, 0, 0, 0, 0, len(sets[1 if variant == 2 else 0]), 150, 7, 0, *frame_box(rom, sets[4][0]))
 
 
 def enemy_kind(rom, kind, variant):

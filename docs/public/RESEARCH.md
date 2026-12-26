@@ -748,8 +748,12 @@ the end of the list all go on with the next command of the script, both speeds c
 (3, 4, 5), speed 0.5 / 1 / 1.5 px/frame by the word, body half-width 11 and height 32; no timed turns. Only the player's
 helmet attack (contact code `0x1C`) hurts it; a stomp (not handled by it) leaves it untouched, and contact from the side
 hurts the player. The first record of a level's object list is often an all-zero record that reads as type 0 at (0, 0): it
-is padding and is skipped by the converter. Not reproduced: its dropped objects (`0x3A63C`, up to 7 alive, spawned in one
-walk frame) and the palette cycling object (`0x3A48E`). In the port only the helmet powers can kill it.
+is padding and is skipped by the converter. In the port only the helmet powers can kill it.
+It burns: at the first frame of each round of its walk (frame `0x658`, `0x3A542`) it leaves a flame on the floor
+(`0x3A63C`; frames `0x684`..`0x698`, six ticks each), if the three cells under it are solid and fewer than seven burn
+(`0xFB44`). A flame lasts 150 frames or until it is out of the picture, hurts on touch without a bounce, box 12x4 on the
+floor. VERIFIED (level `06`: a flame every 36 frames, 18 px apart; landing on one). Not reproduced: the colours that
+turn on it (`0x3A48E`).
 Whether the player bounces off it when landing is UNVERIFIED (the port bounces).
 
 **Enemy type 27** (code `0x361AE`), a stone head, read from disassembly:

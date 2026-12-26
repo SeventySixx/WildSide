@@ -133,6 +133,12 @@ int main(int argc, char** argv) {
                                  static_cast<int>(e.hits), static_cast<int>(e.step));
                 }
             }
+            if (argc > 5)
+                for (const auto& s : w.shots)
+                    if (s.life != 0)
+                        std::fprintf(stderr, "f%d flame %d at %d %d age %d\n", frame,
+                                     static_cast<int>(level.enemy_kinds[s.kind].kind), s.x.to_int(), s.y.to_int(),
+                                     static_cast<int>(s.age));
             if (argc > 5 && ws::goal_open(w, level))
                 std::fprintf(stderr, "f%d flag shown\n", frame);
             if (argc > 5)

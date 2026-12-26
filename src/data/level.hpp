@@ -405,6 +405,14 @@ enum SpikeBallParam {
     kSpikeEmberBox = 4,  // x, y, w, h of an ember, facing left
 };
 
+// Meaning of EnemyKind::param for the walker that leaves flames behind (type 0); zero for the other walkers.
+enum FireWalkerParam {
+    kFireEvery = 8,  // past the walker's side parts; frames of a round of its walk: a flame at the start of each
+    kFireLife,   // frames a flame stays
+    kFireMax,    // flames alive at once
+    kFireBox = 12,  // x, y, w, h of a flame
+};
+
 // Meaning of EnemyKind::param for a path flyer. Values marked [3] are indexed by pace. EnemyKind::path holds
 // 16 headings to pick from at random (target vx, target vy, acceleration x, acceleration y, 16.16) and,
 // from word 64, 16 more to take in turn.
