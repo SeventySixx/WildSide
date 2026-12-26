@@ -1985,3 +1985,19 @@ kid's only.
 
 A score or diamond burst starts when its box has finished bouncing, like any other content (VERIFIED on level `1E`:
 the ten diamonds are counted 34 frames after the engine used to count them).
+
+## Bosses compared with the running game (2026-12-27)
+
+With `tools/compare_boss.py` (player standing, health held) and `tools/fight_boss.py` (dropped on a head at the same
+frames on both sides). VERIFIED:
+- the heads of types 34 and 36 and the parts of type 32 follow the same paths to the pixel over 900 frames (type 35
+  too, but created a few frames earlier after the player is moved across the level);
+- a head's script starts two frames after the level; it sees the player when its `y` is 0..64 below the player's
+  (original coordinates); what it throws appears two frames after the windup;
+- a boomerang moves first and slows after (`0x3A24C`); the little head of the last boss is still for two frames, and
+  after firing stays whole for 50 frames and shrinks for 30 (`0x37BFC`);
+- head contact reaches from 64 px above its base; hit points are at object `+0x3E` (20 for type 34, 30 for 35 and
+  36): one a blow, same bounces and deaths on both sides for the blows compared (type 34: two deaths; 35 and 36: one
+  blow each); the last boss's blows count 1 to 7 alike.
+
+Not compared: the last blows of a fight and what follows them (flag, column pieces, the ending).

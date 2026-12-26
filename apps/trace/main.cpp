@@ -2,7 +2,7 @@
 // (tools/compare_play.py).
 //   ws_trace <level.wsl> <settle frames> <script> [helmet]
 // The script is "buttons count" parts joined by ';', buttons joined by '+': "right 60; right+jump 20; wait 10".
-// A part "at x y" moves the player there first; "arrive x y" starts the level there; "alone" removes the enemies and holds the health.
+// A part "at x y" moves the player there first; "arrive x y" starts the level there; "alone" removes the enemies and holds the health; "safe" only holds it; "weak" leaves every enemy one hit.
 #include <cstdio>
 #include <cstdlib>
 #include <fstream>
@@ -78,6 +78,15 @@ int main(int argc, char** argv) {
             w.shots.clear();
             continue;
         }
+        if (names == "safe") {  // his health is held, the enemies stay
+            safe = true;
+            continue;
+        }
+        if (names == "weak") {  // one blow left to every enemy that is there
+            for (auto& e : w.enemies)
+                if (e.hits > 1) e.hits = 1;
+            continue;
+        }
         if (!(words >> count)) continue;
         if (names == "arrive") {  // "arrive x y": the level as entered through an exit block
             int y = 0;
@@ -113,8 +122,9 @@ int main(int argc, char** argv) {
                     if (e.state == ws::Enemy::State::kAbsent || e.state == ws::Enemy::State::kGone ||
                         e.state == ws::Enemy::State::kAsleep)
                         continue;  // not there yet
-                    std::fprintf(stderr, "f%d type %d at %d %d state %d\n", frame, static_cast<int>(level.enemy_kinds[e.kind].kind),
-                                 e.x.to_int(), e.y.to_int() - 1, static_cast<int>(e.state));
+                    std::fprintf(stderr, "f%d type %d at %d %d state %d hits %d step %d\n", frame, static_cast<int>(level.enemy_kinds[e.kind].kind),
+                                 e.x.to_int(), e.y.to_int() - 1, static_cast<int>(e.state),
+                                 static_cast<int>(e.hits), static_cast<int>(e.step));
                 }
             }
             if (argc > 5)

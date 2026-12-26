@@ -267,3 +267,10 @@ pictures are not empty: a sprite placed off the screen converts without any erro
 
 `python -I -B tools/compare_exits.py <rom> [levels]` puts the player on each exit block and flag on both sides and compares
 where he arrives (about 10 minutes for all). Trace script words used: `arrive x y`, `alone` (no enemies, health held).
+
+## tools/compare_boss.py and tools/fight_boss.py
+
+`compare_boss.py <rom> LEVEL X Y` follows a boss with the player standing at X Y; `fight_boss.py <rom> LEVEL [--weak]`
+drops the player on it again and again and compares hit points (`--weak`: one blow left). Levels `10`, `1e`, `2a`, `33`.
+Moving the player about can kill him (crush, pits) even with health held: stop reading a fight there.
+Trace words used: `safe` (health held), `weak` (one hit left).

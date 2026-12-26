@@ -1022,6 +1022,7 @@ void face_step(World& w, Enemy& e, const Level& level, const EnemyKind& k) {
     if (w.shots.size() < kMaxShots)
         w.shots.push_back(face_shot(k, e.kind, Shot::kSpit, EnemyAction::kDie, kFaceSpitBox, e.x,
                                   Fixed::from_int((e.y - e.vy).to_int() + 31)));  // where the mouth was
+    if (!w.shots.empty() && w.shots.back().guide == Shot::kSpit && w.shots.back().age == 0) w.shots.back().coast = 2;
     if (--e.hits == 0) e.hits = 10;  // every tenth mouthful starts the count again
     e.pose = e.hits >= 6 && e.hits < 10 ? kJawSlow : kJawFast;
     e.pose_age = 0;
@@ -1034,8 +1035,13 @@ void draw_near(Fixed& v, Fixed from, Fixed to, int32_t step) {
 // A little head of the last boss, or what it fires. A shot it lets off goes to `fired`.
 void face_fly(World& w, const Level& level, Shot& s, std::vector<Shot>& fired) {
     const EnemyKind& k = level.enemy_kinds[s.kind];
-    ++s.age;
     s.mirrored = w.x >= s.x;
+    if (s.coast != 0) {  // a new little head is still for two frames (compared)
+        --s.coast;
+        meet_guided(w, level, s, false);
+        return;
+    }
+    ++s.age;
     int32_t accel = k.param[kFaceDartAccel];
     if (s.guide == Shot::kSpit) {
         const int grow = k.param[kFaceGrow], chase = k.param[kFaceChase];
@@ -1051,7 +1057,9 @@ void face_fly(World& w, const Level& level, Shot& s, std::vector<Shot>& fired) {
             if (s.age >= grow + chase + k.param[kFaceCharge]) {
                 fired.push_back(face_shot(k, s.kind, Shot::kDart, EnemyAction::kEffect, kFaceDartBox,
                                           s.x + Fixed::from_int(s.mirrored ? 5 : -5), s.y + Fixed::from_int(8)));
-                s.box_w = 0;
+                // it stays where it is for 50 frames and then shrinks away (0x37BFC); harmless here, unverified
+                s.guide = Shot::kPopping;
+                s.frame = 50;
                 return;
             }
         }
@@ -1110,7 +1118,7 @@ void head_step(World& w, Enemy& e, const Level& level, const EnemyKind& k) {
     follow_script(e, level,
                   static_cast<size_t>(k.param[static_cast<size_t>(kHeadScripts + std::min<int>(e.pace, 2))]));
     if (e.stage == 0) {
-        const int above = e.y.to_int() - w.y.to_int();
+        const int above = e.y.to_int() - (w.y.to_int() - 1);  // the original's player y is one less
         if (above >= 0 && above <= k.param[kHeadWatch]) {
             e.right = w.x >= e.x;
             e.stage = 1;
@@ -1120,7 +1128,8 @@ void head_step(World& w, Enemy& e, const Level& level, const EnemyKind& k) {
         return;
     }
     ++e.timer;
-    if (e.timer == k.param[kHeadThrowAt] && w.shots.size() < kMaxShots) {
+    constexpr int kHeadThrowLag = 2;  // the thrown thing appears two frames after the windup (compared)
+    if (e.timer == k.param[kHeadThrowAt] + kHeadThrowLag && w.shots.size() < kMaxShots) {
         Shot s;
         s.kind = e.kind;
         s.look = static_cast<uint8_t>(EnemyAction::kEffect);
@@ -1143,7 +1152,7 @@ void head_step(World& w, Enemy& e, const Level& level, const EnemyKind& k) {
         }
         w.shots.push_back(s);
     }
-    if (e.timer >= k.param[kHeadPose]) {
+    if (e.timer >= k.param[kHeadPose] + kHeadThrowLag) {
         e.stage = 0;
         set_pose(e, EnemyAction::kWalk);
     }
@@ -1158,8 +1167,8 @@ void boomerang(World& w, const Level& level, Shot& s) {
         life = level.enemy_kinds[s.kind].param[kHeadShotLife];
         back = level.enemy_kinds[s.kind].param[kHeadShotBack];
     }
+    s.x += s.vx;  // moved first, slowed after (0x3A24C)
     s.vx += Fixed::from_raw(s.heading != 0 ? back : -back);
-    s.x += s.vx;
     if (s.age >= life || s.x.to_int() <= 0 || s.x.to_int() > level.width * kBlockSize) {
         s.box_w = 0;
         return;
@@ -1339,7 +1348,15 @@ void fly_shots(World& w, const Level& level) {
             continue;
         }
         if (s.guide == Shot::kPopping) {
-            if (++s.age >= s.owner) s.box_w = 0;
+            if (s.frame != 0) {  // a little head that has fired, still whole
+                if (--s.frame == 0) {
+                    s.look = static_cast<uint8_t>(EnemyAction::kHeadFast);
+                    s.age = 10;  // the shrinking starts past its first picture
+                    s.owner = 40;
+                }
+            } else if (++s.age >= s.owner) {
+                s.box_w = 0;
+            }
             continue;
         }
         if (s.guide == Shot::kPeek || s.guide == Shot::kEyeball) {
@@ -2447,7 +2464,7 @@ bool make_enemy(World& w, const Level& level, size_t spawn, size_t slot, Enemy& 
         e.hits = static_cast<uint16_t>(s.extra_hits + 1);
         e.pace = s.pace;
         e.turn_timer = k.turn_first;
-        if (k.style == EnemyStyle::kHead || k.style == EnemyStyle::kPillar) e.turn_timer = 1;  // the first leg at once
+        if (k.style == EnemyStyle::kHead || k.style == EnemyStyle::kPillar) e.turn_timer = 3;  // two frames still first
         if (k.style == EnemyStyle::kCharger && k.param[kChargeLeapEvery] != 0)
             e.turn_timer = static_cast<uint16_t>(k.param[kChargeLeapEvery]);
         if (k.style == EnemyStyle::kHurler) e.turn_timer = static_cast<uint16_t>(k.param[kHurlFirst]);
