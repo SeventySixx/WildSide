@@ -2031,3 +2031,14 @@ while tiles are unpacked. The background of the fourth story scene sits one pixe
 UNVERIFIED: whether these waits are the same on real hardware.
 The title waits 14 frames more before sliding, and its lettering 2 more after that, than the code's counts alone give;
 the original leaves the title for the demo about 837 frames after the figure's scene begins.
+
+## Timing details found with the demos (2026-12-26)
+
+- Prize box: its object (`0x1007A`) makes the cell solid, moves 6 px up, 6 down, 5 up, 5 down, 4 up, 5 down at 2 px a
+  frame (31 frames), then writes the breakable block (or, after a first blow of two, the one-blow box, `0x101D8`) and
+  spawns the content. VERIFIED (code; the frame the box opens and the item appears, against the first demo).
+- Stomp bounce (`0xB6A8`): only the pixel words of the old position are written back, so x and y keep the fractions of
+  the current frame; then the whole x velocity is subtracted and half of it added to it. VERIFIED (code; position to the
+  fraction in the second demo).
+- A walker that has stood on ground keeps its sideways step on the frame it walks off a ledge; one created in mid-air
+  does not move on its first frame. VERIFIED (the dragons of the second demo, position by position).

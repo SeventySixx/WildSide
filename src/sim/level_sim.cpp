@@ -670,18 +670,24 @@ void bump(Level& level, uint32_t cell, uint16_t picture, Bump::Kind kind) {
     level.bumps.push_back({cell, picture, kind, 0});
 }
 
-void step_bumps(Level& level) {
+std::vector<uint32_t> step_bumps(Level& level) {
     for (Debris& d : level.debris) ++d.age;
     level.debris.erase(std::remove_if(level.debris.begin(), level.debris.end(),
                                       [](const Debris& d) { return d.age >= kDebrisLife; }),
                        level.debris.end());
     for (Bump& b : level.bumps) ++b.age;
+    std::vector<uint32_t> landed;  // prize boxes whose bounce is over
+    for (const Bump& b : level.bumps) {
+        int dy = 0;
+        if (b.kind == Bump::Kind::kBox && !bump_offset(b.kind, b.age, dy)) landed.push_back(b.cell);
+    }
     level.bumps.erase(std::remove_if(level.bumps.begin(), level.bumps.end(),
                                      [](const Bump& b) {
                                          int dy = 0;
                                          return !bump_offset(b.kind, b.age, dy);
                                      }),
                       level.bumps.end());
+    return landed;
 }
 
 void start_show(Level& level, const Trigger& block, BlockShow::Kind kind) {
@@ -1131,23 +1137,35 @@ void spikers_step(World& w, Level& level) {
 void react(World& w, Level& level, Trigger& t, int dir) {
     const Block kind = t.kind;
     if (kind == Block::kPrize) bump(level, t.cell, level.map[t.cell], Bump::Kind::kBox);
-    if (kind == Block::kPrize && t.two_hits) {
-        // The first hit only changes the look of the box.
-        level.map[t.cell] = level.second_block;
-        t.two_hits = false;
-    } else if (kind == Block::kPrize) {
-        level.map[t.cell] = level.used_block;
-        t.kind = Block::kBreakable;
-        items_spawn(w, t.content, static_cast<int>(t.cell % static_cast<uint32_t>(level.width)),
-                    static_cast<int>(t.cell / static_cast<uint32_t>(level.width)));
+    if (kind == Block::kPrize) {
+        t.kind = Block::kPlain;  // solid and no more while it bounces (0x1007A); open_box does the rest
     } else {
         level.map[t.cell] = t.under;
         level.shapes[t.cell] = t.under_shape;
         t.kind = Block::kPlain;
         shatter(level, t.cell, dir);
     }
-    note_change(w, t);
+    if (kind != Block::kPrize) note_change(w, t);
     w.events |= kind == Block::kPrize ? kEventPrize : kEventBlock;
+}
+
+// The end of a prize box's bounce (0x1012C): a box that takes two blows becomes one that takes one (0x1027A); the
+// other gives what it holds and is breakable rock from now on.
+void open_box(World& w, Level& level, uint32_t cell) {
+    Trigger* t = level.trigger_at(static_cast<int>(cell % static_cast<uint32_t>(level.width)),
+                                  static_cast<int>(cell / static_cast<uint32_t>(level.width)));
+    if (t == nullptr || t->kind != Block::kPlain) return;
+    if (t->two_hits) {
+        level.map[cell] = level.second_block;
+        t->kind = Block::kPrize;
+        t->two_hits = false;
+    } else {
+        level.map[cell] = level.used_block;
+        t->kind = Block::kBreakable;
+        items_spawn(w, t->content, static_cast<int>(cell % static_cast<uint32_t>(level.width)),
+                    static_cast<int>(cell / static_cast<uint32_t>(level.width)));
+    }
+    note_change(w, *t);
 }
 
 // Solid cells of class 7 hurt on contact from any side (0x914A and 0x922C set the hit code 0x28 for them): the body, one
@@ -1941,9 +1959,10 @@ static void step_around_the_dead(World& w, Level& level) {
 void level_world_step(World& w, Input in, Level& level) {
     // The body is as wide as the helmet makes it.
     if (const int32_t half = level.physics.helmet_half[w.helmet % 10]; half != 0) level.physics.half_width = half;
-    step_bumps(level);
+    const std::vector<uint32_t> boxes = step_bumps(level);
     step_chips(w, level);
     w.events = 0;
+    for (const uint32_t cell : boxes) open_box(w, level, cell);
     w.cues.clear();
     if (w.dead) {
         step_around_the_dead(w, level);

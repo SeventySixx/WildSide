@@ -8,7 +8,8 @@ namespace ws {
 namespace {
 
 constexpr int32_t kGravity = 0x1388;  // per frame, 16.16 (read from the item code)
-constexpr uint8_t kBoxFrames = 34;  // the box bounces before the item appears (measured)
+// The item appears 34 frames after the blow (measured): 33 of them pass before the box opens.
+constexpr uint8_t kBoxFrames = 1;
 constexpr int kHalf = 8;      // the item's box is 16x16 on its feet
 constexpr int kContactHalf = 7, kContactTop = 12;  // what the player has to reach
 constexpr int kDiamondCap = 99;

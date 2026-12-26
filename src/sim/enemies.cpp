@@ -67,8 +67,10 @@ void walk(Enemy& e, const Level& level, const EnemyKind& k) {
             e.falling = true;
             e.vy = Fixed{};
             e.y += Fixed::from_int(1);
+            if (e.stood) e.x = next;  // leaving a ledge still walks, unlike a start in mid-air (measured)
             return;
         }
+        e.stood = true;
         const int lead = next.to_int() + (e.right ? k.half - 1 : -k.half);
         const bool ledge = (k.flags & kTurnsAtLedges) != 0 && speed != 0 && !ground_at(level, lead, feet + 1);
         // The walker probes (0x36972, 0x36A58) take a floor that starts to slope down ahead for a wall.
@@ -2710,8 +2712,10 @@ void hurt_player_from_terrain(World& w, const Level& level) { hurt_player(w, lev
 
 void apply_contacts(World& w, const Level& level) {
     if (w.bounce != 0) {
-        w.x = w.bounce_x - w.vx;
-        w.y = w.bounce_y;
+        // Only the pixels of the old position come back (0xB6BE); the fractions are those he has now.
+        const auto back = [](Fixed pixel, Fixed now) { return Fixed::from_raw((pixel.raw & ~0xFFFF) | (now.raw & 0xFFFF)); };
+        w.x = back(w.bounce_x, w.x) - w.vx;
+        w.y = back(w.bounce_y, w.y);
         w.vx += Fixed::from_raw(w.vx.raw >> 1);
         w.vy = Fixed::from_raw(-w.bounce);
         w.on_ground = false;

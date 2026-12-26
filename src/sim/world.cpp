@@ -99,7 +99,7 @@ uint64_t world_hash(const World& w) {
         h.add_u32(static_cast<uint32_t>(e.state) | (e.right ? 8u : 0u) | (e.falling ? 16u : 0u) |
                   (e.second_leg ? 32u : 0u) |
                   (e.stopped ? 64u : 0u) |
-                  (e.pinned ? 128u : 0u));
+                  (e.pinned ? 128u : 0u) | (e.stood ? 256u : 0u));
         h.add_u32(e.age);
         h.add_u32(static_cast<uint32_t>(e.stage) | (static_cast<uint32_t>(e.pose) << 8) |
                   (static_cast<uint32_t>(e.pose_age) << 16));

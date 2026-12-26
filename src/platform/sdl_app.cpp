@@ -456,8 +456,8 @@ int run_app(const AppOptions& opts) {
     bool two_players = false;
     int player = 0;
     constexpr unsigned kIdleBeforeDemo = 0x280;
-    // The recording already runs while the level fades in, before the player can move. The figure is our reading
-    // (UNVERIFIED): with it both demos of the original play through to their end here.
+    // The recording already runs while the level fades in: the world moves, the player cannot yet. The figure is how
+    // much later than the engine's start the original's player sets off in both demos (measured).
     constexpr size_t kDemoLead = 16;
     constexpr int kLastLevel = 0x33;  // its flag ends the game (0xD806); the numbers above it are side areas
     Rgb fade_to;
@@ -542,7 +542,7 @@ int run_app(const AppOptions& opts) {
         enemy_art = read_enemy_art(level_path, level, enemy_sets);
         level_world_init(world, level);
         palette = level_palette(level, sprites, enemy_art, item_art);
-        demo_frame = kDemoLead;
+        demo_frame = 0;
         screen = Screen::kDemo;
     };
 
@@ -736,7 +736,7 @@ int run_app(const AppOptions& opts) {
                     screen = Screen::kTitle;
                 } else {
                     Input recorded;
-                    recorded.held = demo_buttons(demos[demo_at].inputs[demo_frame]);
+                    if (demo_frame >= kDemoLead) recorded.held = demo_buttons(demos[demo_at].inputs[demo_frame]);
                     level_world_step(world, recorded, level);
                     // A death, the flag or the end of the recording: back to the start (0x0BF0).
                     // The recording waits while a helmet goes on (measured on the running game).

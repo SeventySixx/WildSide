@@ -503,10 +503,9 @@ void test_items() {
 
     // 10000-point items add up, and every 50000 points give a life.
     ws::items_spawn(w, 1, 6, 4);
-    run(w, level, 0, 33);
     CHECK(w.score == 0);
     run(w, level, 0, 1);
-    CHECK(w.score == 10000 && w.lives == 3);  // when the box has finished bouncing, without a touch
+    CHECK(w.score == 10000 && w.lives == 3);  // just after the box has opened, without a touch
     run(w, level, 0, 200);
     CHECK(w.score == 10000 && w.items.empty());
     w.x = ws::Fixed::from_int(104);
@@ -524,7 +523,7 @@ void test_items() {
     // A diamond burst counts its ten as they arrive: four, a pause, then six.
     w.diamonds = 10;
     ws::items_spawn(w, 14, 6, 4);
-    run(w, level, 0, 153);  // 34 of the box's bounce and 119 of flight
+    run(w, level, 0, 120);  // 1 after the box has opened and 119 of flight
     CHECK(w.diamonds == 10);
     run(w, level, 0, 2);
     CHECK(w.diamonds == 12);
@@ -790,7 +789,8 @@ void test_bumps() {
     CHECK(ws::bump_offset(ws::Bump::Kind::kBox, 0, dy) && dy == -2);
     CHECK(ws::bump_offset(ws::Bump::Kind::kBox, 5, dy) && dy == -12);
     CHECK(ws::bump_offset(ws::Bump::Kind::kBox, 30, dy) && dy == 2);
-    CHECK(!ws::bump_offset(ws::Bump::Kind::kBox, 31, dy));
+    CHECK(ws::bump_offset(ws::Bump::Kind::kBox, 32, dy) && dy == 2);
+    CHECK(!ws::bump_offset(ws::Bump::Kind::kBox, 33, dy));
     CHECK(ws::bump_offset(ws::Bump::Kind::kSlider, 3, dy) && dy == -8);
     CHECK(ws::bump_offset(ws::Bump::Kind::kSlider, 7, dy) && dy == 0);
     CHECK(!ws::bump_offset(ws::Bump::Kind::kSlider, 8, dy));
