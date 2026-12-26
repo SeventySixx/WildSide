@@ -759,10 +759,10 @@ int run_app(const AppOptions& opts) {
                     }
                 }
             } else if (screen == Screen::kEnding) {
-                // The scene plays out and the game starts over. Ours: start or jump leaves it after two seconds.
+                // The scene plays out and the game starts over; as in the original, no button cuts it short.
                 ++screen_frames;
                 const bool over = ending.scenes.empty() ? screen_frames >= 1200 : !step_intro(ending, ending_at);
-                if ((screen_frames > 120 && go) || over) new_game();
+                if (over) new_game();
             } else if (screen == Screen::kTally) {
                 ++tally_frames;
                 if (tally_frames >= static_cast<unsigned>(tally_at.count) && !bonuses.count(world) && ++tally_rest >= 60) {
