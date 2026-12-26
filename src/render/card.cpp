@@ -50,12 +50,12 @@ void render_card(Framebuffer& fb, const Cards& cards, int level, int frame, int 
     };
     for (size_t i = 0; i < card.letters.size(); ++i) {
         int x = 0, y = 0;
-        card_letter_position(card.letters[i], level, static_cast<int>(i), frame, x, y);
+        card_letter_position(card.letters[i], level, static_cast<int>(i), frame - kCardDelay, x, y);
         put(card.letters[i].glyph, x, y);
     }
     if (player == 0) return;
     // Once the name has landed, the word comes in from the left and the number from the right, 4 px a frame (0x1AD80).
-    const int in = 4 * std::clamp(frame - kCardFlight, 0, 36);
+    const int in = 4 * std::clamp(frame - kCardDelay - kCardFlight, 0, 36);
     put(cards.player[0], -0x30 + in, 0xC0);
     put(cards.player[player == 2 ? 2 : 1], 0x160 - in, 0xC8);
 }

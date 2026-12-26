@@ -7,6 +7,7 @@
 namespace ws {
 
 inline constexpr int kCardFlight = 64;  // frames until every letter is in place
+inline constexpr int kCardDelay = 5;    // frames after the card appears before they set off (measured)
 
 // Where a letter is `frame` frames after the card appears. The original picks an edge and a point on it at random;
 // here they follow from the level and the letter's place in the name.

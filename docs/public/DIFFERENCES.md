@@ -36,7 +36,6 @@ player standing still (`tools/compare_enemies.py`); later also long games, the w
 | Simplified | Level-end screen: the whole backdrop dissolves (the original's dissolve touches the background tiles); the plan appears over the view without the plane being rewritten first; only the plan dims before the counting. |
 | Unverified | Level-end screen: whether the score and diamond bursts of a box lose the "no prize" bonus (here they do not). |
 | Unverified | Demo play: the 16 frames of the recording taken to pass before the player moves are our reading (both demos then play through); it is silent, and it ends by going back to the logo. Whether the player takes the same hits as in the original has not been compared. |
-| Unverified | On the level card the name's letters land about 5 frames sooner after the picture appears than on the original. |
 | Simplified | End of level: the count starts up to 50 frames sooner and runs at 40 points a frame, while the original often slows to half that; "EXTRA LIFE" does not fly round the screen. |
 | Unverified | On the first frame after a new helmet has gone on the original's player moves 0.375 px/frame whatever is held, although its code clears the speed; the engine starts from standing. |
 | Missing | The plain kid's animation while hauling onto a ledge: the engine holds him as long as the original does but shows him standing. |
