@@ -789,7 +789,9 @@ Not reproduced: its behaviour on slopes; falling while dying when the ground is 
   way knocks it down.
 - Measured against the running game (level `56`): it chooses the way it faces only as the shield goes up, not while it
   holds it; the count to the next leap stands still while it falls (level `31`); the leap comes after that frame's walking step.
-  UNVERIFIED: the running game walks on the moment it lands, yet games agree better with a 4 frame pause (kept). A shield already up is
+  The running game walks on the moment it lands, but its 40 frame animation starts over about 4 frames later (seen on
+  level `56`), and the leap is timed by that animation. The port stands those 4 frames instead: walking through them
+  agreed no better in the games compared, and failed one fixed script. A shield already up is
   kept only by the player's place; helmet 3 overhead raises a low shield, it does not keep a high one (disassembly).
 
 Not reproduced: thrown away when flag `0xFFFFFA6E` is set (and the leap that flag triggers); helmet 7's low pose hurting it
