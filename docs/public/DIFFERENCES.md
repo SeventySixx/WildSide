@@ -67,7 +67,7 @@ player standing still (`tools/compare_enemies.py`). Nothing else has been.
 |---|---|
 | Simplified | Being crushed kills at once; the original's death animation differs. |
 | Unverified | A crumbling block can be set off two frames earlier than in the original (level `45`), so a head bump into it is missed. |
-| Unverified | Pushing against the right edge of the map with a wide helmet, the original keeps the speed at zero; here it builds up and drops again (level `05`). The original's rule is not understood. |
+| Unverified | Pushing against the right edge of the map, the original often keeps the speed at zero; here it builds up and drops again, so a jump from there goes a little higher (levels `05`, `16`, `22`, `66`). The original's rule is not understood: neither zeroing it always nor reading the next row's first cell as a wall reproduces it. |
 | Unverified | A wall that ends while pushed in the air can be left two frames early (level `4C`). |
 | Unverified | Crouching at the very edge of a ledge starts to fall one frame early (level `2F`). |
 | Missing | A second hit on a charged rubber block can hold the player and release diamonds (seen on level `1E`). |
