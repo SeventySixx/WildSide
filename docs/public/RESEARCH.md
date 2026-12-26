@@ -788,7 +788,7 @@ Not reproduced: its behaviour on slopes; falling while dying when the ground is 
 - leaps (vy -4.5, gravity `0x2800`, vx 1 px/frame rightwards or 1.5 leftwards) after 300 and 50 frames in turn; a blow on the
   way knocks it down.
 - Measured against the running game (level `56`): it chooses the way it faces only as the shield goes up, not while it
-  holds it; the leap comes after that frame's walking step, and it walks on the moment it lands. A shield already up is
+  holds it; the count to the next leap stands still while it falls (level `31`); the leap comes after that frame's walking step, and it walks on the moment it lands. A shield already up is
   kept only by the player's place; helmet 3 overhead raises a low shield, it does not keep a high one (disassembly).
 
 Not reproduced: thrown away when flag `0xFFFFFA6E` is set (and the leap that flag triggers); helmet 7's low pose hurting it

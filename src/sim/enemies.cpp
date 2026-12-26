@@ -2267,7 +2267,7 @@ void guard(const World& w, Enemy& e, const Level& level, const EnemyKind& k) {
     e.stage = next;
 
     // The wait over, it acts only at one point of its walk's 40-frame cycle (0x3D948).
-    if (e.attack_timer > 0) --e.attack_timer;
+    if (e.attack_timer > 0 && !e.falling) --e.attack_timer;  // the count stands still in a fall
     if (e.attack_timer == 0 && next == kMarching && e.pose_age % 40 == 39) {
         e.second_leg = !e.second_leg;
         e.attack_timer = static_cast<uint16_t>(k.param[e.second_leg ? kGuardWaitShort : kGuardWaitLong]);
