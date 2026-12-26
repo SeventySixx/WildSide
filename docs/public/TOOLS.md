@@ -277,3 +277,9 @@ In the original a bounce still to be taken overrides a move of the player (the t
 boss can take several blows between two moves: compare `+0x3E` of `0xFFFFFB72` before trusting a mismatch there.
 `at` keeps the original's timing: from a standing position the fall starts one frame later, as there.
 Trace words used: `safe` (health held), `weak` (one hit left).
+
+## tools/compare_ending.py
+
+`compare_ending.py <rom> [--at FRAME ...] [--keep folder]`: plays the original to its ending (last boss, flag, tally),
+runs the engine with `--ending`, and for each frame asked for prints the nearest engine picture: differing samples and
+offset in frames. The panel's chequer alternates every frame, so compare frames of the same parity.

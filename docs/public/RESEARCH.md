@@ -1536,18 +1536,24 @@ header byte 3 selects a level effect (`0x145B6`, table `0x145A2`). Effect 1 (`0x
   colours 4..7 turn every 5 frames (`0x14B28`).
 - UNVERIFIED: the condition at `0x14780` (byte `0x19` of an object) that can keep sound `0x1E` from starting.
 
-## The ending (state 0x30, 2026-12-24)
+## The ending (state 0x30, 2026-12-24; compared 2026-12-26)
 
-VERIFIED by reading `0x1D128..0x1DA86` and composing the pictures from it; not compared with the running game.
+VERIFIED: read from `0x1D128..0x1DA86` and compared picture by picture with the running game
+(`tools/compare_ending.py`).
 
 - Sequence `0x05` is the music. Planes: the machine's room with the boss's face (seven pictures of 14 x 14 cells at
-  `0x2E39A`, offsets at `0x1D936`) in front, a second plane behind for what is left of it.
-- The faces change by the script at `0x1D91C` (pairs: frames minus one, picture), 133 frames; explosions (`0x1DA0E`,
-  five frames of three ticks) every other frame for 42, then every frame with the screen shaking for 91; then 102 frames
-  of explosions and three pieces that fall after a random wait (`0x800` a frame a frame); 120 frames; a fade of 48.
-- Credits: the options screen's frame slides down (112 frames) over the broken room. Lines at `0x1D48C` (column, row,
-  text), typed a letter in three frames; `0xFFFF` ends a page, which stays 201 frames, loses its portraits (`0x1D75A`,
-  per page) and fades its letters in 32 frames. The last page stays 401 frames; then the game restarts.
+  `0x2E39A`, offsets at `0x1D936`) in front, a second plane behind. Bit 15 of the picture number (`0x1D944`) puts it
+  on the second plane, with tiles from `0x2DC` and colour line 1.
+- Black for 49 frames, then the faces change by the script at `0x1D91C` (pairs: frames minus one, picture), 133
+  frames. Only then the explosions (`0x1DA0E`, five frames of three ticks): every other frame for 42, then every frame
+  with the screen shaking for 91. Then 102 frames with the three who were held (line 2) falling after a random wait
+  (`0x800` a frame a frame) and explosions that show only through the hole; 120 frames; the colours of line 1 alone
+  fade out in 8 steps of 6 frames, two levels a step; 20 frames of loading.
+- Credits: the frame of the options screen slides down (112 frames) with a blue inside (frame `0x11EC`, two sprites,
+  the right one mirrored, each half of a chequer on alternate frames, x 48..271, y 40..199) over the broken room. Lines
+  at `0x1D48C` (column, row, text), typed a letter in three frames; `0xFFFF` ends a page, which stays 201 frames,
+  loses its portraits (`0x1D75A`, per page) and fades its letters in 32 frames. The last page stays 401 frames; then
+  the game restarts, with no fade.
 
 ## Options, demo and two players (2026-12-24)
 
@@ -2006,4 +2012,4 @@ frames on both sides). VERIFIED:
 
 Fought to the flag with `--weak` (one blow left): all four bosses agree in every bounce, death and in the frame the
 flag appears (the last boss: 23 blows alike as they come, then its 37th). The last boss counts its blows in `+0x3E` of
-an object of its own (`0xFFFFFB72`), not of the face. Not compared: the ending sequence.
+an object of its own (`0xFFFFFB72`), not of the face. The ending itself is compared under "The ending".
