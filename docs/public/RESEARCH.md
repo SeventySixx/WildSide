@@ -960,6 +960,10 @@ Read from disassembly; nothing here has been compared with the running original.
 - **Not found yet:** the code in the player that consumes the item code (who writes the helmet number; `0xFC46` has only clears and the
   copy from `0xFBD0` at `0x7CD0`, and `0xFBD0` has only clears, so it is written through a pointer).
 
+**Struck down with a helmet on. VERIFIED (code `0xB7EA`; timed on level `00` with helmet 1):** unless he has fallen out
+of the level, the change routine (`0x7C40`) first takes the helmet off (47 frames for helmet 1, its script) and only
+then is the player thrown; crushing comes the same way (`0xB66C`).
+
 **Lives and loss. VERIFIED (code):** a new game sets 3 lives (`0xD3CC`); the death routine (`0xB830..0xB840`) decrements them, clears the
 helmet (`0xFC46`) and sets the hit points back to 2. The diamond counter is cleared only by a new game (`0xD3DA`).
 **Kind 14 (`0x108CA`). VERIFIED (code, and counted in the emulator on level `1E`):** ten flying objects; the table at `0x108AC` lists one index or `0xFF` for each of 30 frames (four at once, six from the 24th); each

@@ -627,6 +627,15 @@ void test_helmet_change() {
     CHECK(ws::change_step(w, level, helmet) == nullptr);
     run(w, level, ws::kBtnRight, 20);
     CHECK(w.x.to_int() > x);
+
+    w.dead = true;  // struck down with a helmet on: it comes off first, then he is thrown
+    run(w, level, 0, 1);
+    CHECK(w.dying == 1 && w.helmet == 0 && w.vy == ws::Fixed{});
+    CHECK(ws::change_step(w, level, helmet) != nullptr && helmet == 2);
+    run(w, level, 0, 5);
+    CHECK(w.vy == ws::Fixed::from_int(-4));
+    run(w, level, 0, 120);
+    CHECK(w.gone);
 }
 
 void test_cards() {

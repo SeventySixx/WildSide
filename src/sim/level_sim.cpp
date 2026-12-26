@@ -1901,17 +1901,28 @@ void level_world_init(World& w, const Level& level) {
     if (health > 0) w.health = health;
 }
 
+// Struck down: the speed he is thrown off with, up and always to the right.
+static void throw_off(World& w) {
+    w.vx = Fixed::from_raw(0x8000);
+    w.vy = Fixed::from_int(-4);
+}
+
 // The death routine (0xB79C) on its first frame: the pose, and the speed it sets off with. Past the bottom of the level
-// the player keeps the speed of the fall and only gravity changes.
+// the player keeps the speed of the fall and only gravity changes. Struck down with a helmet on, he first stands while
+// it comes off (0xB7EA), and only then is thrown.
 static void start_dying(World& w, const Level& level) {
     w.dying = w.y.to_int() > level.height * kBlockSize ? 2 : 1;
     w.change_age = w.change_length;
     w.hurt_timer = 0;
     w.riding = 0;
     w.on_ground = false;
-    if (w.dying == 1) {
-        w.vx = Fixed::from_raw(0x8000);  // always to the right
-        w.vy = Fixed::from_int(-4);
+    if (w.dying == 1 && w.helmet != 0) {
+        set_helmet(w, level, 0);
+        w.health = 0;
+        w.vx = w.vy = Fixed{};
+        if (w.change_age >= w.change_length) throw_off(w);  // nothing to show
+    } else if (w.dying == 1) {
+        throw_off(w);
     } else {
         w.vx = Fixed{};
     }
@@ -1921,6 +1932,10 @@ static void start_dying(World& w, const Level& level) {
 // One frame of it. The camera stays where it was, and the player is gone once far enough below the picture.
 static void dying_step(World& w) {
     constexpr int kGoneBelow = 384;  // of the picture's top (measured on the running game)
+    if (w.dying == 1 && w.change_age < w.change_length) {  // the helmet is still coming off
+        if (++w.change_age >= w.change_length) throw_off(w);
+        return;
+    }
     if (w.y.to_int() - 1 - w.camera_y.to_int() >= kGoneBelow) {
         w.gone = true;
         return;

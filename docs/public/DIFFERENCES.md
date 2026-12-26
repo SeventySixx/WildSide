@@ -44,7 +44,6 @@ player standing still (`tools/compare_enemies.py`); later also long games, the w
 | Unverified | Game over screen: that the player stays in the picture follows our reading; the status bar goes at once instead of sliding out. |
 | Simplified | Pause menu: every pure white pixel of the top 48 lines stays bright (the original spares one colour entry wherever it is). |
 | Unverified | The wait after a fade lasts a fixed time, measured on level `02`; the original's depends on what it loads. The logo, story and title screens do not have it. |
-| Simplified | A death that finds a helmet on (crushed, out of time) shows the player without it at once; the original first plays the helmet coming off. |
 
 ## Found by comparison, not reproduced
 
@@ -62,7 +61,6 @@ player standing still (`tools/compare_enemies.py`); later also long games, the w
 
 | Kind | Difference |
 |---|---|
-| Simplified | Being crushed kills at once; the original's death animation differs. |
 | Unverified | A crumbling block can be set off two frames earlier than in the original (level `45`), so a head bump into it is missed. |
 | Unverified | A wall that ends while pushed in the air can be left two frames early (level `4C`). |
 | Unverified | Crouching at the very edge of a ledge starts to fall one frame early (level `2F`). |
