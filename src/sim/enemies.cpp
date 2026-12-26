@@ -1521,7 +1521,10 @@ void bounce(Enemy& e, const Level& level, const EnemyKind& k) {
     } else {
         const Fixed next = e.x + e.vx;
         const int edge = next.to_int() + (e.vx > Fixed{} ? k.half - 1 : -k.half);
-        if (edge < 0 || edge >= level.width * kBlockSize || solid_cell(level, edge, e.y.to_int())) {
+        // The whole height of its box meets a wall (0x16F0), not only its middle.
+        const int y = e.y.to_int();
+        if (edge < 0 || edge >= level.width * kBlockSize || solid_cell(level, edge, y - k.half) ||
+            solid_cell(level, edge, y) || solid_cell(level, edge, y + k.half)) {
             e.vx = Fixed::from_raw(-e.vx.raw);
         } else {
             e.x = next;

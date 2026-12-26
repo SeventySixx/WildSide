@@ -575,7 +575,8 @@ the original uses there is UNVERIFIED).
 - can be hit only while fully out; hit points 2, 4 or 6 by spawn word; a hit interrupts the current pause.
 The debris thrown by the projectile and on death is described under "Effects" below.
 
-**Enemy type 6** (code `0x35EF2`), a bouncing ball, read from disassembly:
+**Enemy type 6** (code `0x35EF2`), a bouncing ball, read from disassembly (a wall is met by the whole height of its box,
+not by its middle alone: VERIFIED, levels `1A` and `3A`):
 - starts rightwards at 1 px/frame, gravity `0x800` per frame; walls turn it round, floors send it back up at the same
   speed, ceilings at half; any hit (player's stomp or shot) destroys it (30 frame explosion); touching it from the side
   hurts the player (player code). Off a slope (`0x36012`, `0x36032`) the frame after touching it, the last step is taken
