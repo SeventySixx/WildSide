@@ -2,7 +2,7 @@
 // (tools/compare_play.py).
 //   ws_trace <level.wsl> <settle frames> <script> [helmet]
 // The script is "buttons count" parts joined by ';', buttons joined by '+': "right 60; right+jump 20; wait 10".
-// A part "at x y" moves the player there first.
+// A part "at x y" moves the player there first; "arrive x y" starts the level there; "alone" removes the enemies and holds the health.
 #include <cstdio>
 #include <cstdlib>
 #include <fstream>
@@ -49,7 +49,9 @@ int main(int argc, char** argv) {
     }
     ws::World w;
     ws::level_world_init(w, level);
+    bool safe = false;
     const auto step = [&](int held) {
+        if (safe) w.health = 3;
         ws::Input input;
         input.held = static_cast<uint16_t>(held);
         ws::level_world_step(w, input, level);
@@ -69,7 +71,23 @@ int main(int argc, char** argv) {
         std::istringstream words(part);
         std::string names;
         int count = 0;
-        if (!(words >> names >> count)) continue;
+        if (!(words >> names)) continue;
+        if (names == "alone") {  // no enemies, and his health is held
+            safe = true;
+            w.enemies.clear();
+            w.shots.clear();
+            continue;
+        }
+        if (!(words >> count)) continue;
+        if (names == "arrive") {  // "arrive x y": the level as entered through an exit block
+            int y = 0;
+            if (words >> y) {
+                level.start_x = static_cast<decltype(level.start_x)>(count);
+                level.start_y = static_cast<decltype(level.start_y)>(y);
+                ws::level_world_init(w, level);
+            }
+            continue;
+        }
         if (names == "at") {  // "at x y": puts him there, falling, with the original's y
             int y = 0;
             if (words >> y) {
@@ -82,7 +100,11 @@ int main(int argc, char** argv) {
             continue;
         }
         for (int i = 0; i < count; ++i, ++frame) {
+            const bool was_finished = w.finished;
             step(buttons(names));
+            if (w.finished && !was_finished)  // left the level: where to (the point only for an exit block)
+                std::fprintf(stderr, "finish %d %d %d %d\n", static_cast<int>(w.to_level), static_cast<int>(w.to_point),
+                             static_cast<int>(w.to_x), static_cast<int>(w.to_y));
             if (argc > 5) {
                 for (const auto& it : w.items)
                     std::fprintf(stderr, "f%d item %d at %d %d\n", frame, static_cast<int>(it.kind), it.x.to_int(),

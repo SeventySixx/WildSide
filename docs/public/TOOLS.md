@@ -262,3 +262,8 @@ For the flag, a death or a game over, add for the time of the test a block in `s
 environment variable and, at one step of the script, sets `world.x` / `world.y`; poke the same place into the original
 at the same step (`tools/emu.py`, object fields `+0x1A` and `+0x1E`). Remove the block afterwards. Check that converted
 pictures are not empty: a sprite placed off the screen converts without any error.
+
+## tools/compare_exits.py: every way out of every level
+
+`python -I -B tools/compare_exits.py <rom> [levels]` puts the player on each exit block and flag on both sides and compares
+where he arrives (about 10 minutes for all). Trace script words used: `arrive x y`, `alone` (no enemies, health held).

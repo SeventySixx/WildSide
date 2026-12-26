@@ -73,3 +73,4 @@ player standing still (`tools/compare_enemies.py`). Nothing else has been.
 | Unverified | The guard (type 17) stands 4 frames after a leap, where the original walks on; its next leap can be a frame or two off. |
 | Unverified | Pushing into a wall while sliding down it, the original sometimes lets the speed build up to the next pixel; here it stays at zero (level `0B`). Only a later jump from there can tell. |
 | Unverified | Enemies and objects pass through platforms. |
+| Unverified | Arriving through an exit block next to certain cells, the original moves the player 5 px aside and the engine does not (2 of 187 ways out: levels `29`, `3F`). |

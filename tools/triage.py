@@ -101,6 +101,8 @@ def examine(machine, start, level, seed, helmet, frames):
     bottom = struct.unpack_from("<H", data, data.find(b"INFO") + 10)[0] * 16
     found = first_difference(theirs, ours, bottom)
     if not found:
+        if len(theirs) < MIN_FRAMES:  # the original's player was gone almost at once: nothing was compared
+            return len(theirs), len(theirs), "empty", "empty", ""
         return len(theirs), len(theirs), "ok", "ok", ""
     at, field = found
 
@@ -136,11 +138,18 @@ def examine(machine, start, level, seed, helmet, frames):
     return at, len(theirs), field, kind, " ".join(near + around)
 
 
+MIN_FRAMES = 100
+
+
 def summary(paths):
     games = []
     for path in paths:
         with open(path) as f:
             games += [line.rstrip("\n").split("\t") for line in f if line.count("\t") >= 6]
+    empty = sum(g[4] == "empty" for g in games)
+    if empty:
+        print("%d games compared nothing (under %d frames) and are left out" % (empty, MIN_FRAMES))
+        games = [g for g in games if g[4] != "empty"]
     bad = [g for g in games if g[4] != "ok"]
     played = sum(int(g[3]) for g in games)
     print("games %d, identical %d, frames identical before the first difference %.1f%%"
