@@ -1025,10 +1025,14 @@ int run_app(const AppOptions& opts) {
                 static constexpr const char* kScreens[] = {"intro", "title",    "options", "demo",  "play",
                                                            "gameover", "fade",  "card",    "tally", "ending",
                                                            "pause", "load",     "cardout"};
-                std::fprintf(shot_log, "%zu %s level %02x x %d y %d hp %d vx %d vy %d yraw %d\n", step_at, kScreens[static_cast<int>(screen)],
-                             static_cast<unsigned>(std::max(level_number(level_path), 0)), world.x.to_int(),
-                             world.y.to_int() - 1, world.health,
-                             static_cast<int>(world.vx.raw), static_cast<int>(world.vy.raw), static_cast<int>(world.y.raw));
+                std::fprintf(shot_log, "%zu %s level %02x x %d y %d hp %d vx %d vy %d yraw %d", step_at,
+                             kScreens[static_cast<int>(screen)], static_cast<unsigned>(std::max(level_number(level_path), 0)),
+                             world.x.to_int(), world.y.to_int() - 1, world.health, static_cast<int>(world.vx.raw),
+                             static_cast<int>(world.vy.raw), static_cast<int>(world.y.raw));
+                // what the step asked to be heard: the events, then sequence numbers
+                std::fprintf(shot_log, " events %u cues", static_cast<unsigned>(world.events));
+                for (const uint8_t cue : world.cues) std::fprintf(shot_log, " %02x", cue);
+                std::fputc('\n', shot_log);
                 char name[32];
                 std::snprintf(name, sizeof name, "/shot_%05u.ppm", static_cast<unsigned>(step_at));
                 if (std::FILE* out = std::fopen((opts.shots + name).c_str(), "wb")) {

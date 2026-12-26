@@ -456,7 +456,6 @@ void control(World& w, Input in, const Level& level) {
     if (!w.on_ground) {
         // Helmet 2: the special button in the air starts a spin, and every further press lifts (0xB214).
         const bool tap = w.helmet == 2 && in.pressed(kBtnSpecial) && !w.prev_special;
-        if (tap) w.cues.push_back(0x1C);
         if (w.spinning) {
             // The lift is a 16-bit word that wraps: a press on top of many others turns a strong pull upwards into
             // a push down for a frame (measured in the demo). Only -0x8000 itself meets the code's floor.
@@ -527,7 +526,7 @@ void climb(World& w, Input in, const Level& level) {
     w.climb_accel += 0x80;
     if (in.pressed(kBtnSpecial) && !w.prev_special) {
         w.climb_accel = std::max(w.climb_accel - 0x1800, -0x800);
-        w.cues.push_back(0x4C);
+        w.cues.push_back(0x1C);  // 0xA364
     } else
         w.climb_accel = std::min(w.climb_accel, 0x1800);
     w.vy = Fixed::from_raw(std::clamp(w.vy.raw + w.climb_accel, -0x18000, 0x40000));
@@ -1742,7 +1741,6 @@ void animate(World& w, Input in) {
         const bool sliding = w.surface == 1 && !in.pressed(kBtnLeft) && !in.pressed(kBtnRight);
         const uint8_t before = w.charge;
         w.charge = static_cast<uint8_t>(forward >= (1 << 16) && !sliding ? std::min(w.charge + 16, int{kCharged}) : 0);
-        if (w.charge == kCharged && before != kCharged) w.cues.push_back(0x13);
     }
     // 1536 = 6 frames x 256: a whole number of cycles for both 3- and 6-frame animations.
     w.anim_phase = static_cast<uint16_t>((w.anim_phase + advance) % 1536);
@@ -1985,6 +1983,7 @@ void level_world_step(World& w, Input in, Level& level) {
     }
     apply_contacts(w, level);
     platforms_step(w, level);
+    const bool was_on_ground = w.on_ground;
     const bool riding = ride(w, level);
     const Fixed prev_x = w.x, prev_y = w.y;
     const bool was_stalled = w.stalled;
@@ -2023,6 +2022,7 @@ void level_world_step(World& w, Input in, Level& level) {
         if (grounded && !w.changing_stance) move_horizontally(w, level);
         const bool thrusting = w.helmet == 3 && !w.on_ground && w.vy > Fixed{} && in.pressed(kBtnSpecial) && w.pose == 0;
         w.thrust = static_cast<uint8_t>(thrusting ? std::min(w.thrust + 0x10, 0x7F) : 0);
+        if (w.thrust == 0x10) w.cues.push_back(0x13);  // the sword turns down (0xB39E)
         bool caught = false;
         const bool rising = w.vy < Fixed{};
         if (w.kicked_off) {
@@ -2070,6 +2070,8 @@ void level_world_step(World& w, Input in, Level& level) {
             w.against_wall = 0;
     }
     w.drilled.clear();
+    // Helmet 6 lands with a thud (0xA96E).
+    if (w.helmet == 6 && w.on_ground && !was_on_ground) w.cues.push_back(0x4C);
     if (w.on_ground) {
         w.hovered = false;
         w.against_wall = 0;

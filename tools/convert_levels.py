@@ -210,7 +210,7 @@ CUES = {TURRET: {"out": 0x54, "in": 0x53, "die": 0x5E}, SPIKE: {"die": 0x5D}, NE
         THROWER: {"shot": 0x3A, "step": 0x5F}, HOPPER: {"out": 0x3F, "die": 0x3F}, DRILLER: {"out": 0x0B},
         GUARD: {"special": 0x52},
         DROPPER: {"out": 0x60, "die": 0x11}, BOUNDER: {"hurt": 0x5C, "die": 0x26}, BITER: {"attack": 0x1F},
-        SPITTER: {"shot": 0x41}, DRAGON: {"shot": 0x46}, FACE: {"shot": 0x60, "die": 0x48},
+        SPITTER: {"shot": 0x41}, DRAGON: {"attack": 0x46}, FACE: {"shot": 0x60, "die": 0x48},
         **{k: {"shot": 0x60, "hurt": 0x5C, "die": 0x48} for k in (HEADS, ORB_HEADS, PILLAR_HEADS)}}
 PATH_WORDS = 192  # and style specific tables
 

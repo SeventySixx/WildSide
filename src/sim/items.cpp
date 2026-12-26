@@ -248,6 +248,8 @@ void items_step(World& w, const Level& level, Fixed x, Fixed y) {
             if (it.kind >= 11 && it.kind <= 13) w.events |= kEventBonus;
             else if (!is_helmet(it.kind)) w.events |= kEventItem;
         }
+        // The item of a continue sounds as it goes, however it goes (0x10838).
+        if (it.kind == 13 && (touched || gone)) w.cues.push_back(0x6A);
         if (touched && (it.kind == 0 || it.kind == 15)) {  // it flies to the counter and is counted there
             it.kind = kContentTaken;
             it.age = 0;

@@ -30,7 +30,7 @@ player standing still (`tools/compare_enemies.py`); later also long games, the w
 | Simplified | The ending (`0x1D128`): where the original draws random numbers (explosions, shaking, the falling pieces) we use a fixed sequence; the letters fade in four steps instead of eight. Compared picture by picture with the running game; its music was not. |
 | Unverified | Enemy and helmet sounds: each sequence number comes from the code of its type; when it starts is our reading of the surrounding code and has not been compared by ear. Enemies are heard only when in view. |
 | Simplified | Effects (RESEARCH, "Effects"): shells bounce off full blocks only, slopes are air to them; a fragment group that once left the screen may show again; sparks left on slopes are missing. Only block fragments were compared frame by frame. |
-| Missing | Some sounds (puffs of noise) of helmet powers, the glide, the pound; a sound of the level card, if the original has one (none was identified); the sound of a continue arriving at its counter (`0x6A`). |
+| Unverified | A sound of the level card, if the original has one (none was identified). |
 | Unverified | The rubber's sound. |
 | Approximated | The sound driver is rewritten: it acts once a picture frame or tick, without the console's processor time, sample stalls or the writes' exact order; the square and noise chip is our own, its level against the FM chip chosen by ear-less guess. |
 | Simplified | Level-end screen: the whole backdrop dissolves (the original's dissolve touches the background tiles); the plan appears over the view without the plane being rewritten first; only the plan dims before the counting. |

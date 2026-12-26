@@ -1337,9 +1337,13 @@ VERIFIED (the calls read; not compared by ear): `0x5F` footfalls of type 3 (not 
 and once more after its head's action; `0x0B` a driller's drills when they are created; `0x52` the guard's shield taking a
 blow; `0x3F` a hopper appearing, and 15 frames after its death; `0x19` the motor of the flying machine, started when one is
 within 160 px sideways and 160 above to 80 below the player and stopped (`0xE132C`) when none is; `0x68` a helmet lost;
-`0x51` the clock running out; `0x6A` a continue reaching its counter; `0x64` the plain kid's climb onto a ledge: with no
+`0x51` the clock running out; `0x6A` the item of a continue going (taken, timed out or fallen: `0x10838`); `0x64` the plain kid's climb onto a ledge: with no
 helmet and button A, the wall ahead free at `y - 20`, the cells above and behind free and ground at least 16 px below the
 top, the player is put on it (`x` moved by half width + 5) with animation `0x8BB4`.
+
+Compared with the running game (2026-12-27): the commands the game queues for its driver (read from the Z80's ring in
+saved states) against the engine's, frame by frame in both demos, and in short runs with helmets 3, 6 and 7. Helmet 2's
+presses in the air and helmet 7's charge have no sound.
 
 ## Helmet details (2026-12-24)
 
@@ -1515,8 +1519,9 @@ object's byte `0x19`, taken as "off screen", is set). The moment each one belong
   destroyed `0x5D`. Thrower throws `0x3A`; flying machine starts bombing `0x3A`. Stone head appears `0x60`, destroyed
   `0x11`. Armoured hopper hit `0x5C`, destroyed `0x26`. Biter bites `0x1F`, spitter spits `0x41`, dragon fires `0x46`.
   Boss heads throw `0x60`, hit `0x5C`, fall `0x48`; last boss `0x60` and `0x48`.
-- Player: helmet 2 press in the air `0x1C`, helmet 6 kick on the wall `0x4C`, helmet 7 charged `0x13`, helmet 9 wall kick
-  `0x22`, a sword strike that connects `0x5A`, a bolt against a wall `0x4B`, extra life `0x29`, continue `0x2C`.
+- Player: helmet 6 push on the wall `0x1C` (`0xA364`), helmet 6 landing `0x4C` (`0xA97C`), landing on an enemy `0x4C`
+  (`0xB6B6`, contact code `0x2C`), helmet 3 sword turning down `0x13` (`0xB39E`), helmet 9 wall kick `0x22`, a sword
+  strike that connects `0x5A`, a bolt against a wall `0x4B`, extra life `0x29`, continue `0x2C`.
 
 ### The hurt sound
 VERIFIED (code `0x1CF2..0x1D52`, `0xB610`, `0xB73C`, and every writer of offset `0x3A` found by scanning for it); not

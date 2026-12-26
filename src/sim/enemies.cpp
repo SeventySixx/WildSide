@@ -871,6 +871,7 @@ void hurl(World& w, Enemy& e, const Level& level, const EnemyKind& k) {
 }
 
 void bounce_off(World& w, int32_t speed, Fixed prev_x, Fixed prev_y) {
+    w.cues.push_back(0x4C);  // the sound of landing on an enemy (0xB6A8)
     w.bounce = speed;
     w.bounce_x = prev_x;
     w.bounce_y = prev_y;

@@ -292,3 +292,11 @@ with the best shift in frames for each sample (needs the built game and converte
 
 With `--script` and `--shots`, `log.txt` has one line per saved frame: step, screen, level, x, y, hit points, vx, vy
 (16.16) and the raw 16.16 y; used to follow the demos against the original.
+
+## Which sounds the original asks for (2026-12-27)
+
+The emulator core does not expose the Z80's memory, but a saved state holds it: the 8 KiB start at offset `0x10010`.
+The game queues driver commands in the ring at `0x1A40` (64 bytes, write index at `0x36`), as `FF command args...`;
+command `0x10 n` starts sequence `n`, `0x12 n` stops it. Reading the ring after every frame gives each sound and its
+frame. A scripted run of the game with `--shots` writes the engine's own requests (`events`, `cues`) into `log.txt`.
+
