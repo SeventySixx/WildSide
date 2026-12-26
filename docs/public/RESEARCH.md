@@ -1814,7 +1814,8 @@ ledge.
 ## Hauling onto a ledge takes time (2026-12-25)
 
 VERIFIED (code `0xAC16..0xAC2C` waits for an animation; measured on level `35`): after the climb onto a ledge nothing
-moves the player for 21 frames; steering starts on the one after.
+moves the player for 21 frames; steering starts on the one after. The animation is the stream `0x8BB4` (frames
+`0x28`..`0x40`, three ticks each), drawn at the place on the ledge.
 
 The fraction of the height the player had is kept on the ledge (VERIFIED, second demo: 336.5 in the air becomes 319.5
 standing); later jumps are a pixel different without it.

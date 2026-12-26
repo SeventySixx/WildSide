@@ -58,6 +58,9 @@ Optional, read from the directory of the level. All little-endian, no chunks:
 
 Facing left mirrors a frame about the actor position. No bytes may follow the last animation.
 
+`player.wss` itself has three more: the frames of the helmet-change animation, the struck-down frame, and the haul onto a
+ledge (21 frames, one per simulation frame).
+
 **Helmet files `player_N.wss`** (N = helmet 1..9, same layout) hold the six animations above for that helmet, then 8 more, one
 frame index per simulation frame, in the order of `PowerAction` (sprites.hpp): pose of the bolt power, the bolt, pose of the
 strike, pose of the sweep, the sweep, pose of the dig, the toss, the spin (the loop of a spinning jump), the helmet's own movement (three poses on a wall, the flutter, or the sword pointing down). A helmet without a power in a slot repeats its idle frame there.

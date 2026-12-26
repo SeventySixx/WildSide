@@ -889,6 +889,12 @@ void draw_player(Framebuffer& fb, const Level& level, const World& world, const 
         }
     } else if (blink) {
         // not drawn this frame
+    } else if (sprites != nullptr && world.hoisting != 0 && world.helmet == 0 &&
+               sprites->actions.size() > size_t{kActions} + 2) {
+        // Hauling onto a ledge: he is up there already, the pictures climb there (only in the file without a helmet).
+        const auto& haul = sprites->actions[size_t{kActions} + 2];
+        const size_t left = std::min<size_t>(world.hoisting, haul.size());
+        draw_sprite(fb, sprites->frames[haul[haul.size() - left]], px, py, world.facing_left, kSpriteBase);
     } else if (sprites != nullptr && world.spinning && !world.on_ground &&
                sprites->actions.size() > size_t{kActions} + static_cast<size_t>(PowerAction::kSpin)) {
         // The spin of helmet 2 replaces the jump and fall frames.

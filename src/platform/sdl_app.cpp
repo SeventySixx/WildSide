@@ -356,7 +356,7 @@ int run_app(const AppOptions& opts) {
                                                            : nullptr;
     };
     if (playing_level) {
-        have_player[0] = read_sprites(opts.level_path, "player.wss", player_sets[0], kActions + 2);  // the helmet change, the death
+        have_player[0] = read_sprites(opts.level_path, "player.wss", player_sets[0], kActions + 3);  // helmet change, death, hauling
         for (int h = 1; h < 10; ++h) {
             char name[32];
             std::snprintf(name, sizeof name, "player_%d.wss", h);

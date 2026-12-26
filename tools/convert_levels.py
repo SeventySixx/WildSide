@@ -136,6 +136,7 @@ def player_sprites(rom, helmet=0):
     actions.append(own[helmet] if helmet else plain)  # the frames of the helmet-change animation
     if not helmet:
         actions.append([0x54])  # struck down (0xB806)
+        actions.append(animation(rom, 0x8BB4))  # hauling onto a ledge (0xAC16)
     ptrs, _, _, _ = load_streamed_frames(rom)
     pal = set_palette(rom, ptrs, idle[0])
     for a in actions:
