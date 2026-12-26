@@ -970,8 +970,8 @@ void trap_touch(World& w, Level& level, int left, int right, int top, int bottom
     w.events |= before;
 }
 
-// The column that is standing (0x1485E): a step every three frames, up to its full length, then two segments shorter
-// and back thirty times, then down again.
+// The column that is standing (0x1485E): up to its full length a step every 3 frames, then two segments shorter and
+// back thirty times, 7 frames each, then down again a step every 2.
 void column_step(Trap& t) {
     if (t.shrinking) {
         if (--t.size > 0) return;
@@ -1026,7 +1026,7 @@ void traps_step(World& w, Level& level) {
                 next(kTrapColumn);
                 break;
             case kTrapColumn:
-                if (++t.step < 3) break;
+                if (++t.step < (t.shrinking ? 2 : t.beats < kTrapBeats ? 7 : 3)) break;
                 t.step = 0;
                 column_step(t);
                 break;

@@ -1521,8 +1521,8 @@ header byte 3 selects a level effect (`0x145B6`, table `0x145A2`). Effect 1 (`0x
 - Traps: a list per level (pointers at `0x14C26`, picked by header number 0, 2, 4, other) of x, y, word. Bit 15 of the
   word picks the leaping ball, the low nibble a starting delay (table `0x14710`, 10 frames a unit), the rest the length.
 - Column (`0x14730`): goes back into its base (stream `0x146B6`), sound `0x1E` stops, 60 frames, sound `0x1E`, comes out
-  (`0x146A0`), grows 16 pixels every 3 frames to its length, then goes between two segments shorter and full, 30 changes,
-  and shrinks. Touch box: 3..29 from x, from 16 below its top to its base.
+  (`0x146A0`), grows 16 pixels every 3 frames to its length, then goes between two segments shorter and full, 30 changes
+  7 frames apart, and shrinks 16 pixels every 2 frames (VERIFIED, level `65`: sampled in step with the original). Touch box: 3..29 from x, from 16 below its top to its base.
 - Ball (`0x1499C`): path at `0x146CC` (128 pixels up and down), 60 frames between leaps. Box 1..7 from x (`0x14AB0`).
 - Sprite tables `0x145CA`..`0x14696`, tiles packed at `0x983D2`, eight colours (`[0x7B0D4]`) at the start of line 1;
   colours 4..7 turn every 5 frames (`0x14B28`).

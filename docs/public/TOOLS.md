@@ -235,8 +235,11 @@ with `--all` and the script that `long_play.script_of(level, seed, frames)` retu
 level builds its player. Writing the helmet number into a running level does not widen the body, so comparisons made
 that way are not valid.
 
-A "hit points differ at frame 0" result means something hit the idle player while the level settled: the port's trace
-only ages the enemies during that time, so it is not a difference in the game (level `3F`).
+`python -I -B tools/triage.py "<rom>" [levels] [--seeds 6] --out FILE` plays the same games and writes for each how many
+frames are identical, the first field that differs and what surrounds the player there; games whose difference the
+original itself produces with a scrambled random generator are marked `chance`. `--summary FILE...` adds them up.
+"Differs at frame 0" means something happened to the idle player while the level settled, which both sides play through
+(on level `3F` it is an archer's random first wait).
 
 With `--level N` both sides start inside the level at the same age. On level 00 the dragon walks into a player who stands
 still, so for menus and other flows pick a quiet place (`--level 2`).
