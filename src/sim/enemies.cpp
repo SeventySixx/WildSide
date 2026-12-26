@@ -2207,7 +2207,8 @@ void vault(Enemy& e, const Level& level, const EnemyKind& k) {
         if (e.stage == kShotDown) {
             die(e, k);
         } else {
-            e.stage = kMarching;  // it walks on at once
+            e.stage = kMarching;
+            e.wait = 4;  // the games agree best with this pause, though the original is seen walking on at once: open
             set_pose(e, EnemyAction::kWalk);
         }
     } else if (e.y.to_int() > level.height * kBlockSize + 64) {
@@ -2268,7 +2269,7 @@ void guard(const World& w, Enemy& e, const Level& level, const EnemyKind& k) {
 
     // The wait over, it acts only at one point of its walk's 40-frame cycle (0x3D948).
     if (e.attack_timer > 0 && !e.falling) --e.attack_timer;  // the count stands still in a fall
-    if (e.attack_timer == 0 && next == kMarching && e.pose_age % 40 == 39) {
+    if (e.attack_timer == 0 && next == kMarching && e.pose_age % 40 == 0) {
         e.second_leg = !e.second_leg;
         e.attack_timer = static_cast<uint16_t>(k.param[e.second_leg ? kGuardWaitShort : kGuardWaitLong]);
         if (!e.falling) {

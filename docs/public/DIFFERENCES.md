@@ -71,4 +71,5 @@ player standing still (`tools/compare_enemies.py`). Nothing else has been.
 | Unverified | A wall that ends while pushed in the air can be left two frames early (level `4C`). |
 | Unverified | Crouching at the very edge of a ledge starts to fall one frame early (level `2F`). |
 | Missing | A second hit on a charged rubber block can hold the player and release diamonds (seen on level `1E`). |
+| Unverified | The guard (type 17) stands 4 frames after a leap, where the original seems to walk on; its next leap can be a frame or two off. |
 | Unverified | Enemies and objects pass through platforms. |
