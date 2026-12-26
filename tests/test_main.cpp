@@ -2284,6 +2284,11 @@ void test_boss_head() {
     CHECK(u.enemies[0].stage == 1 && u.enemies[0].timer >= 8 && ws::goal_open(u, tall));
     run(u, tall, 0, 320);
     CHECK(u.enemies[0].state == ws::Enemy::State::kGone);
+    // The flag is on as soon as the last head starts to die.
+    w.enemies[0].state = ws::Enemy::State::kWalking;
+    CHECK(!ws::goal_open(w, level));
+    w.enemies[0].state = ws::Enemy::State::kDying;
+    CHECK(ws::goal_open(w, level));
     w.enemies[0].state = ws::Enemy::State::kGone;
     CHECK(ws::goal_open(w, level));
     run(w, level, 0, 8);

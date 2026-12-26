@@ -83,8 +83,11 @@ int main(int argc, char** argv) {
             continue;
         }
         if (names == "weak") {  // one blow left to every enemy that is there
-            for (auto& e : w.enemies)
+            for (auto& e : w.enemies) {
                 if (e.hits > 1) e.hits = 1;
+                if (level.enemy_kinds[e.kind].style == ws::EnemyStyle::kFace)  // the last boss counts its blows
+                    e.step = e.side = static_cast<uint8_t>(ws::kFaceBlows);
+            }
             continue;
         }
         if (!(words >> count)) continue;
@@ -102,9 +105,12 @@ int main(int argc, char** argv) {
             if (words >> y) {
                 w.x = ws::Fixed::from_int(count);
                 w.y = ws::Fixed::from_int(y + 1);
-                w.vx = w.vy = ws::Fixed{};
+                w.vx = ws::Fixed{};
+                // Put there while standing, the original spends a frame finding no floor before it falls.
+                w.vy = ws::Fixed::from_raw(w.on_ground ? -level.physics.gravity : 0);
                 w.on_ground = false;
                 w.riding = 0;
+                w.bounce = 0;  // a bounce still to be taken would put him back where it happened
             }
             continue;
         }
@@ -127,6 +133,10 @@ int main(int argc, char** argv) {
                                  static_cast<int>(e.hits), static_cast<int>(e.step));
                 }
             }
+            if (argc > 5 && ws::goal_open(w, level))
+                std::fprintf(stderr, "f%d flag shown\n", frame);
+            if (argc > 5)
+                std::fprintf(stderr, "f%d camera %d %d\n", frame, w.camera_x.to_int(), w.camera_y.to_int());
             if (argc > 5)
                 for (const auto& s : w.shots)
                     std::fprintf(stderr, "f%d shot %d at %d %d age %d\n", frame, static_cast<int>(s.guide), s.x.to_int(),

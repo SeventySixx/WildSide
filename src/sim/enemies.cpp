@@ -902,7 +902,8 @@ void pop(Shot& s) {
 void meet_guided(World& w, const Level& level, Shot& s, bool spent) {
     const int left = s.x.to_int() + s.box_x, top = s.y.to_int() + s.box_y;
     if (w.dead || !overlaps(w, level, left, top, s.box_w, s.box_h)) return;
-    if (from_above(w, level, s.vx, s.vy, left, left + s.box_w, top)) {  // stomped
+    w.touching = true;  // the one-stomp-per-touch rule holds for these too (0x1C30)
+    if (!w.touched_before && from_above(w, level, s.vx, s.vy, left, left + s.box_w, top)) {  // stomped
         // The same bounce as off an enemy: it takes hold at the start of the next frame.
         bounce_off(w, level.stomp_speed, w.x - w.vx, w.y - w.vy);
         pop(s);
@@ -1135,8 +1136,10 @@ void head_step(World& w, Enemy& e, const Level& level, const EnemyKind& k) {
         s.look = static_cast<uint8_t>(EnemyAction::kEffect);
         s.guide = Shot::kBoomerang;
         s.heading = e.right ? 0 : 1;
-        s.x = e.x + Fixed::from_int(e.right ? k.param[kHeadShotDx] : -k.param[kHeadShotDx]);
-        s.y = e.y;
+        // Made at the windup, so from where the head was then, though it only shows two frames later.
+        const Fixed back_x = Fixed::from_raw(e.vx.raw * kHeadThrowLag), back_y = Fixed::from_raw(e.vy.raw * kHeadThrowLag);
+        s.x = e.x - back_x + Fixed::from_int(e.right ? k.param[kHeadShotDx] : -k.param[kHeadShotDx]);
+        s.y = e.y - back_y;
         s.vx = Fixed::from_raw(e.right ? k.param[kHeadShotSpeed] : -k.param[kHeadShotSpeed]);
         s.box_x = static_cast<int16_t>(k.param[kHeadShotBox]);
         s.box_y = static_cast<int16_t>(k.param[kHeadShotBox + 1]);

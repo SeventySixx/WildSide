@@ -1996,8 +1996,14 @@ frames on both sides). VERIFIED:
   (original coordinates); what it throws appears two frames after the windup;
 - a boomerang moves first and slows after (`0x3A24C`); the little head of the last boss is still for two frames, and
   after firing stays whole for 50 frames and shrinks for 30 (`0x37BFC`);
+- the thrown thing shows two frames after the windup but starts from where the head was at the windup;
+- the flag is switched on the moment the third head starts to die (`0x39EC2`), same frame on both sides for types
+  34, 35 and 36; a boss object is created two frames after the view comes near its record;
+- a thing thrown or fired that touches the player obeys the one-stomp-per-touch rule too (level `33`, the little head);
 - head contact reaches from 64 px above its base; hit points are at object `+0x3E` (20 for type 34, 30 for 35 and
   36): one a blow, same bounces and deaths on both sides for the blows compared (type 34: two deaths; 35 and 36: one
   blow each); the last boss's blows count 1 to 7 alike.
 
-Not compared: the last blows of a fight and what follows them (flag, column pieces, the ending).
+Fought to the flag with `--weak` (one blow left): all four bosses agree in every bounce, death and in the frame the
+flag appears (the last boss: 23 blows alike as they come, then its 37th). The last boss counts its blows in `+0x3E` of
+an object of its own (`0xFFFFFB72`), not of the face. Not compared: the ending sequence.

@@ -15,7 +15,8 @@ inline bool goal_open(const World& w, const Level& level) {
     for (const Enemy& e : w.enemies) {
         if (e.state == Enemy::State::kGone || e.kind >= level.enemy_kinds.size()) continue;
         const EnemyStyle style = level.enemy_kinds[e.kind].style;
-        if (style == EnemyStyle::kHead || (style == EnemyStyle::kFace && e.stage < 2)) return false;
+        // A head counts from the moment it dies, not when its death is over (0x39EC2).
+        if ((style == EnemyStyle::kHead && e.state != Enemy::State::kDying) || (style == EnemyStyle::kFace && e.stage < 2)) return false;
     }
     return true;
 }

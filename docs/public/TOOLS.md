@@ -272,5 +272,8 @@ where he arrives (about 10 minutes for all). Trace script words used: `arrive x 
 
 `compare_boss.py <rom> LEVEL X Y` follows a boss with the player standing at X Y; `fight_boss.py <rom> LEVEL [--weak]`
 drops the player on it again and again and compares hit points (`--weak`: one blow left). Levels `10`, `1e`, `2a`, `33`.
-Moving the player about can kill him (crush, pits) even with health held: stop reading a fight there.
+A blow that kills him or misses is undone (save state) and another head tried; `flag first shown` compares the switch-on.
+In the original a bounce still to be taken overrides a move of the player (the tracer's `at` drops it), so the last
+boss can take several blows between two moves: compare `+0x3E` of `0xFFFFFB72` before trusting a mismatch there.
+`at` keeps the original's timing: from a standing position the fall starts one frame later, as there.
 Trace words used: `safe` (health held), `weak` (one hit left).
