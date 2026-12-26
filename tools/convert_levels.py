@@ -17,7 +17,7 @@ from extract_sprites import load_streamed_frames, pieces_for, set_palette, md_co
 from md_enigma import decompress as enigma  # noqa: E402
 from md_lz import decompress  # noqa: E402
 from md_entities import enemies, enemy_graphics, static_frame, variant_of  # noqa: E402
-from md_intro import Screen, intro  # noqa: E402
+from md_intro import FIGURE_TILES, VARIANTS, Screen, intros  # noqa: E402
 from md_ending import ending
 from md_options import demos, options_screen  # noqa: E402
 
@@ -1198,8 +1198,9 @@ def trap_sprites(rom):
     return pictures_file([(0, 0, 0)] * 16, frames, [[n] for n in range(len(frames))])
 
 
-def title_screen(rom):
-    """title.wsi, the title screen (state 0x2C, 0x1B242): the pictures the game composes in video memory, cut out."""
+def title_screen(rom, variant):
+    """title.wsi, the title screen (state 0x2C, 0x1B242): the pictures the game composes in video memory, cut out.
+    Its figure and colours are one of three sets (md_intro.py, "variant")."""
     vram = bytearray(0x10000)
 
     def load(source, to, remap=None):
@@ -1209,7 +1210,8 @@ def title_screen(rom):
         vram[to:to + len(data)] = data
 
     # the routines 0x1B2A4 and 0x1B576; the second remaps the colours of the large figure's tiles
-    for source, to in ((0x2A756, 0x1820), (0x26E3D, 0x21E0), (0x2A961, 0x6620), (0x1DA86, 0xFA60), (0x24985, 0x9A60),
+    for source, to in ((0x2A756, 0x1820), (FIGURE_TILES[variant], 0x21E0), (0x2A961, 0x6620), (0x1DA86, 0xFA60),
+                       (0x24985, 0x9A60),
                        (0x26036, 0xA360), (0x2A479, 0xA980)):
         load(source, to)
     load(0x22080, 0x6760, rom[0x1B4F4:0x1B504])
@@ -1240,7 +1242,7 @@ def title_screen(rom):
 
     back = [0] * (320 * 224)
     over(back, plane([w for w in words(0x2F840, 0x331) for _ in range(40)], 40, 28, 0, 0))  # one tile a row
-    entry = 0x1BFB0 + 6 * 7  # the figure: picture 7 of the table, at column 21, row 1
+    entry = 0x1BFB0 + 6 * 7 * (variant + 1)  # the figure: picture 7, 14 or 21 of the table, at column 21, row 1
     wide, art = u16(rom, entry + 4), words(u32(rom, entry), 0x210F)
     over(back, plane([art[y * wide + x] for y in range(20) for x in range(min(wide, 18))], min(wide, 18), 20, 168, 8))
     text = rom[0x1C78A + 10:rom.index(0xFF, 0x1C78A + 10)]  # "(c) 1992 SEGA" at column 25, row 25
@@ -1278,8 +1280,12 @@ def title_screen(rom):
     pictures += [sprite(frame_id, 0x2E, 0x8C, 0x54C) for frame_id in (0x1260, 0x1264, 0x1258, 0x125C)]
 
     data = b"WSTI" + struct.pack("<H", 1)
-    for i in range(64):  # 51 colours are loaded (0x1C4B2)
-        data += bytes(md_color(u16(rom, 0x1C400 + 2 * i))[:3] if i < 51 else (0, 0, 0))
+    colours = [u16(rom, 0x1C400 + 2 * i) if i < 51 else 0 for i in range(64)]  # 51 are loaded (0x1C4B2)
+    if variant:
+        source = (0x1C466, 0x1C48C)[variant - 1]
+        colours[13:32] = [u16(rom, source + 2 * i) for i in range(19)]
+    for word in colours:
+        data += bytes(md_color(word)[:3])
     data += struct.pack("<H", len(pictures))
     for left, top, width, height, pixels in pictures:
         data += struct.pack("<hhHH", left, top, width, height) + bytes(pixels)
@@ -2028,10 +2034,13 @@ def main():
         f.write(trap_sprites(rom))
     with open(os.path.join(a.out, "pause.wsi"), "wb") as f:
         f.write(pause_menu(rom))
-    with open(os.path.join(a.out, "title.wsi"), "wb") as f:
-        f.write(title_screen(rom))
-    with open(os.path.join(a.out, "intro.wsi"), "wb") as f:
-        f.write(intro(rom))
+    for variant in range(VARIANTS):
+        name = "title_%d.wsi" % variant if variant else "title.wsi"
+        with open(os.path.join(a.out, name), "wb") as f:
+            f.write(title_screen(rom, variant))
+    for name, content in intros(rom).items():
+        with open(os.path.join(a.out, name), "wb") as f:
+            f.write(content)
     with open(os.path.join(a.out, "options.wsi"), "wb") as f:
         f.write(options_screen(rom))
     with open(os.path.join(a.out, "ending.wsi"), "wb") as f:

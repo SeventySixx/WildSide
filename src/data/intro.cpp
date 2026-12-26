@@ -39,6 +39,17 @@ struct Reader {
 
 }  // namespace
 
+void replace_scenes(Intro& intro, const Intro& part, size_t first) {
+    if (first + part.scenes.size() > intro.scenes.size() || intro.pictures.size() + part.pictures.size() > 0xFFFF) return;
+    const uint16_t moved = static_cast<uint16_t>(intro.pictures.size());
+    intro.pictures.insert(intro.pictures.end(), part.pictures.begin(), part.pictures.end());
+    for (size_t i = 0; i < part.scenes.size(); ++i) {
+        IntroScene scene = part.scenes[i];
+        for (IntroElement& e : scene.elements) e.picture = static_cast<uint16_t>(e.picture + moved);
+        intro.scenes[first + i] = std::move(scene);
+    }
+}
+
 bool load_intro(const uint8_t* bytes, size_t size, Intro& out, std::string& error) {
     out = Intro{};
     const auto fail = [&](const char* why) {

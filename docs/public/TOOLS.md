@@ -160,6 +160,9 @@ Run from the repo root, after `python -I -B tools/convert_levels.py "<rom>"` and
 
 ## The scenes before the title
 
+`--round N` shows the story and the title as in turn N of the original's attract loop (`tools/compare_intro.py` takes
+the same number).
+
 `wildside --level <file> --intro --frames N --dump out.ppm` plays the logo and story headless and writes frame N
 (they are about 2500 frames, at 60 a second). With `--frames`, `--intro` ignores keyboard and gamepad: a controller
 plugged into the machine otherwise presses buttons in headless runs too.

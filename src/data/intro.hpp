@@ -40,6 +40,10 @@ struct Intro {
     std::vector<IntroScene> scenes;  // the first is the maker's logo, the last ends as the title screen
 };
 
+// Puts the scenes of `part` in place of those of `intro` from `first` on, with their pictures: the story is not the same
+// every round. Does nothing if they would not all fit.
+void replace_scenes(Intro& intro, const Intro& part, size_t first);
+
 // Parses a whole intro.wsi. On failure returns false and describes the problem.
 bool load_intro(const uint8_t* bytes, size_t size, Intro& out, std::string& error);
 

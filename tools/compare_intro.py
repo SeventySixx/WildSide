@@ -1,8 +1,11 @@
 """Compare what is shown before the title screen (logo, story, title) with the original, picture by picture.
 
-    python -I -B tools/compare_intro.py <rom> [every]
+    python -I -B tools/compare_intro.py <rom> [every] [round]
 
-The engine does not show the console's 36 black frames at power-on, so its frame f is the original's f + 36.
+`round` picks a later turn of the attract loop (the original left alone), which shows other figures and another title.
+
+The engine does not show the console's 36 black frames before the logo (at power-on, and again in every later round),
+so its frame f is the original's f + 36.
 For each sampled frame: the samples that differ at that frame, the fewest within a second and at which shift.
 Needs the built game and the converted levels; writes pictures under scratch/compare_intro/.
 """
@@ -22,8 +25,16 @@ BOOT, END = 36, 3300
 def main():
     rom = sys.argv[1]
     every = int(sys.argv[2]) if len(sys.argv) > 2 else 40
+    turn = int(sys.argv[3]) if len(sys.argv) > 3 else 0
     original = {}
     machine = Emu(rom)
+    # A later round starts when the state goes back to the logo; its frames count from there as from power-on.
+    state, logos = None, 0
+    while logos < turn:
+        machine.run(1)
+        now = machine.u16(0xFFFBCA)
+        logos += now == 0 and state not in (None, 0)
+        state = now
     for frame in range(1, END):
         machine.run(1)
         if frame % every == 0:
@@ -33,7 +44,7 @@ def main():
     shutil.rmtree(folder, ignore_errors=True)
     os.makedirs(folder)
     game = os.path.join("build", "local-win", "wildside.exe")
-    subprocess.run([game, "--level", "assets_generated/wsl/level_00.wsl", "--intro", "--script", "wait %d" % END,
+    subprocess.run([game, "--level", "assets_generated/wsl/level_00.wsl", "--intro", "--round", str(turn), "--script", "wait %d" % END,
                     "--shots", folder, "--every", "2"],
                    env=dict(os.environ, SDL_VIDEODRIVER="dummy"), check=True, capture_output=True)
     engine = {}

@@ -3119,6 +3119,15 @@ void test_intro() {
     ws::Intro bad;
     CHECK(!ws::load_intro(b.data(), b.size() - 1, bad, error));
     CHECK(bad.scenes.empty());
+    // A later round: other scenes take the place of some, bringing their own pictures.
+    ws::Intro round = intro, part = intro;
+    part.scenes.erase(part.scenes.begin() + 1);
+    part.scenes[0].length = 9;
+    ws::replace_scenes(round, part, 1);
+    CHECK(round.scenes.size() == 2 && round.scenes[0].length == 3 && round.scenes[1].length == 9);
+    CHECK(round.pictures.size() == 2 && round.scenes[1].elements[0].picture == 1);
+    ws::replace_scenes(round, intro, 1);  // they would not fit: nothing changes
+    CHECK(round.scenes[1].length == 9 && round.pictures.size() == 2);
 
     ws::IntroCursor at;
     ws::Framebuffer fb;

@@ -1626,7 +1626,15 @@ with the running game; `tools/md_intro.py` is the executable form of these notes
 - State `0x28`: the figure builds up (list `0x1B4D6`, pictures of `0x1BFB0`) over a plane of one colour with the back
   plane flashing through it (`0x1B37C`, sound `0x77`), a dark frame, then the title slides into place. Its task
   `0x1BAB0` then is the title's own loop, so a press after 185 frames opens the menu.
-- The byte `0xFC82` (2 at boot, one up at state `0x24`) selects one of three sets of title and story art.
+- The byte `0xFC82` (2 at boot) selects one of three sets of art. It goes up, modulo 3, as state `0x24` starts, or when
+  start skips the story before that (`0x1C260`, `0x1C278`). It changes the piece that jumps out of the hero's scene
+  (tiles `0x1B0E0`, frame and place `0x1BEAC`, colours `0x1C524`) and the arrival and the title: figure tiles
+  (`0x1B2BC`), pictures 1..7, 8..14 or 15..21 of the table `0x1BFB0` (`0x1BF2A`), 19 colours from the 13th on
+  (`0x1C4C2`); the third figure appears 32 px higher (`0x1B1DA`).
+- The byte `0xFC83` goes up as state `0x1C` builds its figures (`0x1AEA8`) and picks one of the four lists at
+  `0x1AF78`, modulo 4.
+- VERIFIED: the original left alone for four turns of the loop (screenshots, and `tools/compare_intro.py <rom> 100 N`
+  for turns 0..3), and a skip during the second scene of the first turn.
 
 ## Movement compared frame by frame (2026-12-24)
 

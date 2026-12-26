@@ -15,6 +15,11 @@ FONT = 0x1DA86          # tiles 0x7D3 on: letters from 'A', the space at 'A' + 0
 FADE_FRAMES = 17        # 0x1C204: from black in steps of 0x10 up to 0x100
 ONE = 1 << 16           # positions and speeds are 16.16 fixed point
 
+# The story changes from one round to the next. Byte 0xFC82 picks one of three sets of art for the hero's scene and the
+# title (below, "variant"); byte 0xFC83 one of four groups of figures for the third scene ("crowd").
+VARIANTS, CROWDS = 3, 4
+FIGURE_TILES = (0x26E3D, 0x2927C, 0x282C1)  # 0x1B2A4
+
 
 def u16(rom, at):
     return struct.unpack_from(">H", rom, at)[0]
@@ -258,17 +263,17 @@ def discovery(screen, timeline):
     typed_text(screen, timeline, scene, 0x1C65C)
 
 
-def helmets(screen, timeline):
+def helmets(screen, timeline, crowd):
     """State 0x1C (task 0x1B93E with 0x1C572, 0x1C58C and the helmeted figures of 0x1AE9E)."""
     rom = screen.rom
     back, front = stage(screen)
     scene = timeline.scene(FADE_FRAMES + 240, screen.colours)
     timeline.show(scene, back)
     timeline.show(scene, screen.sprite(0x11D4, 0x140, 0), x=0x81, y=0xC8)
-    # The first of the four sets of figures (the original takes the next one each time round). Bit 0 of the frame
+    # One of the four sets of figures (the original takes the next one each time round). Bit 0 of the frame
     # word puts a figure before the front plane (priority byte +0x10).
     figures = []
-    for index in rom[0x1AF78:0x1AF80]:
+    for index in rom[0x1AF78 + 8 * crowd:0x1AF80 + 8 * crowd]:
         if index >= 0x80:
             break
         figures.append(struct.unpack_from(">HHH", rom, 0x1AF24 + 6 * index))
@@ -315,14 +320,17 @@ def hero_picture(screen, number):
     return screen.plane([cells[16 * y:16 * (y + 1)] for y in range(25)], 80, 24)
 
 
-def hero(screen, timeline):
-    """State 0x24 (task 0x1BA28 with 0x1BC36 and 0x1BCD0). The language byte is 0 the first time round."""
+def hero(screen, timeline, variant):
+    """State 0x24 (task 0x1BA28 with 0x1BC36 and 0x1BCD0). The variant changes the piece that jumps out."""
     rom = screen.rom
-    for source, to in ((0x1E6E3, 0x1780), (0x20D36, 0x4D80), (0x2A992, 0x6800), (0x213D9, 0xBD60)):
+    piece = (0x213D9, 0x219C1, 0x216B7)[variant]  # 0x1B0E0
+    for source, to in ((0x1E6E3, 0x1780), (0x20D36, 0x4D80), (0x2A992, 0x6800), (piece, 0xBD60)):
         screen.load(source, to)
     back = screen.plane(screen.map(0x2E154, 0x00BC, 40, 28))
     screen.load(FONT, 0xFA60, rom[0x1C3F0:0x1C400])
     screen.palette(0x1C346, 64)  # 0x1C512
+    if variant:
+        screen.palette((0x1C3C6, 0x1C3D4)[variant - 1], 14, 49)  # 0x1C524
     length = FADE_FRAMES + 445
     scene = timeline.scene(length, screen.colours, fade_out=9, out_word=0x0AAA)
     timeline.show(scene, back)
@@ -350,9 +358,10 @@ def hero(screen, timeline):
             timeline.show(scene, screen.plane(small, 24, 152), frame, frame + wait)
         frame += wait or 0
     # The piece that jumps out (0x1BE88), before the planes; slower after 29 frames.
-    head = screen.sprite(0x11E0, 0x5EB, 3)
-    x, y, vx, vy, gravity = 0x2A * ONE, 0x74 * ONE, 0x2F000, -0x8F000, 0x9000
-    timeline.show(scene, head, 416, 416 + 29, x=0x2A, y=0x74, vx=vx, vy=vy, ay=gravity)
+    head = screen.sprite((0x11E0, 0x11E8, 0x11E4)[variant], 0x5EB, 3)
+    left, top = (0x30, 0x70) if variant == 1 else (0x2A, 0x74)
+    x, y, vx, vy, gravity = left * ONE, top * ONE, 0x2F000, -0x8F000, 0x9000
+    timeline.show(scene, head, 416, 416 + 29, x=left, y=top, vx=vx, vy=vy, ay=gravity)
     landed_x = x + 29 * vx
     landed_y = y + 29 * vy + gravity * 29 * 28 // 2
     timeline.show(scene, head, 416 + 29, x=landed_x // ONE, y=landed_y // ONE)
@@ -360,22 +369,25 @@ def hero(screen, timeline):
     typed_text(screen, timeline, scene, 0x1C736)
 
 
-def title_colours(screen):
+def title_colours(screen, variant):
     screen.palette(0x1C400, 51)  # 0x1C4B2
+    if variant:
+        screen.palette((0x1C466, 0x1C48C)[variant - 1], 19, 13)
 
 
-def arrival(screen, timeline):
+def arrival(screen, timeline, variant):
     """State 0x28 (0x1B160, tasks 0x1B37C, 0x1B43A, 0x1BAB0): the figure appears, then the title's lettering."""
     rom = screen.rom
-    for source, to in ((0x2A756, 0x1820), (0x26E3D, 0x21E0), (0x2A961, 0x6620), (FONT, 0xFA60)):
+    for source, to in ((0x2A756, 0x1820), (FIGURE_TILES[variant], 0x21E0), (0x2A961, 0x6620), (FONT, 0xFA60)):
         screen.load(source, to)
     screen.vram[0xF000:0xF040] = rom[0x1B32C:0x1B36C]
-    title_colours(screen)
+    title_colours(screen, variant)
     flash = 189
+    low = 16 if variant == 2 else 48  # how far below its place the figure appears: the third one higher up (0x1B1DA)
     scene = timeline.scene(flash + 180, screen.colours, fade_in=0)
 
     def figure(number):
-        entry = 0x1BFB0 + 6 * number
+        entry = 0x1BFB0 + 6 * (number + 7 * variant if number else 0)  # 0x1BF24
         wide = u16(rom, entry + 4)
         words = enigma(rom, u32(rom, entry), 0x20C1 if number == 0 else 0x210F)
         cells = [[0x20BC] * 18 for _ in range(20)]
@@ -387,7 +399,7 @@ def arrival(screen, timeline):
 
     def on_plain(cells):
         """The figure on the plain plane: its see-through pixels show the flashing plane behind."""
-        return screen.plane(cells, 168 - 72, 8 + 48)
+        return screen.plane(cells, 168 - 72, 8 + low)
 
     # Before the flash: the back plane flashes (0x1B37C: four tiles, five drawings), seen through the figure.
     drawings = [(0, 0), (3, 1), (6, 0), (9, 2), (12, 0)]
@@ -406,7 +418,7 @@ def arrival(screen, timeline):
     # The plain plane around the figure's 18 x 20 cells, then the figure itself, changing every three frames.
     solid = bytearray([0x11]) * (320 * 224)
     for y in range(20 * 8):
-        solid[(56 + y) * 320 + 96:(56 + y) * 320 + 96 + 144] = bytes(144)
+        solid[(8 + low + y) * 320 + 96:(8 + low + y) * 320 + 96 + 144] = bytes(144)
     timeline.show(scene, (0, 0, 320, 224, solid), 0, flash)
     pictures = [on_plain(screen.map(0x2F7D0, 0x20C1, 18, 20))]
     times = [0]
@@ -429,8 +441,8 @@ def arrival(screen, timeline):
     timeline.show(scene, back, after)
     final = screen.plane(figure(7), 168, 8)
     move = after + 1 + 10 + 14  # 0x1B504: ten frames (14 more on the running game), then sixteen equal steps
-    timeline.show(scene, final, after, move, x=-72, y=48)
-    timeline.show(scene, final, move, move + 16, x=-72, y=48, vx=72 * ONE // 16, vy=-48 * ONE // 16)
+    timeline.show(scene, final, after, move, x=-72, y=low)
+    timeline.show(scene, final, move, move + 16, x=-72, y=low, vx=72 * ONE // 16, vy=-low * ONE // 16)
     timeline.show(scene, final, move + 16)
 
     start = after + 30 + 16  # 0x1B6AC and 0x1B5CE wait thirty frames (16 more on the running game)
@@ -481,10 +493,40 @@ def paced(timeline):
     timeline.scenes.append(scenes[-1])
 
 
-def intro(rom):
+def whole(rom, variant, crowd):
     screen = Screen(rom)
     timeline = Timeline()
-    for part in (logo, meeting, discovery, helmets, vanishing, hero, arrival):
-        part(screen, timeline)
+    logo(screen, timeline)
+    meeting(screen, timeline)
+    discovery(screen, timeline)
+    helmets(screen, timeline, crowd)
+    vanishing(screen, timeline)
+    hero(screen, timeline, variant)
+    arrival(screen, timeline, variant)
     paced(timeline)
-    return timeline.data()
+    return timeline
+
+
+def only(timeline, numbers):
+    """A timeline of some of the scenes, with just the pictures they use."""
+    part = Timeline()
+    for number in numbers:
+        scene = dict(timeline.scenes[number])
+        scene["elements"] = [(part.picture(timeline.pictures[e[0]]), *e[1:]) for e in scene["elements"]]
+        part.scenes.append(scene)
+    return part
+
+
+# Where the scenes that change are among all of them (each but the last is followed by its loading wait).
+CROWD_SCENES = (6,)
+VARIANT_SCENES = (10, 11, 12)  # the hero's, the wait, the arrival of the title
+
+
+def intros(rom):
+    """The files of the story by name: intro.wsi whole, as the first round shows it, then the scenes that differ."""
+    files = {"intro.wsi": whole(rom, 0, 0).data()}
+    for variant in range(1, VARIANTS):
+        files["intro_%d.wsi" % variant] = only(whole(rom, variant, 0), VARIANT_SCENES).data()
+    for crowd in range(1, CROWDS):
+        files["intro_figures_%d.wsi" % crowd] = only(whole(rom, 0, crowd), CROWD_SCENES).data()
+    return files

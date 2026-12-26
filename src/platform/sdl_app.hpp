@@ -13,6 +13,7 @@ struct AppOptions {
     bool fullscreen = false;
     std::string level_path;      // .wsl level to play; empty = built-in placeholder scene
     bool intro = false;          // start with what comes before the title, also in a run with --frames
+    unsigned round = 0;          // the story starts as in this round of the original's attract loop (0 the first)
     bool ending = false;         // start with what follows the last level
     int diamonds = 0;            // diamonds in hand at the start (helmet 4's wave costs two)
     int lives = 0;               // lives at the start, 0 for the game's own count (to reach the game over)

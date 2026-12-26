@@ -127,14 +127,14 @@ Cards read_cards(const std::string& level_path) {
 }
 
 // Without title.wsi the engine's own banner stands in for the title screen.
-Title read_title(const std::string& level_path) {
+Title read_title(const std::string& level_path, const char* name) {
     Title title;
     size_t size = 0;
-    void* bytes = SDL_LoadFile((folder_of(level_path) + "title.wsi").c_str(), &size);
+    void* bytes = SDL_LoadFile((folder_of(level_path) + name).c_str(), &size);
     if (bytes != nullptr) {
         std::string error;
         if (!load_title(static_cast<const uint8_t*>(bytes), size, title, error))
-            std::fprintf(stderr, "Ignoring title.wsi: %s\n", error.c_str());
+            std::fprintf(stderr, "Ignoring %s: %s\n", name, error.c_str());
         SDL_free(bytes);
     }
     return title;
@@ -321,6 +321,11 @@ EnemyArt read_enemy_art(const std::string& level_path, const Level& level, std::
 
 }  // namespace
 
+// The story changes from one round to the next, as in the original: one of three sets of art for the hero's scene and
+// the title, and one of four groups of figures for the third scene (docs/public/FORMAT.md, "Before the title").
+constexpr unsigned kTitleSets = 3, kFigureGroups = 4;
+constexpr size_t kFiguresScene = 6, kHeroScene = 10;
+
 // The frame of the arrival from which a press opens the menu rather than only showing the title.
 constexpr unsigned kIntroMenuFrame = 0xB9 + 14;  // as late as the title slides on the running game
 
@@ -421,7 +426,8 @@ int run_app(const AppOptions& opts) {
     bool tallied = false;  // the picture that is fading out is the bonus screen
     // Before the title: the logo and the story (windowed play, or asked for with --intro).
     const bool before_title = playing_level && (screen == Screen::kTitle || opts.intro);
-    const Intro intro = before_title ? read_scenes(opts.level_path, "intro.wsi") : Intro{};
+    const Intro first_round = before_title ? read_scenes(opts.level_path, "intro.wsi") : Intro{};
+    Intro intro = first_round;
     IntroCursor intro_at;
     if (!intro.scenes.empty()) screen = Screen::kIntro;
     if (opts.play) screen = Screen::kPlay;
@@ -429,7 +435,32 @@ int run_app(const AppOptions& opts) {
     const Intro ending = playing_level ? read_scenes(opts.level_path, "ending.wsi") : Intro{};
     IntroCursor ending_at;
     if (opts.ending && playing_level) screen = Screen::kEnding;
-    const Title title = playing_level && (opts.max_frames == 0 || opts.intro) ? read_title(opts.level_path) : Title{};
+    Title title =
+        playing_level && (opts.max_frames == 0 || opts.intro) ? read_title(opts.level_path, "title.wsi") : Title{};
+    // Stories told so far, and those that got as far as the figures: they choose what the next one shows.
+    unsigned stories = opts.round, crowds = opts.round;
+    bool crowd_seen = false;
+    // Dresses the story and the title for the next round.
+    const auto dress = [&]() {
+        if (first_round.scenes.empty()) return;
+        intro = first_round;
+        crowd_seen = false;
+        const unsigned set = stories % kTitleSets, group = crowds % kFigureGroups;
+        if (set != 0) {
+            const std::string name = "intro_" + std::to_string(set) + ".wsi";
+            replace_scenes(intro, read_scenes(opts.level_path, name.c_str()), kHeroScene);
+        }
+        if (group != 0) {
+            const std::string name = "intro_figures_" + std::to_string(group) + ".wsi";
+            replace_scenes(intro, read_scenes(opts.level_path, name.c_str()), kFiguresScene);
+        }
+        if (!title.pictures.empty()) {
+            const std::string name = set != 0 ? "title_" + std::to_string(set) + ".wsi" : "title.wsi";
+            Title dressed = read_title(opts.level_path, name.c_str());
+            if (!dressed.pictures.empty()) title = std::move(dressed);
+        }
+    };
+    dress();
     const Title pause = playing_level && opts.max_frames == 0 ? read_pause(opts.level_path) : Title{};
     int pause_item = 0;
     bool restarted = false;  // the round is being left through the pause menu
@@ -485,7 +516,7 @@ int run_app(const AppOptions& opts) {
     const Replay replay = make_test_replay(opts.max_frames ? opts.max_frames : 1);
 
     // A new game: the first level, the helmet-less player, the counters start over.
-    const auto new_game = [&]() {
+    const auto new_game = [&](bool story = true) {
         level_path = first_level_path;
         Level loaded;
         if (read_level(level_path, loaded)) level = std::move(loaded);
@@ -495,7 +526,8 @@ int run_app(const AppOptions& opts) {
         level_world_init(world, level);
         palette = level_palette(level, sprites, enemy_art, item_art);
         // After a game over the original starts again with its logo.
-        screen = intro.scenes.empty() ? Screen::kTitle : Screen::kIntro;
+        screen = story && !intro.scenes.empty() ? Screen::kIntro : Screen::kTitle;
+        if (screen == Screen::kIntro) dress();
         intro_at = IntroCursor{};
         ending_at = IntroCursor{};
         title_frames = 0;
@@ -686,11 +718,17 @@ int run_app(const AppOptions& opts) {
                         menu = intro_at.scene + 1 == intro.scenes.size() && intro_at.frame >= kIntroMenuFrame;
                         screen = Screen::kTitle;
                         sound.follow(SoundScene::kQuiet, level_number(level_path), level, world, false);
+                        ++stories;  // a skipped story counts as told (0x1C260)
                     }
                 } else if (!step_intro(intro, intro_at)) {
                     screen = Screen::kTitle;
+                    ++stories;
                     idle_frames = intro.scenes.back().length - kIntroMenuFrame;  // the title's clock runs already
                 } else {
+                    if (!crowd_seen && intro_at.scene == kFiguresScene) {
+                        crowd_seen = true;
+                        ++crowds;
+                    }
                     for (const IntroSound& s : intro.scenes[intro_at.scene].sounds)
                         if (s.frame == intro_at.frame) sound.cue(s.sequence);
                 }
@@ -732,8 +770,7 @@ int run_app(const AppOptions& opts) {
                 if (moved) sound.menu_move();
             } else if (screen == Screen::kDemo) {
                 if ((fresh & kBtnStart) != 0) {
-                    new_game();
-                    screen = Screen::kTitle;
+                    new_game(false);
                 } else {
                     Input recorded;
                     if (demo_frame >= kDemoLead) recorded.held = demo_buttons(demos[demo_at].inputs[demo_frame]);

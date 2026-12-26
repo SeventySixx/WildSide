@@ -147,6 +147,13 @@ of fade from black, u16 frames of fade out, the RGB colour faded to, 64 RGB colo
   `y + vy*n + gravity*n*(n-1)/2`, and its picture is drawn at that point plus the picture's left and top;
 - u16 sound count; per sound u16 frame and u8 sequence of the sound bank.
 
+A round of the story is not always the same. `intro.wsi` is the first one; files of the same layout hold the scenes
+that change and are put in their place: `intro_1.wsi` and `intro_2.wsi` three scenes from the eleventh on (the hero's,
+the wait, the arrival of the title) for the other two sets of art, `intro_figures_1.wsi` to `_3.wsi` the seventh scene
+with the other three groups of figures. The set is the number of stories already told (finished or skipped) modulo 3,
+the group the number of times the seventh scene has been reached modulo 4; `title_1.wsi` and `title_2.wsi` are the
+title screen of the other two sets.
+
 ## Game over screen: over.wss
 
 A sprite file (`WSLS`) with one animation listing its frames: "GAME", "OVER", "CONTINUE", "SCORE" and the digits 0..9.
