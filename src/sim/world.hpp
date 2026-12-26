@@ -185,6 +185,7 @@ struct World {
     uint16_t change_age = 0, change_length = 0;  // 0 = not changing
     uint16_t last_input = 0;                     // held on the last frame outside a change
     bool stale_input = false;                    // a change has just ended: that input acts once more
+    bool walking = false;                        // on the ground and under way: not the original's standing state
     int diamonds = 0;  // kept when a level starts; helmet 4's wave costs two
     bool prev_special = false;
     uint8_t pose = 0;       // 0 none, else 1 + ws::PowerAction of the pose being shown

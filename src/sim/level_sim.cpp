@@ -439,8 +439,20 @@ void control(World& w, Input in, const Level& level) {
         int next = w.on_ground ? ground_speed(p, v, run, turn, dir < 0) : air_speed(p, v, run);
         // Braking to exactly no speed hands over to the standing state, which steers again in the same frame (0x8E26).
         if (w.on_ground && v < 0 && next == 0 && w.helmet != 1) next = ground_speed(p, 0, run, turn, dir < 0);
+        // Standing still, he first looks one pixel past his side and does not set off into what is solid there
+        // (0x77A4). The look does not ask where the map ends: past the right edge it reads the next row's first cell.
+        if (w.on_ground && !w.crouching && ((v == 0 && !w.walking) || (v < 0 && w.helmet != 1 && ground_speed(p, v, run, turn, dir < 0) == 0))) {
+            int at = w.x.to_int() + dir * (body_of(w, p).half + 1), feet = w.y.to_int();
+            if (at == level.width * kBlockSize) {
+                at = 0;
+                feet += kBlockSize;
+            }
+            if (at >= 0 && at < level.width * kBlockSize && wall_at(level, at, feet, body_of(w, p).height, 0)) next = 0;
+        }
         w.vx = Fixed::from_raw(next * dir);
     }
+    // A speed taken away later by the edge of the map leaves him walking; a wall stops him (below).
+    w.walking = w.on_ground && w.vx != Fixed{};
     if (!w.on_ground) {
         // Helmet 2: the special button in the air starts a spin, and every further press lifts (0xB214).
         const bool tap = w.helmet == 2 && in.pressed(kBtnSpecial) && !w.prev_special;
@@ -1251,6 +1263,7 @@ void move_horizontally(World& w, Level& level) {
         // A rubber wall throws the player back.
         const bool rubber = rubber_at(level, edge, w.y.to_int(), body.height, skip);
         w.vx = rubber ? Fixed::from_raw(-w.vx.raw) : Fixed{};
+        if (!rubber) w.walking = false;
         if (!w.on_ground && !rubber) {
             w.against_wall = static_cast<int8_t>(dir);
             w.stalled = w.helmet != 9;

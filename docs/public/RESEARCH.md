@@ -1960,3 +1960,11 @@ VERIFIED (code `0xB79C`; path compared frame by frame with the emulator on level
 - The camera stays, the clock and the enemies go on, the music plays. About 384 pixels below the picture's top the
   player is gone: only then is the life taken, and the fade or the game over screen follows.
 - A new game has 3 continues (`0x06AA`).
+
+## Setting off from standing (2026-12-27)
+
+VERIFIED (code `0x77A4`, probe `0x922C`; compared on levels `16`, `22`, `66`). Only in the standing state, with a
+direction held, the original looks at the column x + half + 1 (or x - half - 1), over the body's height, and stays with no
+speed if it is solid. Walking does not look: a speed taken away there does not make him stand again. The probe does not
+reject the column past the right edge of the map (`0x924A` takes it as equal to the width), so it reads the first cell of
+the next row: at the right edge he stays still or not according to what starts the rows below.
