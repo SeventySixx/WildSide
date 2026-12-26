@@ -559,11 +559,14 @@ void draw_item(Framebuffer& fb, const SpriteSet& set, size_t action, unsigned st
 // diamonds to the counter (0x10A90, 0x108CA). Where they are follows from the age alone.
 void draw_burst(Framebuffer& fb, const Item& it, const SpriteSet& set, int cam_x, int cam_y) {
     const bool score = it.kind == kContentScore;
-    for (int i = 0; i < (score ? 5 : 4); ++i) {
-        const int t = it.age - i * (score ? 6 : 1);
+    // where each diamond is 8 frames after leaving (0x10A52): a column of four, then a diamond shape of six
+    static constexpr int kOut[10][2] = {{-20, -36}, {-20, -27}, {-20, -18}, {-20, -9}, {6, -36},
+                                        {-4, -28},  {16, -28},  {-4, -16},  {16, -16}, {6, -8}};
+    for (int i = 0; i < (score ? 5 : 10); ++i) {
+        const int t = it.age - (score ? i * 6 : i < 4 ? i : i + 20);
         if (t < 0 || (!score && t >= 120)) continue;
         const int out = std::min(t, 8);
-        const int vx = score ? -16 + 8 * i : -20, vy = score ? -20 : -36 + 9 * i;  // pixels in the 8 frames
+        const int vx = score ? -16 + 8 * i : kOut[i][0], vy = score ? -20 : kOut[i][1];  // pixels in the 8 frames
         int x = it.x.to_int() - cam_x + vx * out / 8, y = it.y.to_int() - cam_y + vy * out / 8;
         if (t >= 88) {
             if (score) {
@@ -723,7 +726,8 @@ void draw_block_shows(Framebuffer& fb, const Level& level, const SpriteSet* set,
 // Without its picture a pick-up is a box, coloured by what it is.
 void draw_items(Framebuffer& fb, const World& world, const ItemArt& art, int cam_x, int cam_y) {
     for (const Item& it : world.items) {
-        if (item_blinks(it)) continue;
+        // nothing of a burst shows before its box has finished bouncing
+        if (item_blinks(it) || (it.wait > 0 && (it.kind == kContentScore || it.kind == kContentDiamonds))) continue;
         const int x = it.x.to_int() - cam_x, y = it.y.to_int() - cam_y;
         if (it.kind == kContentTaken) {  // over the screen, not the level: to the counter at (294, 48)
             const int t = std::min<int>(it.age, kTakenFlight - 1);

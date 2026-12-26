@@ -962,7 +962,7 @@ Read from disassembly; nothing here has been compared with the running original.
 
 **Lives and loss. VERIFIED (code):** a new game sets 3 lives (`0xD3CC`); the death routine (`0xB830..0xB840`) decrements them, clears the
 helmet (`0xFC46`) and sets the hit points back to 2. The diamond counter is cleared only by a new game (`0xD3DA`).
-**Kind 14 (`0x108CA`). UNVERIFIED:** starts four flying objects (the table at `0x108AC` lists four indices, then a terminator); each
+**Kind 14 (`0x108CA`). VERIFIED (code, and counted in the emulator on level `1E`):** ten flying objects; the table at `0x108AC` lists one index or `0xFF` for each of 30 frames (four at once, six from the 24th); each
 is read as one diamond. Kinds 11, 12, 13 (`0x10706`, `0x1076C`, `0x107F2`) are falling bonuses that play a sound when taken (12 also
 counts in `0xFB55`); what they give is not known. Each routine first calls `0x10848`, which turns the item into a plain kind-0 one
 when the same box has already been emptied (a list of up to 40 per player, by place and level, filled when the box is
@@ -1165,7 +1165,7 @@ that the art was not found and that kinds 1 and 14 are items lying around.
   `0x4506` into the lists `0x457A`, `0x45CE`, `0x451C`.
 - **Kind 1 and kind 14 are never picked up.** `0x10A90` adds 10000 at once and throws the five digits of "10000" (static frames
   `0x11B0`, `0x11AC`; table `0x10BF4`), one every 6 frames: 8 frames of flight, a pause, then from frame 88 of each they leave to
-  the left at 6 px a frame. `0x108CA` throws four small diamonds (`0x11A8`, velocities `0x10A52`), one a frame, which from their
+  the left at 6 px a frame. `0x108CA` throws ten small diamonds (`0x11A8`, velocities `0x10A52`; four, then six from frame 24), which from their
   frame 88 fly to screen point (294, 48) in 32 frames; each counts one diamond as it arrives.
 
 ## Background layer (2026-12-23)
@@ -1982,3 +1982,6 @@ VERIFIED (code `0x95A4`, frames watched on levels `08` and `0A`): the cycle adva
 frame whatever the speed, and with neither direction held the standing picture shows while he slides. VERIFIED
 (disassembly only, `0x95EA`): on other ground helmet 9 advances the cycle twice as fast; the skid picture is the plain
 kid's only.
+
+A score or diamond burst starts when its box has finished bouncing, like any other content (VERIFIED on level `1E`:
+the ten diamonds are counted 34 frames after the engine used to count them).

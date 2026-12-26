@@ -17,8 +17,9 @@ constexpr size_t kEmptiedKept = 40;  // the original's list is this long, the ol
 constexpr uint32_t kScoreCap = 9999999;
 constexpr uint32_t kLifeEvery = 50000;
 constexpr uint32_t kScoreItem = 10000;
-constexpr int kBurstDiamonds = 4;
-// Each diamond of a burst is counted when it reaches the counter, 120 frames after it left (0x108CA), one a frame.
+// A diamond burst is ten (0x108CA): four leave on its first four frames and six more from the 24th (table 0x108AC).
+constexpr int kBurstDiamonds = 10, kBurstFirst = 4, kBurstSecondAt = 24;
+// Each is counted when it reaches the counter, 120 frames after it left.
 constexpr int kBurstFlight = 120;
 constexpr int kScoreBurstLife = 180;  // long enough for the last digit to leave the screen
 
@@ -67,7 +68,7 @@ void set_helmet(World& w, const Level& level, uint8_t helmet) {
 
 uint16_t item_life(uint8_t kind) {
     // 500 frames for a diamond (0x10368), 800 for helmets (0x10CC2) and bonuses 11..13 (0x10C8A).
-    if (kind == kContentDiamonds) return kBurstFlight + kBurstDiamonds - 1;
+    if (kind == kContentDiamonds) return kBurstFlight + kBurstSecondAt + (kBurstDiamonds - kBurstFirst) - 1;
     if (kind == kContentScore) return kScoreBurstLife;
     return kind == 0 || kind == 15 ? 500 : 800;
 }
@@ -166,10 +167,10 @@ void items_spawn(World& w, uint8_t content, int bx, int by) {
             w.emptied.push_back(key);
         }
     }
-    // The score burst counts at once (0x10A90); both bursts need no touch.
-    if (content == kContentScore) add_score(w, kScoreItem);
+    // Both bursts need no touch.
     if (is_burst(content)) w.events |= kEventItem;
     if (w.items.size() >= kMaxItems) {
+        if (content == kContentScore) add_score(w, kScoreItem);
         if (content == kContentDiamonds) w.diamonds = std::min(kDiamondCap, w.diamonds + kBurstDiamonds);
         return;
     }
@@ -178,7 +179,7 @@ void items_spawn(World& w, uint8_t content, int bx, int by) {
     it.x = Fixed::from_int(bx * kBlockSize + kBlockSize / 2);
     // Just inside the top of the box, which it falls out of the bottom of (original y = the box's top row).
     it.y = Fixed::from_int(by * kBlockSize + (is_burst(content) ? 0 : 1));
-    it.wait = is_burst(content) ? 0 : kBoxFrames;
+    it.wait = kBoxFrames;  // a burst too
     w.items.push_back(it);
 }
 
@@ -192,7 +193,8 @@ void items_step(World& w, const Level& level, Fixed x, Fixed y) {
     for (size_t i = 0; i < w.items.size();) {
         Item& it = w.items[i];
         if (it.wait > 0) {
-            --it.wait;
+            // the score of its burst counts as soon as the box has finished (0x10A90)
+            if (--it.wait == 0 && it.kind == kContentScore) add_score(w, kScoreItem);
             ++i;
             continue;
         }
@@ -207,7 +209,8 @@ void items_step(World& w, const Level& level, Fixed x, Fixed y) {
             continue;
         }
         if (is_burst(it.kind)) {
-            if (it.kind == kContentDiamonds && it.age >= kBurstFlight)
+            const int arrived = it.age - kBurstFlight;  // frames since the first one reached the counter
+            if (it.kind == kContentDiamonds && arrived >= 0 && (arrived < kBurstFirst || arrived >= kBurstSecondAt))
                 w.diamonds = std::min(kDiamondCap, w.diamonds + 1);
             if (it.age >= item_life(it.kind))
                 w.items.erase(w.items.begin() + static_cast<std::ptrdiff_t>(i));

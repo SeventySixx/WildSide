@@ -503,7 +503,10 @@ void test_items() {
 
     // 10000-point items add up, and every 50000 points give a life.
     ws::items_spawn(w, 1, 6, 4);
-    CHECK(w.score == 10000 && w.lives == 3);  // at once, without a touch
+    run(w, level, 0, 33);
+    CHECK(w.score == 0);
+    run(w, level, 0, 1);
+    CHECK(w.score == 10000 && w.lives == 3);  // when the box has finished bouncing, without a touch
     run(w, level, 0, 200);
     CHECK(w.score == 10000 && w.items.empty());
     w.x = ws::Fixed::from_int(104);
@@ -516,17 +519,21 @@ void test_items() {
     ws::items_spawn(w, 0, 6, 3);
     run(w, level, 0, 50);
     ws::items_spawn(w, 14, 6, 4);
-    run(w, level, 0, 130);
+    run(w, level, 0, 190);
     CHECK(w.diamonds == 99 && w.items.empty());
-    // A diamond burst counts its four as they arrive.
+    // A diamond burst counts its ten as they arrive: four, a pause, then six.
     w.diamonds = 10;
     ws::items_spawn(w, 14, 6, 4);
-    run(w, level, 0, 119);
+    run(w, level, 0, 153);  // 34 of the box's bounce and 119 of flight
     CHECK(w.diamonds == 10);
     run(w, level, 0, 2);
     CHECK(w.diamonds == 12);
     run(w, level, 0, 2);
-    CHECK(w.diamonds == 14 && w.items.empty());
+    CHECK(w.diamonds == 14);
+    run(w, level, 0, 19);
+    CHECK(w.diamonds == 14);
+    run(w, level, 0, 10);
+    CHECK(w.diamonds == 20 && w.items.empty());
     w.diamonds = 99;
     ws::level_player_died(w);
     CHECK(w.helmet == 0 && w.lives == 3 && w.score == 50000 && !w.game_over);
