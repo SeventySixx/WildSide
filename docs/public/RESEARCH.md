@@ -1968,3 +1968,8 @@ direction held, the original looks at the column x + half + 1 (or x - half - 1),
 speed if it is solid. Walking does not look: a speed taken away there does not make him stand again. The probe does not
 reject the column past the right edge of the map (`0x924A` takes it as equal to the width), so it reads the first cell of
 the next row: at the right edge he stays still or not according to what starts the rows below.
+
+## The frame a helmet is taken (2026-12-27)
+
+VERIFIED on levels `0F`, `35` (and `0x7ACC`, width table `0xB408`). On the ground the original stops before that
+frame's step (in the air it takes it), and if the new helmet's body would be in a wall it is pushed clear at once.

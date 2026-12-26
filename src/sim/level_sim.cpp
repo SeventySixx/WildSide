@@ -2027,7 +2027,17 @@ void level_world_step(World& w, Input in, Level& level) {
     if (!changing) powers_step(w, in, level);
     items_step(w, level, prev_x, prev_y);
     // A helmet just taken on the ground stops him before that frame's step, as the original does; in the air it is taken.
-    if (w.change_age == 0 && w.change_length != 0 && w.on_ground && w.vx != Fixed{}) w.x = prev_x;
+    if (w.change_age == 0 && w.change_length != 0) {
+        if (w.on_ground && w.vx != Fixed{}) w.x = prev_x;
+        // A wider helmet put on beside a wall pushes him clear of it at once.
+        Body body = body_of(w, level.physics);
+        if (const int32_t half = level.physics.helmet_half[w.helmet % 10]; half != 0) body.half = half;  // the new one's
+        const int x = w.x.to_int(), feet = w.y.to_int();
+        if (wall_at(level, x - body.half, feet, body.height, 0))
+            place(w, (floor_block(x - body.half) + 1) * kBlockSize + body.half);
+        else if (wall_at(level, x + body.half, feet, body.height, 0))
+            place(w, floor_block(x + body.half) * kBlockSize - body.half - 1);
+    }
     timed_step(level);
     if (!w.dead) touch_blocks(w, level);
     shards_step(w, level);
