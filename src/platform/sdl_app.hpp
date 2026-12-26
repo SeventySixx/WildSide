@@ -15,6 +15,7 @@ struct AppOptions {
     bool intro = false;          // start with what comes before the title, also in a run with --frames
     bool ending = false;         // start with what follows the last level
     int diamonds = 0;            // diamonds in hand at the start (helmet 4's wave costs two)
+    int lives = 0;               // lives at the start, 0 for the game's own count (to reach the game over)
     int helmet = 0;              // helmet worn at the start (1..9), 0 = none
     unsigned auto_special = 0;   // press the special button every N frames (0 = never), for headless checks
     // For tools/play.py: the whole game as in a window, but its buttons come from this script ("right+jump 20; wait 5"),

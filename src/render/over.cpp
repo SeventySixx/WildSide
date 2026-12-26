@@ -12,7 +12,13 @@ constexpr int kSlide = 28;            // frames the lettering takes to come in
 constexpr int kOfferSlides = 367;     // an unanswered offer of a continue starts to leave
 constexpr int kColourBase = 32;       // palette entries no level art uses
 constexpr int kDimColours = 32;     // the two colour lines of the level's own art
-constexpr int kDimmed = 0x70;         // what is left of them, of 0x100
+constexpr int kDimSteps = 8;          // of 0x10 in 0x100: half is left of each colour
+
+// One component, `keep` of 0x100 left of it, on the console's scale of eight levels (the rest is dropped).
+uint8_t dimmed(uint8_t value, int keep) {
+    const int level = (value * 7 + 127) / 255;
+    return static_cast<uint8_t>((level * keep / 0x100) * 255 / 7);
+}
 
 }  // namespace
 
@@ -49,12 +55,11 @@ void render_over(Framebuffer& fb, const SpriteSet& set, int frame, int continues
 
 Palette over_palette(const Palette& level, const SpriteSet& set, int frame) {
     Palette pal = level;
-    const int steps = std::clamp(frame - kOverDim, 0, 9);
-    const int keep = 0x100 - (0x100 - kDimmed) * steps / 9;
+    const int steps = std::clamp(frame - kOverDim, 0, kDimSteps);
+    const int keep = 0x100 - 0x10 * steps;
     for (int i = 0; i < kDimColours; ++i) {
         Rgb& c = pal.colors[static_cast<size_t>(i)];
-        c = Rgb{static_cast<uint8_t>(c.r * keep / 0x100), static_cast<uint8_t>(c.g * keep / 0x100),
-                static_cast<uint8_t>(c.b * keep / 0x100)};
+        if (steps > 0) c = Rgb{dimmed(c.r, keep), dimmed(c.g, keep), dimmed(c.b, keep)};
     }
     for (size_t i = 0; i < set.palette.size(); ++i)
         pal.colors[kColourBase + i] = Rgb{set.palette[i].r, set.palette[i].g, set.palette[i].b};

@@ -17,6 +17,8 @@ int main(int argc, char** argv) {
             opts.level_path = argv[++i];
         } else if (!std::strcmp(argv[i], "--helmet") && i + 1 < argc) {
             opts.helmet = std::atoi(argv[++i]);
+        } else if (!std::strcmp(argv[i], "--lives") && i + 1 < argc) {
+            opts.lives = std::atoi(argv[++i]);
         } else if (!std::strcmp(argv[i], "--diamonds") && i + 1 < argc) {
             opts.diamonds = std::atoi(argv[++i]);
         } else if (!std::strcmp(argv[i], "--auto-special") && i + 1 < argc) {
@@ -40,7 +42,7 @@ int main(int argc, char** argv) {
         } else {
             std::fprintf(stderr,
                          "Usage: wildside [--level file.wsl] [--scale N] [--fullscreen] [--frames N] [--intro] [--ending] "
-                         "[--replay] [--dump file.ppm] [--helmet N] [--diamonds N] [--auto-special N] "
+                         "[--replay] [--dump file.ppm] [--helmet N] [--diamonds N] [--lives N] [--auto-special N] "
                          "[--script \"buttons count; ...\"] [--shots folder] [--every N] [--play]\n");
             return 2;
         }

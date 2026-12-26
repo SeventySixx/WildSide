@@ -72,7 +72,7 @@ The helmet power button does something different with each helmet: find out by p
 ## Command line
 
 ```
-wildside [--level file.wsl] [--scale N] [--fullscreen] [--intro] [--ending] [--helmet 1..9] [--diamonds N]
+wildside [--level file.wsl] [--scale N] [--fullscreen] [--intro] [--ending] [--helmet 1..9] [--diamonds N] [--lives N]
          [--frames N] [--replay] [--dump out.ppm]                          # run N frames, print the state hash
          [--script "buttons count; ..."] [--shots folder] [--every N]      # scripted run, saving pictures
 ```

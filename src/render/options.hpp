@@ -25,7 +25,7 @@ enum OptionsPicture {
 // screen stays black, then the panel comes down and its text appears. Buttons count from the first frame seen.
 inline constexpr unsigned kOptionsBlackFrom = 16, kOptionsSeenFrom = 53, kOptionsDownAt = 165, kOptionsTextFrom = 166;
 // And from the press that leaves it: it fades out, then black until the title is back at once.
-inline constexpr unsigned kOptionsGoneAt = 59;
+inline constexpr unsigned kOptionsGoneAt = 60;
 
 inline constexpr int kOptionsRows = 4;
 

@@ -383,6 +383,7 @@ int run_app(const AppOptions& opts) {
     World world;
     world.helmet = static_cast<uint8_t>(std::clamp(opts.helmet, 0, 9));
     world.diamonds = std::clamp(opts.diamonds, 0, 99);
+    if (opts.lives > 0) world.lives = opts.lives;
     if (playing_level) {
         level_world_init(world, level);
         choose_sprites(world.helmet);
