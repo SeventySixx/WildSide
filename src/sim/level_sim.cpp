@@ -1152,7 +1152,7 @@ void check_hurting(World& w, const Level& level) {
     const Body body = body_of(w, level.physics);
     const int x = w.x.to_int(), y = w.y.to_int();
     for (int by = std::max(0, floor_block(y - body.height - 1)); by <= std::min(level.height - 1, floor_block(y)); ++by) {
-        for (int bx = std::max(0, floor_block(x - body.half - 1)); bx <= std::min(level.width - 1, floor_block(x + body.half)); ++bx) {
+        for (int bx = std::max(0, floor_block(x - body.half - 1)); bx <= std::min(level.width - 1, floor_block(x + body.half + 1)); ++bx) {
             const uint32_t cell = static_cast<uint32_t>(level.index(bx, by));
             if (std::binary_search(level.hurting.begin(), level.hurting.end(), cell)) {
                 w.struck = true;  // the hit code is read on the next frame
