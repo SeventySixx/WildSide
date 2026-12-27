@@ -13,7 +13,7 @@ player standing still (`tools/compare_enemies.py`); later also long games, the w
 
 ## Added by the port
 
-The F1 / L3+R3 menu and its settings (scaling, 4:3, smoothing, overlays, volume) are not in the original.
+The F1 / L3+R3 menu and its settings (scaling, 4:3, smoothing, volume) are not in the original.
 
 ## Terrain, movement, levels
 

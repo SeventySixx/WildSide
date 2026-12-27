@@ -357,36 +357,6 @@ bool menu_scancode(SDL_Scancode code, MenuKey& key) {
     }
 }
 
-// The effect over the game's picture, drawn in the window's own pixels: `area` is where the picture is shown, of
-// `columns` x `rows` of its pixels.
-void draw_filter(SDL_Renderer* renderer, int filter, const SDL_FRect& area, int columns, int rows) {
-    if (filter == kFilterNone) return;
-    SDL_SetRenderDrawBlendMode(renderer, SDL_BLENDMODE_BLEND);
-    const float line = area.h / static_cast<float>(rows), column = area.w / static_cast<float>(columns);
-    SDL_SetRenderDrawColor(renderer, 0, 0, 0, filter == kFilterGrid ? 70 : 90);
-    for (int y = 0; y < rows; ++y) {
-        const SDL_FRect r{area.x, area.y + (static_cast<float>(y) + 0.67F) * line, area.w, std::max(1.0F, line / 3)};
-        SDL_RenderFillRect(renderer, &r);
-    }
-    if (filter == kFilterGrid)
-        for (int x = 0; x < columns; ++x) {
-            const SDL_FRect r{area.x + (static_cast<float>(x) + 0.67F) * column, area.y, std::max(1.0F, column / 3), area.h};
-            SDL_RenderFillRect(renderer, &r);
-        }
-    if (filter == kFilterCrt) {  // darker towards the edges of the tube
-        for (int ring = 0; ring < 8; ++ring) {
-            SDL_SetRenderDrawColor(renderer, 0, 0, 0, static_cast<Uint8>(72 - ring * 9));
-            const float deep = area.h / 90, in = static_cast<float>(ring) * deep;
-            const SDL_FRect edges[4] = {{area.x + in, area.y + in, area.w - 2 * in, deep},
-                                        {area.x + in, area.y + area.h - in - deep, area.w - 2 * in, deep},
-                                        {area.x + in, area.y + in + deep, deep, area.h - 2 * (in + deep)},
-                                        {area.x + area.w - in - deep, area.y + in + deep, deep, area.h - 2 * (in + deep)}};
-            SDL_RenderFillRects(renderer, edges, 4);
-        }
-    }
-    SDL_SetRenderDrawBlendMode(renderer, SDL_BLENDMODE_NONE);
-}
-
 }  // namespace
 
 // The story changes from one round to the next, as in the original: one of three sets of art for the hero's scene and
@@ -1254,12 +1224,6 @@ int run_app(const AppOptions& opts) {
         SDL_SetRenderDrawColor(renderer, 0, 0, 0, 255);
         SDL_RenderClear(renderer);
         SDL_RenderTexture(renderer, tex, nullptr, nullptr);
-        SDL_FRect area{};
-        if (settings.filter != kFilterNone && SDL_GetRenderLogicalPresentationRect(renderer, &area)) {
-            SDL_SetRenderLogicalPresentation(renderer, 0, 0, SDL_LOGICAL_PRESENTATION_DISABLED);
-            draw_filter(renderer, settings.filter, area, fb.width(), fb.height());
-            presentation();
-        }
         if (menu_box.open) {
             render_menu(menu_fb, menu_box, settings, controls);
             for (size_t i = 0; i < menu_fb.pixels().size(); ++i) {

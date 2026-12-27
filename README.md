@@ -67,7 +67,7 @@ A windowed game starts with the logo, the story and the title screen.
 | Quit | Esc | |
 
 The WildSide menu stops the game and has six tabs: game (resume, back to the title, quit), video, audio, controls,
-shaders (scanlines, grid, CRT) and mods (empty for now). It is used with the mouse, or with arrows, Enter, Esc and Q/E
+shaders and mods (both empty for now). It is used with the mouse, or with arrows, Enter, Esc and Q/E
 for the tabs, or with the D-pad or left stick, A, B and LB/RB. The settings are saved in `wildside.cfg` beside the
 program. Its texts are in Italian.
 

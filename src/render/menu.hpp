@@ -20,10 +20,7 @@ struct Settings {
     bool vsync = true;
     int volume = 10;  // 0..kMaxVolume
     bool mute = false;
-    int filter = 0;  // ScreenFilter
 };
-
-enum ScreenFilter { kFilterNone, kFilterScanlines, kFilterGrid, kFilterCrt, kFilters };
 
 inline constexpr int kMinScale = 1, kMaxScale = 6, kMaxVolume = 10;
 

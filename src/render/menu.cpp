@@ -46,7 +46,6 @@ struct Row {
 };
 
 Row row_of(int tab, int row, const Settings& s, const Controls& c) {
-    static constexpr const char* kFilterNames[kFilters] = {"NESSUNO", "SCANLINE", "GRIGLIA", "CRT"};
     switch (tab) {
         case kTabGame: {
             static constexpr const char* kCommands[3] = {"RIPRENDI", "TORNA AL TITOLO", "ESCI DAL GIOCO"};
@@ -68,7 +67,6 @@ Row row_of(int tab, int row, const Settings& s, const Controls& c) {
             if (row == 0) return {"PULSANTI", "MODO " + std::to_string(c.mode + 1)};
             if (row == 1) return {"CORSA", c.fast ? "SEMPRE" : "A RICHIESTA"};
             return {"DUE CONTROLLER", yes_no(c.two_pads)};
-        case kTabShaders: return {"EFFETTO", kFilterNames[std::clamp(s.filter, 0, kFilters - 1)]};
         default: return {"", ""};
     }
 }
@@ -105,7 +103,6 @@ MenuAction change(Menu& menu, Settings& s, Controls& c, int step) {
             else
                 c.two_pads = !c.two_pads;
             break;
-        case kTabShaders: s.filter = turned(s.filter, step, kFilters); break;
         default: break;
     }
     return MenuAction::kNone;
@@ -152,7 +149,7 @@ std::string button_roles(const Controls& c) {
 }  // namespace
 
 int menu_rows(int tab) {
-    static constexpr int kRows[kMenuTabs] = {3, 6, 2, 3, 1, 0};
+    static constexpr int kRows[kMenuTabs] = {3, 6, 2, 3, 0, 0};
     return kRows[tab];
 }
 
@@ -241,8 +238,6 @@ void render_menu(Framebuffer& fb, const Menu& menu, const Settings& settings, co
         centred(fb, below + 18, "START: PAUSA   L3+R3: QUESTO MENU", kText);
         centred(fb, below + 31, "TASTIERA", kEdge);
         centred(fb, below + 40, "FRECCE  Z/SPAZIO  X  C  INVIO  F1", kText);
-    } else if (menu.tab == kTabShaders) {
-        centred(fb, below + 10, "EFFETTI SOVRAPPOSTI ALL IMMAGINE", kDim);
     } else if (menu.tab == kTabMods) {
         centred(fb, kRowsTop + 34, "NESSUNA MOD INSTALLATA", kBright, 2);
         centred(fb, kRowsTop + 54, "IL SUPPORTO ALLE MOD NON E ANCORA PRESENTE", kDim);
@@ -261,7 +256,7 @@ std::string write_settings(const Settings& s, const Controls& c) {
     std::ostringstream out;
     out << "fullscreen " << s.fullscreen << "\nscale " << s.scale << "\ninteger_scale " << s.integer_scale
         << "\nwide_pixels " << s.wide_pixels << "\nsmooth " << s.smooth << "\nvsync " << s.vsync << "\nvolume " << s.volume
-        << "\nmute " << s.mute << "\nfilter " << s.filter << "\nbuttons " << c.mode << "\nalways_run " << c.fast
+        << "\nmute " << s.mute << "\nbuttons " << c.mode << "\nalways_run " << c.fast
         << "\ntwo_pads " << c.two_pads << "\n";
     return out.str();
 }
@@ -282,7 +277,6 @@ void read_settings(const std::string& text, Settings& s, Controls& c) {
         else if (name == "vsync") s.vsync = v != 0;
         else if (name == "volume") s.volume = std::clamp(v, 0, kMaxVolume);
         else if (name == "mute") s.mute = v != 0;
-        else if (name == "filter") s.filter = std::clamp(v, 0, kFilters - 1);
         else if (name == "buttons") c.mode = std::clamp(v, 0, kControlModes - 1);
         else if (name == "always_run") c.fast = v != 0;
         else if (name == "two_pads") c.two_pads = v != 0;

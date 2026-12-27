@@ -872,9 +872,8 @@ void test_menu() {
     ws::Controls controls;
     c.mode = 4;
     s.mute = true;
-    ws::read_settings(ws::write_settings(s, c) + "volume\nunknown 3\nfilter 99\n", read, controls);
-    CHECK(read.volume == s.volume && read.mute && read.scale == s.scale && controls.mode == 4);
-    CHECK(read.filter == ws::kFilters - 1);
+    ws::read_settings(ws::write_settings(s, c) + "volume\nunknown 3\nscale 99\n", read, controls);
+    CHECK(read.volume == s.volume && read.mute && read.scale == ws::kMaxScale && controls.mode == 4);
 }
 
 void test_crumbling() {
