@@ -2679,6 +2679,31 @@ void test_enemy_spike_ball() {
         most = std::max(most, w.shots.size());
     }
     CHECK(most >= 1 && most <= 2);  // it leaves embers, never more than allowed
+
+    k.param[ws::kSpikeSparkBox] = -8;
+    k.param[ws::kSpikeSparkBox + 1] = -8;
+    k.param[ws::kSpikeSparkBox + 2] = 16;
+    k.param[ws::kSpikeSparkBox + 3] = 16;
+    // Falling on a slope it comes off sideways, the two speeds changed round, and leaves a spark there.
+    ws::Level slope = make_level({"....................", "............\\.......", "....................",
+                                  "####################"}, 40, 47);
+    slope.enemy_kinds.push_back(k);
+    s.x = 224;
+    s.y = 0;
+    slope.spawns.push_back(s);
+    slope.health = 9;
+    ws::World w2;
+    ws::level_world_init(w2, slope);
+
+    run(w2, slope, 0, 1);
+    CHECK(!w2.enemies.empty());
+    bool sparked = false;
+    for (int i = 0; i < 200 && !w2.enemies.empty(); ++i) {
+        run(w2, slope, 0, 1);
+        for (const ws::Shot& shot : w2.shots)
+            sparked = sparked || shot.look == static_cast<uint8_t>(ws::EnemyAction::kEffect);
+    }
+    CHECK(sparked);
 }
 
 void test_enemy_path_flyer() {

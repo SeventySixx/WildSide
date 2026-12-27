@@ -710,9 +710,16 @@ Random numbers of the original come from the world's generator here (not the ori
   rising bounce is capped at 3 / 4 / 5 px/frame; any stomp or shot destroys it;
 - a floor bounce leaves an ember on the floor (two ahead of the ball, only on flat floor, at most 5 alive, 150 frames);
   UNVERIFIED that embers hurt: inferred from them having contact boxes and not the "no collision" flag.
-Not reproduced: slope behaviour (velocity rotation) and the sparks left on slopes; the death puff (its graphics are in
-another set: the ball just disappears after 8 frames); the frame is chosen by the direction of travel in the original, here
-the 18 frames cycle every 5 ticks.
+- terrain codes are those of the object routine `0x16F0`. Off a slope the last step is taken back and the speeds change
+  places, as for the ball: (-vy, -vx) off a slope rising rightwards (`0x32D16`), (vy, vx) off the other (`0x32DD2`);
+- a slope bounce leaves a spark (code `0x330D0`, stream `0x330C2`, 150 frames) on the slope cell behind the ball, if
+  that cell is a slope of the same kind. Embers and sparks share one count of five, and both go when out of the picture;
+- the picture follows the direction of flight (`0x32F3E`, tables `0x32EDC` and `0x33080`): nine angles from up to down,
+  mirrored when flying left, two pictures each, alternating every 5 frames. VERIFIED (compared with the running game:
+  2480 of 2480 object frames on levels `0B`, `13`, `19`, `1F`);
+- its death picture is the common puff (`0x345E4`).
+The slope bounce and the sparks are VERIFIED (disassembly) only: the five levels with fireballs (`0B`, `0C`, `13`, `19`,
+`1F`) have few slopes or none, and no ball reached one in the trials.
 
 **Types 15 and 24: heading engine** (code `0x34D54` and `0x35898`; routines `0x35326` pick, `0x35444` load, `0x35008`
 accelerate, `0x35056` contact dispatch), read from disassembly (VERIFIED (disassembly), nothing played):

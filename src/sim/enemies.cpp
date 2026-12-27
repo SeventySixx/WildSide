@@ -864,13 +864,17 @@ void patrol_and_throw(World& w, Enemy& e, const Level& level, const EnemyKind& k
     }
 }
 
+// Embers and sparks of all fireballs together: there is one count for them (0xFFFFFB44).
+bool fireball_leftover_free(const World& w, const Level& level, const EnemyKind& k) {
+    size_t alive = 0;
+    for (const Shot& s : w.shots)
+        alive += s.life != 0 && level.enemy_kinds[s.kind].style == EnemyStyle::kSpikeBall ? 1u : 0u;
+    return alive < static_cast<size_t>(k.param[kSpikeEmberMax]) && w.shots.size() < kMaxShots;
+}
+
 // Leaves an ember on the floor under the ball, if that is flat and there are not too many.
 void ember(World& w, const Level& level, const EnemyKind& k, uint8_t kind, int x, int floor_y) {
-    size_t alive = 0;
-    for (const Shot& s : w.shots) alive += s.life != 0 && s.kind == kind ? 1u : 0u;
-    if (k.param[kSpikeEmberLook] == 0 || alive >= static_cast<size_t>(k.param[kSpikeEmberMax]) ||
-        w.shots.size() >= kMaxShots)
-        return;
+    if (k.param[kSpikeEmberLook] == 0 || !fireball_leftover_free(w, level, k)) return;
     for (const int dx : {-8, 0, 8})
         if (!ground_at(level, x + dx, floor_y)) return;
     shoot(w, kind, static_cast<uint8_t>(EnemyAction::kAttack), false, false, x, floor_y - 1, 0, 0,
@@ -1398,9 +1402,10 @@ void fly_shots(World& w, const Level& level) {
     for (Shot& s : w.shots) {
         if (s.life != 0) {  // an ember or a flame: stays put, hurts, and burns out
             ++s.age;
-            // A flame also goes as soon as it is out of the picture.
+            // A flame also goes as soon as it is out of the picture, and so do the leftovers of a fireball.
             const int seen_x = s.x.to_int() - w.camera_x.to_int(), seen_y = s.y.to_int() - w.camera_y.to_int();
-            if (level.enemy_kinds[s.kind].kind == kStalker && (seen_x < -16 || seen_x > 336 || seen_y < -16 || seen_y > 272))
+            const EnemyKind& from = level.enemy_kinds[s.kind];
+            if ((from.kind == kStalker || from.style == EnemyStyle::kSpikeBall) && (seen_x < -16 || seen_x > 336 || seen_y < -16 || seen_y > 272))
                 s.box_w = 0;
             if (!w.dead && overlaps(w, level, s.x.to_int() + s.box_x, s.y.to_int() + s.box_y, s.box_w, s.box_h))
                 strike_player(w);
@@ -1750,40 +1755,92 @@ void pounce(World& w, Enemy& e, const Level& level, const EnemyKind& k) {
     }
 }
 
-// Bounces with a little randomness; a floor bounce lets it rise at most `cap` fast and leaves an ember.
+// The spark a fireball leaves where it came off a slope (0x32D16, 0x32DD2): on the slope behind it, if the cell there
+// is that slope. `rise`: the slope goes up to the right.
+void spark(World& w, const Level& level, const EnemyKind& k, const Enemy& e, bool rise) {
+    if (k.param[kSpikeEmberLook] == 0 || !fireball_leftover_free(w, level, k)) return;
+    int x = e.x.to_int() - (e.vx.raw >> 16);
+    if (e.right) x += rise ? -k.box_x : k.box_x;
+    const int below = e.y.to_int() - (e.vy.raw >> 16) + k.box_y + k.box_h;
+    if (level.shape_at(block_of(x), block_of(below)) != (rise ? Shape::kSlopeUpRight : Shape::kSlopeUpLeft)) return;
+    const int top = block_of(below) * kBlockSize, in = x - block_of(x) * kBlockSize;
+    shoot(w, e.kind, static_cast<uint8_t>(EnemyAction::kEffect), rise, false, rise ? x + 2 : x - 2,
+          top + (rise ? kBlockSize - 1 - in : in) - 2, 0, 0, k.param[kSpikeSparkBox], k.param[kSpikeSparkBox + 1],
+          k.param[kSpikeSparkBox + 2], k.param[kSpikeSparkBox + 3]);
+    w.shots.back().life = static_cast<uint16_t>(k.param[kSpikeEmberLife]);
+}
+
+// The picture follows the direction of flight (0x32F3E): nine angles from straight up to straight down, mirrored when
+// flying left, each with two pictures that alternate every 5 frames.
+void aim_fireball(Enemy& e, const EnemyKind& k) {
+    const int vx = e.vx.raw >> 8, vy = e.vy.raw >> 8;
+    int tilt = 4;  // straight up or down
+    if (vx != 0) {
+        const int angle = ((vy < 0 ? -vy : vy) << 3) / (vx < 0 ? -vx : vx);
+        if (angle < 64) {
+            tilt = 0;
+            for (int i = 0; i < 3; ++i) tilt += angle >= k.param[static_cast<size_t>(kSpikeTilt + i)] ? 1 : 0;
+        }
+    }
+    e.right = vx < 0;  // mirrored: this art faces right
+    const int direction = vy < 0 ? 4 - tilt : 4 + tilt;
+    e.pose_age = static_cast<uint16_t>((2 * direction + e.timer / 5 % 2) * 5);
+    ++e.timer;
+}
+
+// Bounces with a little randomness; a floor bounce lets it rise at most `cap` fast and leaves an ember, a slope turns
+// it aside as it does the ball, and leaves a spark.
 void spike_ball(World& w, Enemy& e, const Level& level, const EnemyKind& k) {
-    const Fixed next = e.x + e.vx;
-    const int edge = next.to_int() + (e.vx > Fixed{} ? k.half - 1 : -k.half);
     // A fireball that was placed inside a wall flies out of it.
     const bool buried = ground_at(level, e.x.to_int(), e.y.to_int());
-    if (edge < 0 || edge >= level.width * kBlockSize || (!buried && ground_at(level, edge, e.y.to_int()))) {
-        e.vx = Fixed::from_raw(-e.vx.raw);
+    if (e.stage == kBallOnRise || e.stage == kBallOnFall) {
+        // (0x32D16, 0x32DD2): the last step is taken back and the two speeds change places.
+        const bool rise = e.stage == kBallOnRise;
+        e.vy += Fixed::from_raw(k.fall_accel);
+        e.x -= e.vx;
+        e.y -= e.vy;
+        const int32_t sign = rise ? -1 : 1;
+        const int32_t vx = e.vx.raw;
+        e.vx = Fixed::from_raw(sign * e.vy.raw);
+        e.vy = Fixed::from_raw(sign * vx);
+        spark(w, level, k, e, rise);
+        e.x += e.vx;
     } else {
-        e.x = next;
+        const Fixed next = e.x + e.vx;
+        const int edge = next.to_int() + (e.vx > Fixed{} ? k.half : -k.half);
+        if (edge < 0 || edge >= level.width * kBlockSize || (!buried && ball_meets_wall(level, e, edge, k.half))) {
+            e.vx = Fixed::from_raw(-e.vx.raw);
+        } else {
+            e.x = next;
+        }
+        e.vy += Fixed::from_raw(k.fall_accel);
+        // As with the ball, the speed turns round on the frame after the touch. The same rule serves floors and
+        // ceilings: reverse, plus a little noise.
+        if (e.stage != kBallFree) {
+            const int noise = static_cast<int8_t>((w.rng.next() ^ static_cast<uint32_t>(w.camera_x.to_int())) & 0xFF) * 128;
+            int32_t v = -(e.vy.raw + noise);
+            if (v < 0) v = std::max(v, k.param[kSpikeBounceCap]);
+            e.vy = Fixed::from_raw(v);
+        }
     }
-    e.vy += Fixed::from_raw(k.fall_accel);
-    // As with the ball, the speed turns round on the frame after the touch. The same rule serves floors and
-    // ceilings: reverse, plus a little noise.
-    if (e.stage != kBallFree) {
-        e.stage = kBallFree;
-        const int noise = static_cast<int8_t>((w.rng.next() ^ static_cast<uint32_t>(w.camera_x.to_int())) & 0xFF) * 128;
-        int32_t v = -(e.vy.raw + noise);
-        if (v < 0) v = std::max(v, k.param[kSpikeBounceCap]);
-        e.vy = Fixed::from_raw(v);
-    }
+    e.stage = kBallFree;
     const int before = e.y.to_int();
     e.y += e.vy;
     const int after = e.y.to_int(), x = e.x.to_int();
-    if (e.vy > Fixed{}) {
+    const int slope = buried ? 0 : slope_contact(level, x - k.half, x + k.half, after + k.half, e.vx, e.vy);
+    if (slope != 0) {
+        e.stage = slope > 0 ? kBallOnRise : kBallOnFall;
+    } else if (e.vy > Fixed{}) {
         const int top = buried ? -1 : surface_between(level, x, before + k.half, after + k.half);
         if (top >= 0) {
             e.y = Fixed::from_int(top - 1 - k.half);
             e.stage = kBallOnFloor;
             ember(w, level, k, e.kind, x + 2 * (e.vx.raw >> 16), top);
         }
-    } else if (e.vy < Fixed{} && !buried && ground_at(level, x, after - k.half)) {
+    } else if (e.vy < Fixed{} && !buried && solid_cell(level, x, after - k.half)) {
         e.stage = kBallOnCeiling;
     }
+    aim_fireball(e, k);
     if (after > level.height * kBlockSize + 64) e.state = Enemy::State::kGone;
 }
 

@@ -396,13 +396,16 @@ enum PouncerParam {
     kPounceRideDy,
 };
 
-// Meaning of EnemyKind::param for a spike ball. Gravity is fall_accel, the sideways speed is `speed`.
+// Meaning of EnemyKind::param for a spike ball (the bouncing fireball). Gravity is fall_accel, the sideways speed is `speed`.
 enum SpikeBallParam {
     kSpikeBounceCap,  // fastest upward speed after a bounce (negative)
     kSpikeEmberLife,  // frames an ember stays
     kSpikeEmberMax,   // embers alive at once
     kSpikeEmberLook,  // 1: floor embers exist
     kSpikeEmberBox = 4,  // x, y, w, h of an ember, facing left
+    kSpikeSparkBox = 8,  // the same for the spark left on a slope (pictures: EnemyAction::kEffect)
+    // Flight angle 8 * |vy| / |vx| (0..63) at which the picture tilts one, two and three steps from level.
+    kSpikeTilt = 12,
 };
 
 // Meaning of EnemyKind::param for the walker that leaves flames behind (type 0); zero for the other walkers.

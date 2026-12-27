@@ -239,10 +239,11 @@ def animations(rom, kind):
         swoop = [u16(rom, 0x345F6 + 2 * i) for i in range(5)]
         egg = [0x57C] * 7 + [0x580] * 60
         return [fly, quick, die, swoop, egg, fly, fly, fly]
-    if kind == SPIKE:  # walk = spinning, die = puff, attack = embers
+    if kind == SPIKE:  # walk = nine directions of flight, two pictures each, die = puff, attack = embers,
+        # effect = sparks left on slopes
         spin = [u16(rom, 0x33026 + 2 * i) for i in range(18) for _ in range(5)]
         puff, ember = [0x7A8] * 8, animation(rom, 0x330A8)  # the puff is not drawn (kPuffDeath)
-        return [spin, spin, puff, ember, spin, spin, spin, spin]
+        return [spin, spin, puff, ember, animation(rom, 0x330C2), spin, spin, spin]
     if kind == POUNCER:  # walk, walk, die, leap, effect, head, head, latched
         walk, leap, die = animation(rom, 0x32B6A), animation(rom, 0x32B56), animation(rom, 0x32B78)
         return [walk, walk, die, leap, walk, walk, walk, [0x7F4]]
@@ -764,8 +765,10 @@ def spike_kind(rom, variant):
     entry += struct.pack("<HHHhhhhh", 0, 0, 0, 0, 0, 0, 0, 0)
     entry += struct.pack("<BBiiih", 32, 9, sides[2], rows[0][0], 8 << 16, 0)
     entry += struct.pack("<HHHihhhhhh", 0, 0, 0, 0, 0, 0, 0, 0, 0, 0)
-    # the bounce cap, embers last 150 frames, five at most, box of an ember (facing left)
-    return entry + params(rows[0][1], 150, 5, 1, *frame_box(rom, 0x7B0))
+    # the bounce cap, embers last 150 frames, five at most, box of an ember and of a spark (facing left), and the
+    # angles where the picture tilts further (the table at 0x32EDC)
+    tilts = [next(a for a in range(64) if rom[0x32EDC + a] == step) for step in (1, 2, 3)]
+    return entry + params(rows[0][1], 150, 5, 1, *frame_box(rom, 0x7B0), *frame_box(rom, 0x7C4), *tilts)
 
 
 def path_kind(rom, kind, variant, box_frame, die_ticks, hurt_ticks, params_, path):
