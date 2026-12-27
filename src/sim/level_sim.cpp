@@ -1280,7 +1280,7 @@ void move_horizontally(World& w, Level& level) {
     if (w.vx != Fixed{} && (climb || (in_map && wall_at(level, edge, w.y.to_int(), body.height, skip)))) {
         const int bx = floor_block(edge);
         const int stop = dir > 0 ? bx * kBlockSize - half - 1 : (bx + 1) * kBlockSize + half;
-        // Only the whole pixels are taken back: the fraction stays, so the next push reaches the wall at once (0x8F6E).
+        // The whole pixels past the wall are taken back and the fraction of x is cleared (0x8F6E..0x8F74).
         w.x = Fixed::from_int(stop);
         // A rubber wall throws the player back.
         const bool rubber = rubber_at(level, edge, w.y.to_int(), body.height, skip);

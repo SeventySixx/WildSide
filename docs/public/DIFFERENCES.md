@@ -63,7 +63,7 @@ player standing still (`tools/compare_enemies.py`); later also long games, the w
 | Unverified | A crumbling block can be set off two frames earlier than in the original (level `45`), so a head bump into it is missed. |
 | Unverified | A wall that ends while pushed in the air can be left two frames early (level `4C`). |
 | Unverified | Crouching at the very edge of a ledge starts to fall one frame early (level `2F`). |
-| Unverified | The guard (type 17) stands 4 frames after a leap, where the original walks on; its next leap can be a frame or two off. |
+| Unverified | After a fall off a ledge the original sometimes stays in its walking state, where a wall met in the air does not stop the steering (seen on level `0B`); the port always treats it as a fall after a jump. Treating every such fall that way agreed much worse, so the condition is not known. |
 | Unverified | Pushing into a wall while sliding down it, the original sometimes lets the speed build up to the next pixel; here it stays at zero (level `0B`). Only a later jump from there can tell. |
 | Unverified | Enemies and objects pass through platforms. |
 | Verified | A boss head that only comes into range during play is shown (still) two frames before the original shows it. |
