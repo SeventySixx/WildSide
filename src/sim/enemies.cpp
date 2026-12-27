@@ -1,4 +1,5 @@
 #include "sim/effects.hpp"
+#include "sim/terrain.hpp"
 #include "sim/enemies.hpp"
 #include "sim/items.hpp"
 
@@ -162,20 +163,6 @@ void sit(Enemy& e, const EnemyKind& k) {
 
 // The object routine takes only full cells for walls and ceilings: slopes are never either (0x17C6).
 bool solid_cell(const Level& level, int x, int y) { return level.shape_at(block_of(x), block_of(y)) == Shape::kSolid; }
-
-// The slopes as the object routine 0x16F0 sees them: only the lower corner of the body on the slope's low side is tried,
-// and it catches a body moving vx, vy when that is falling, or going towards the slope faster than it climbs (0x1A94).
-// Returns +1 for a slope rising to the right, -1 for one rising to the left, 0 for none.
-int slope_contact(const Level& level, int left, int right, int bottom, Fixed vx, Fixed vy) {
-    const int depth = bottom & (kBlockSize - 1);
-    if (level.shape_at(block_of(right), block_of(bottom)) == Shape::kSlopeUpRight &&
-        depth + (right & (kBlockSize - 1)) > kBlockSize - 2 && (vy >= Fixed{} || vx.raw >= -vy.raw))
-        return 1;
-    if (level.shape_at(block_of(left), block_of(bottom)) == Shape::kSlopeUpLeft &&
-        depth >= (left & (kBlockSize - 1)) && (vy >= Fixed{} || vx.raw <= vy.raw))
-        return -1;
-    return 0;
-}
 
 // Whether a ball about to reach x = lead meets a wall (0x16F0). Any part of its side does; its leading corner alone does
 // only when it went in further, up or down, than its speeds account for, and otherwise lands or bumps (0x1862).

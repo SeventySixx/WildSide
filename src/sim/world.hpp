@@ -99,6 +99,7 @@ struct Chip {
     Kind kind = Kind::kShell;
     uint8_t art = 0;   // index into Level::enemy_kinds
     uint8_t hits = 0;  // a shell: what it has run into
+    int8_t slope = 0;  // a shell touching one, to come off it next frame (slope_contact)
     bool mirrored = false;
     uint16_t age = 0;
     Fixed x{}, y{}, vx{}, vy{};

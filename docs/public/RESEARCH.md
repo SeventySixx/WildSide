@@ -1967,7 +1967,8 @@ the puff at its own position, except frames `0x1160..0x1180`. Helmet 8's bolt al
 **Bits thrown off** (all harmless), VERIFIED (disassembly; pictures checked, motion not watched):
 - turret (`0x324F8`), when its projectile ends and when it dies (from 16 px up): five shells (frame `0x6EC`, `0x6F0` after
   the first bounce) at (1,-1) (-1,-1) (0.5,-2) (-0.5,-2) (0.125,-1.75), gravity `0x1000`, turned back with half speed by
-  what they meet, gone at the third meeting;
+  what they meet (off a slope the two speeds change places instead, at full speed, `0x326C6`/`0x326DC`), gone at the
+  third meeting;
 - a nest's creature (`0x338F8`): one such bit (frame `0x900`) at twice its sideways speed;
 - flying machine, first hit (`0x351EE`): ten pieces (frame `0xDD8`), speeds half the table at `0x351C4` plus half its
   own, gravity `0x3000`, through everything, mirrored after 5 frames and then every 10;
@@ -1979,7 +1980,7 @@ the puff at its own position, except frames `0x1160..0x1180`. Helmet 8's bolt al
 "bat" is a winged dragon; two frames into its puff a dragon on foot (type 13) appears 16 px below, with the hit points and
 speed that its own spawn word gives that type, and falls to the ground.
 
-Not reproduced: the sparks left on slopes by the spiked ball.
+The sparks left on slopes by the spiked ball (type 25) are described with it above.
 
 ## Pause (2026-12-25)
 

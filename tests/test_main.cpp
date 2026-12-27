@@ -21,6 +21,7 @@
 #include "render/level_view.hpp"
 #include "render/tally.hpp"
 #include "sim/enemies.hpp"
+#include "sim/effects.hpp"
 #include "sim/level_sim.hpp"
 #include "core/rng.hpp"
 #include "render/framebuffer.hpp"
@@ -2639,6 +2640,23 @@ void test_enemy_pouncer() {
     CHECK(latched);
 }
 
+void test_shell_on_slope() {
+    ws::Level level = make_level({"....................", "............\\.......", "....................",
+                                  "####################"}, 40, 47);
+    ws::EnemyKind k;
+    k.style = ws::EnemyStyle::kTurret;
+    level.enemy_kinds.push_back(k);
+    ws::World w;
+    // Flying left into a slope that faces it: the two speeds change places and it goes on to the left no more.
+    ws::add_chip(w, ws::Chip::Kind::kShell, 0, ws::Fixed::from_int(212), ws::Fixed::from_int(20), -0x20000, 0);
+    bool turned = false;
+    for (int i = 0; i < 30 && !w.chips.empty(); ++i) {
+        ws::step_chips(w, level);
+        if (!w.chips.empty() && w.chips[0].vy.raw <= -0x10000) turned = true;
+    }
+    CHECK(turned);
+}
+
 void test_enemy_spike_ball() {
     ws::Level level = make_level({"....................", "....................", "....................",
                                   "####################"}, 40, 47);
@@ -3387,6 +3405,7 @@ int main() {
     test_enemy_bounder();
     test_enemy_pouncer();
     test_enemy_spike_ball();
+    test_shell_on_slope();
     test_enemy_path_flyer();
     test_enemy_bat();
     test_enemy_stomp_immune();
