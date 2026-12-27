@@ -52,6 +52,7 @@ player standing still (`tools/compare_enemies.py`); later also long games, the w
 | Unverified | Enemies that pick headings, delays or attacks at random (types 3, 15, 24, 25, 27 and others) do not repeat the original's choices. |
 | Simplified | The guard (type 17) leaps a frame early and stands a moment after landing where the original walks on, so it can end up a few pixels behind; its contact box is one pixel higher than the original's. |
 | Unverified | After some landings the player is a pixel ahead of the original (a fraction of x the original drops and this engine keeps); 6 of 105 levels in the four test runs. |
+| Unverified | The chargers (types 4, 8, 16) wait from the moment they are made; the original's come down one pixel first and wait from the landing, about 4 frames later. Adding them alone did not help while their walking is itself off (next row). |
 | Unverified | Some walkers are a frame or two ahead or behind the original from the start of a level (a few pixels). |
 | Unverified | Contacts with enemies' shots, flames and attacks use boxes a pixel narrower than the rule of the enemies' bodies, which counts edges that only meet. Giving them that rule was tried (2026-12-27, long games on every level) and agreed worse for shots and no better for the rest, so the original's rule for them is not understood. |
 | Unverified | Several enemy routines compare heights with the player without the one-pixel difference between the two `y` conventions (fixed for the flying ice's aim and the bat's dive). |

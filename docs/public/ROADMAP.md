@@ -1,17 +1,35 @@
 # Roadmap
 
-| Phase | Goal | Status |
-|---|---|---|
-| 0 | Foundations: repo, CMake, tests, docs, SDL3 window, integer scaling, placeholder scene | **Done** |
-| 1 | Deterministic core: input recording to file, replay runner CLI, state hashing tooling | Next |
-| 2 | Tile rendering: sprites, priorities, scroll modes (per-cell/per-line), palette effects, placeholder animation | |
-| 3 | Simulation: entities, tilemap collisions, moving platforms, hazards, configurable hitboxes | Mostly: collisions, enemies, hazards, platforms; see DIFFERENCES.md |
-| 4 | Data pipeline: documented resource format, loader, data-driven levels/entities (test data) | Levels and enemies done |
-| 5 | ROM study: Ghidra loader, memory map, formats documented in RESEARCH.md | Graphics and level formats done |
-| 6 | Extractors: user ROM → engine format in `assets_generated/` | Done: levels, sprites, items, screens and sound; see DIFFERENCES.md |
-| 7 | Character & transformations: modular abilities system | Started: helmet powers, several in part |
-| 8 | First faithful level playable end-to-end | |
-| 9 | Audio, save system, polish; further levels | Music and sounds play (see DIFFERENCES.md); no save system |
+Goal: all the content and features of the original, checked against it running in an emulator.
 
-Each phase ends with: tests green, docs updated, commit. Architectural changes
-inside a phase require user approval first.
+## Phases
+
+| Phase | Goal | Status (2026-12-27) |
+|---|---|---|
+| 0 | Foundations: repo, CMake, tests, docs, SDL3 window, integer scaling | **Done** |
+| 1 | Deterministic core: input recording to file, replay runner CLI, state hashing | Partly: deterministic core and state hash; no recording of input to a file |
+| 2 | Tile rendering: sprites, priorities, scrolling, palette effects, animation | Done as far as the game needs; see DIFFERENCES.md |
+| 3 | Simulation: entities, tilemap collisions, moving platforms, hazards | Done; fidelity work goes on |
+| 4 | Data pipeline: documented formats, loader, data-driven levels and entities | **Done** (FORMAT.md) |
+| 5 | ROM study: Ghidra loader, memory map, findings in RESEARCH.md | Done for what was ported |
+| 6 | Extractors: user ROM to engine formats in `assets_generated/` | **Done**: levels, sprites, items, screens, sound |
+| 7 | Character and transformations: the nine helmets and their powers | Done; some details unverified |
+| 8 | The game playable from start to end | Every screen and level is in; a full play-through by a person is still to do |
+| 9 | Audio, polish | Music and sounds play; not compared by ear. No save system |
+
+## Where it stands (measured 2026-12-27)
+
+- All 106 levels load and run without errors (`tools/run_all_levels.py`, 240 frames each).
+- Long random games (six per level, up to about 1500 frames): 443 of 630 stay identical to the original all the way
+  (`tools/long_play.py`). One pixel or one hit point of difference counts as a failure.
+
+## Next
+
+1. Play through the game by hand and note what looks or sounds wrong.
+2. Walkers a frame or two ahead or behind, then the first rush of the chargers.
+3. Falls that keep the walking state (level `0B`).
+4. Enemies and objects passing through platforms.
+5. Sound driver and noise chip against recordings of the original.
+6. The slow count at the end of a level.
+
+Each step ends with: tests green, docs updated, commit. Architectural changes require user approval first.

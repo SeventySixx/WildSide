@@ -300,3 +300,16 @@ The game queues driver commands in the ring at `0x1A40` (64 bytes, write index a
 command `0x10 n` starts sequence `n`, `0x12 n` stops it. Reading the ring after every frame gives each sound and its
 frame. A scripted run of the game with `--shots` writes the engine's own requests (`events`, `cues`) into `log.txt`.
 
+
+## Judging a change to the simulation (2026-12-27)
+
+- Run `long_play.py` on every level before and after, six seeds each (`--seeds 6`), and compare game by game, not only
+  the totals: keep a change when no game parts earlier without a reason. Eight processes, each with its own part of the
+  level list, take a few minutes.
+- Gate the commit on the test run (`ctest`, then look at its result) before committing.
+- To see why a game parts, read the original's work RAM frame by frame with `Emu.u8/u16/u32`: movement state `0xFA56`,
+  lists of crumbling blocks and shards (heads `0xF8C6`, `0xF8CA`, next record at +`0xA`), a walker's rush wait at +`0x42`
+  of its object.
+- `tools/ghidra_run.ps1 -Script Range.java -ScriptArgs "<from> <to>"`: addresses in hex **without** `0x`.
+- `compare_enemies.py` leaves out objects above the top of the map, and `ws_trace` prints an enemy's y one pixel up:
+  neither is a difference of the game.

@@ -12,7 +12,8 @@ Format: ID — decision — why — status.
   texture; default 320×224, configurable; SDL integer-scale presentation. — Pixel-perfect, palette
   effects possible. — Approved.
 - **D5** — SDL3 is the only third-party dependency, found with `find_package(SDL3 CONFIG)`; not vendored.
-  Local paths live in git-ignored `CMakeUserPresets.json`. — Minimal deps. — Approved.
+  Local paths live in git-ignored `CMakeUserPresets.json`. — Minimal deps. — Approved. (Since D14 the FM synthesis of
+  ymfm is vendored as well.)
 - **D6** — Toolchain on this machine: llvm-mingw clang + Ninja. MSVC not used. — Already installed. — Approved.
 - **D7** — Tests use a tiny in-repo runner instead of a framework. — No extra dependency. — Revisit if it hurts.
 - **D8** — Palette 3-bit→8-bit conversion is linear (`v*255/7`). Real hardware levels differ slightly. —
@@ -34,7 +35,8 @@ Rejected: an interpreter for data-described enemy scripts (more uniform, much mo
 - The game flow (title, play, game over) is app-level state in `platform/sdl_app.cpp`, not simulation state: the simulation only
   reports `World::game_over`. Runs with `--frames` skip the title screen so headless checks stay unchanged.
 - Sound: the simulation sets `World::events` (not hashed); the platform layer turns them into synthesised beeps on an SDL audio
-  stream. No sound from the original is used or extracted; an event that finds no audio device is silent.
+  stream. No sound from the original is used or extracted; an event that finds no audio device is silent. (Superseded by D14;
+  the beeps remain when there is no `sound.wsa`.)
 - Text is a built-in 3x5 pixel font (`render/text.cpp`); no font files.
 
 ## D14: the sound is rewritten, the FM chip comes from ymfm (2026-12-23, chosen by the user)
