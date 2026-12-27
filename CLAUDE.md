@@ -36,7 +36,7 @@ assets are extracted from it locally.
    may be read and written freely.
    **Toolchain:** the user authorised, for that one operation only, copying Ghidra, the JDK, llvm-mingw, SDL3, CMake and Ninja into
    `<PROJECT_ROOT>\toolchain\`. Use only the copies there (see docs/public/TOOLS.md); never go back to the originals.
-9. **Publication hygiene (rule added by the user 2026-12-22).** The repo is public on GitHub.
+9. **Publication hygiene (rule added by the user 2026-12-22).** The repo is on GitHub, private at present; keep it fit to be public.
    - Tracked files never contain personal data or machine-specific details: no user names, e-mail addresses, absolute local
      paths, names of other private projects. Use placeholders: `<PROJECT_ROOT>` = the folder that contains `WildSide\`,
      `resources\`, `ghidra\` and `toolchain\` (the parent of this repo); `<TOOLS_DIR>` = a local folder of installed tools.
