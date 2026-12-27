@@ -633,8 +633,9 @@ Not reproduced: the turn-back on slopes during the leap; the windup on slopes.
   stands still;
 - while he stands still the sting goes round: reared 6 frames, sting 15, reared 6 and one more (VERIFIED in the
   emulator, level `62`);
-- UNVERIFIED: it also creates an invisible collision object (class `0x4013`, box of frame `0xA5C`, over its rear half),
-  hidden while it stings. What it does (a surface to stand on, or a harmful part) is unknown; the port leaves it out.
+- its raised tail is an unseen object of class `0x4013` (box of frame `0xA5C`, 25 x 8, 22..30 px above the floor, over
+  the back half of the body), gone while it stings. Landing on it throws the player up, as a stomp does, and hurts; the
+  scorpion is not harmed. VERIFIED (disassembly; landing on it in level `61`).
 
 **Dead on arrival.** VERIFIED in the emulator (12 of the 13 cases in the game; reproduced). A spawn point is one pixel
 above its floor. The walkers of `0x3C026` (types 0, 1, 3, 9, 10, 11, 20, 26) test the body for terrain before their first

@@ -2461,6 +2461,25 @@ bool side_parts(World& w, const Level& level, const Enemy& e, const EnemyKind& k
     return landed;
 }
 
+constexpr uint8_t kScorpion = 19;
+
+// The scorpion's raised tail: an unseen part over its back half (class 0x4013, box of frame 0xA5C at 0x3DC3C), gone
+// while it stings. It behaves as the side parts do: landing on it throws the player up and hurts (returns true).
+bool tail_part(World& w, const Level& level, const Enemy& e, const EnemyKind& k, Fixed prev_x, Fixed prev_y) {
+    const int left = e.x.to_int() - (e.right ? 23 : 2), top = e.y.to_int() - 30, width = 25, height = 8;
+    if (w.bounce != 0 || !overlaps(w, level, left, top, width, height)) return false;
+    w.touching = true;
+    bool landed = false;
+    if (!w.touched_before && from_above(w, level, e.vx, e.vy, left, left + width, top)) {
+        bounce_off(w, level.stomp_speed, prev_x, prev_y);
+        landed = true;
+    } else if (w.charge == kCharged) {
+        return false;
+    }
+    strike_player(w);
+    return landed;
+}
+
 // The walkers of the original step down a pixel as they start and stand on the top of their floor, one row below where
 // this engine keeps them: their contact boxes are taken from there.
 Fixed floor_drop(const EnemyKind& k) {
@@ -2956,6 +2975,8 @@ void enemies_step(World& w, const Level& level, Fixed prev_x, Fixed prev_y) {
         if (k.style == EnemyStyle::kWalker && k.param[kSideWidth] != 0 &&
             (e.state == Enemy::State::kWalking || e.state == Enemy::State::kStunned))
             on_side = side_parts(w, level, e, k, !w.dead && w.vy.raw >= 0, prev_x, prev_y);  // not while bouncing
+        if (k.kind == kScorpion && alive && e.stage != 1 && !w.dead && w.vy.raw >= 0)
+            on_side = tail_part(w, level, e, k, prev_x, prev_y);
         if (k.style == EnemyStyle::kTurret) {
             if (alive && !w.dead && out_of_hiding(e)) touch(w, level, e, mirrored_box(k, e.right), prev_x, prev_y);
         } else if (k.style == EnemyStyle::kNest) {

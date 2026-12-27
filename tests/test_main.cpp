@@ -892,6 +892,39 @@ void test_thrown_away() {
     CHECK(w.enemies.empty() || w.enemies[0].state == ws::Enemy::State::kGone);
 }
 
+void test_scorpion_tail() {
+    // Landing on a scorpion's tail, above its body, throws the player up and hurts him.
+    ws::Level level = make_level({"..........", "..........", "..........", "..........", "..........", "##########"}, 24, 80);
+    ws::EnemyKind kind;
+    kind.kind = 19;
+    kind.style = ws::EnemyStyle::kPursuer;
+    kind.turn_first = 0;
+    kind.speed = 0;
+    kind.box_x = -9, kind.box_y = -22, kind.box_w = 18, kind.box_h = 22;
+    level.enemy_kinds.push_back(kind);
+    ws::Spawn spawn;
+    spawn.kind = 19;
+    spawn.x = 80;
+    spawn.y = 79;
+    level.spawns.push_back(spawn);
+    ws::World w;
+    ws::level_world_init(w, level);
+    run(w, level, 0, 30);
+    CHECK(!w.enemies.empty());
+    if (w.enemies.empty()) return;
+    const int before = w.health, hits = w.enemies[0].hits;
+    w.x = w.enemies[0].x;  // the tail reaches over the middle of the body
+    w.y = ws::Fixed::from_int(30);
+    w.on_ground = false;
+    bool thrown_up = false;
+    for (int i = 0; i < 60 && !thrown_up; ++i) {
+        run(w, level, 0, 1);
+        thrown_up = w.vy.raw < 0;
+    }
+    CHECK(thrown_up && w.health == before - 1);
+    CHECK(!w.enemies.empty() && w.enemies[0].hits == hits);
+}
+
 void test_flames() {
     // The burning walker leaves a flame as it sets out and one every round of its walk; they burn out.
     ws::Level level = make_level({"....................", "....................", "####################"}, 24, 32);
@@ -3300,6 +3333,7 @@ int main() {
     test_wall();
     test_walkers_and_slopes();
     test_flames();
+    test_scorpion_tail();
     test_thrown_away();
     test_ledge_climb();
     test_controls();
