@@ -792,6 +792,7 @@ void test_walkers_and_slopes() {
     level.spawns.push_back(spawn);
     ws::World w;
     ws::level_world_init(w, level);
+    w.health = 100;  // the walker reaches the player, and a dead one stops the enemies
     int furthest = 0;
     for (int i = 0; i < 200 && !w.enemies.empty(); ++i) {
         run(w, level, 0, 1);

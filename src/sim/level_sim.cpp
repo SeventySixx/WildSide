@@ -1965,13 +1965,14 @@ static void dying_step(World& w) {
     }
 }
 
-// What goes on around a dying player: the enemies, the blocks' clocks and the level's own.
+// What goes on around a dying player: the blocks' clocks and the level's own. The enemies and their shots stand still
+// from the moment of death: the death loop (0xB806) does not run the objects.
 static void step_around_the_dead(World& w, Level& level) {
     if (w.dying == 0)
         start_dying(w, level);
     else if (!w.gone)
         dying_step(w);
-    enemies_step(w, level, w.x, w.y);
+    w.motor = false;
     w.drilled.clear();
     items_step(w, level, w.x, w.y);
     timed_step(level);

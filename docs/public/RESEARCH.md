@@ -2030,7 +2030,9 @@ VERIFIED (code `0xB79C`; path compared frame by frame with the emulator on level
 - Sequence `0x60`; then the pose (frame `0x54`) for one frame, and each frame after it `vy += 0x3000` from -4 pixels and
   `x += 0x8000`. A helmet is taken off first (`0x7C40`).
 - Out of the bottom of the level (`0x9142`) the pose is left alone and the fall goes on, with `0x4000` of gravity.
-- The camera stays, the clock and the enemies go on, the music plays. About 384 pixels below the picture's top the
+- The camera stays, the clock goes on, the music plays. The enemies stand still (VERIFIED in the emulator, levels `5C` and
+  `62`: positions and pictures do not change; an earlier note here said they go on). Whether platforms, timed blocks and
+  shards do too is UNVERIFIED (the engine lets them go on). About 384 pixels below the picture's top the
   player is gone: only then is the life taken, and the fade or the game over screen follows.
 - A new game has 3 continues (`0x06AA`).
 
