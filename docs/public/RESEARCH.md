@@ -791,7 +791,13 @@ Port choice: the random part of the wait is 0..127 (UNVERIFIED).
   3 px/frame and leaves it out of reach while it plays `0x367CC`;
 - the last hit plays `0x367FA`.
 
-Not reproduced: its behaviour on slopes; falling while dying when the ground is gone.
+- off a slope (`0x36706`, `0x36720`) the two speeds change places as for the ball and it turns round, without landing;
+- it lands on full blocks; it rests only if the cell at (x + 2, y + 8) holds something (`0x33286`), otherwise it hops
+  again at once, and a resting one hops as soon as that cell is empty;
+- the hop after a rest takes the speed it had when it landed;
+- dying with that cell empty it goes down at 2 px/frame, through everything (`0x36664`).
+These four are VERIFIED (disassembly) only. The port takes the speed of the hop in progress where an immediate second
+hop happens before any rest (the original reads a register whose first value is UNVERIFIED).
 
 **Enemy type 17** (code `0x3D518`, per-frame `0x3D606`, walker `0x3E392`/`0x3E546`), a guard, read from disassembly:
 

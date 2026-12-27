@@ -2269,47 +2269,79 @@ void drop_on(World& w, Enemy& e, const Level& level, const EnemyKind& k) {
     }
 }
 
+// A hopper's probe for what it stands on: one cell, just ahead of its middle and below its feet (0x33286).
+bool nothing_under(const Level& level, const Enemy& e) {
+    const Shape s = level.shape_at(block_of(e.x.to_int() + 2), block_of(e.y.to_int() + 8));
+    return s != Shape::kSolid && s != Shape::kSlopeUpRight && s != Shape::kSlopeUpLeft;
+}
+
+// A hop takes the speed it had before resting; at the margins of the level it is set towards the middle (0x36770).
 void hop_off(Enemy& e, const EnemyKind& k) {
     e.stage = kBounding;
+    e.side = 0;
     e.vy = Fixed::from_raw(-k.param[kBoundVy]);
     set_pose(e, EnemyAction::kWalk);
-    if (e.x.to_int() <= k.param[kBoundMargin]) e.right = true;
-    else if (k.param[kBoundBack] != 0 && e.x.to_int() >= k.param[kBoundBack]) e.right = false;
+    e.vx = e.goal_x != Fixed{} ? e.goal_x : Fixed::from_raw(e.right ? k.speed : -k.speed);
+    const bool low = e.x.to_int() <= k.param[kBoundMargin];
+    if (low || (k.param[kBoundBack] != 0 && e.x.to_int() >= k.param[kBoundBack])) {
+        e.right = low;
+        e.vx = Fixed::from_raw(low ? k.speed : -k.speed);
+    }
 }
 
 // An armoured hopper: it can only be hurt in the moments between two hops.
 void bound(Enemy& e, const Level& level, const EnemyKind& k) {
-    const int x = e.x.to_int(), y = e.y.to_int();
     if (e.stage == kBounding) {
+        const int y = e.y.to_int();
         e.vy += Fixed::from_raw(k.fall_accel);
         if (e.vy.raw > k.max_fall) e.vy = Fixed::from_raw(k.max_fall);
-        const Fixed side = Fixed::from_raw(e.right ? k.speed : -k.speed);
-        const int lead = (e.x + side).to_int() + (e.right ? k.half : -k.half);
-        const bool wall = lead < 0 || lead >= level.width * kBlockSize ||
-                          level.shape_at(block_of(lead), block_of(y - k.height / 2)) == Shape::kSolid;
-        if (wall) {
+        if (e.side != 0) {  // off a slope the two speeds change places and it turns round (0x36706, 0x36720)
+            const int32_t sign = e.side == 1 ? -1 : 1, vx = e.vx.raw;
+            e.vx = Fixed::from_raw(sign * e.vy.raw);
+            e.vy = Fixed::from_raw(sign * vx);
             e.right = !e.right;
+            e.side = 0;
+        }
+        const int lead = (e.x + e.vx).to_int() + (e.vx > Fixed{} ? k.half : -k.half);
+        if (lead < 0 || lead >= level.width * kBlockSize ||
+            level.shape_at(block_of(lead), block_of(y - k.height / 2)) == Shape::kSolid) {
+            e.right = !e.right;
+            e.vx = -e.vx;
             e.vy = Fixed{};
         } else {
-            e.x += side;
+            e.x += e.vx;
         }
         e.y += e.vy;
-        const int head = e.y.to_int() - k.height;
-        if (e.vy < Fixed{} && head >= 0 && level.shape_at(block_of(e.x.to_int()), block_of(head)) == Shape::kSolid)
+        const int x = e.x.to_int(), ny = e.y.to_int();
+        const int head = ny - k.height;
+        if (e.vy < Fixed{} && head >= 0 && level.shape_at(block_of(x), block_of(head)) == Shape::kSolid)
             e.vy = Fixed::from_raw(-e.vy.raw);
-        const int floor = e.vy > Fixed{} ? surface_between(level, e.x.to_int(), y, e.y.to_int()) : -1;
-        if (floor >= 0) {
-            e.y = Fixed::from_int(floor);
-            e.vy = Fixed{};
-            e.stage = kResting;
-            e.timer = static_cast<uint16_t>(k.param[kBoundRest]);
-            set_pose(e, EnemyAction::kWalkFast);
-        } else if (e.y.to_int() > level.height * kBlockSize + 64) {
-            e.state = Enemy::State::kGone;
+        const int slope = slope_contact(level, x - k.half, x + k.half, ny + k.box_y + k.box_h, e.vx, e.vy);
+        if (slope != 0) {
+            e.side = slope > 0 ? 1 : 2;
+        } else if (e.vy > Fixed{}) {
+            // Any part of its width lands on a full block; it rests only if there is something under its probe too.
+            const int top = block_of(ny) * kBlockSize;
+            if (top >= y && (solid_cell(level, x - k.half, top) || solid_cell(level, x, top) ||
+                             solid_cell(level, x + k.half - 1, top))) {
+                e.y = Fixed::from_int(top);
+                if (!solid_cell(level, x + 2, top + 8)) {
+                    hop_off(e, k);
+                    return;
+                }
+                e.goal_x = e.vx;
+                e.vx = Fixed{};
+                e.vy = Fixed{};
+                e.stage = kResting;
+                e.timer = static_cast<uint16_t>(k.param[kBoundRest]);
+                set_pose(e, EnemyAction::kWalkFast);
+                return;
+            }
         }
+        if (ny > level.height * kBlockSize + 64) e.state = Enemy::State::kGone;
         return;
     }
-    if (!ground_at(level, x, y + 1) && surface_between(level, x, y, y + 1) < 0) {
+    if (nothing_under(level, e)) {
         hop_off(e, k);  // the ground went from under it
         return;
     }
@@ -2660,6 +2692,7 @@ bool make_enemy(World& w, const Level& level, size_t spawn, size_t slot, Enemy& 
         if (k.style == EnemyStyle::kBounder) {  // it sets out with a hop to the right, before any rest (0x3651E)
             hop_off(e, k);
             e.right = true;  // the first hop asks about no bounds
+            e.vx = Fixed::from_raw(k.speed);
         }
         if (k.style == EnemyStyle::kGuard) e.attack_timer = static_cast<uint16_t>(k.param[kGuardWaitLong]);
         if (k.style == EnemyStyle::kArcher)  // they do not all start together
@@ -3068,6 +3101,11 @@ void enemies_step(World& w, const Level& level, Fixed prev_x, Fixed prev_y) {
                     e.vy += Fixed::from_raw(k.kind == 27 ? 0x6000 : 0x4000);
                     if (e.vy.raw > 0 && e.y.to_int() - w.camera_y.to_int() > 224 + 64) e.state = Enemy::State::kGone;
                     break;
+                }
+                // A hopper dying with nothing under it goes down at 2 px a frame, through everything (0x36664).
+                if (k.style == EnemyStyle::kBounder) {
+                    if (e.vy == Fixed{} && nothing_under(level, e)) e.vy = Fixed::from_int(2);
+                    e.y += e.vy;
                 }
                 if (k.style == EnemyStyle::kPathFlyer && k.param[kPfDeathFall] != 0 &&
                     !edge_blocked(level, k, e.x.to_int(), e.y.to_int() + 1, kBottomEdge))
