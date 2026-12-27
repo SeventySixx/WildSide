@@ -50,3 +50,4 @@ A screen of the port's own over the game, which waits meanwhile. State, input ru
 free of SDL and covered by the unit tests; `platform` feeds it and carries out the settings. The logo is `images/logo.png`,
 loaded with SDL's own PNG reader and drawn at window resolution. The shaders and mods tabs are empty:
 what goes in the first is still to be said by the user, and there is no mod system.
+Its lettering is its own 10x14 font (`render/menu_font.cpp`) on a picture twice the game's size.

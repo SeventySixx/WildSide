@@ -4,20 +4,24 @@
 #include <iterator>
 #include <sstream>
 
-#include "render/text.hpp"
+#include "render/menu_font.hpp"
 
 namespace ws {
 
 namespace {
 
 // The logo's colours: deep teal panels, cyan edges.
-enum : uint8_t { kClear, kShade, kPanel, kPanelLight, kEdge, kEdgeDark, kBright, kText, kDim };
+enum : uint8_t { kClear, kShade, kPanel, kPanelLight, kEdge, kEdgeDark, kBright, kText, kDim, kShadow, kMiddle, kFoot };
 
-constexpr int kBoxLeft = 10, kBoxTop = 32, kBoxWidth = 300, kBoxHeight = 188;
-constexpr int kTabsTop = 62, kTabHeight = 13;
-constexpr int kRowsTop = 84, kRowHeight = 17;
-constexpr int kRowLeft = kBoxLeft + 10, kRowWidth = kBoxWidth - 20;
-constexpr int kHintTop = kBoxTop + kBoxHeight - 11;
+constexpr MenuInk kPlain{kBright, kText, kEdge, kShadow}, kLit{kBright, kBright, kMiddle, kShadow},
+    kFaint{kText, kDim, kEdgeDark, kShadow}, kHead{kBright, kEdge, kEdge, kShadow}, kOnEdge{kPanel, kPanel, kPanel, 0};
+
+// The menu's picture is twice the game's, so that its letters have the detail; these are its pixels.
+constexpr int kBoxLeft = 20, kBoxTop = 64, kBoxWidth = 600, kBoxHeight = 376;
+constexpr int kTabsTop = 124, kTabHeight = 28;
+constexpr int kRowsTop = 170, kRowHeight = 30;
+constexpr int kRowLeft = kBoxLeft + 20, kRowWidth = kBoxWidth - 40;
+constexpr int kHintTop = kBoxTop + kBoxHeight - 24;
 
 constexpr const char* kTabNames[kMenuTabs] = {"GIOCO", "VIDEO", "AUDIO", "CONTROLLI", "SHADERS", "MODS"};
 
@@ -28,11 +32,11 @@ struct TabBox {
 // Each tab is as wide as its name, the room left over shared out.
 TabBox tab_box(int tab) {
     int names = 0;
-    for (const char* name : kTabNames) names += text_width(name);
+    for (const char* name : kTabNames) names += menu_text_width(name);
     const int room = kRowWidth - names;
     int left = kRowLeft;
     for (int i = 0;; ++i) {
-        const int width = text_width(kTabNames[i]) + room / kMenuTabs;
+        const int width = menu_text_width(kTabNames[i]) + room / kMenuTabs;
         if (i == tab) return {left, width};
         left += width;
     }
@@ -119,16 +123,16 @@ int row_at(int tab, int x, int y) {
     return row < menu_rows(tab) ? row : -1;
 }
 
-void centred(Framebuffer& fb, int y, const char* text, uint8_t colour, int scale = 1) {
-    draw_text(fb, (fb.width() - text_width(text, scale) + scale) / 2, y, text, colour, scale);
+void centred(Framebuffer& fb, int y, const char* text, const MenuInk& ink) {
+    draw_menu_text(fb, (fb.width() - menu_text_width(text)) / 2, y, text, ink);
 }
 
 // A box with its corners cut, edged in two tones.
 void panel(Framebuffer& fb, int x, int y, int w, int h, uint8_t fill, uint8_t edge) {
-    fb.fill_rect(x + 2, y, w - 4, h, edge);
-    fb.fill_rect(x, y + 2, w, h - 4, edge);
-    fb.fill_rect(x + 1, y + 1, w - 2, h - 2, edge);
-    fb.fill_rect(x + 2, y + 2, w - 4, h - 4, fill);
+    fb.fill_rect(x + 4, y, w - 8, h, edge);
+    fb.fill_rect(x, y + 4, w, h - 8, edge);
+    fb.fill_rect(x + 2, y + 2, w - 4, h - 4, edge);
+    fb.fill_rect(x + 4, y + 4, w - 8, h - 8, fill);
 }
 
 // What the three buttons do in a mode, as apply_controls has it.
@@ -200,9 +204,9 @@ MenuAction menu_click(Menu& menu, Settings& settings, Controls& controls, int x,
     if (row < 0) return MenuAction::kNone;
     menu.row = row;
     // the value stands at the right end: its "<" is left of its middle
-    const int value_width = text_width(row_of(menu.tab, row, settings, controls).value.c_str());
+    const int value_width = menu_text_width(row_of(menu.tab, row, settings, controls).value.c_str());
     const bool left = backwards || (value_width > 0 && x >= kRowLeft + kRowWidth / 2 &&
-                                    x < kRowLeft + kRowWidth - 14 - value_width / 2);
+                                    x < kRowLeft + kRowWidth - 28 - value_width / 2);
     return change(menu, settings, controls, left ? -1 : 1);
 }
 
@@ -213,42 +217,44 @@ void render_menu(Framebuffer& fb, const Menu& menu, const Settings& settings, co
         const TabBox box = tab_box(tab);
         const bool shown = tab == menu.tab;
         panel(fb, box.left, kTabsTop, box.width, kTabHeight, shown ? kEdge : kPanelLight, shown ? kBright : kEdgeDark);
-        draw_text(fb, box.left + (box.width - text_width(kTabNames[tab]) + 1) / 2, kTabsTop + 4, kTabNames[tab],
-                  shown ? kPanel : kText);
+        draw_menu_text(fb, box.left + (box.width - menu_text_width(kTabNames[tab])) / 2, kTabsTop + 7, kTabNames[tab],
+                       shown ? kOnEdge : kPlain);
     }
-    fb.fill_rect(kRowLeft, kTabsTop + kTabHeight + 2, kRowWidth, 1, kEdgeDark);
+    fb.fill_rect(kRowLeft, kTabsTop + kTabHeight + 6, kRowWidth, 2, kEdgeDark);
     for (int row = 0; row < menu_rows(menu.tab); ++row) {
         const int y = kRowsTop + row * kRowHeight;
         const bool chosen = row == menu.row;
-        if (chosen) panel(fb, kRowLeft, y, kRowWidth, kRowHeight - 2, kPanelLight, kEdge);
+        if (chosen) panel(fb, kRowLeft, y, kRowWidth, kRowHeight - 4, kPanelLight, kEdge);
         const Row line = row_of(menu.tab, row, settings, controls);
-        const uint8_t colour = chosen ? kBright : kText;
+        const MenuInk& ink = chosen ? kLit : kPlain;
         if (line.value.empty()) {
-            centred(fb, y + 3, line.label, colour, 2);
+            centred(fb, y + 6, line.label, ink);
             continue;
         }
-        draw_text(fb, kRowLeft + 6, y + 3, line.label, colour, 2);
-        const std::string value = chosen ? "< " + line.value + " >" : line.value + "  ";
-        draw_text(fb, kRowLeft + kRowWidth - 6 - text_width(value.c_str(), 1), y + 5, value.c_str(), colour);
+        draw_menu_text(fb, kRowLeft + 14, y + 6, line.label, ink);
+        const std::string value = chosen ? "< " + line.value + " >" : line.value;
+        const int right = kRowLeft + kRowWidth - 14 - (chosen ? 0 : 24);
+        draw_menu_text(fb, right - menu_text_width(value.c_str()), y + 6, value.c_str(), ink);
     }
-    const int below = kRowsTop + menu_rows(menu.tab) * kRowHeight + 8;
+    const int below = kRowsTop + menu_rows(menu.tab) * kRowHeight + 16;
     if (menu.tab == kTabControls) {
-        centred(fb, below, "CONTROLLER", kEdge);
-        centred(fb, below + 9, button_roles(controls).c_str(), kText);
-        centred(fb, below + 18, "START: PAUSA   L3+R3: QUESTO MENU", kText);
-        centred(fb, below + 31, "TASTIERA", kEdge);
-        centred(fb, below + 40, "FRECCE  Z/SPAZIO  X  C  INVIO  F1", kText);
+        centred(fb, below, "CONTROLLER", kHead);
+        centred(fb, below + 20, button_roles(controls).c_str(), kPlain);
+        centred(fb, below + 40, "START: PAUSA   L3+R3: QUESTO MENU", kPlain);
+        centred(fb, below + 68, "TASTIERA", kHead);
+        centred(fb, below + 88, "FRECCE  Z/SPAZIO  X  C  INVIO  F1", kPlain);
     } else if (menu.tab == kTabMods) {
-        centred(fb, kRowsTop + 34, "NESSUNA MOD INSTALLATA", kBright, 2);
-        centred(fb, kRowsTop + 54, "IL SUPPORTO ALLE MOD NON E ANCORA PRESENTE", kDim);
+        centred(fb, kRowsTop + 70, "NESSUNA MOD INSTALLATA", kLit);
+        centred(fb, kRowsTop + 100, "IL SUPPORTO ALLE MOD NON E ANCORA PRESENTE", kFaint);
     }
-    centred(fb, kHintTop, "Q/E O LB/RB: SCHEDA   INVIO/A: SCEGLI   ESC/B: CHIUDI", kDim);
+    centred(fb, kHintTop, "Q/E LB/RB: SCHEDA  INVIO/A: OK  ESC/B: CHIUDI", kFaint);
 }
 
 MenuColour menu_colour(uint8_t index) {
     static constexpr MenuColour kColours[] = {
         {0, 0, 0, 0},         {0, 8, 12, 170},      {4, 30, 38, 245},    {10, 62, 74, 255},  {24, 214, 220, 255},
-        {14, 112, 122, 255},  {235, 255, 255, 255}, {150, 224, 228, 255}, {92, 150, 158, 255}};
+        {14, 112, 122, 255},  {235, 255, 255, 255}, {150, 224, 228, 255}, {92, 150, 158, 255},
+        {0, 10, 16, 255},     {120, 244, 248, 255}, {60, 190, 205, 255}};
     return kColours[index < std::size(kColours) ? index : 0];
 }
 

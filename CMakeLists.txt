@@ -37,7 +37,7 @@ wildside_warnings(ws_sim)
 add_library(ws_render STATIC src/render/framebuffer.cpp src/render/placeholder.cpp src/render/text.cpp
                              src/render/scene.cpp src/render/level_view.cpp
                              src/render/card.cpp src/render/tally.cpp src/render/title.cpp
-                             src/render/intro.cpp src/render/over.cpp src/render/options.cpp src/render/menu.cpp)
+                             src/render/intro.cpp src/render/over.cpp src/render/options.cpp src/render/menu.cpp src/render/menu_font.cpp)
 target_link_libraries(ws_render PUBLIC ws_core ws_sim)
 wildside_warnings(ws_render)
 

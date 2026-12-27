@@ -46,7 +46,10 @@ void menu_point(Menu& menu, int x, int y);
 // A click there: a tab is shown, a value goes on (back with the left half of its row, or `backwards`).
 MenuAction menu_click(Menu& menu, Settings& settings, Controls& controls, int x, int y, bool backwards);
 
-// Where the logo goes, straddling the top edge of the box, in the menu's picture.
+// The menu's own picture, finer than the game's; the pointer's positions are in its pixels.
+inline constexpr int kMenuWidth = 640, kMenuHeight = 448;
+
+// Where the logo goes, straddling the top edge of the box, in the game's pixels.
 inline constexpr int kMenuLogoWidth = 132, kMenuLogoHeight = 54, kMenuLogoTop = 4;
 
 // Draws the menu over a cleared picture; index 0 is what shows the game behind.

@@ -853,19 +853,19 @@ void test_menu() {
     ws::menu_key(menu, s, c, ws::MenuKey::kRight);  // nothing to change there: on to the next tab
     CHECK(menu.tab == ws::kTabGame);
 
-    ws::Framebuffer fb;
+    ws::Framebuffer fb(ws::kMenuWidth, ws::kMenuHeight);
     ws::render_menu(fb, menu, s, c);
     // clicks: every tab is reached along the strip, and a row of the audio tab changes
     bool reached[ws::kMenuTabs] = {};
     for (int x = 0; x < fb.width(); ++x) {
-        ws::menu_click(menu, s, c, x, 68, false);
+        ws::menu_click(menu, s, c, x, 136, false);
         reached[menu.tab] = true;
     }
     for (const bool got : reached) CHECK(got);
     menu.tab = ws::kTabAudio;
-    ws::menu_click(menu, s, c, 40, 90, true);
+    ws::menu_click(menu, s, c, 80, 180, true);
     CHECK(s.volume == ws::kMaxVolume - 1);
-    ws::menu_point(menu, 40, 105);
+    ws::menu_point(menu, 80, 210);
     CHECK(menu.row == 1);
 
     ws::Settings read;

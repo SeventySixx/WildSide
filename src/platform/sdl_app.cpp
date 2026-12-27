@@ -726,11 +726,11 @@ int run_app(const AppOptions& opts) {
     apply_settings(settings, true);
 
     Menu menu_box;
-    Framebuffer menu_fb;
-    std::vector<uint8_t> menu_rgba(rgba_size(fb));
+    Framebuffer menu_fb(kMenuWidth, kMenuHeight);
+    std::vector<uint8_t> menu_rgba(rgba_size(menu_fb));
     SDL_Texture* menu_tex = SDL_CreateTexture(renderer, SDL_PIXELFORMAT_RGBA32, SDL_TEXTUREACCESS_STREAMING,
-                                              fb.width(), fb.height());
-    SDL_SetTextureScaleMode(menu_tex, SDL_SCALEMODE_NEAREST);
+                                              kMenuWidth, kMenuHeight);
+    SDL_SetTextureScaleMode(menu_tex, SDL_SCALEMODE_PIXELART);
     SDL_SetTextureBlendMode(menu_tex, SDL_BLENDMODE_BLEND);
     SDL_Texture* logo = nullptr;  // without logo.png beside the program the name is written instead
     if (SDL_Surface* picture = SDL_LoadPNG((home + "logo.png").c_str())) {
@@ -783,8 +783,8 @@ int run_app(const AppOptions& opts) {
             SDL_ConvertEventToRenderCoordinates(renderer, &e);
             const float ex = e.type == SDL_EVENT_MOUSE_MOTION ? e.motion.x : e.button.x;
             const float ey = e.type == SDL_EVENT_MOUSE_MOTION ? e.motion.y : e.button.y;
-            x = static_cast<int>(ex);
-            y = static_cast<int>(ey * static_cast<float>(fb.height()) / static_cast<float>(logical_height()));
+            x = static_cast<int>(ex * static_cast<float>(kMenuWidth) / static_cast<float>(fb.width()));
+            y = static_cast<int>(ey * static_cast<float>(kMenuHeight) / static_cast<float>(logical_height()));
         };
         while (SDL_PollEvent(&ev)) {
             if (ev.type == SDL_EVENT_QUIT) running = false;
@@ -1233,7 +1233,7 @@ int run_app(const AppOptions& opts) {
                 menu_rgba[i * 4 + 2] = c.b;
                 menu_rgba[i * 4 + 3] = c.a;
             }
-            SDL_UpdateTexture(menu_tex, nullptr, menu_rgba.data(), fb.width() * 4);
+            SDL_UpdateTexture(menu_tex, nullptr, menu_rgba.data(), kMenuWidth * 4);
             SDL_RenderTexture(renderer, menu_tex, nullptr, nullptr);
             // drawn at the window's own resolution, so it stays sharp
             const float tall = static_cast<float>(logical_height()) / static_cast<float>(fb.height());
