@@ -200,6 +200,7 @@ struct World {
     int8_t against_wall = 0;       // the side of a wall bumped into in the air, -1 or 1
     int32_t riding = 0;        // the platform underfoot, 1-based; 0 none
     int32_t landing_vy = 0;    // how fast the player came down on it
+    bool wants_ledge = false;  // jump pressed in the air: try the ledge after the vertical movement
     bool stalled = false;     // bumped into a wall in the air: no steering on the next frame
     int8_t nudge = 0;      // the pixel owed this frame for having got past that wall
     bool changing_stance = false;  // getting down or up this frame: the player does not move

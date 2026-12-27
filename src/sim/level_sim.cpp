@@ -380,8 +380,8 @@ void control(World& w, Input in, const Level& level) {
         w.events |= kEventJump;
         return;  // gravity starts on the next frame
     }
-    if (!w.on_ground && w.helmet == 0 && !w.latched && new_press && dir != (w.facing_left ? 1 : -1) && climb_ledge(w, level))
-        return;
+    // Hauling himself onto a ledge is looked at once this frame's fall or rise is made (0xAA94, then 0xAB62).
+    w.wants_ledge = !w.on_ground && w.helmet == 0 && !w.latched && new_press && dir != (w.facing_left ? 1 : -1);
     // Helmet 9 kicks off the wall it is on: up at 4 pixels per frame and away at 2. Pressing away from the wall
     // leaves it first, and then there is nothing to kick (0xAAA0 before 0xAC42).
     if (!w.on_ground && w.helmet == 9 && new_press && w.against_wall != 0 && dir != -w.against_wall &&
@@ -893,14 +893,16 @@ void shards_step(World& w, Level& level) {
         const int dx = kDirX[p.dir], dy = kDirY[p.dir];
         bool ends = false;
         ++p.timer;
-        if (p.timer == 0 || p.timer == 4) {
+        // The first cell it moves into is looked at only from the next frame on (0xEE22); every later one at once.
+        const bool wrapped = p.timer == 4;
+        if (p.timer == 0 || wrapped) {
             p.timer = 0;
             p.bx += dx;
             p.by += dy;
         }
         if (p.bx < 0 || p.by < 0 || p.bx >= level.width || p.by >= level.height) {
             ends = true;
-        } else if (p.timer >= 0) {
+        } else if (p.timer > 0 || wrapped) {
             const Shape shape = level.shape_at(p.bx, p.by);
             const bool slope = shape == Shape::kSlopeUpRight || shape == Shape::kSlopeUpLeft;
             if (shape == Shape::kSolid || (slope && p.timer < 2)) {
@@ -2046,6 +2048,8 @@ void level_world_step(World& w, Input in, Level& level) {
             move_on_ceiling(w, level);
         else
             caught = move_vertically(w, in, level);
+        if (w.wants_ledge && !w.on_ground && !caught) climb_ledge(w, level);
+        w.wants_ledge = false;
         if (!grounded && !caught && enter_gap(w, in, level, prev_y.to_int())) w.nudge = 0;
         // A head bump next to a wall: its end is judged from where the bump leaves the player, on the same frame.
         const int held = static_cast<int>(in.pressed(kBtnRight)) - static_cast<int>(in.pressed(kBtnLeft));

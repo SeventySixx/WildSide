@@ -848,6 +848,25 @@ void test_crumbling() {
     run(w, level, 0, 60);
     CHECK(level.shape_at(1, 2) == ws::Shape::kEmpty);
     CHECK(level.crumbling.empty() && level.shards.empty());
+
+    // A shard looks at the first cell it moves into only on the frame after it gets there.
+    ws::Level stack = make_level({"..........", "..........", "##########", "##########"}, 24, 32);
+    stack.has_surfaces = false;
+    for (const int y : {2, 3}) {
+        ws::Trigger t;
+        t.cell = static_cast<uint32_t>(stack.index(1, y));
+        t.kind = ws::Block::kCrumbler;
+        t.content = y == 2 ? 4 : 0;  // the upper one fires downwards
+        stack.triggers.push_back(t);
+    }
+    ws::level_world_init(w, stack);
+    int first = 0, second = 0;
+    for (int i = 1; i < 30 && second == 0; ++i) {
+        run(w, stack, 0, 1);
+        if (first == 0 && stack.crumbling.size() == 1) first = i;
+        if (stack.crumbling.size() == 2) second = i;
+    }
+    CHECK(first != 0 && second == first + 2);
 }
 
 void test_platforms() {

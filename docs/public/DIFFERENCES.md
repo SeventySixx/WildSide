@@ -60,7 +60,6 @@ player standing still (`tools/compare_enemies.py`); later also long games, the w
 
 | Kind | Difference |
 |---|---|
-| Unverified | A crumbling block can be set off two frames earlier than in the original (level `45`), so a head bump into it is missed. |
 | Unverified | A wall that ends while pushed in the air can be left two frames early (level `4C`). |
 | Unverified | Crouching at the very edge of a ledge starts to fall one frame early (level `2F`). |
 | Unverified | After a fall off a ledge the original sometimes stays in its walking state, where a wall met in the air does not stop the steering (seen on level `0B`); the port always treats it as a fall after a jump. Treating every such fall that way agreed much worse, so the condition is not known. |

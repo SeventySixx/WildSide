@@ -2112,3 +2112,13 @@ the original leaves the title for the demo about 837 frames after the figure's s
   after it. VERIFIED (both demos, long games, and the start of level `55`).
 - A dragon (type 13) walks on its attack frame before the count is looked at, and waits two frames after its flame
   (`0x3CFE4`, `0x3CFEA`): 71 still frames. VERIFIED (code; pauses timed on levels `0D`, `15`, `44`).
+
+## Shards' first cell, and hauling onto a ledge (2026-12-27)
+
+VERIFIED (disassembly of `0xEE1A`-`0xEE50`; shard and crumbling lists read from the emulator, level `45`): a shard moves
+on the frame it is made. When its timer first reaches 0 it moves into the next cell without looking at it (`0xEE24`);
+the cell is looked at from the next frame on, and every later one as soon as it is entered. That a broken ice block's
+shards follow the same rule is UNVERIFIED (assumed: the same objects).
+
+VERIFIED (disassembly of `0xAA94`-`0xAC3E`; long games on every level): whether a jump pressed in the air hauls the
+player onto a ledge is decided after the frame's vertical movement.
