@@ -99,10 +99,10 @@ u16 number of levels, by level number: u8 picture, u8 letters, and for each u8 l
 
 ## `tally.wst`: the screen at the end of a level
 
-`"WSTL"`, u16 version 2; 15 RGB triplets (colours 1..15 of the plan, the room and the words); six 16x16 blocks of one byte a pixel (empty, slope
-up right, slope up left, solid, spikes, special); the room behind the plan, 320x224 pixels of one byte; u16 20 and as many frames as in `cards.wsc` (i16 left, i16 top, u16 width,
+`"WSTL"`, u16 version 3; 15 RGB triplets (colours 1..15 of the plan, the room and the words); six 16x16 blocks of one byte a pixel (empty, slope
+up right, slope up left, solid, spikes, special); the room behind the plan, 320x224 pixels of one byte; u16 21 and as many frames as in `cards.wsc` (i16 left, i16 top, u16 width,
 u16 height, pixels): BONUS, CONTINUES, "NO HIT", "NO PRIZE", PATH, SCORE, SECONDS!, SPEED, TIME, UNDER, then the digits
-0..9; u16 level count and for each level u8 path bonus in thousands, u8 seconds for the speed bonus (0 = none).
+0..9 and "EXTRA LIFE"; u16 level count and for each level u8 path bonus in thousands, u8 seconds for the speed bonus (0 = none).
 
 ## Level chunk `ANIM` (optional)
 

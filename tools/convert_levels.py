@@ -1711,7 +1711,7 @@ def tally(rom):
     plan, _ = decompress(rom, 0xCAB2)
     art, _ = decompress(rom, u32(rom, 0xA1A52))
     ptrs, _, _, _ = load_streamed_frames(rom)
-    data = b"WSTL" + struct.pack("<H", 2)
+    data = b"WSTL" + struct.pack("<H", 3)
     data += bytes(c for i in range(15) for c in md_color(u16(rom, 0xD00C + 2 * i))[:3])
 
     def pixel(tiles, at, x, y):
@@ -1731,7 +1731,8 @@ def tally(rom):
         room[(top + y) * 320 + left:(top + y) * 320 + left + width] = pixels[y * width:(y + 1) * width]
     data += room
     words = (0xEF4, 0xEF8, 0xF18, 0xF1C, 0xF24, 0xF2C, 0xF30, 0xF3C, 0xF44, 0xF4C)
-    ids = list(words) + [u16(rom, 0xC550 + 2 * d) for d in range(10)]
+    # the last one is "EXTRA LIFE", which flies round when the count earns a life (0xD7BA)
+    ids = list(words) + [u16(rom, 0xC550 + 2 * d) for d in range(10)] + [0xF00]
     data += struct.pack("<H", len(ids))
     for frame_id in ids:
         record = ptrs[frame_id // 4]

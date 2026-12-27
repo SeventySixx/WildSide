@@ -19,6 +19,7 @@
 #include "render/intro.hpp"
 #include "render/options.hpp"
 #include "render/level_view.hpp"
+#include "render/tally.hpp"
 #include "sim/enemies.hpp"
 #include "sim/level_sim.hpp"
 #include "core/rng.hpp"
@@ -923,6 +924,19 @@ void test_scorpion_tail() {
     }
     CHECK(thrown_up && w.health == before - 1);
     CHECK(!w.enemies.empty() && w.enemies[0].hits == hits);
+}
+
+void test_extra_life_banner() {
+    // "EXTRA LIFE" comes in from the left of the view and stays round it, turning back at its bounds.
+    int x = 0, y = 0;
+    ws::extra_life_place(0, x, y);
+    CHECK(x == -62 && y == 4);
+    bool inside = true;
+    for (int age = 40; age < 600; ++age) {
+        ws::extra_life_place(age, x, y);
+        inside = inside && x >= -10 && x <= 210 && y >= 4 && y <= 220;
+    }
+    CHECK(inside);
 }
 
 void test_flames() {
@@ -3333,6 +3347,7 @@ int main() {
     test_wall();
     test_walkers_and_slopes();
     test_flames();
+    test_extra_life_banner();
     test_scorpion_tail();
     test_thrown_away();
     test_ledge_climb();

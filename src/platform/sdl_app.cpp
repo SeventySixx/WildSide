@@ -423,6 +423,7 @@ int run_app(const AppOptions& opts) {
     BonusCount bonuses;
     TallyTimes tally_at;
     unsigned tally_frames = 0, tally_rest = 0;
+    int life_at = -1;            // the frame of the bonus screen on which the count earned a life
     bool tallied = false;  // the picture that is fading out is the bonus screen
     // Before the title: the logo and the story (windowed play, or asked for with --intro).
     const bool before_title = playing_level && (screen == Screen::kTitle || opts.intro);
@@ -812,7 +813,10 @@ int run_app(const AppOptions& opts) {
                 if (over) new_game();
             } else if (screen == Screen::kTally) {
                 ++tally_frames;
-                if (tally_frames >= static_cast<unsigned>(tally_at.count) && !bonuses.count(world) && ++tally_rest >= 60) {
+                const int lives_before = world.lives;
+                const bool counted = tally_frames >= static_cast<unsigned>(tally_at.count) && bonuses.count(world);
+                if (world.lives > lives_before && life_at < 0) life_at = static_cast<int>(tally_frames);
+                if (tally_frames >= static_cast<unsigned>(tally_at.count) && !counted && ++tally_rest >= 60) {
                     fade_to = Rgb{};
                     screen = Screen::kFade;
                     screen_frames = 0;
@@ -896,6 +900,7 @@ int run_app(const AppOptions& opts) {
                     bonuses = level_bonuses(world, f.path, f.speed);
                     tally_at = tally_times(level, world, bonuses);
                     tally_frames = tally_rest = 0;
+                    life_at = -1;
                     screen = Screen::kTally;
                 } else if (world.gone && world.lives <= 1 && have_over) {
                     // The last life: no fade, the screen of the game over comes over the level (0xB838).
@@ -962,7 +967,8 @@ int run_app(const AppOptions& opts) {
                 palette = level_palette(level, sprites, enemy_art, item_art);
             }
             if (screen == Screen::kTally || (screen == Screen::kFade && tallied))
-                render_tally(fb, level, world, sprites, tally, bonuses, static_cast<int>(tally_frames), hud);
+                render_tally(fb, level, world, sprites, tally, bonuses, static_cast<int>(tally_frames), hud,
+                             life_at < 0 ? -1 : static_cast<int>(tally_frames) - life_at);
             else
                 render_level(fb, level, world, sprites, enemy_art, item_art, 0, hud, traps);
             if (screen == Screen::kTitle) render_banner(fb, "WILDSIDE", "PRESS START");

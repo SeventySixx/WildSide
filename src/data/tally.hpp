@@ -18,7 +18,8 @@ enum PlanBlock { kPlanEmpty, kPlanUpRight, kPlanUpLeft, kPlanSolid, kPlanSpikes,
 // The words, in the order of Tally::frames; the ten digits follow.
 enum TallyWord {
     kWordBonus, kWordContinues, kWordNoHit, kWordNoPrize, kWordPath,
-    kWordScore, kWordSeconds, kWordSpeed, kWordTime, kWordUnder, kWordDigit
+    kWordScore, kWordSeconds, kWordSpeed, kWordTime, kWordUnder, kWordDigit,
+    kWordExtraLife = kWordDigit + 10  // after the ten digits
 };
 
 struct LevelFigures {

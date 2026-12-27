@@ -1443,7 +1443,9 @@ the flag, the plan starts at 86. From when the words set off, the count waits 90
 `0xC65A`, Enigma map of 40x28 at `0xCC0E`, loaded at tile `0x2FB`, `0xC136..0xC19A`); it, the plan and the words all use
 the colours at `0xD00C`, and only the room and the plan are dimmed before the count. VERIFIED (compared). During the
 count the original often takes two frames a step (the console cannot keep up), and a score that brings an extra life
-sends "EXTRA LIFE" flying round the screen.
+sends "EXTRA LIFE" flying round the screen (object `0xC5DE`, frame `0xF00`, 116 x 8, in the words' art): from
+x = -64, y = 0 of the view at 2 and 4 px a frame, turning back past x -8 and 208 and past y 8 and 216. VERIFIED
+(disassembly; not compared with the running game).
 
 The counting moves 40 points a frame into the score, four times as many after every 120 frames. Then the next level
 number; after level `0x33` the ending starts instead (`0xD806`).

@@ -24,6 +24,9 @@ TallyTimes tally_times(const Level& level, const World& world, const BonusCount&
 Palette tally_palette(const Palette& level, const Tally& tally, const TallyTimes& times, int frame);
 
 void render_tally(Framebuffer& fb, const Level& level, const World& world, const SpriteSet* sprites, const Tally& tally,
-                  const BonusCount& bonuses, int frame, const SpriteSet* hud = nullptr);
+                  const BonusCount& bonuses, int frame, const SpriteSet* hud = nullptr, int life_age = -1);
+
+// Where "EXTRA LIFE" is `age` frames after the count earned it: it bounces round the screen (0xC5DE).
+void extra_life_place(int age, int& x, int& y);
 
 }  // namespace ws

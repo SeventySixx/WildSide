@@ -90,9 +90,21 @@ Palette tally_palette(const Palette& level, const Tally& tally, const TallyTimes
     return out;
 }
 
+void extra_life_place(int age, int& x, int& y) {
+    int vx = 2, vy = 4;
+    x = -64;
+    y = 0;
+    for (int i = 0; i <= age; ++i) {
+        x += vx;
+        if ((x < -8 && vx < 0) || (x > 208 && vx > 0)) vx = -vx;
+        y += vy;
+        if ((y < 8 && vy < 0) || (y > 216 && vy > 0)) vy = -vy;
+    }
+}
+
 void render_tally(Framebuffer& fb, const Level& level, const World& world, const SpriteSet* sprites, const Tally& tally,
                   const BonusCount& bonuses, int frame,
-                  const SpriteSet* hud) {
+                  const SpriteSet* hud, int life_age) {
     // Everything but the player is gone.
     World alone = world;
     alone.enemies.clear();
@@ -144,6 +156,11 @@ void render_tally(Framebuffer& fb, const Level& level, const World& world, const
             draw_word(fb, tally, kWordSeconds, 148 - away(), next_y());
             ++line;
         }
+    }
+    if (life_age >= 0) {
+        int x = 0, y = 0;
+        extra_life_place(life_age, x, y);
+        draw_word(fb, tally, kWordExtraLife, x, y);
     }
 }
 
