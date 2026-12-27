@@ -2064,6 +2064,10 @@ the original leaves the title for the demo about 837 frames after the figure's s
 - Prize box: its object (`0x1007A`) makes the cell solid, moves 6 px up, 6 down, 5 up, 5 down, 4 up, 5 down at 2 px a
   frame (31 frames), then writes the breakable block (or, after a first blow of two, the one-blow box, `0x101D8`) and
   spawns the content. VERIFIED (code; the frame the box opens and the item appears, against the first demo).
+  While it moves it flickers between the spent rock and its own face, three frames each (stream `0x101B6`, frames
+  `0x1058`/`0x1060`, the common tiles the map uses too). VERIFIED (pictures of the running game). A bumped slider turns
+  through frames `0x1088`, `0x108C`, four frames each (stream `0x111CE`); the riser's frame `0x109C` is its own picture.
+  VERIFIED (code and tiles; the slider not compared by eye).
 - Stomp bounce (`0xB6A8`): only the pixel words of the old position are written back, so x and y keep the fractions of
   the current frame; then the whole x velocity is subtracted and half of it added to it. VERIFIED (code; position to the
   fraction in the second demo).

@@ -811,6 +811,7 @@ struct Level {
     int grow_pictures[2] = {-1, -1};
     int count_picture = -1;
     int wobble_pictures[4] = {-1, -1, -1, -1};  // chunk WOBL: two pairs of a rubber block's wobble
+    int slider_pictures[2] = {-1, -1};  // chunk SLID: a bumped slider turns through these
     std::vector<Spiker> spikers;
     std::vector<Trap> traps;
     std::vector<Platform> platforms;
