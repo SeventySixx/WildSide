@@ -1,5 +1,7 @@
 name: ci
-on: [push, pull_request]
+# Disabled while the repository is private: it runs only when started by hand from the Actions page.
+# To enable it again: on: [push, pull_request]
+on: workflow_dispatch
 
 jobs:
   tests:

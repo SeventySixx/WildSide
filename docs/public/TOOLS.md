@@ -15,7 +15,7 @@ write IHDR/IDAT/IEND, replicate pixels ×3). Consider promoting it to `tools/ppm
 
 ## Guard against ROM leakage
 `python tools/check_no_rom.py` — fails on files >256 KiB, ROM-like extensions, or Mega Drive header magic
-in tracked files. Run before commits; CI runs it too.
+in tracked files. Run before commits; CI runs it too, when started by hand (it is off otherwise).
 
 ## Regression oracle
 Golden hashes in `tests/test_main.cpp` (`kGoldenWorldHash`, `kGoldenFramebufferHash`). On mismatch the test
