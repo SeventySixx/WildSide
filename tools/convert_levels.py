@@ -623,7 +623,7 @@ def guard_kind(rom, variant):
     entry += struct.pack("<BBiiih", 0, 19, 0x18000, *walker_fall(rom), 0)
     entry += struct.pack("<HHHihhhhhh", 0, 0, 0, 0, 0, 0, 0, 0, 0, 0)
     return entry + params(300, 50, 0x80, 0x20, 0x50, 0x10, 0x60, 0x30, 4, 0x5A, 0x10000, 0x18000, 0x48000, 0x2800,
-                          0x38000)
+                          0x38000, 0x50, 0x1800)
 
 
 def dropper_kind(rom, variant):

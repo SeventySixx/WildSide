@@ -229,6 +229,8 @@ enum GuardParam {
     kGuardLeapOn, kGuardLeapBack,  // sideways speed of a leap rightwards and leftwards
     kGuardLeapVy, kGuardGravity,
     kGuardKnock,      // downwards speed after a blow in the air
+    kGuardCharge,     // a charging player this near sideways makes it leap at once
+    kGuardDownGravity,  // gravity of the fall that follows the last blow, taken in the air
 };
 
 // Meaning of EnemyKind::param for a boss head. Its movement is a script in Level::scripts: the number of legs, then

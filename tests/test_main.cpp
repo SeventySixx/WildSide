@@ -2539,9 +2539,20 @@ void test_enemy_guard() {
     CHECK(ws::enemies_strike(w, level, 0, 0, 320, 96) && e.hits == 1);
     for (int i = 0; i < 100 && e.y.to_int() >= 78; ++i) run(w, level, 0, 1);  // the wait, then its walk's cycle
     CHECK(e.y.to_int() < 78);  // leaping
-    CHECK(ws::enemies_strike(w, level, 0, 0, 320, 96));
-    run(w, level, 0, 80);
-    CHECK(e.state == ws::Enemy::State::kGone);
+    CHECK(ws::enemies_strike(w, level, 0, 0, 320, 96) && e.hits == 1);  // powers do nothing to it up there
+    for (int i = 0; i < 100 && e.y.to_int() < 78; ++i) run(w, level, 0, 1);
+    CHECK(e.state == ws::Enemy::State::kWalking && e.y.to_int() >= 78);  // it lands, unharmed
+    run(w, level, 0, 5);  // the pause after landing
+    // A charging player near by makes it leap at once.
+    level.enemy_kinds[0].param[ws::kGuardCharge] = 80;
+    w.x = ws::Fixed::from_int(e.x.to_int() - 60);
+    w.y = ws::Fixed::from_int(79);
+    w.charge = ws::kCharged;
+    w.helmet = 7;
+    w.on_ground = true;
+    w.vx = ws::Fixed::from_int(2);
+    run(w, level, ws::kBtnRight, 2);
+    CHECK(e.y.to_int() < 78);
 }
 
 // A fixed archer whose arrow turns towards the player.

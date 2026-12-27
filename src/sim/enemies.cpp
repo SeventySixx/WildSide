@@ -42,7 +42,7 @@ enum BoundStage : uint8_t { kBounding, kResting, kRecoiling };
 void hop_off(Enemy& e, const EnemyKind& k);
 constexpr uint8_t kStalker = 0;  // the type of the burning walker
 
-enum GuardStage : uint8_t { kMarching, kShieldUp, kShieldLow, kVaulting, kShotDown };
+enum GuardStage : uint8_t { kMarching, kShieldUp, kShieldLow, kVaulting, kShotDown, kKnockedDown };
 enum BallStage : uint8_t { kBallFree, kBallOnFloor, kBallOnCeiling, kBallOnRise, kBallOnFall };
 enum PounceStage : uint8_t { kPatrolling, kLeaping, kLatched };
 enum ThrowStage : uint8_t { kPatrol, kTurningHead, kThrowing, kFlinching, kTransforming, kFleeing };
@@ -614,8 +614,9 @@ void hit(Enemy& e, const EnemyKind& k) {
             ++e.deflects;
             return;
         }
-        if (e.stage == kVaulting) {
-            if (--e.hits == 0) e.stage = kShotDown;
+        if (e.stage == kShotDown) return;
+        if (e.stage == kVaulting || e.stage == kKnockedDown) {  // in the air a blow stops it where it is (0x3D8BC)
+            e.stage = --e.hits == 0 ? kShotDown : kKnockedDown;
             e.vy = Fixed::from_raw(k.param[kGuardKnock]);
         } else if (--e.hits == 0) {
             die(e, k);
@@ -2327,15 +2328,18 @@ void bound(Enemy& e, const Level& level, const EnemyKind& k) {
 // The leap of a guard, and its fall when it is shot down on the way.
 void vault(Enemy& e, const Level& level, const EnemyKind& k) {
     const int before = e.y.to_int();
-    const Fixed side = Fixed::from_raw(e.right ? k.param[kGuardLeapOn] : -k.param[kGuardLeapBack]);
-    if (blocked(level, k, (e.x + side).to_int(), before, e.right)) {
+    const Fixed side = e.stage != kVaulting ? Fixed{}
+                                             : Fixed::from_raw(e.right ? k.param[kGuardLeapOn] : -k.param[kGuardLeapBack]);
+    if (side != Fixed{} && blocked(level, k, (e.x + side).to_int(), before, e.right)) {
         e.right = !e.right;
     } else {
         e.x += side;
     }
     e.y += e.vy;
     const Fixed moved = e.vy;  // gravity comes after the step (0x3D9DA)
-    e.vy += Fixed::from_raw(k.param[kGuardGravity]);
+    e.vy += Fixed::from_raw(e.stage == kVaulting  ? k.param[kGuardGravity]
+                            : e.stage == kShotDown ? k.param[kGuardDownGravity]
+                                                   : k.fall_accel);
     if (e.vy.raw > k.max_fall) e.vy = Fixed::from_raw(k.max_fall);
     const int head = e.y.to_int() - k.height;
     if (moved < Fixed{} && head >= 0 && level.shape_at(block_of(e.x.to_int()), block_of(head)) == Shape::kSolid)
@@ -2354,24 +2358,39 @@ void vault(Enemy& e, const Level& level, const EnemyKind& k) {
         }
     } else if (e.y.to_int() > level.height * kBlockSize + 64) {
         e.state = Enemy::State::kGone;
-    } else if (e.stage != kShotDown) {
+    } else if (e.stage == kVaulting) {
         set_pose(e, e.vy.raw < -0x8000 ? EnemyAction::kAttack
                     : e.vy.raw > 0x8000 ? EnemyAction::kHead
                                         : EnemyAction::kEffect);
     }
 }
 
+void start_vault(Enemy& e, const EnemyKind& k) {
+    e.stage = kVaulting;
+    e.wait = 0;
+    e.vy = Fixed::from_raw(-k.param[kGuardLeapVy]);
+    set_pose(e, EnemyAction::kAttack);
+}
+
 void guard(const World& w, Enemy& e, const Level& level, const EnemyKind& k) {
-    if (e.stage == kVaulting || e.stage == kShotDown) {
+    if (e.stage == kVaulting || e.stage == kShotDown || e.stage == kKnockedDown) {
         vault(e, level, k);
+        return;
+    }
+    const int dx = w.x.to_int() - e.x.to_int(), dy = w.y.to_int() - e.y.to_int();
+    const int aside = dx < 0 ? -dx : dx;
+    // A charging player coming near makes it leap without waiting, the way it faces, unless the shield goes up over
+    // its head instead (0x3D74A -> 0x3D9A4).
+    const bool under = dy >= -k.param[kGuardAboveFar] && dy <= -k.param[kGuardAboveNear] &&
+                       dx >= -k.param[kGuardAboveWide] && dx < k.param[kGuardAboveWide];
+    if (w.charge == kCharged && e.stage == kMarching && !e.falling && aside <= k.param[kGuardCharge] && !under) {
+        start_vault(e, k);
         return;
     }
     if (e.wait > 0) {
         if (--e.wait == 0) e.pose_age = 0;
         return;
     }
-    const int dx = w.x.to_int() - e.x.to_int(), dy = w.y.to_int() - e.y.to_int();
-    const int aside = dx < 0 ? -dx : dx;
     bool bolt = false;
     int bolt_gap = 0;
     if (w.helmet == 8)
@@ -2393,8 +2412,7 @@ void guard(const World& w, Enemy& e, const Level& level, const EnemyKind& k) {
             next = kShieldUp;
         else if (!w.attacks.empty() || sword)
             next = kShieldLow;
-    } else if (dy >= -k.param[kGuardAboveFar] && dy <= -k.param[kGuardAboveNear] && dx >= -k.param[kGuardAboveWide] &&
-               dx < k.param[kGuardAboveWide]) {
+    } else if (under) {
         next = kShieldUp;
     } else if ((sword && dy >= -k.param[kGuardLowDepth]) || bolt) {
         next = kShieldLow;
@@ -2415,9 +2433,7 @@ void guard(const World& w, Enemy& e, const Level& level, const EnemyKind& k) {
         e.attack_timer = static_cast<uint16_t>(k.param[e.second_leg ? kGuardWaitShort : kGuardWaitLong]);
         if (!e.falling) {
             walk(e, level, k);  // that frame's step is still taken
-            e.stage = kVaulting;
-            e.vy = Fixed::from_raw(-k.param[kGuardLeapVy]);
-            set_pose(e, EnemyAction::kAttack);
+            start_vault(e, k);
             return;
         }
     }
@@ -2506,8 +2522,12 @@ void touch(World& w, const Level& level, Enemy& e, const EnemyKind& k, Fixed pre
         if (k.style == EnemyStyle::kHead)
             hit(e, k);
         else if (k.style == EnemyStyle::kGuard) {
-            hit(e, k);
-            if (e.state == Enemy::State::kDying) throw_off(w, e, k);
+            // On the ground any touch of a charging player throws it away, shield or not (0x3D698). In the air only
+            // the low pose of helmet 7's run counts, as an ordinary blow (0x3D8A8).
+            if (e.stage == kMarching || e.stage == kShieldUp || e.stage == kShieldLow)
+                throw_off(w, e, k);
+            else if (w.helmet == 7 && w.on_ground)
+                hit(e, k);
         } else if (k.style == EnemyStyle::kShy) {  // only shoved along, at twice the player's speed
             e.stage = 2;
             e.vx = Fixed::from_raw(2 * charged.raw);
@@ -3147,7 +3167,8 @@ bool enemies_strike(World& w, const Level& level, int left, int top, int width, 
         }
         // Unlike a stomp, a power also hurts the kinds that cannot be stomped: one hit point each (0x3A5A0).
         if ((base.flags & kStompImmune) == 0) {
-            hit(e, base);
+            // A leaping guard takes no notice of powers (0x3D878 looks only for touches and stomps).
+            if (base.style != EnemyStyle::kGuard || (e.stage != kVaulting && e.stage != kKnockedDown)) hit(e, base);
         } else if (e.hits <= 1) {
             die(e, base);
         } else {

@@ -811,8 +811,13 @@ Not reproduced: its behaviour on slopes; falling while dying when the ground is 
   agreed no better in the games compared, and failed one fixed script. A shield already up is
   kept only by the player's place; helmet 3 overhead raises a low shield, it does not keep a high one (disassembly).
 
-Not reproduced: the leap that flag `0xFFFFFA6E` triggers; helmet 7's low pose hurting it
-from the side in the air.
+- Charging player (flag `0xFFFFFA6E`), VERIFIED (disassembly):
+  - with no shield raised and the player within 80 px sideways, it leaps at once, the way it faces and without the walking
+    step (`0x3D74A` -> `0x3D9A4`); VERIFIED too by forcing the flag in the running game (levels `31`, `56`);
+  - on the ground any side touch of a charging player throws it away, shield or not (`0x3D698`);
+  - in the air (`0x3D878`) only stomps and side touches are looked at, not powers. A side touch counts when the player
+    wears helmet 7 and shows frame `0x228` or lower, which of that helmet's pictures are those of the charging run;
+  - a blow in the air stops its sideways movement; the last one makes it fall with gravity `0x1800`.
 
 **When objects run**, VERIFIED (disassembly):
 
