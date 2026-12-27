@@ -112,12 +112,12 @@ void draw_bumps(Framebuffer& fb, const Level& level, int cam_x, int cam_y) {
         const int bx = static_cast<int>(b.cell % static_cast<uint32_t>(level.width));
         const int by = static_cast<int>(b.cell / static_cast<uint32_t>(level.width));
         size_t look = b.picture;
-        // A prize box flickers between the spent rock and its own face, three frames each (0x101B6); a slider turns,
-        // four frames a picture (0x111CE).
+        // A prize box flickers between the spent rock and its own face, three frames each (0x101B6); a slider turns
+        // (0x111CE).
         if (b.kind == Bump::Kind::kBox && b.age / 3 % 2 == 0 && level.used_block < level.blocks.size())
             look = level.used_block;
-        if (b.kind == Bump::Kind::kSlider && level.slider_pictures[b.age / 4 % 2] >= 0)
-            look = static_cast<size_t>(level.slider_pictures[b.age / 4 % 2]);
+        if (b.kind == Bump::Kind::kSlider && level.slider_pictures[slider_picture(b.age)] >= 0)
+            look = static_cast<size_t>(level.slider_pictures[slider_picture(b.age)]);
         const auto& block = level.blocks[look];
         for (int q = 0; q < 4; ++q)
             draw_cell(fb, level, block[static_cast<size_t>(q)], bx * kBlockSize + (q & 1) * 8 - cam_x,

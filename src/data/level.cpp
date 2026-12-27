@@ -385,7 +385,7 @@ bool parse_chunk(unsigned bit, Reader r, Level& out) {
             return true;
         }
         case kSlid: {
-            if (r.left != 4) return false;
+            if (r.left != 10) return false;
             for (int& picture : out.slider_pictures) picture = r.u16();
             for (const int picture : out.slider_pictures)
                 if (picture >= static_cast<int>(out.blocks.size())) return false;

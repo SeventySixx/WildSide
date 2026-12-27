@@ -590,7 +590,8 @@ not by its middle alone; its leading corner alone counts as a wall only if it we
   is not 0.
 (An earlier note here took type 24 for a moving platform: it is a whirlwind, see below.)
 
-**Thrown away.** A charging player (flag `0xFA6E`) who beats an enemy from the side does not leave it to die on the
+**Thrown away.** (Straight up at 4.5 px/frame with gravity `0x4000` VERIFIED in the running game for types 1, 13
+and 16.) A charging player (flag `0xFA6E`) who beats an enemy from the side does not leave it to die on the
 spot: it takes one picture of its own, goes up at 4.5 px/frame with gravity `0x4000`, meets nothing and is removed below
 the screen. Pictures: type 0 `0x668`, 1 `0xC60`, 4 `0x610`, 8 `0x5C4`, 13 `0x544`, 16 `0x954`, 17 `0xA00`, 19 `0xA38`,
 20 `0x9A4`, 28 `0xBAC`. Type 27 keeps its picture, takes the player's speed sideways and rises at 3 with gravity
@@ -657,7 +658,7 @@ VERIFIED in the emulator (level `55`): touching a drill hurts; landing on one th
   within 64 px;
 - while the player is within 64 px and faces it, it stands curled up (frame `0x944`);
 - stomps are not handled at all; the attack code `0x1C` counts only when it is not curled up and faces the player.
-A charging player sends it sliding at twice their speed, slowing 0.25 px/frame^2 on the ground, turned back by walls,
+(Slowing and the speed it stops at VERIFIED in the running game.) A charging player sends it sliding at twice their speed, slowing 0.25 px/frame^2 on the ground, turned back by walls,
 harmless, until it is down to 0.5 px/frame and walks again (`0x3B180`). VERIFIED (disassembly; not compared).
 
 **Enemy type 20** (code `0x3B84A`), a splitter, read from disassembly:
@@ -1464,7 +1465,7 @@ the colours at `0xD00C`, and only the room and the plan are dimmed before the co
 count the original often takes two frames a step (the console cannot keep up), and a score that brings an extra life
 sends "EXTRA LIFE" flying round the screen (object `0xC5DE`, frame `0xF00`, 116 x 8, in the words' art): from
 x = -64, y = 0 of the view at 2 and 4 px a frame, turning back past x -8 and 208 and past y 8 and 216. VERIFIED
-(disassembly; not compared with the running game).
+(disassembly; 349 of 349 places compared with the running game).
 
 The counting moves 40 points a frame into the score, four times as many after every 120 frames. Then the next level
 number; after level `0x33` the ending starts instead (`0xD806`).
@@ -2089,9 +2090,10 @@ the original leaves the title for the demo about 837 frames after the figure's s
   frame (31 frames), then writes the breakable block (or, after a first blow of two, the one-blow box, `0x101D8`) and
   spawns the content. VERIFIED (code; the frame the box opens and the item appears, against the first demo).
   While it moves it flickers between the spent rock and its own face, three frames each (stream `0x101B6`, frames
-  `0x1058`/`0x1060`, the common tiles the map uses too). VERIFIED (pictures of the running game). A bumped slider turns
-  through frames `0x1088`, `0x108C`, four frames each (stream `0x111CE`); the riser's frame `0x109C` is its own picture.
-  VERIFIED (code and tiles; the slider not compared by eye).
+  `0x1058`/`0x1060`, the common tiles the map uses too). VERIFIED (pictures of the running game). A bumped slider plays
+  stream `0x111CE`: frames `0x1088`..`0x1094` four frames each, `0x1084` for 20, then the four again (52 frames; the
+  block is written back when the stream ends); the riser's frame `0x109C` is its own picture. VERIFIED (code and tiles;
+  for the slider, frame ids and timing read from the running game on level `0C`).
 - Stomp bounce (`0xB6A8`): only the pixel words of the old position are written back, so x and y keep the fractions of
   the current frame; then the whole x velocity is subtracted and half of it added to it. VERIFIED (code; position to the
   fraction in the second demo).

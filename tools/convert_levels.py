@@ -1902,13 +1902,13 @@ def convert(rom, level):
     wobble = None
     if any(behaviour(revealed.get(at, w)) == 3 for at, w in enumerate(words)):
         wobble = [block_of(0xE60C + i) for i in range(4)]
-    spin = None  # the two pictures a bumped slider turns through (stream 0x111CE), in the block's own palette line
+    spin = None  # a bumped slider's pictures (stream 0x111CE): four of it turning and its face, in the block's own palette line
     triggers = []
     for at, w in enumerate(words):
         if spin is None and behaviour(revealed.get(at, w)) == 7:
             line = u16(rom, (special if revealed.get(at, w) & 0x8000 else table) + 8 * (revealed.get(at, w) & 0xFF)) & 0xF800
             # sprite tiles run down the columns; a block's cells across the rows
-            spin = [picture([line | t + k for k in (0, 2, 1, 3)]) for t in (0x25E, 0x262)]
+            spin = [picture([line | t + k for k in (0, 2, 1, 3)]) for t in (0x25E, 0x262, 0x266, 0x26A, 0x25A)]
         real = revealed.get(at, w)
         kind = behaviour(real)
         if not kind and at not in revealed:
@@ -1994,7 +1994,7 @@ def convert(rom, level):
     if wobble:  # a charged rubber block's pictures (0x10DA4)
         data += chunk(b"WOBL", struct.pack("<4H", *wobble))
     if spin:
-        data += chunk(b"SLID", struct.pack("<2H", *spin))
+        data += chunk(b"SLID", struct.pack("<5H", *spin))
     if spikes:
         data += chunk(b"SPIK", struct.pack("<20H", *spikes))
     anim = animation_chunk(rom, h, animated)

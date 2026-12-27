@@ -806,7 +806,7 @@ void test_bumps() {
     CHECK(!ws::bump_offset(ws::Bump::Kind::kBox, 33, dy));
     CHECK(ws::bump_offset(ws::Bump::Kind::kSlider, 3, dy) && dy == -8);
     CHECK(ws::bump_offset(ws::Bump::Kind::kSlider, 7, dy) && dy == 0);
-    CHECK(!ws::bump_offset(ws::Bump::Kind::kSlider, 8, dy));
+    CHECK(ws::bump_offset(ws::Bump::Kind::kSlider, 8, dy) && dy == 0 && !ws::bump_offset(ws::Bump::Kind::kSlider, 52, dy));
     CHECK(ws::bump_offset(ws::Bump::Kind::kRiser, 0, dy) && dy == 14);
     CHECK(ws::bump_offset(ws::Bump::Kind::kRiser, 23, dy) && dy == 0);
 }

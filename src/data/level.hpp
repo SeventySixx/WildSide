@@ -647,6 +647,7 @@ struct Bump {
 inline bool bump_offset(Bump::Kind kind, int age, int& dy) {
     // Runs of two-pixel steps: the prize box (0x100D8), the slider hit from below (0x11196).
     static constexpr int8_t kBoxRuns[] = {-6, 6, -5, 5, -4, 5}, kSliderRuns[] = {-4, 4};
+    constexpr int kSliderFrames = 52;  // the slider goes on turning where it is until its stream ends (0x111CE)
     // The box stands still two more frames before it opens: its object starts the frame after the blow and writes
     // the block the frame after its last step (measured in the first demo).
     if (kind == Bump::Kind::kRiser) {  // 0x113F4: up to its new cell, back down, then up again at half the pace
@@ -667,7 +668,15 @@ inline bool bump_offset(Bump::Kind kind, int age, int& dy) {
     }
     // The box stands still two more frames before it opens: its object starts the frame after the blow and writes the
     // block the frame after its last step (measured in the first demo).
+    if (kind == Bump::Kind::kSlider) return age < kSliderFrames - 8;  // of which 8 were the bounce
     return kind == Bump::Kind::kBox && age < 2;
+}
+
+// Which of Level::slider_pictures a bumped slider shows at that age: a turn, 20 frames on its face, another turn.
+inline int slider_picture(int age) {
+    if (age < 16) return age / 4;
+    if (age < 36) return 4;
+    return (age - 36) / 4 % 4;
 }
 
 // A spiked block that has noticed the player (list 0xF8C2). `state` steps through the table at 0xF2CE.
@@ -816,7 +825,7 @@ struct Level {
     int grow_pictures[2] = {-1, -1};
     int count_picture = -1;
     int wobble_pictures[4] = {-1, -1, -1, -1};  // chunk WOBL: two pairs of a rubber block's wobble
-    int slider_pictures[2] = {-1, -1};  // chunk SLID: a bumped slider turns through these
+    int slider_pictures[5] = {-1, -1, -1, -1, -1};  // chunk SLID: four of a bumped slider turning, then its face
     std::vector<Spiker> spikers;
     std::vector<Trap> traps;
     std::vector<Platform> platforms;
