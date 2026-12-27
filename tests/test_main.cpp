@@ -288,6 +288,23 @@ void test_traps() {
     CHECK((seen & ws::kEventTrapBall) != 0 && (seen & ws::kEventHurt) != 0);
 }
 
+// The corner of a falling player that has just gone past a slope, into the full block behind it, is caught by the slope:
+// the block is no wall there.
+void test_block_behind_slope() {
+    ws::Level level = make_level({"..........", "..........", "..........", "..........", "..../#....", "..........",
+                                  "..........", "##########"}, 24, 112);
+    level.has_slopes = true;  // the file of this test carries no paces
+    ws::World w;
+    ws::level_world_init(w, level);
+    w.on_ground = false;
+    w.x = ws::Fixed::from_int(80 - level.physics.half_width);
+    w.y = ws::Fixed::from_int(66);
+    w.vx = ws::Fixed::from_int(2);
+    w.vy = ws::Fixed::from_int(4);
+    run(w, level, 0, 1);
+    CHECK(w.on_ground);
+}
+
 void test_level_play() {
     const std::vector<std::string> rows = {
         "................",
@@ -3358,6 +3375,7 @@ int main() {
     test_render();
     test_level_format();
     test_traps();
+    test_block_behind_slope();
     test_level_play();
     test_sprites();
     test_timed_blocks();

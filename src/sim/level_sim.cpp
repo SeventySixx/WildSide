@@ -1425,12 +1425,27 @@ bool catch_slope(World& w, Input in, const Level& level) {
         if (w.vy.raw < 0 && w.vx.raw * up < -w.vy.raw) continue;
         const Shape shape = up > 0 ? Shape::kSlopeUpRight : Shape::kSlopeUpLeft;
         const int corner = x + up * half;
-        const int column = floor_block(corner), k = corner - column * kBlockSize;
+        int column = floor_block(corner);
+        const int k = corner - column * kBlockSize;
         for (int row = floor_block(feet - standing_height(level.physics, w.helmet) + 1); row <= floor_block(feet); ++row) {
-            if (level.shape_at(column, row) == Shape::kSolid) break;
+            bool past = false;  // the corner has gone past the slope, into the full block behind it
+            if (level.shape_at(column, row) == Shape::kSolid) {
+                // A block met as a wall, with such a slope on its low side, counts as that slope (0x1966, 0x19BA).
+                if (row != floor_block(feet) || (w.vx.raw >= 0) != (up > 0) || level.shape_at(column - up, row) != shape) break;
+                // Floor or wall is told by how deep the corner is against how it moves (0x1844..0x1924): under the top
+                // of the block when falling, over its bottom when rising. Under or over another block it is a wall.
+                const bool falling = w.vy.raw >= 0;
+                const int px = up > 0 ? k : kBlockSize - k;
+                const int py = falling ? feet - row * kBlockSize
+                                       : (row + 1) * kBlockSize - (feet - standing_height(level.physics, w.helmet) + 1);
+                const int vx = (w.vx.raw < 0 ? -w.vx.raw : w.vx.raw) >> 8, vy = (w.vy.raw < 0 ? -w.vy.raw : w.vy.raw) >> 8;
+                if (level.shape_at(column, row + (falling ? -1 : 1)) != Shape::kSolid && py * vx <= px * vy) break;
+                column -= up;
+                past = true;
+            }
             if (level.shape_at(column, row) != shape) continue;
             const int top = row * kBlockSize;
-            if (feet < top + (up > 0 ? kBlockSize - 1 - k : k)) break;
+            if (!past && feet < top + (up > 0 ? kBlockSize - 1 - k : k)) break;
             if (w.helmet == 1 || w.helmet == 5) {  // these are thrown back off it
                 w.x = nx;
                 // Only the whole pixels are set: the fraction of y stays.

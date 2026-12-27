@@ -1738,6 +1738,10 @@ and rising only if he goes towards the slope faster than he climbs. Then, by wha
 he stands and walks on in the same frame (x moves twice); solid, he stands on it; open, the low end stops him like a
 wall. Helmets 1 and 5 are thrown back (-2, -2 px/frame).
 
+VERIFIED (code `0x1844`-`0x19CE`; level `38`, compared with the running game): a full block that the corner meets as a
+wall, with the slope of that direction on its low side, counts as the slope. Wall or floor is told by the depth of the
+corner against the speeds (`py * vx > px * vy` is a wall), or by there being another block over it (under it, rising).
+
 VERIFIED (code `0x8E98`, compared with helmets 1, 3, 4, 8): helmets 1, 3, 4, 5 and 8 cannot walk up onto a slope from
 the flat.
 
