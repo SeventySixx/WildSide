@@ -14,6 +14,7 @@ enum OverPicture { kOverGame, kOverOver, kOverContinue, kOverScore, kOverDigit0,
 // Times of the screen, in frames from the death.
 inline constexpr int kOverDim = 38;      // the level starts to dim
 inline constexpr int kOverLetters = 47;  // the lettering starts to slide in
+inline constexpr int kOverBarLeaves = 37;  // the status bar starts out to the sides, a pixel a frame
 // Start is heard from here on; without a continue the screen then lasts until kOverEnd.
 int over_listens(bool continues);
 int over_end(bool continues);

@@ -626,6 +626,7 @@ int run_app(const AppOptions& opts) {
         left_world.shots.clear();
         left_world.attacks.clear();
         left_world.items.clear();
+        left_world.lives = 0;  // the last one is taken before the screen comes (0xB838)
         change_level();
     };
 
@@ -951,7 +952,8 @@ int run_app(const AppOptions& opts) {
         } else if (titled) {
             render_title(fb, title, title_frames, menu, menu_item);
         } else if (screen == Screen::kGameOver && have_over) {
-            render_level(fb, left_level, left_world, sprites, enemy_art, item_art, 0, nullptr, nullptr, false);
+            render_level(fb, left_level, left_world, sprites, enemy_art, item_art, 0, hud, nullptr, hud != nullptr,
+                         std::max(0, static_cast<int>(screen_frames) - kOverBarLeaves));
             render_over(fb, over_set, static_cast<int>(screen_frames), world.continues, left_world.score);
         } else if (playing_level && (screen == Screen::kCard || screen == Screen::kCardOut)) {
             const int number = level_number(level_path);

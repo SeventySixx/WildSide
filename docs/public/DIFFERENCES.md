@@ -41,7 +41,7 @@ player standing still (`tools/compare_enemies.py`); later also long games, the w
 | Simplified | Options: kept for the session only. The way in and out was compared frame by frame: the fades' steps differ slightly and the panel is a pixel off in some frames of its way down. |
 | Simplified | Two players: whoever's turn it is restarts their level afresh, as after any death; the card's "PLAYER" and number come in straight lines. |
 | Simplified | Logo, story and title: the waits while the original unpacks each scene's tiles are fixed, measured ones, and the console's 36 black frames at power-on are not shown. Compared picture by picture (`tools/compare_intro.py`): within 2 frames; the steps inside fades and turning glints are not exact. |
-| Unverified | Game over screen: that the player stays in the picture follows our reading; the status bar goes at once instead of sliding out. |
+| Unverified | Game over screen: that the player stays in the picture follows our reading. |
 | Simplified | Pause menu: every pure white pixel of the top 48 lines stays bright (the original spares one colour entry wherever it is). |
 | Unverified | The wait after a fade lasts a fixed time, measured on level `02`; the original's depends on what it loads. The logo, story and title screens do not have it. |
 

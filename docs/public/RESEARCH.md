@@ -1604,6 +1604,8 @@ once on frame 59. Demo and two players were not compared this way.
 VERIFIED by reading `0xD052` and composing the screen from it, then compared with the running game: what is left of the
 dimmed colours is half of each component on the console's eight levels, the rest dropped.
 
+- After 36 frames the parts of the status bar start out, those left of the middle leftwards and the others rightwards,
+  a pixel a frame (`0xC428`). VERIFIED (code; pictures of the running game).
 - After 36 frames the objects other than the player are removed and the level's colours 0..15 and 22..31 go down to
   0x70/0x100 in steps of 0x10 a frame. Lettering: LZ block at the pointer in `0xA1A52`, colours 33..47 from `0xD02A`,
   frames `0xF0C` `0xF10` "GAME" "OVER", `0xEF8` "CONTINUE", `0xF2C` "SCORE", digits by the table `0xC550` (seven

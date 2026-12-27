@@ -782,19 +782,20 @@ int draw_number(Framebuffer& fb, int x, int y, uint32_t value) {
     return draw_text(fb, x, y, text.c_str(), kHudText);
 }
 
-// A status bar picture at (x, y), in the level's first colour line.
-void draw_hud_picture(Framebuffer& fb, const SpriteSet& hud, size_t n, int x, int y) {
-    draw_sprite(fb, hud.frames[n], x, y, false, 0);
+// A status bar picture at (x, y), in the level's first colour line. `slide` moves it towards its side of the picture.
+void draw_hud_picture(Framebuffer& fb, const SpriteSet& hud, size_t n, int x, int y, int slide) {
+    draw_sprite(fb, hud.frames[n], x < 160 ? x - slide : x + slide, y, false, 0);
 }
 
 // The original's status bar (0x1427C, 0xBD0A-0xBFA4): the time top left, lives and diamonds top right, the hit points
 // below the time. Under 30 seconds the seconds hang over the player's head instead.
-void draw_status_bar(Framebuffer& fb, const Level& level, const World& world, const SpriteSet& hud) {
-    const auto digit = [&](uint32_t d, int x, int y) { draw_hud_picture(fb, hud, kHudDigit + d % 10, x, y); };
+void draw_status_bar(Framebuffer& fb, const Level& level, const World& world, const SpriteSet& hud, int slide) {
+    const auto put = [&](size_t n, int x, int y) { draw_hud_picture(fb, hud, n, x, y, slide); };
+    const auto digit = [&](uint32_t d, int x, int y) { put(kHudDigit + d % 10, x, y); };
     const uint32_t seconds = (world.time_left + 59) / 60;
     if (seconds >= 30) {
         digit(std::min(seconds / 60, 9u), 16, 16);
-        draw_hud_picture(fb, hud, kHudColon, 24, 16);
+        put(kHudColon, 24, 16);
         digit(seconds % 60 / 10, 29, 16);
         digit(seconds % 60, 37, 16);
     } else {
@@ -806,20 +807,20 @@ void draw_status_bar(Framebuffer& fb, const Level& level, const World& world, co
 
     const int full = std::clamp(world.health, 0, max_health(world.helmet, level));
     for (int i = 0; i < max_health(world.helmet, level); ++i)
-        draw_hud_picture(fb, hud, i < full ? kHudPoint : kHudPointLost, 16 + 8 * i, 36);
+        put(i < full ? kHudPoint : kHudPointLost, 16 + 8 * i, 36);
 
     // a single digit is followed by "x"
     const auto count = [&](int value, int y) {
         const uint32_t n = static_cast<uint32_t>(std::clamp(value, 0, 99));
         digit(n < 10 ? n : n / 10, 272, y);
-        if (n < 10) draw_hud_picture(fb, hud, kHudTimes, 280, y);
+        if (n < 10) put(kHudTimes, 280, y);
         else digit(n, 280, y);
     };
     count(world.lives, 16);
     count(world.diamonds, 36);
     const auto icon = [&](size_t action, int x, int y) {
         const auto& ticks = hud.actions[action];
-        draw_hud_picture(fb, hud, ticks[level.scenery_frame % ticks.size()], x, y);
+        put(ticks[level.scenery_frame % ticks.size()], x, y);
     };
     icon(0, 289, 13);
     icon(1, 288, 34);
@@ -973,7 +974,7 @@ void draw_traps(Framebuffer& fb, const Level& level, const SpriteSet& set, int c
 
 void render_level(Framebuffer& fb, const Level& level, const World& world, const SpriteSet* sprites,
                   const EnemyArt& enemies, const ItemArt& items, int dissolve,
-                  const SpriteSet* hud, const SpriteSet* traps, bool status) {
+                  const SpriteSet* hud, const SpriteSet* traps, bool status, int status_slide) {
     const int cam_x = world.camera_x.to_int();
     const int cam_y = world.camera_y.to_int();
     fb.clear(0);
@@ -1017,7 +1018,7 @@ void render_level(Framebuffer& fb, const Level& level, const World& world, const
     draw_wall(fb, level, world, cam_x, cam_y);
     if (!status) return;
     if (hud != nullptr) {
-        draw_status_bar(fb, level, world, *hud);
+        draw_status_bar(fb, level, world, *hud, status_slide);
         return;
     }
     draw_hud(fb, world);
