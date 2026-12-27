@@ -854,7 +854,8 @@ void test_menu() {
     CHECK(menu.tab == ws::kTabGame);
 
     ws::Framebuffer fb(ws::kMenuWidth, ws::kMenuHeight);
-    ws::render_menu(fb, menu, s, c);
+    ws::Framebuffer small(ws::kMenuSmallWidth, ws::kMenuSmallHeight);
+    ws::render_menu(fb, small, menu, s, c);
     // clicks: every tab is reached along the strip, and a row of the audio tab changes
     bool reached[ws::kMenuTabs] = {};
     for (int x = 0; x < fb.width(); ++x) {

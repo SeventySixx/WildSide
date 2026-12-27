@@ -727,11 +727,29 @@ int run_app(const AppOptions& opts) {
 
     Menu menu_box;
     Framebuffer menu_fb(kMenuWidth, kMenuHeight);
-    std::vector<uint8_t> menu_rgba(rgba_size(menu_fb));
-    SDL_Texture* menu_tex = SDL_CreateTexture(renderer, SDL_PIXELFORMAT_RGBA32, SDL_TEXTUREACCESS_STREAMING,
-                                              kMenuWidth, kMenuHeight);
-    SDL_SetTextureScaleMode(menu_tex, SDL_SCALEMODE_PIXELART);
-    SDL_SetTextureBlendMode(menu_tex, SDL_BLENDMODE_BLEND);
+    Framebuffer menu_small(kMenuSmallWidth, kMenuSmallHeight);
+    const auto menu_layer = [&](const Framebuffer& picture) {
+        SDL_Texture* layer = SDL_CreateTexture(renderer, SDL_PIXELFORMAT_RGBA32, SDL_TEXTUREACCESS_STREAMING,
+                                               picture.width(), picture.height());
+        SDL_SetTextureScaleMode(layer, SDL_SCALEMODE_PIXELART);
+        SDL_SetTextureBlendMode(layer, SDL_BLENDMODE_BLEND);
+        return layer;
+    };
+    SDL_Texture* menu_tex = menu_layer(menu_fb);
+    SDL_Texture* menu_small_tex = menu_layer(menu_small);
+    std::vector<uint8_t> menu_rgba;
+    const auto show_layer = [&](SDL_Texture* layer, const Framebuffer& picture) {
+        menu_rgba.resize(rgba_size(picture));
+        for (size_t i = 0; i < picture.pixels().size(); ++i) {
+            const MenuColour c = menu_colour(picture.pixels()[i]);
+            menu_rgba[i * 4] = c.r;
+            menu_rgba[i * 4 + 1] = c.g;
+            menu_rgba[i * 4 + 2] = c.b;
+            menu_rgba[i * 4 + 3] = c.a;
+        }
+        SDL_UpdateTexture(layer, nullptr, menu_rgba.data(), picture.width() * 4);
+        SDL_RenderTexture(renderer, layer, nullptr, nullptr);
+    };
     SDL_Texture* logo = nullptr;  // without logo.png beside the program the name is written instead
     if (SDL_Surface* picture = SDL_LoadPNG((home + "logo.png").c_str())) {
         logo = SDL_CreateTextureFromSurface(renderer, picture);
@@ -1225,16 +1243,9 @@ int run_app(const AppOptions& opts) {
         SDL_RenderClear(renderer);
         SDL_RenderTexture(renderer, tex, nullptr, nullptr);
         if (menu_box.open) {
-            render_menu(menu_fb, menu_box, settings, controls);
-            for (size_t i = 0; i < menu_fb.pixels().size(); ++i) {
-                const MenuColour c = menu_colour(menu_fb.pixels()[i]);
-                menu_rgba[i * 4] = c.r;
-                menu_rgba[i * 4 + 1] = c.g;
-                menu_rgba[i * 4 + 2] = c.b;
-                menu_rgba[i * 4 + 3] = c.a;
-            }
-            SDL_UpdateTexture(menu_tex, nullptr, menu_rgba.data(), kMenuWidth * 4);
-            SDL_RenderTexture(renderer, menu_tex, nullptr, nullptr);
+            render_menu(menu_fb, menu_small, menu_box, settings, controls);
+            show_layer(menu_tex, menu_fb);
+            show_layer(menu_small_tex, menu_small);
             // drawn at the window's own resolution, so it stays sharp
             const float tall = static_cast<float>(logical_height()) / static_cast<float>(fb.height());
             const SDL_FRect at{static_cast<float>(fb.width() - kMenuLogoWidth) / 2, static_cast<float>(kMenuLogoTop) * tall,
@@ -1271,6 +1282,7 @@ int run_app(const AppOptions& opts) {
     if (second_pad) SDL_CloseGamepad(second_pad);
     SDL_DestroyTexture(tex);
     SDL_DestroyTexture(menu_tex);
+    SDL_DestroyTexture(menu_small_tex);
     if (logo != nullptr) SDL_DestroyTexture(logo);
     SDL_DestroyRenderer(renderer);
     SDL_DestroyWindow(window);

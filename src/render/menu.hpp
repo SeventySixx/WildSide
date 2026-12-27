@@ -48,12 +48,15 @@ MenuAction menu_click(Menu& menu, Settings& settings, Controls& controls, int x,
 
 // The menu's own picture, finer than the game's; the pointer's positions are in its pixels.
 inline constexpr int kMenuWidth = 640, kMenuHeight = 448;
+// What is written inside the box lies on a finer picture over that one, so that it is three quarters the size of the
+// tabs' names with its letters still whole.
+inline constexpr int kMenuSmallWidth = 856, kMenuSmallHeight = 600;
 
 // Where the logo goes, straddling the top edge of the box, in the game's pixels.
 inline constexpr int kMenuLogoWidth = 132, kMenuLogoHeight = 54, kMenuLogoTop = 4;
 
-// Draws the menu over a cleared picture; index 0 is what shows the game behind.
-void render_menu(Framebuffer& fb, const Menu& menu, const Settings& settings, const Controls& controls);
+// Draws the menu over two cleared pictures, `small` to be laid over `fb`; index 0 is what shows the game behind.
+void render_menu(Framebuffer& fb, Framebuffer& small, const Menu& menu, const Settings& settings, const Controls& controls);
 // The colour of an index of that picture, with its opacity.
 struct MenuColour {
     uint8_t r, g, b, a;

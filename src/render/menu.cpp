@@ -123,8 +123,13 @@ int row_at(int tab, int x, int y) {
     return row < menu_rows(tab) ? row : -1;
 }
 
-void centred(Framebuffer& fb, int y, const char* text, const MenuInk& ink) {
-    draw_menu_text(fb, (fb.width() - menu_text_width(text)) / 2, y, text, ink);
+// Positions of the menu's picture on the finer one, and a width of that one back.
+int fine_x(int x) { return x * kMenuSmallWidth / kMenuWidth; }
+int fine_y(int y) { return y * kMenuSmallHeight / kMenuHeight; }
+int coarse_width(const char* text) { return menu_text_width(text) * kMenuWidth / kMenuSmallWidth; }
+
+void centred(Framebuffer& small, int y, const char* text, const MenuInk& ink) {
+    draw_menu_text(small, (small.width() - menu_text_width(text)) / 2, fine_y(y), text, ink);
 }
 
 // A box with its corners cut, edged in two tones.
@@ -204,14 +209,16 @@ MenuAction menu_click(Menu& menu, Settings& settings, Controls& controls, int x,
     if (row < 0) return MenuAction::kNone;
     menu.row = row;
     // the value stands at the right end: its "<" is left of its middle
-    const int value_width = menu_text_width(row_of(menu.tab, row, settings, controls).value.c_str());
+    const int value_width = coarse_width(row_of(menu.tab, row, settings, controls).value.c_str());
     const bool left = backwards || (value_width > 0 && x >= kRowLeft + kRowWidth / 2 &&
-                                    x < kRowLeft + kRowWidth - 28 - value_width / 2);
+                                    x < kRowLeft + kRowWidth - 24 - value_width / 2);
     return change(menu, settings, controls, left ? -1 : 1);
 }
 
-void render_menu(Framebuffer& fb, const Menu& menu, const Settings& settings, const Controls& controls) {
+void render_menu(Framebuffer& fb, Framebuffer& small, const Menu& menu, const Settings& settings,
+                 const Controls& controls) {
     fb.clear(kShade);
+    small.clear(kClear);
     panel(fb, kBoxLeft, kBoxTop, kBoxWidth, kBoxHeight, kPanel, kEdge);
     for (int tab = 0; tab < kMenuTabs; ++tab) {
         const TabBox box = tab_box(tab);
@@ -228,26 +235,26 @@ void render_menu(Framebuffer& fb, const Menu& menu, const Settings& settings, co
         const Row line = row_of(menu.tab, row, settings, controls);
         const MenuInk& ink = chosen ? kLit : kPlain;
         if (line.value.empty()) {
-            centred(fb, y + 6, line.label, ink);
+            centred(small, y + 8, line.label, ink);
             continue;
         }
-        draw_menu_text(fb, kRowLeft + 14, y + 6, line.label, ink);
+        draw_menu_text(small, fine_x(kRowLeft + 14), fine_y(y + 8), line.label, ink);
         const std::string value = chosen ? "< " + line.value + " >" : line.value;
         const int right = kRowLeft + kRowWidth - 14 - (chosen ? 0 : 24);
-        draw_menu_text(fb, right - menu_text_width(value.c_str()), y + 6, value.c_str(), ink);
+        draw_menu_text(small, fine_x(right) - menu_text_width(value.c_str()), fine_y(y + 8), value.c_str(), ink);
     }
     const int below = kRowsTop + menu_rows(menu.tab) * kRowHeight + 16;
     if (menu.tab == kTabControls) {
-        centred(fb, below, "CONTROLLER", kHead);
-        centred(fb, below + 20, button_roles(controls).c_str(), kPlain);
-        centred(fb, below + 40, "START: PAUSA   L3+R3: QUESTO MENU", kPlain);
-        centred(fb, below + 68, "TASTIERA", kHead);
-        centred(fb, below + 88, "FRECCE  Z/SPAZIO  X  C  INVIO  F1", kPlain);
+        centred(small, below, "CONTROLLER", kHead);
+        centred(small, below + 18, button_roles(controls).c_str(), kPlain);
+        centred(small, below + 36, "START: PAUSA   L3+R3: QUESTO MENU", kPlain);
+        centred(small, below + 62, "TASTIERA", kHead);
+        centred(small, below + 80, "FRECCE  Z/SPAZIO  X  C  INVIO  F1", kPlain);
     } else if (menu.tab == kTabMods) {
-        centred(fb, kRowsTop + 70, "NESSUNA MOD INSTALLATA", kLit);
-        centred(fb, kRowsTop + 100, "IL SUPPORTO ALLE MOD NON E ANCORA PRESENTE", kFaint);
+        centred(small, kRowsTop + 70, "NESSUNA MOD INSTALLATA", kLit);
+        centred(small, kRowsTop + 96, "IL SUPPORTO ALLE MOD NON E ANCORA PRESENTE", kFaint);
     }
-    centred(fb, kHintTop, "Q/E LB/RB: SCHEDA  INVIO/A: OK  ESC/B: CHIUDI", kFaint);
+    centred(small, kHintTop + 4, "Q/E LB/RB: SCHEDA  INVIO/A: OK  ESC/B: CHIUDI", kFaint);
 }
 
 MenuColour menu_colour(uint8_t index) {
