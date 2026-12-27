@@ -527,6 +527,7 @@ bool harmless(const Enemy& e, const EnemyKind& k) {
     if (k.style == EnemyStyle::kBounder) return e.stage == kRecoiling;
     if (k.style == EnemyStyle::kSplitter && (e.stage == kThrownOut || e.stage == kBurst)) return true;
     if (k.style == EnemyStyle::kCharger && e.stage == kFallingDead) return true;
+    if (k.style == EnemyStyle::kShy) return e.stage == 2;  // nothing reaches him while he slides
     return k.style == EnemyStyle::kThrower && e.stage >= kFlinching;
 }
 
@@ -551,7 +552,45 @@ bool hit_shy(const World& w, Enemy& e, const EnemyKind& k) {
 }
 
 // Follows the player unless a wall has just turned it (`side`); curled up (stage 1) while looked at from near.
+constexpr uint8_t kShySliding = 2;  // e.stage: shoved along by a charging player (0 walks, 1 is curled up)
+
+// The shove (0x3B188): the speed falls by a quarter pixel a frame on the ground, walls turn it back, and once it is
+// down to half a pixel he walks again.
+void slide_away(Enemy& e, const Level& level, const EnemyKind& k) {
+    constexpr int32_t kBrake = 0x4000, kStop = 0x8000;
+    const int feet = e.y.to_int();
+    const bool grounded = supported(level, k, e.x.to_int(), feet);
+    const int32_t speed = e.vx.raw < 0 ? -e.vx.raw : e.vx.raw;
+    if (speed - kBrake <= kStop) {
+        e.stage = 0;
+        e.vx = e.vy = Fixed{};
+        return;
+    }
+    if (grounded) e.vx = Fixed::from_raw(e.vx.raw < 0 ? -(speed - kBrake) : speed - kBrake);
+    const Fixed next = e.x + e.vx;
+    if (blocked(level, k, next.to_int(), feet, e.vx.raw > 0))
+        e.vx = -e.vx;
+    else
+        e.x = next;
+    if (grounded) return;
+    e.vy = Fixed::from_raw(e.vy.raw == 0 ? 0x10000 : std::min(e.vy.raw + kBrake, k.max_fall));
+    const Fixed fallen = e.y + e.vy;
+    for (int row = block_of(feet + 1); row <= block_of(fallen.to_int() + 1); ++row) {
+        const int top = row * kBlockSize;
+        if (top <= feet || !supported(level, k, e.x.to_int(), top - 1)) continue;
+        e.y = Fixed::from_int(top - 1);
+        e.vy = Fixed{};
+        return;
+    }
+    e.y = fallen;
+    if (e.y.to_int() > level.height * kBlockSize + 64) e.state = Enemy::State::kGone;
+}
+
 void sneak(const World& w, Enemy& e, const Level& level, const EnemyKind& k) {
+    if (e.stage == kShySliding) {
+        slide_away(e, level, k);
+        return;
+    }
     const int dx = w.x.to_int() - e.x.to_int();
     const int distance = dx < 0 ? -dx : dx;
     if (e.side != 0 && (distance > k.param[kShyFar] ||
@@ -2417,6 +2456,7 @@ void touch(World& w, const Level& level, Enemy& e, const EnemyKind& k, Fixed pre
     // A charging player is never hurt from the side (0xB680). What happens to the enemy is up to its own code, which
     // tests the flag 0xFA6E; some also throw the player back (bit 15 of their class word).
     if (w.charge == kCharged) {
+        const Fixed charged = w.vx;
         if (rebounds(e, k)) w.vx = Fixed::from_raw(-w.vx.raw);
         if (!run_down(k.kind)) return;
         if (k.style == EnemyStyle::kHead)
@@ -2424,8 +2464,13 @@ void touch(World& w, const Level& level, Enemy& e, const EnemyKind& k, Fixed pre
         else if (k.style == EnemyStyle::kGuard) {
             hit(e, k);
             if (e.state == Enemy::State::kDying) throw_off(w, e, k);
-        } else if (k.style != EnemyStyle::kShy)  // the shy walker is only shoved along
+        } else if (k.style == EnemyStyle::kShy) {  // only shoved along, at twice the player's speed
+            e.stage = 2;
+            e.vx = Fixed::from_raw(2 * charged.raw);
+            e.vy = Fixed{};
+        } else {
             throw_off(w, e, k);
+        }
         return;
     }
     if (k.style == EnemyStyle::kPouncer && e.stage == kLeaping) {

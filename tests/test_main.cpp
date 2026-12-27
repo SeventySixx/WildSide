@@ -939,6 +939,36 @@ void test_extra_life_banner() {
     CHECK(inside);
 }
 
+void test_shoved_shy_walker() {
+    // A charging player only sends the shy walker sliding; he slows down and walks again.
+    ws::Level level = make_level({"....................", "....................", "####################"}, 24, 31);
+    ws::EnemyKind kind;
+    kind.kind = 9;
+    kind.style = ws::EnemyStyle::kShy;
+    kind.turn_first = 0;
+    kind.speed = 0x8000;
+    level.enemy_kinds.push_back(kind);
+    ws::Spawn spawn;
+    spawn.kind = 9;
+    spawn.x = 100;
+    spawn.y = 31;
+    level.spawns.push_back(spawn);
+    ws::World w;
+    ws::level_world_init(w, level);
+    for (int i = 0; i < 90 && !w.enemies.empty() && w.enemies[0].stage != 2; ++i) {
+        w.charge = ws::kCharged;
+        w.x = w.enemies[0].x - ws::Fixed::from_int(8);
+        w.vx = ws::Fixed::from_int(3);
+        run(w, level, 0, 1);
+    }
+    CHECK(!w.enemies.empty() && w.enemies[0].stage == 2);
+    if (w.enemies.empty()) return;
+    const int from = w.enemies[0].x.to_int();
+    w.x = ws::Fixed::from_int(24);
+    run(w, level, 0, 40);
+    CHECK(w.enemies[0].stage != 2 && w.enemies[0].x.to_int() > from + 40);
+}
+
 void test_flames() {
     // The burning walker leaves a flame as it sets out and one every round of its walk; they burn out.
     ws::Level level = make_level({"....................", "....................", "####################"}, 24, 32);
@@ -3347,6 +3377,7 @@ int main() {
     test_wall();
     test_walkers_and_slopes();
     test_flames();
+    test_shoved_shy_walker();
     test_extra_life_banner();
     test_scorpion_tail();
     test_thrown_away();

@@ -657,7 +657,8 @@ VERIFIED in the emulator (level `55`): touching a drill hurts; landing on one th
   within 64 px;
 - while the player is within 64 px and faces it, it stands curled up (frame `0x944`);
 - stomps are not handled at all; the attack code `0x1C` counts only when it is not curled up and faces the player.
-Not reproduced: its slide away from a charging player (twice the player's speed, slowing 0.25 px/frame^2, `0x3B180`).
+A charging player sends it sliding at twice their speed, slowing 0.25 px/frame^2 on the ground, turned back by walls,
+harmless, until it is down to 0.5 px/frame and walks again (`0x3B180`). VERIFIED (disassembly; not compared).
 
 **Enemy type 20** (code `0x3B84A`), a splitter, read from disassembly:
 - stands still (64 x 31) with a piece circling 26 px above it (x offsets at `0x3B9A0`);
@@ -747,7 +748,7 @@ The list writes only the whole pixels of both speeds, so the fraction left by th
 -0.25). VERIFIED (disassembly, compared on level `44`).
 Touching terrain in a swoop bounces it off (2 px/frame wall, 3 up from a floor, 3 down from a ceiling, slowing) and it
 then climbs home. Off a floor or ceiling it keeps moving sideways while it bounces; a second contact, the climb home or
-the end of the list all go on with the next command of the script, both speeds cleared (`0x346C4`). Beaten, it goes on on foot (see "Effects"). Not reproduced: the random bombing of type 15.
+the end of the list all go on with the next command of the script, both speeds cleared (`0x346C4`). Beaten, it goes on on foot (see "Effects"). (The random start of bombing of type 15 is switched off for every variant, so it has none.)
 
 **Enemy type 0** (code `0x3A392`, walker `0x3C026`/`0x3C0D2`), VERIFIED (disassembly): a 14x30 creature, hits = spawn word + 3
 (3, 4, 5), speed 0.5 / 1 / 1.5 px/frame by the word, body half-width 11 and height 32; no timed turns. Only the player's
