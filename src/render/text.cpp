@@ -53,6 +53,10 @@ constexpr Glyph kGlyphs[] = {
     {':', 0x0410},
     {'!', 0x2482},
     {'+', 0x05D0},
+    {'<', 0x1511},
+    {'>', 0x4454},
+    {'/', 0x12A4},
+    {'%', 0x52A5},
 };
 
 uint16_t glyph_of(char ch) {

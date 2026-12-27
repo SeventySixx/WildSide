@@ -192,6 +192,10 @@ void GameSound::effects(const Level& level, const World& world) {
     diamonds_ = world.diamonds;
 }
 
+void GameSound::set_volume(int tenths) {
+    if (stream_ != nullptr) SDL_SetAudioStreamGain(stream_, static_cast<float>(tenths) / 10.0F);
+}
+
 void GameSound::pump() {
     if (stream_ == nullptr || !original_) return;
     // about a twentieth of a second ahead of the device

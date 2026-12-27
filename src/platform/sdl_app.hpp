@@ -6,7 +6,7 @@
 namespace ws {
 
 struct AppOptions {
-    int scale = 3;               // initial window scale (rendering still uses integer scaling)
+    int scale = 0;               // initial window scale; 0 = as saved, or 3
     unsigned max_frames = 0;     // 0 = run until closed; otherwise exit after N simulation frames
     bool use_test_replay = false;  // feed the built-in replay instead of live input
     std::string dump_ppm;        // if set, write the last framebuffer to this PPM file on exit
@@ -25,6 +25,7 @@ struct AppOptions {
     std::string shots;           // folder for a picture (shot_NNNNN.ppm) and a log line every `shots_every` steps
     unsigned shots_every = 4;
     bool play = false;           // go straight into the level, past intro, title and card
+    int menu = -1;               // open the F1 menu on this tab (0..5) from the start, for checks
 };
 
 // Returns the process exit code.

@@ -26,6 +26,7 @@
 #include "sim/controls.hpp"
 #include "render/framebuffer.hpp"
 #include "render/level_view.hpp"
+#include "render/menu.hpp"
 #include "render/placeholder.hpp"
 #include "render/scene.hpp"
 #include "sim/items.hpp"
@@ -74,6 +75,8 @@ uint16_t read_gamepad(SDL_Gamepad* pad) {
     return h;
 }
 
+
+size_t rgba_size(const Framebuffer& fb) { return static_cast<size_t>(fb.width()) * static_cast<size_t>(fb.height()) * 4; }
 
 bool write_ppm(const char* path, const Framebuffer& fb, const Palette& pal) {
     std::vector<uint8_t> rgba(static_cast<size_t>(fb.width()) * static_cast<size_t>(fb.height()) * 4);
@@ -317,6 +320,71 @@ EnemyArt read_enemy_art(const std::string& level_path, const Level& level, std::
         if (read_sprites(level_path, name, sets[i], kEnemyActions)) art[i] = &sets[i];
     }
     return art;
+}
+
+// The F1 menu's buttons on a controller.
+bool menu_button(Uint8 button, MenuKey& key) {
+    switch (button) {
+        case SDL_GAMEPAD_BUTTON_DPAD_UP: key = MenuKey::kUp; return true;
+        case SDL_GAMEPAD_BUTTON_DPAD_DOWN: key = MenuKey::kDown; return true;
+        case SDL_GAMEPAD_BUTTON_DPAD_LEFT: key = MenuKey::kLeft; return true;
+        case SDL_GAMEPAD_BUTTON_DPAD_RIGHT: key = MenuKey::kRight; return true;
+        case SDL_GAMEPAD_BUTTON_SOUTH: key = MenuKey::kAccept; return true;
+        case SDL_GAMEPAD_BUTTON_EAST: key = MenuKey::kBack; return true;
+        case SDL_GAMEPAD_BUTTON_LEFT_SHOULDER: key = MenuKey::kPreviousTab; return true;
+        case SDL_GAMEPAD_BUTTON_RIGHT_SHOULDER: key = MenuKey::kNextTab; return true;
+        default: return false;
+    }
+}
+
+bool menu_scancode(SDL_Scancode code, MenuKey& key) {
+    switch (code) {
+        case SDL_SCANCODE_UP: key = MenuKey::kUp; return true;
+        case SDL_SCANCODE_DOWN: key = MenuKey::kDown; return true;
+        case SDL_SCANCODE_LEFT: key = MenuKey::kLeft; return true;
+        case SDL_SCANCODE_RIGHT: key = MenuKey::kRight; return true;
+        case SDL_SCANCODE_RETURN:
+        case SDL_SCANCODE_SPACE:
+        case SDL_SCANCODE_Z: key = MenuKey::kAccept; return true;
+        case SDL_SCANCODE_ESCAPE:
+        case SDL_SCANCODE_BACKSPACE: key = MenuKey::kBack; return true;
+        case SDL_SCANCODE_Q:
+        case SDL_SCANCODE_PAGEUP: key = MenuKey::kPreviousTab; return true;
+        case SDL_SCANCODE_E:
+        case SDL_SCANCODE_TAB:
+        case SDL_SCANCODE_PAGEDOWN: key = MenuKey::kNextTab; return true;
+        default: return false;
+    }
+}
+
+// The effect over the game's picture, drawn in the window's own pixels: `area` is where the picture is shown, of
+// `columns` x `rows` of its pixels.
+void draw_filter(SDL_Renderer* renderer, int filter, const SDL_FRect& area, int columns, int rows) {
+    if (filter == kFilterNone) return;
+    SDL_SetRenderDrawBlendMode(renderer, SDL_BLENDMODE_BLEND);
+    const float line = area.h / static_cast<float>(rows), column = area.w / static_cast<float>(columns);
+    SDL_SetRenderDrawColor(renderer, 0, 0, 0, filter == kFilterGrid ? 70 : 90);
+    for (int y = 0; y < rows; ++y) {
+        const SDL_FRect r{area.x, area.y + (static_cast<float>(y) + 0.67F) * line, area.w, std::max(1.0F, line / 3)};
+        SDL_RenderFillRect(renderer, &r);
+    }
+    if (filter == kFilterGrid)
+        for (int x = 0; x < columns; ++x) {
+            const SDL_FRect r{area.x + (static_cast<float>(x) + 0.67F) * column, area.y, std::max(1.0F, column / 3), area.h};
+            SDL_RenderFillRect(renderer, &r);
+        }
+    if (filter == kFilterCrt) {  // darker towards the edges of the tube
+        for (int ring = 0; ring < 8; ++ring) {
+            SDL_SetRenderDrawColor(renderer, 0, 0, 0, static_cast<Uint8>(72 - ring * 9));
+            const float deep = area.h / 90, in = static_cast<float>(ring) * deep;
+            const SDL_FRect edges[4] = {{area.x + in, area.y + in, area.w - 2 * in, deep},
+                                        {area.x + in, area.y + area.h - in - deep, area.w - 2 * in, deep},
+                                        {area.x + in, area.y + in + deep, deep, area.h - 2 * (in + deep)},
+                                        {area.x + area.w - in - deep, area.y + in + deep, deep, area.h - 2 * (in + deep)}};
+            SDL_RenderFillRects(renderer, edges, 4);
+        }
+    }
+    SDL_SetRenderDrawBlendMode(renderer, SDL_BLENDMODE_NONE);
 }
 
 }  // namespace
@@ -630,27 +698,86 @@ int run_app(const AppOptions& opts) {
         change_level();
     };
 
+    // The F1 menu's settings are kept beside the program; headless and scripted runs neither read nor write them.
+    const bool interactive = opts.max_frames == 0 && !scripted;
+    const char* base = SDL_GetBasePath();
+    const std::string home = base != nullptr ? base : "";
+    const std::string settings_path = home + "wildside.cfg";
+    Settings settings;
+    if (interactive) {
+        size_t size = 0;
+        if (void* bytes = SDL_LoadFile(settings_path.c_str(), &size)) {
+            read_settings(std::string(static_cast<const char*>(bytes), size), settings, controls);
+            SDL_free(bytes);
+        }
+    }
+    if (opts.scale > 0) settings.scale = std::min(opts.scale, kMaxScale);
+    if (opts.fullscreen) settings.fullscreen = true;
+
+    const auto save_settings = [&]() {
+        if (!interactive) return;
+        const std::string text = write_settings(settings, controls);
+        if (!SDL_SaveFile(settings_path.c_str(), text.data(), text.size()))
+            std::fprintf(stderr, "Could not save the settings: %s\n", SDL_GetError());
+    };
+
     SDL_Window* window = nullptr;
     SDL_Renderer* renderer = nullptr;
-    const SDL_WindowFlags flags = SDL_WINDOW_RESIZABLE | (opts.fullscreen ? SDL_WINDOW_FULLSCREEN : 0);
-    if (!SDL_CreateWindowAndRenderer("WildSide", fb.width() * opts.scale, fb.height() * opts.scale,
+    const SDL_WindowFlags flags = SDL_WINDOW_RESIZABLE | (settings.fullscreen ? SDL_WINDOW_FULLSCREEN : 0);
+    if (!SDL_CreateWindowAndRenderer("WildSide", fb.width() * settings.scale, fb.height() * settings.scale,
                                      flags, &window, &renderer)) {
         std::fprintf(stderr, "Window creation failed: %s\n", SDL_GetError());
         sound.close();
         SDL_Quit();
         return 1;
     }
-    SDL_SetRenderVSync(renderer, scripted ? 0 : 1);
-    // Integer scaling with letterboxing: pixels stay square and crisp.
-    SDL_SetRenderLogicalPresentation(renderer, fb.width(), fb.height(),
-                                     SDL_LOGICAL_PRESENTATION_INTEGER_SCALE);
     SDL_Texture* tex = SDL_CreateTexture(renderer, SDL_PIXELFORMAT_RGBA32, SDL_TEXTUREACCESS_STREAMING,
                                          fb.width(), fb.height());
-    SDL_SetTextureScaleMode(tex, SDL_SCALEMODE_NEAREST);
+
+    // Integer scaling with letterboxing keeps pixels square and crisp; the menu can ask for something else. At 4:3 the
+    // picture's 224 lines are stretched over 240.
+    const auto logical_height = [&]() { return settings.wide_pixels ? fb.width() * 3 / 4 : fb.height(); };
+    const auto presentation = [&]() {
+        SDL_SetRenderLogicalPresentation(renderer, fb.width(), logical_height(),
+                                         settings.integer_scale ? SDL_LOGICAL_PRESENTATION_INTEGER_SCALE
+                                                                : SDL_LOGICAL_PRESENTATION_LETTERBOX);
+    };
+    const auto apply_settings = [&](const Settings& before, bool all) {
+        if (all || settings.vsync != before.vsync) SDL_SetRenderVSync(renderer, scripted || !settings.vsync ? 0 : 1);
+        if (all || settings.wide_pixels != before.wide_pixels || settings.integer_scale != before.integer_scale)
+            presentation();
+        if (all || settings.smooth != before.smooth)
+            SDL_SetTextureScaleMode(tex, settings.smooth ? SDL_SCALEMODE_LINEAR : SDL_SCALEMODE_NEAREST);
+        if (!all && settings.fullscreen != before.fullscreen) SDL_SetWindowFullscreen(window, settings.fullscreen);
+        if (!all && settings.scale != before.scale && !settings.fullscreen)
+            SDL_SetWindowSize(window, fb.width() * settings.scale, fb.height() * settings.scale);
+        sound.set_volume(settings.mute ? 0 : settings.volume);
+    };
+    apply_settings(settings, true);
+
+    Menu menu_box;
+    Framebuffer menu_fb;
+    std::vector<uint8_t> menu_rgba(rgba_size(fb));
+    SDL_Texture* menu_tex = SDL_CreateTexture(renderer, SDL_PIXELFORMAT_RGBA32, SDL_TEXTUREACCESS_STREAMING,
+                                              fb.width(), fb.height());
+    SDL_SetTextureScaleMode(menu_tex, SDL_SCALEMODE_NEAREST);
+    SDL_SetTextureBlendMode(menu_tex, SDL_BLENDMODE_BLEND);
+    SDL_Texture* logo = nullptr;  // without logo.png beside the program the name is written instead
+    if (SDL_Surface* picture = SDL_LoadPNG((home + "logo.png").c_str())) {
+        logo = SDL_CreateTextureFromSurface(renderer, picture);
+        SDL_DestroySurface(picture);
+        if (logo != nullptr) SDL_SetTextureScaleMode(logo, SDL_SCALEMODE_LINEAR);
+    }
+    uint16_t swallowed = 0;  // held when the menu closed: not the game's until let go
+    int stick_x = 0, stick_y = 0;  // the direction the left stick is held in, for the menu
+    if (opts.menu >= 0) {
+        menu_open(menu_box);
+        menu_box.tab = std::min(opts.menu, kMenuTabs - 1);
+    }
 
     SDL_Gamepad* pad = nullptr;
     SDL_Gamepad* second_pad = nullptr;
-    std::vector<uint8_t> rgba(static_cast<size_t>(fb.width()) * static_cast<size_t>(fb.height()) * 4);
+    std::vector<uint8_t> rgba(rgba_size(fb));
 
     constexpr Uint64 kStepNs = 1'000'000'000ull / kSimHz;
     Uint64 last = SDL_GetTicksNS();
@@ -661,15 +788,82 @@ int run_app(const AppOptions& opts) {
         // A run with --frames ends at a game over: nothing counts frames there.
         if (opts.max_frames != 0 && screen == Screen::kGameOver) running = false;
         SDL_Event ev;
+        const Settings before = settings;
+        const auto close_menu = [&]() {
+            menu_box.open = false;
+            swallowed = static_cast<uint16_t>(read_keyboard() | read_gamepad(pad) | read_gamepad(second_pad) | kBtnStart);
+            save_settings();
+        };
+        const auto toggle_menu = [&]() {
+            if (menu_box.open)
+                close_menu();
+            else
+                menu_open(menu_box);
+        };
+        const auto act = [&](MenuAction action) {
+            if (action == MenuAction::kQuit) running = false;
+            if (action == MenuAction::kTitle && playing_level) {
+                leaving = tallied = restarted = false;  // whatever was on its way is dropped
+                new_game(false);
+            }
+            if (action != MenuAction::kNone) close_menu();
+        };
+        // Where the pointer is, in the menu's picture.
+        const auto pointed = [&](SDL_Event e, int& x, int& y) {
+            SDL_ConvertEventToRenderCoordinates(renderer, &e);
+            const float ex = e.type == SDL_EVENT_MOUSE_MOTION ? e.motion.x : e.button.x;
+            const float ey = e.type == SDL_EVENT_MOUSE_MOTION ? e.motion.y : e.button.y;
+            x = static_cast<int>(ex);
+            y = static_cast<int>(ey * static_cast<float>(fb.height()) / static_cast<float>(logical_height()));
+        };
         while (SDL_PollEvent(&ev)) {
             if (ev.type == SDL_EVENT_QUIT) running = false;
-            if (ev.type == SDL_EVENT_KEY_DOWN && ev.key.scancode == SDL_SCANCODE_ESCAPE) running = false;
             if (ev.type == SDL_EVENT_KEY_DOWN && ev.key.scancode == SDL_SCANCODE_RETURN && (ev.key.mod & SDL_KMOD_ALT)) {
                 enter_taken = true;
-                if (!ev.key.repeat) {
-                    SDL_Window* shown = SDL_GetWindowFromID(ev.key.windowID);
-                    if (shown) SDL_SetWindowFullscreen(shown, !(SDL_GetWindowFlags(shown) & SDL_WINDOW_FULLSCREEN));
+                if (!ev.key.repeat) settings.fullscreen = !settings.fullscreen;
+                continue;
+            }
+            MenuKey key{};
+            if (ev.type == SDL_EVENT_KEY_DOWN) {
+                if (ev.key.scancode == SDL_SCANCODE_F1) {
+                    if (!ev.key.repeat) toggle_menu();
+                } else if (menu_box.open) {
+                    if (menu_scancode(ev.key.scancode, key)) act(menu_key(menu_box, settings, controls, key));
+                } else if (ev.key.scancode == SDL_SCANCODE_ESCAPE) {
+                    running = false;
                 }
+            }
+            if (ev.type == SDL_EVENT_GAMEPAD_BUTTON_DOWN) {
+                // both sticks pressed together open and close the menu
+                const bool left = ev.gbutton.button == SDL_GAMEPAD_BUTTON_LEFT_STICK;
+                const bool right = ev.gbutton.button == SDL_GAMEPAD_BUTTON_RIGHT_STICK;
+                SDL_Gamepad* from = SDL_GetGamepadFromID(ev.gbutton.which);
+                if ((left || right) && from != nullptr &&
+                    SDL_GetGamepadButton(from, left ? SDL_GAMEPAD_BUTTON_RIGHT_STICK : SDL_GAMEPAD_BUTTON_LEFT_STICK))
+                    toggle_menu();
+                else if (menu_box.open && menu_button(ev.gbutton.button, key))
+                    act(menu_key(menu_box, settings, controls, key));
+            }
+            if (ev.type == SDL_EVENT_GAMEPAD_AXIS_MOTION &&
+                (ev.gaxis.axis == SDL_GAMEPAD_AXIS_LEFTX || ev.gaxis.axis == SDL_GAMEPAD_AXIS_LEFTY)) {
+                const bool across = ev.gaxis.axis == SDL_GAMEPAD_AXIS_LEFTX;
+                const int way = ev.gaxis.value < -20000 ? -1 : ev.gaxis.value > 20000 ? 1 : 0;
+                int& held = across ? stick_x : stick_y;
+                if (way != held && way != 0 && menu_box.open) {
+                    key = across ? (way < 0 ? MenuKey::kLeft : MenuKey::kRight) : (way < 0 ? MenuKey::kUp : MenuKey::kDown);
+                    act(menu_key(menu_box, settings, controls, key));
+                }
+                held = way;
+            }
+            int x = 0, y = 0;
+            if (ev.type == SDL_EVENT_MOUSE_MOTION && menu_box.open) {
+                pointed(ev, x, y);
+                menu_point(menu_box, x, y);
+            }
+            if (ev.type == SDL_EVENT_MOUSE_BUTTON_DOWN && menu_box.open &&
+                (ev.button.button == SDL_BUTTON_LEFT || ev.button.button == SDL_BUTTON_RIGHT)) {
+                pointed(ev, x, y);
+                act(menu_click(menu_box, settings, controls, x, y, ev.button.button == SDL_BUTTON_RIGHT));
             }
             if (ev.type == SDL_EVENT_GAMEPAD_ADDED) {
                 if (!pad)
@@ -688,10 +882,13 @@ int run_app(const AppOptions& opts) {
             }
         }
 
+        apply_settings(before, false);
+
         const Uint64 now = SDL_GetTicksNS();
         acc += std::min<Uint64>(now - last, 5 * kStepNs);  // avoid a spiral of death
         last = now;
         if (scripted) acc = kStepNs;  // one step a picture, however long it takes
+        if (menu_box.open) acc = 0;    // the game waits
 
         while (acc >= kStepNs && running) {
             if (screen != Screen::kPaused) ++scenery_frames;
@@ -706,6 +903,8 @@ int run_app(const AppOptions& opts) {
             }
             if (opts.max_frames != 0 && !opts.use_test_replay) in.held = 0;  // a headless check must repeat: no live input
             if (scripted) in.held = script[step_at];
+            swallowed = static_cast<uint16_t>(swallowed & in.held);
+            in.held = static_cast<uint16_t>(in.held & ~swallowed);
             if (opts.auto_special != 0 && world.frame != 0 && world.frame % opts.auto_special == 0)
                 in.held |= kBtnSpecial;
             // start or jump, newly pressed
@@ -934,7 +1133,7 @@ int run_app(const AppOptions& opts) {
             if (opts.max_frames && (world.frame >= opts.max_frames || intro_steps >= opts.max_frames)) running = false;
         }
 
-        sound.pump();
+        if (!menu_box.open) sound.pump();
         if (playing_level) animate_scenery(level, scenery_frames);
         const bool titled = screen == Screen::kTitle && !title.pictures.empty();
         if (screen == Screen::kIntro) {
@@ -1052,8 +1251,38 @@ int run_app(const AppOptions& opts) {
             if (++step_at >= script.size()) running = false;
         }
         SDL_UpdateTexture(tex, nullptr, rgba.data(), fb.width() * 4);
+        SDL_SetRenderDrawColor(renderer, 0, 0, 0, 255);
         SDL_RenderClear(renderer);
         SDL_RenderTexture(renderer, tex, nullptr, nullptr);
+        SDL_FRect area{};
+        if (settings.filter != kFilterNone && SDL_GetRenderLogicalPresentationRect(renderer, &area)) {
+            SDL_SetRenderLogicalPresentation(renderer, 0, 0, SDL_LOGICAL_PRESENTATION_DISABLED);
+            draw_filter(renderer, settings.filter, area, fb.width(), fb.height());
+            presentation();
+        }
+        if (menu_box.open) {
+            render_menu(menu_fb, menu_box, settings, controls);
+            for (size_t i = 0; i < menu_fb.pixels().size(); ++i) {
+                const MenuColour c = menu_colour(menu_fb.pixels()[i]);
+                menu_rgba[i * 4] = c.r;
+                menu_rgba[i * 4 + 1] = c.g;
+                menu_rgba[i * 4 + 2] = c.b;
+                menu_rgba[i * 4 + 3] = c.a;
+            }
+            SDL_UpdateTexture(menu_tex, nullptr, menu_rgba.data(), fb.width() * 4);
+            SDL_RenderTexture(renderer, menu_tex, nullptr, nullptr);
+            // drawn at the window's own resolution, so it stays sharp
+            const float tall = static_cast<float>(logical_height()) / static_cast<float>(fb.height());
+            const SDL_FRect at{static_cast<float>(fb.width() - kMenuLogoWidth) / 2, static_cast<float>(kMenuLogoTop) * tall,
+                               static_cast<float>(kMenuLogoWidth), static_cast<float>(kMenuLogoHeight) * tall};
+            if (logo != nullptr) SDL_RenderTexture(renderer, logo, nullptr, &at);
+            if (opts.menu >= 0 && !running && !opts.shots.empty()) {  // the composed picture, for checks
+                if (SDL_Surface* shown = SDL_RenderReadPixels(renderer, nullptr)) {
+                    SDL_SavePNG(shown, (opts.shots + "/menu.png").c_str());
+                    SDL_DestroySurface(shown);
+                }
+            }
+        }
         SDL_RenderPresent(renderer);
     }
 
@@ -1072,10 +1301,13 @@ int run_app(const AppOptions& opts) {
     if (opts.max_frames) std::printf("frames=%u world_hash=%016llx\n", world.frame,
                                      static_cast<unsigned long long>(world_hash(world)));
 
+    save_settings();  // also what was changed with Alt+Enter or on the options screen
     if (shot_log != nullptr) std::fclose(shot_log);
     if (pad) SDL_CloseGamepad(pad);
     if (second_pad) SDL_CloseGamepad(second_pad);
     SDL_DestroyTexture(tex);
+    SDL_DestroyTexture(menu_tex);
+    if (logo != nullptr) SDL_DestroyTexture(logo);
     SDL_DestroyRenderer(renderer);
     SDL_DestroyWindow(window);
     sound.close();

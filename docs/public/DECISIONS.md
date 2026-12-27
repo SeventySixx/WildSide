@@ -44,3 +44,9 @@ A sequencer of our own in `src/audio` is to play the four sound banks that the c
 two chips of the console. The YM2612 is synthesised by ymfm (BSD 3-Clause, the needed files copied to `third_party/ymfm`),
 the SN76489 by our own few lines. The simulation does not depend on audio.
 Rejected: running the original Z80 program on an emulated processor (emulation); playing recordings made by the user.
+
+## D15: the F1 menu (2026-12-27, asked for by the user; the technical choices are the assistant's)
+A screen of the port's own over the game, which waits meanwhile. State, input rules and drawing are in `render/menu.cpp`,
+free of SDL and covered by the unit tests; `platform` feeds it and carries out the settings. The logo is `images/logo.png`,
+loaded with SDL's own PNG reader and drawn at window resolution. The "shaders" are overlays drawn with SDL's renderer,
+not GPU programs, so no dependency is added. The mods tab is a placeholder: there is no mod system.

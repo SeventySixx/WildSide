@@ -15,6 +15,7 @@
 #include "data/intro.hpp"
 #include "data/level.hpp"
 #include "data/sprites.hpp"
+#include "render/menu.hpp"
 #include "render/card.hpp"
 #include "render/intro.hpp"
 #include "render/options.hpp"
@@ -827,6 +828,53 @@ void test_bumps() {
     CHECK(ws::bump_offset(ws::Bump::Kind::kSlider, 8, dy) && dy == 0 && !ws::bump_offset(ws::Bump::Kind::kSlider, 52, dy));
     CHECK(ws::bump_offset(ws::Bump::Kind::kRiser, 0, dy) && dy == 14);
     CHECK(ws::bump_offset(ws::Bump::Kind::kRiser, 23, dy) && dy == 0);
+}
+
+// The F1 menu: keys and clicks change what they should, and its settings survive being written and read.
+void test_menu() {
+    ws::Menu menu;
+    ws::Settings s;
+    ws::Controls c;
+    ws::menu_open(menu);
+    CHECK(menu.open && menu.tab == ws::kTabGame && menu.row == 0);
+    CHECK(ws::menu_key(menu, s, c, ws::MenuKey::kAccept) == ws::MenuAction::kClose);
+    ws::menu_key(menu, s, c, ws::MenuKey::kUp);
+    CHECK(menu.row == 2 && ws::menu_key(menu, s, c, ws::MenuKey::kAccept) == ws::MenuAction::kQuit);
+    ws::menu_key(menu, s, c, ws::MenuKey::kNextTab);
+    ws::menu_key(menu, s, c, ws::MenuKey::kDown);
+    ws::menu_key(menu, s, c, ws::MenuKey::kRight);
+    CHECK(menu.tab == ws::kTabVideo && menu.row == 1 && s.scale == 4);
+    for (int i = 0; i < 10; ++i) ws::menu_key(menu, s, c, ws::MenuKey::kRight);
+    CHECK(s.scale == ws::kMaxScale);
+    ws::menu_key(menu, s, c, ws::MenuKey::kPreviousTab);
+    ws::menu_key(menu, s, c, ws::MenuKey::kPreviousTab);
+    CHECK(menu.tab == ws::kTabMods && ws::menu_rows(menu.tab) == 0);
+    CHECK(ws::menu_key(menu, s, c, ws::MenuKey::kAccept) == ws::MenuAction::kNone);
+    ws::menu_key(menu, s, c, ws::MenuKey::kRight);  // nothing to change there: on to the next tab
+    CHECK(menu.tab == ws::kTabGame);
+
+    ws::Framebuffer fb;
+    ws::render_menu(fb, menu, s, c);
+    // clicks: every tab is reached along the strip, and a row of the audio tab changes
+    bool reached[ws::kMenuTabs] = {};
+    for (int x = 0; x < fb.width(); ++x) {
+        ws::menu_click(menu, s, c, x, 68, false);
+        reached[menu.tab] = true;
+    }
+    for (const bool got : reached) CHECK(got);
+    menu.tab = ws::kTabAudio;
+    ws::menu_click(menu, s, c, 40, 90, true);
+    CHECK(s.volume == ws::kMaxVolume - 1);
+    ws::menu_point(menu, 40, 105);
+    CHECK(menu.row == 1);
+
+    ws::Settings read;
+    ws::Controls controls;
+    c.mode = 4;
+    s.mute = true;
+    ws::read_settings(ws::write_settings(s, c) + "volume\nunknown 3\nfilter 99\n", read, controls);
+    CHECK(read.volume == s.volume && read.mute && read.scale == s.scale && controls.mode == 4);
+    CHECK(read.filter == ws::kFilters - 1);
 }
 
 void test_crumbling() {
@@ -3402,6 +3450,7 @@ int main() {
     test_block_types();
     test_surfaces();
     test_crumbling();
+    test_menu();
     test_platforms();
     test_spikers();
     test_bonuses();

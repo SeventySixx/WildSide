@@ -37,7 +37,7 @@ wildside_warnings(ws_sim)
 add_library(ws_render STATIC src/render/framebuffer.cpp src/render/placeholder.cpp src/render/text.cpp
                              src/render/scene.cpp src/render/level_view.cpp
                              src/render/card.cpp src/render/tally.cpp src/render/title.cpp
-                             src/render/intro.cpp src/render/over.cpp src/render/options.cpp)
+                             src/render/intro.cpp src/render/over.cpp src/render/options.cpp src/render/menu.cpp)
 target_link_libraries(ws_render PUBLIC ws_core ws_sim)
 wildside_warnings(ws_render)
 
@@ -77,6 +77,9 @@ if(WILDSIDE_BUILD_GAME)
         COMMAND ${CMAKE_COMMAND} -E copy_if_different $<TARGET_RUNTIME_DLLS:wildside>
                 $<TARGET_FILE_DIR:wildside>
         COMMAND_EXPAND_LISTS)
+    add_custom_command(TARGET wildside POST_BUILD  # the menu's logo, read from beside the program
+        COMMAND ${CMAKE_COMMAND} -E copy_if_different ${CMAKE_CURRENT_SOURCE_DIR}/images/logo.png
+                $<TARGET_FILE_DIR:wildside>)
 endif()
 
 if(WILDSIDE_BUILD_TESTS)

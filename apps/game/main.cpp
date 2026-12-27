@@ -29,6 +29,8 @@ int main(int argc, char** argv) {
             opts.shots = argv[++i];
         } else if (!std::strcmp(argv[i], "--every") && i + 1 < argc) {
             opts.shots_every = static_cast<unsigned>(std::atoi(argv[++i]));
+        } else if (!std::strcmp(argv[i], "--menu") && i + 1 < argc) {
+            opts.menu = std::atoi(argv[++i]);
         } else if (!std::strcmp(argv[i], "--play")) {
             opts.play = true;
         } else if (!std::strcmp(argv[i], "--round") && i + 1 < argc) {
@@ -45,10 +47,10 @@ int main(int argc, char** argv) {
             std::fprintf(stderr,
                          "Usage: wildside [--level file.wsl] [--scale N] [--fullscreen] [--frames N] [--intro] [--round N] [--ending] "
                          "[--replay] [--dump file.ppm] [--helmet N] [--diamonds N] [--lives N] [--auto-special N] "
-                         "[--script \"buttons count; ...\"] [--shots folder] [--every N] [--play]\n");
+                         "[--script \"buttons count; ...\"] [--shots folder] [--every N] [--play] [--menu TAB]\n");
             return 2;
         }
     }
-    if (opts.scale < 1) opts.scale = 1;
+    if (opts.scale < 0) opts.scale = 0;
     return ws::run_app(opts);
 }

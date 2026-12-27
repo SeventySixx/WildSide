@@ -4,6 +4,7 @@
 ```
 $env:SDL_VIDEODRIVER='dummy'
 build\local-win\wildside.exe --replay --frames 600 --dump out.ppm
+build\local-win\wildside.exe --level <file> --play --menu 1 --script "wait 3" --shots <folder>   # <folder>\menu.png: the F1 menu, tab 0..5
 ```
 Prints `frames=N world_hash=...`. The hash must equal the one printed by `ws_tests` for the same frame count.
 `--replay` feeds the built-in procedural input; without it live keyboard/gamepad is used.

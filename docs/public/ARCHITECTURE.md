@@ -16,7 +16,7 @@ tools/ (Python): user ROM ─► converters ─► assets_generated/*.wsl ─►
 | core | `src/core` | header-only: `Fixed` (16.16), `Rng` (xorshift32), `Hasher` (FNV-1a) | — |
 | data | `src/data` | parsers of the engine's own file formats: levels, sprites, screens, cards, demo (see FORMAT.md); no file or device access | core |
 | sim | `src/sim` | deterministic world state, placeholder `world_step`, level play `level_world_step`, replays | core, data |
-| render | `src/render` | indexed `Framebuffer`, `Palette`, `render_scene`, `render_level`, placeholder assets | core, data, sim |
+| render | `src/render` | indexed `Framebuffer`, `Palette`, `render_scene`, `render_level`, the F1 menu, placeholder assets | core, data, sim |
 | audio | `src/audio` | the two sound chips (FM through ymfm, square waves and noise our own) and the sound driver; no SDL | core, ymfm |
 | platform | `src/platform` | SDL3 window, texture upload, integer scaling, keyboard/gamepad, fixed-timestep loop | all, SDL3 |
 | apps/game | `apps/game` | CLI parsing, calls `run_app` | platform |
