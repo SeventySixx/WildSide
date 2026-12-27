@@ -23,7 +23,7 @@ constexpr int kRowsTop = 170, kRowHeight = 30;
 constexpr int kRowLeft = kBoxLeft + 20, kRowWidth = kBoxWidth - 40;
 constexpr int kHintTop = kBoxTop + kBoxHeight - 24;
 
-constexpr const char* kTabNames[kMenuTabs] = {"GIOCO", "VIDEO", "AUDIO", "CONTROLLI", "SHADERS", "MODS"};
+constexpr const char* kTabNames[kMenuTabs] = {"GAME", "VIDEO", "AUDIO", "CONTROLS", "SHADERS", "MODS"};
 
 struct TabBox {
     int left, width;
@@ -42,7 +42,7 @@ TabBox tab_box(int tab) {
     }
 }
 
-const char* yes_no(bool value) { return value ? "SI" : "NO"; }
+const char* yes_no(bool value) { return value ? "YES" : "NO"; }
 
 struct Row {
     const char* label;
@@ -52,25 +52,25 @@ struct Row {
 Row row_of(int tab, int row, const Settings& s, const Controls& c) {
     switch (tab) {
         case kTabGame: {
-            static constexpr const char* kCommands[3] = {"RIPRENDI", "TORNA AL TITOLO", "ESCI DAL GIOCO"};
+            static constexpr const char* kCommands[3] = {"RESUME", "BACK TO TITLE", "QUIT GAME"};
             return {kCommands[row], ""};
         }
         case kTabVideo:
             switch (row) {
-                case 0: return {"SCHERMO INTERO", yes_no(s.fullscreen)};
-                case 1: return {"FINESTRA", "X" + std::to_string(s.scale)};
-                case 2: return {"SCALATURA", s.integer_scale ? "INTERA" : "ADATTA"};
-                case 3: return {"FORMATO", s.wide_pixels ? "4:3" : "PIXEL"};
-                case 4: return {"IMMAGINE", s.smooth ? "MORBIDA" : "NETTA"};
+                case 0: return {"FULL SCREEN", yes_no(s.fullscreen)};
+                case 1: return {"WINDOW SIZE", "X" + std::to_string(s.scale)};
+                case 2: return {"SCALING", s.integer_scale ? "INTEGER" : "FIT"};
+                case 3: return {"ASPECT", s.wide_pixels ? "4:3" : "SQUARE PIXELS"};
+                case 4: return {"PICTURE", s.smooth ? "SMOOTH" : "SHARP"};
                 default: return {"VSYNC", yes_no(s.vsync)};
             }
         case kTabAudio:
             if (row == 0) return {"VOLUME", std::to_string(s.volume * 10) + "%"};
-            return {"MUTO", yes_no(s.mute)};
+            return {"MUTE", yes_no(s.mute)};
         case kTabControls:
-            if (row == 0) return {"PULSANTI", "MODO " + std::to_string(c.mode + 1)};
-            if (row == 1) return {"CORSA", c.fast ? "SEMPRE" : "A RICHIESTA"};
-            return {"DUE CONTROLLER", yes_no(c.two_pads)};
+            if (row == 0) return {"BUTTONS", "MODE " + std::to_string(c.mode + 1)};
+            if (row == 1) return {"RUN", c.fast ? "ALWAYS" : "HOLD BUTTON"};
+            return {"TWO CONTROLLERS", yes_no(c.two_pads)};
         default: return {"", ""};
     }
 }
@@ -142,7 +142,7 @@ void panel(Framebuffer& fb, int x, int y, int w, int h, uint8_t fill, uint8_t ed
 
 // What the three buttons do in a mode, as apply_controls has it.
 std::string button_roles(const Controls& c) {
-    static constexpr const char* kRoles[3] = {"CORSA", "SALTO", "POTERE"};
+    static constexpr const char* kRoles[3] = {"RUN", "JUMP", "POWER"};
     Controls plain = c;
     plain.fast = false;
     constexpr uint16_t kButtons[3] = {kBtnAction, kBtnJump, kBtnSpecial};
@@ -247,14 +247,14 @@ void render_menu(Framebuffer& fb, Framebuffer& small, const Menu& menu, const Se
     if (menu.tab == kTabControls) {
         centred(small, below, "CONTROLLER", kHead);
         centred(small, below + 18, button_roles(controls).c_str(), kPlain);
-        centred(small, below + 36, "START: PAUSA   L3+R3: QUESTO MENU", kPlain);
-        centred(small, below + 62, "TASTIERA", kHead);
-        centred(small, below + 80, "FRECCE  Z/SPAZIO  X  C  INVIO  F1", kPlain);
+        centred(small, below + 36, "START: PAUSE   L3+R3: THIS MENU", kPlain);
+        centred(small, below + 62, "KEYBOARD", kHead);
+        centred(small, below + 80, "ARROWS  Z/SPACE  X  C  ENTER  F1", kPlain);
     } else if (menu.tab == kTabMods) {
-        centred(small, kRowsTop + 70, "NESSUNA MOD INSTALLATA", kLit);
-        centred(small, kRowsTop + 96, "IL SUPPORTO ALLE MOD NON E ANCORA PRESENTE", kFaint);
+        centred(small, kRowsTop + 70, "NO MODS INSTALLED", kLit);
+        centred(small, kRowsTop + 96, "MOD SUPPORT IS NOT THERE YET", kFaint);
     }
-    centred(small, kHintTop + 4, "Q/E LB/RB: SCHEDA  INVIO/A: OK  ESC/B: CHIUDI", kFaint);
+    centred(small, kHintTop + 4, "Q/E LB/RB: TAB  ENTER/A: OK  ESC/B: CLOSE", kFaint);
 }
 
 MenuColour menu_colour(uint8_t index) {
