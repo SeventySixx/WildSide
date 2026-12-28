@@ -2124,3 +2124,36 @@ shards follow the same rule is UNVERIFIED (assumed: the same objects).
 
 VERIFIED (disassembly of `0xAA94`-`0xAC3E`; long games on every level): whether a jump pressed in the air hauls the
 player onto a ledge is decided after the frame's vertical movement.
+
+**The rubber block's picture** (`0x144DE`), VERIFIED (disassembly; the eight tiles compared byte for byte with video
+memory on level `01`): tiles `0x2F3`..`0x2FA` are not stored. At level load the four tiles of one block of the level
+kind's table (`[0x7B020]`, block number from the bytes at `0x14576`, one per kind) are read back from video memory,
+used twice, and tiles `0x26E`..`0x275` are laid over them (colour 0 lets the block through). The result goes to VRAM
+`0x5E60`. A block that is away from its cell (bouncing) leaves the block under it in the map.
+
+## Opening a box and taking what comes out (2026-12-28)
+
+VERIFIED (disassembly; one box of level `11` with its content rewritten in the emulator, all 16 values, compared with
+the engine frame by frame):
+
+- When the box has finished bouncing, a second task (`0x102B8`) shows a flash one block above it: tiles from `0x2CF`,
+  24 x 24, four pictures for 4, 6, 10 and 4 frames (script `0x102DE`). It is drawn over what falls out.
+- A diamond, an extra life (`0xFE7A`) and a clock (`0xFF1E`) do not count when touched: they fly over the screen for
+  32 frames, to (294, 48), (295, 31) and (56, 31), and count on arrival.
+- A player a helmet is going on sets off no block: a crumbling block beside him starts when the helmet is on.
+- While he cannot be hurt again, the hit player is plain white for 2 frames out of every 6 (level `11`, frame by frame).
+
+**Pick-ups left lying** (2026-12-28). VERIFIED (disassembly `0x10354`-`0x10434`, `0x10450`-`0x1047C`, `0x10C38`; one
+box of level `11`, every frame for up to 2400 frames):
+
+- A helmet has no lifetime and never flickers. This replaces "helmets use 800" above.
+- A diamond lasts 500 frames; for the last 200 its picture goes 3 frames on, 3 off (script `0x10D80`).
+- An extra life, a clock and a continue last 800; for the last 300, 6 on, 6 off (script `0x10C0E`).
+- A falling pick-up stops on any cell whose class is not 0 or 2, slopes included (VERIFIED by reading; the stop on a
+  slope was not watched). The engine's cells of classes 1 and 3 count as empty, so there it still falls through.
+
+**A timed block coming back around the player** (2026-12-28). VERIFIED (compared on level `06`, game 5 of `long_play`;
+thresholds found by moving the player in the emulator one frame before the block returns): a player falling with the
+feet inside the returning block is taken up onto it when the frame began with them at most 18 pixels below its top; at 19
+they fall on. The same happens to a player standing still (level `5d`, game 0: the feet 16 pixels below the top).
+The routine that does this has not been found (UNVERIFIED). Measured with no helmet.

@@ -34,6 +34,7 @@ constexpr uint8_t kItemScore = 73;
 constexpr uint8_t kItemHelmet = 74;
 constexpr uint8_t kItemOther = 75;
 constexpr uint8_t kHudText = 76;
+constexpr uint8_t kWhite = 15;  // the last colour of the first line, the white of the counters
 constexpr int kSpriteBase = 80;  // palette entries of the player sprite
 constexpr int kEnemyBase = 96;   // then 16 per enemy kind
 constexpr int kHelmetItemBase = 32;  // palette lines 2 and 3, which no level art uses: the two helmet files
@@ -92,8 +93,14 @@ void draw_cells(Framebuffer& fb, const Level& level, int cam_x, int cam_y, bool 
     for (int by = first_y; by <= last_y; ++by) {
         for (int bx = first_x; bx <= last_x; ++bx) {
             const uint32_t at = static_cast<uint32_t>(level.index(bx, by));
-            if (std::any_of(level.bumps.begin(), level.bumps.end(), [at](const Bump& b) { return b.cell == at; })) continue;
-            const auto& block = level.blocks[level.map[level.index(bx, by)]];
+            size_t look = level.map[level.index(bx, by)];
+            if (std::any_of(level.bumps.begin(), level.bumps.end(), [at](const Bump& b) { return b.cell == at; })) {
+                // the block is away from its cell (draw_bumps): the wall behind it shows, not the far background
+                const Trigger* t = level.trigger_at(bx, by);
+                if (t == nullptr || t->under >= level.blocks.size()) continue;
+                look = t->under;
+            }
+            const auto& block = level.blocks[look];
             for (int q = 0; q < 4; ++q) {
                 const uint16_t cell = block[static_cast<size_t>(q)];
                 if (((cell & 0x8000) != 0) != front) continue;
@@ -735,18 +742,31 @@ void draw_block_shows(Framebuffer& fb, const Level& level, const SpriteSet* set,
     for (const Lid& lid : level.lids) draw_item(fb, *set, 17, 0, lid.x - cam_x, (lid.y >> 16) - cam_y, 0);
 }
 
+// The flash over a box that has just been opened, one block above it.
+void draw_puffs(Framebuffer& fb, const Level& level, const SpriteSet* set, int cam_x, int cam_y) {
+    if (set == nullptr || set->actions.size() <= 16) return;
+    for (const BlockShow& s : level.shows) {
+        if (s.kind != BlockShow::Kind::kPuff) continue;
+        const int x = static_cast<int>(s.block.cell % static_cast<uint32_t>(level.width)) * kBlockSize + 8 - cam_x;
+        const int y = static_cast<int>(s.block.cell / static_cast<uint32_t>(level.width)) * kBlockSize - 8 - cam_y;
+        draw_item(fb, *set, 16, s.age < 4 ? 0 : s.age < 10 ? 1 : s.age < 20 ? 2 : 3, x, y, 0);
+    }
+}
+
 // Without its picture a pick-up is a box, coloured by what it is.
 void draw_items(Framebuffer& fb, const World& world, const ItemArt& art, int cam_x, int cam_y) {
     for (const Item& it : world.items) {
         // nothing of a burst shows before its box has finished bouncing
         if (item_blinks(it) || (it.wait > 0 && (it.kind == kContentScore || it.kind == kContentDiamonds))) continue;
         const int x = it.x.to_int() - cam_x, y = it.y.to_int() - cam_y;
-        if (it.kind == kContentTaken) {  // over the screen, not the level: to the counter at (294, 48)
+        if (it.kind >= kContentTaken) {  // over the screen, not the level: to its counter
+            const bool life = it.kind == kContentTakenLife, clock = it.kind == kContentTakenTime;
+            const int tx = life ? 295 : clock ? 56 : 294, ty = life || clock ? 31 : 48;
             const int t = std::min<int>(it.age, kTakenFlight - 1);
-            const int sx = it.x.to_int() + (294 - it.x.to_int()) * t / (kTakenFlight - 1);
-            const int sy = it.y.to_int() + (48 - it.y.to_int()) * t / (kTakenFlight - 1);
+            const int sx = it.x.to_int() + (tx - it.x.to_int()) * t / (kTakenFlight - 1);
+            const int sy = it.y.to_int() + (ty - it.y.to_int()) * t / (kTakenFlight - 1);
             if (art[0] != nullptr)
-                draw_item(fb, *art[0], 0, it.age, sx, sy, 0);
+                draw_item(fb, *art[0], life ? 1u : clock ? 2u : 0u, it.age, sx, sy, 0);
             else
                 fb.fill_rect(sx - 6, sy - 13, 12, 12, kItemDiamond);
             continue;
@@ -878,7 +898,6 @@ void draw_player(Framebuffer& fb, const Level& level, const World& world, const 
     const int py = world.y.to_int() - cam_y;
     int change_helmet = 0;
     const ChangeStep* change = change_step(world, level, change_helmet);
-    const bool blink = change == nullptr && (world.hurt_timer & 4) != 0;
     if (world.dying == 1 && change == nullptr && sprites != nullptr && sprites->actions.size() > size_t{kActions} + 1) {
         const auto& death = sprites->actions[size_t{kActions} + 1];  // of the file without a helmet
         draw_sprite(fb, sprites->frames[death[0]], px, py, world.facing_left, kSpriteBase);
@@ -900,8 +919,6 @@ void draw_player(Framebuffer& fb, const Level& level, const World& world, const 
                             kHelmetItemBase + 16 * static_cast<int>(file - 1));
             }
         }
-    } else if (blink) {
-        // not drawn this frame
     } else if (sprites != nullptr && world.hoisting != 0 && world.helmet == 0 &&
                sprites->actions.size() > size_t{kActions} + 2) {
         // Hauling onto a ledge: he is up there already, the pictures climb there (only in the file without a helmet).
@@ -1005,11 +1022,23 @@ void render_level(Framebuffer& fb, const Level& level, const World& world, const
     }
 
     draw_platforms(fb, level, cam_x, cam_y);
-    draw_player(fb, level, world, sprites, items);
+    // A hit player turns plain white for 2 frames out of every 6 while nothing can hurt him again (seen in the original).
+    const bool white = world.hurt_timer != 0 && world.change_age >= world.change_length &&
+                       (level.invulnerable_ticks - world.hurt_timer - 1) % 6 < 2;
+    if (white) {
+        Framebuffer shape(fb.width(), fb.height());  // cleared to 0, which no picture writes
+        draw_player(shape, level, world, sprites, items);
+        for (int y = 0; y < fb.height(); ++y)
+            for (int x = 0; x < fb.width(); ++x)
+                if (shape.pixels()[static_cast<size_t>(y * fb.width() + x)] != 0) fb.set_pixel(x, y, kWhite);
+    } else {
+        draw_player(fb, level, world, sprites, items);
+    }
 
     draw_timed(fb, level, items, cam_x, cam_y);
     draw_loose(fb, level, items, cam_x, cam_y);
     draw_items(fb, world, items, cam_x, cam_y);
+    draw_puffs(fb, level, items[0], cam_x, cam_y);
     if (traps != nullptr) draw_traps(fb, level, *traps, cam_x, cam_y);
     draw_attacks(fb, world, sprites, items[0], cam_x, cam_y);
     draw_chips(fb, world, enemies, cam_x, cam_y);

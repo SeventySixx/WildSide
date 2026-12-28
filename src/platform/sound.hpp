@@ -8,8 +8,10 @@
 #include <cstdint>
 #include <memory>
 #include <string>
+#include <vector>
 
 #include "data/level.hpp"
+#include "rewindfx/tape.hpp"
 #include "sim/world.hpp"
 
 namespace ws {
@@ -35,6 +37,14 @@ public:
     void set_volume(int tenths);  // of the full volume
     // Once a displayed frame: keeps the device fed.
     void pump();
+    // In place of follow() on a step of rewinding: what was heard, backwards.
+    void rewind_step();
+    // The rewind is over. `restart`: the level's music begins again (it was rewound out of a death).
+    void rewind_end(bool restart, int diamonds);
+    // The game has jumped somewhere else (a saved game): everything heard stops and the music starts anew.
+    void jump();
+    // Nothing heard so far can be rewound to.
+    void forget() { tape_.clear(); }
 
 private:
     struct Original;
@@ -50,6 +60,10 @@ private:
     bool changing_ = false;  // a helmet is being put on
     bool motor_ = false;     // a flying machine is being heard
     int diamonds_ = 0;
+    // Ten seconds at sixty frames a second, gone back at twice the speed: as the states (platform/sdl_app.cpp).
+    rewindfx::Tape tape_{600, 2};
+    std::vector<float> heard_;  // of play, not yet a whole frame of the tape
+    bool rewinding_ = false;
 };
 
 }  // namespace ws

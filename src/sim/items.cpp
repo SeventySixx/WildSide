@@ -68,17 +68,20 @@ void set_helmet(World& w, const Level& level, uint8_t helmet) {
 }
 
 uint16_t item_life(uint8_t kind) {
-    // 500 frames for a diamond (0x10368), 800 for helmets (0x10CC2) and bonuses 11..13 (0x10C8A).
+    // 500 frames for a diamond (0x10368), 800 for bonuses 11..13 (0x10C8A). A helmet waits for ever: its routine
+    // (0x10464) has no count.
     if (kind == kContentDiamonds) return kBurstFlight + kBurstSecondAt + (kBurstDiamonds - kBurstFirst) - 1;
     if (kind == kContentScore) return kScoreBurstLife;
     return kind == 0 || kind == 15 ? 500 : 800;
 }
 
 bool item_blinks(const Item& item) {
-    // The picture flickers for the last 200 frames of a diamond (0x103A0) and the last 300 of the others (0x10726).
-    if (is_burst(item.kind)) return false;
-    const uint16_t left = static_cast<uint16_t>(item_life(item.kind) - item.age);
-    return left <= (item.kind == 0 || item.kind == 15 ? 200 : 300) && (item.age & 2) != 0;
+    // For the last 200 frames of a diamond (0x103A0) its picture goes 3 frames on, 3 off (script 0x10D80); for the
+    // last 300 of a bonus (0x10726) 6 and 6 (script 0x10C0E). Both start on.
+    if (is_burst(item.kind) || is_helmet(item.kind) || item.kind >= kContentTaken) return false;
+    const bool diamond = item.kind == 0 || item.kind == 15;
+    const int since = (diamond ? 200 : 300) - (item_life(item.kind) - item.age);
+    return since >= 0 && since / (diamond ? 3 : 6) % 2 != 0;
 }
 
 void add_score(World& w, uint32_t points) {
@@ -199,10 +202,11 @@ void items_step(World& w, const Level& level, Fixed x, Fixed y) {
             ++i;
             continue;
         }
-        ++it.age;
-        if (it.kind == kContentTaken) {
+        if (it.age < 0xFFFF) ++it.age;  // a helmet can lie there longer than the count goes
+        if (it.kind >= kContentTaken) {
             if (it.age >= kTakenFlight) {
-                w.diamonds = std::min(kDiamondCap, w.diamonds + 1);
+                if (it.kind == kContentTaken) w.diamonds = std::min(kDiamondCap, w.diamonds + 1);
+                else collect(w, it.kind == kContentTakenLife ? 11 : 12);
                 w.items.erase(w.items.begin() + static_cast<std::ptrdiff_t>(i));
             } else {
                 ++i;
@@ -219,21 +223,26 @@ void items_step(World& w, const Level& level, Fixed x, Fixed y) {
                 ++i;
             continue;
         }
-        // Falls until it comes down on a solid cell from above; the box it starts in does not hold it.
+        // Falls until it comes down on a cell that is not open (empty or hidden: 0x10C38), slopes included; the box it
+        // starts in does not hold it.
+        const auto holds = [&](int cell_x, int cell_y) {
+            const Shape s = level.shape_at(cell_x, cell_y);
+            return s != Shape::kEmpty && s != Shape::kHidden;
+        };
         const int fx = floor_block(it.x.to_int());
         const int below = floor_block(it.y.to_int());
-        if (it.y.raw == Fixed::from_int(below * kBlockSize).raw && level.shape_at(fx, below) == Shape::kSolid) {
+        if (it.y.raw == Fixed::from_int(below * kBlockSize).raw && holds(fx, below)) {
             it.vy = Fixed{};
         } else {
             it.vy.raw += kGravity;
             it.y.raw += it.vy.raw;
             const int landed = floor_block(it.y.to_int());
-            if (landed != below && level.shape_at(fx, landed) == Shape::kSolid) {
+            if (landed != below && holds(fx, landed)) {
                 it.y = Fixed::from_int(landed * kBlockSize);
                 it.vy = Fixed{};
             }
         }
-        const bool gone = it.age >= item_life(it.kind) || it.y.to_int() > level.height * kBlockSize + kBlockSize;
+        const bool gone = (!is_helmet(it.kind) && it.age >= item_life(it.kind)) || it.y.to_int() > level.height * kBlockSize + kBlockSize;
         // Contact is narrower than the picture: measured in the original, 7 pixels to each side and 12 above its
         // origin. An item at rest has that origin 2 pixels lower there than here; a falling one does not.
         const int iy = it.y.to_int() + (it.vy.raw == 0 ? 2 : 0);
@@ -241,8 +250,9 @@ void items_step(World& w, const Level& level, Fixed x, Fixed y) {
         const int qx = is_helmet(it.kind) ? w.x.to_int() : px, qy = is_helmet(it.kind) ? w.y.to_int() : py;
         const bool touched = !w.dead && std::abs(it.x.to_int() - qx) < half + kContactHalf &&
                              qy >= iy - kContactTop && qy - height < iy;
+        const bool flies = it.kind == 0 || it.kind == 15 || it.kind == 11 || it.kind == 12;
         if (touched) {
-            collect(w, it.kind);
+            if (!flies) collect(w, it.kind);
             w.took_item = true;
             // a new helmet has its own sound, played while it is put on
             if (it.kind >= 11 && it.kind <= 13) w.events |= kEventBonus;
@@ -250,8 +260,8 @@ void items_step(World& w, const Level& level, Fixed x, Fixed y) {
         }
         // The item of a continue sounds as it goes, however it goes (0x10838).
         if (it.kind == 13 && (touched || gone)) w.cues.push_back(0x6A);
-        if (touched && (it.kind == 0 || it.kind == 15)) {  // it flies to the counter and is counted there
-            it.kind = kContentTaken;
+        if (touched && flies) {  // it flies to its counter and is counted there
+            it.kind = it.kind == 11 ? kContentTakenLife : it.kind == 12 ? kContentTakenTime : kContentTaken;
             it.age = 0;
             it.x -= Fixed::from_int(w.camera_x.to_int());
             it.y -= Fixed::from_int(w.camera_y.to_int());

@@ -29,16 +29,24 @@ target_link_libraries(ws_data PUBLIC ws_core)
 wildside_warnings(ws_data)
 
 # sim: deterministic simulation. Must never depend on render/platform/SDL.
-add_library(ws_sim STATIC src/sim/world.cpp src/sim/replay.cpp src/sim/level_sim.cpp src/sim/enemies.cpp src/sim/powers.cpp src/sim/items.cpp src/sim/effects.cpp)
+add_library(ws_sim STATIC src/sim/world.cpp src/sim/replay.cpp src/sim/level_sim.cpp src/sim/enemies.cpp src/sim/powers.cpp src/sim/items.cpp src/sim/effects.cpp
+                          src/sim/snapshot.cpp)
 target_link_libraries(ws_sim PUBLIC ws_core ws_data)
 wildside_warnings(ws_sim)
+
+if(WILDSIDE_BUILD_GAME)
+    find_package(SDL3 3.4 REQUIRED CONFIG)
+endif()
+# libs: the screen filters and the parts of the rewind (libs/*/README.md), built without our warnings.
+add_subdirectory(libs/retrofx)
+add_subdirectory(libs/rewindfx)
 
 # render: software indexed-colour renderer. No SDL.
 add_library(ws_render STATIC src/render/framebuffer.cpp src/render/placeholder.cpp src/render/text.cpp
                              src/render/scene.cpp src/render/level_view.cpp
                              src/render/card.cpp src/render/tally.cpp src/render/title.cpp
                              src/render/intro.cpp src/render/over.cpp src/render/options.cpp src/render/menu.cpp src/render/menu_font.cpp)
-target_link_libraries(ws_render PUBLIC ws_core ws_sim)
+target_link_libraries(ws_render PUBLIC ws_core ws_sim retrofx_chain)
 wildside_warnings(ws_render)
 
 # ymfm: third-party FM synthesis (third_party/ymfm), built without our warnings.
@@ -60,9 +68,8 @@ target_link_libraries(wildside_sound PRIVATE ws_audio)
 wildside_warnings(wildside_sound)
 
 if(WILDSIDE_BUILD_GAME)
-    find_package(SDL3 REQUIRED CONFIG)
-    add_library(ws_platform STATIC src/platform/sdl_app.cpp src/platform/sound.cpp)
-    target_link_libraries(ws_platform PUBLIC ws_core ws_sim ws_render ws_audio SDL3::SDL3)
+    add_library(ws_platform STATIC src/platform/sdl_app.cpp src/platform/sound.cpp src/platform/saves.cpp)
+    target_link_libraries(ws_platform PUBLIC ws_core ws_sim ws_render ws_audio retrofx rewindfx SDL3::SDL3)
     wildside_warnings(ws_platform)
 
     add_executable(wildside apps/game/main.cpp)
@@ -85,7 +92,7 @@ endif()
 if(WILDSIDE_BUILD_TESTS)
     enable_testing()
     add_executable(ws_tests tests/test_main.cpp)
-    target_link_libraries(ws_tests PRIVATE ws_core ws_data ws_sim ws_render ws_audio)
+    target_link_libraries(ws_tests PRIVATE ws_core ws_data ws_sim ws_render ws_audio rewindfx)
     wildside_warnings(ws_tests)
     add_test(NAME ws_tests COMMAND ws_tests)
 endif()

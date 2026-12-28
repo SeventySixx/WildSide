@@ -19,6 +19,7 @@ constexpr uint8_t kSeqTitle = 0x03, kSeqOptions = 0x65, kSeqMenu = 0x2D, kSeqEnd
 constexpr uint8_t kSeqHelmet[10] = {kSeqHelmetOff, 0x30, 0x32, 0x2E, 0x31, 0x34, 0x1A, 0x2F, 0x1B, 0x33};
 constexpr uint8_t kSeqMotor = 0x19;
 constexpr int kBeepRate = 22050;
+constexpr size_t kTapeFrame = Chips::kRate / kSimHz;  // samples
 
 }  // namespace
 
@@ -197,7 +198,7 @@ void GameSound::set_volume(int tenths) {
 }
 
 void GameSound::pump() {
-    if (stream_ == nullptr || !original_) return;
+    if (stream_ == nullptr || !original_ || rewinding_) return;
     // about a twentieth of a second ahead of the device
     constexpr int kAhead = static_cast<int>(Chips::kRate / 20), kFrameBytes = 2 * sizeof(int16_t);
     const int want = kAhead - SDL_GetAudioStreamQueued(stream_) / kFrameBytes;
@@ -205,6 +206,48 @@ void GameSound::pump() {
     std::vector<int16_t> samples(static_cast<size_t>(want) * 2);
     original_->driver.render(samples.data(), static_cast<size_t>(want));
     SDL_PutAudioStreamData(stream_, samples.data(), want * kFrameBytes);
+    if (scene_ != SoundScene::kPlay) return;
+    for (size_t i = 0; i < static_cast<size_t>(want); ++i)
+        heard_.push_back(static_cast<float>(samples[2 * i] + samples[2 * i + 1]) / 65536.0F);
+    size_t used = 0;
+    for (; heard_.size() - used >= kTapeFrame; used += kTapeFrame) tape_.record({heard_.data() + used, kTapeFrame});
+    heard_.erase(heard_.begin(), heard_.begin() + static_cast<std::ptrdiff_t>(used));
+}
+
+void GameSound::rewind_step() {
+    if (stream_ == nullptr || !original_) return;
+    if (!rewinding_) {
+        rewinding_ = true;
+        SDL_ClearAudioStream(stream_);  // what was still to be heard of the game
+        heard_.clear();
+    }
+    const std::span<const float> back = tape_.rewind();
+    if (back.empty() || SDL_GetAudioStreamQueued(stream_) > static_cast<int>(Chips::kRate / 2)) return;
+    std::vector<int16_t> samples(back.size() * 2);
+    for (size_t i = 0; i < back.size(); ++i)
+        samples[2 * i] = samples[2 * i + 1] = static_cast<int16_t>(std::clamp(back[i], -1.0F, 1.0F) * 32767.0F);
+    SDL_PutAudioStreamData(stream_, samples.data(), static_cast<int>(samples.size() * sizeof(int16_t)));
+}
+
+void GameSound::rewind_end(bool restart, int diamonds) {
+    diamonds_ = diamonds;
+    if (!rewinding_) return;
+    rewinding_ = false;
+    SDL_ClearAudioStream(stream_);
+    original_->driver.stop(kSeqTrap);
+    if (restart) {
+        music_level_ = -1;
+        scene_ = SoundScene::kQuiet;  // the next follow() starts the music
+    }
+}
+
+void GameSound::jump() {
+    tape_.clear();
+    heard_.clear();
+    music_level_ = -1;
+    scene_ = SoundScene::kQuiet;
+    if (original_) original_->driver.stop_all();
+    if (stream_ != nullptr) SDL_ClearAudioStream(stream_);
 }
 
 // A tone sliding from `from` to `to` Hz over `ms` milliseconds.

@@ -102,7 +102,20 @@ def load_vram(rom, h):
         load(u32(rom, theme_table + (0x30 if variant else 0x2C)), 0xFCA0, pc_target(rom, 0x11EEE if variant else 0x11ECC))
     load(u32(rom, 0x7B034), 0x4400)
     load(u32(rom, 0x7B03C), 0xD740)
+    compose_rubber(rom, h, vram)
     return vram
+
+
+def compose_rubber(rom, h, vram):
+    """The rubber block's eight tiles (VRAM 0x5E60) are built at level load (0x144DE): tiles 0x26E.. over the four
+    tiles of one block of the level's kind (number: table 0x14576), used twice. Colour 0 lets the block through."""
+    block = u32(rom, u32(rom, 0x7B020) + 4 * h["kind"]) + 8 * rom[0x14576 + h["kind"]]
+    under = [(u16(rom, block + 2 * q) & 0x7FF) * 32 for q in range(4)]
+    built = bytearray()
+    for i in range(8):
+        for a, b in zip(vram[(0x26E + i) * 32:(0x26F + i) * 32], vram[under[i % 4]:under[i % 4] + 32]):
+            built.append((a & 0xF0 or b & 0xF0) | (a & 0x0F or b & 0x0F))
+    vram[0x5E60:0x5E60 + len(built)] = built
 
 
 def palettes(rom, h):

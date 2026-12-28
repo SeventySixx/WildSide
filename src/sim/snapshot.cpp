@@ -1,0 +1,319 @@
+#include "sim/snapshot.hpp"
+
+#include <array>
+#include <type_traits>
+#include <utility>
+
+#include "core/hash.hpp"
+
+namespace ws {
+
+namespace {
+
+// Every struct is listed field by field through a structured binding, which stops compiling when a member is added:
+// nothing can be left out of a saved game by forgetting it here.
+template <class A> void fields(A& a, Enemy& v) {
+    auto& [deflects, home, wait, state, kind, right, falling, second_leg, stopped, stood, pinned, pace, head_right, side,
+           crawler, born, thrown, drop_y, floor_y, stage, pose, pose_age, vx, goal_x, goal_y, anchor_y, acc_x, acc_y, step,
+           hits, turn_timer, timer, attack_timer, age, x, y, vy] = v;
+    a(deflects, home, wait, state, kind, right, falling, second_leg, stopped, stood, pinned, pace, head_right, side, crawler,
+      born, thrown, drop_y, floor_y, stage, pose, pose_age, vx, goal_x, goal_y, anchor_y, acc_x, acc_y, step, hits,
+      turn_timer, timer, attack_timer, age, x, y, vy);
+}
+
+template <class A> void fields(A& a, Shot& v) {
+    auto& [kind, look, mirrored, box_x, box_y, box_w, box_h, age, life, guide, coast, heading, frame, owner, x, y, vx, vy] = v;
+    a(kind, look, mirrored, box_x, box_y, box_w, box_h, age, life, guide, coast, heading, frame, owner, x, y, vx, vy);
+}
+
+template <class A> void fields(A& a, Attack& v) {
+    auto& [kind, mirrored, box_x, box_y, box_w, box_h, age, bounces, x, y, vx, vy] = v;
+    a(kind, mirrored, box_x, box_y, box_w, box_h, age, bounces, x, y, vx, vy);
+}
+
+template <class A> void fields(A& a, Chip& v) {
+    auto& [kind, art, hits, slope, mirrored, age, x, y, vx, vy] = v;
+    a(kind, art, hits, slope, mirrored, age, x, y, vx, vy);
+}
+
+template <class A> void fields(A& a, Item& v) {
+    auto& [kind, age, wait, x, y, vy] = v;
+    a(kind, age, wait, x, y, vy);
+}
+
+template <class A> void fields(A& a, Peek& v) {
+    auto& [cell, was, age] = v;
+    a(cell, was, age);
+}
+
+template <class A> void fields(A& a, World::Drilled& v) {
+    auto& [cell, right] = v;
+    a(cell, right);
+}
+
+template <class A> void fields(A& a, Rng& v) { a(v.state); }
+
+template <class A> void fields(A& a, World& v) {
+    auto& [peeks, frame, x, y, vx, vy, on_ground, crouching, facing_left, action, anim_phase, finished, exit_timer, to_level,
+           to_point, to_x, to_y, enemies, shots, health, hurt_timer, dead, dying, gone, latched, struck, touching,
+           touched_before, bounce, bounce_x, bounce_y, helmet, picked, change_from, change_age, change_length, last_input,
+           stale_input, walking, diamonds, prev_special, pose, pose_age, spinning, attacks, arriving, against_wall, riding,
+           landing_vy, wants_ledge, stalled, nudge, changing_stance, kicked_off, hovered, thrust, surface, charge, lift,
+           flipped, flipping, climbing, climb_accel, climb_phase, hoisting, lives, continues, time_left, was_hit, took_item,
+           play_ticks, game_over, score, items, events, place, emptied, motor, spin_phase, cues, changes, chips, drilled,
+           prev_jump, camera_x, camera_y, wall_x, wall_speed, look_down, rng] = v;
+    a(peeks, frame, x, y, vx, vy, on_ground, crouching, facing_left, action, anim_phase, finished, exit_timer, to_level,
+      to_point, to_x, to_y, enemies, shots, health, hurt_timer, dead, dying, gone, latched, struck, touching, touched_before,
+      bounce, bounce_x, bounce_y, helmet, picked, change_from, change_age, change_length, last_input, stale_input, walking,
+      diamonds, prev_special, pose, pose_age, spinning, attacks, arriving, against_wall, riding, landing_vy, wants_ledge,
+      stalled, nudge, changing_stance, kicked_off, hovered, thrust, surface, charge, lift, flipped, flipping, climbing,
+      climb_accel, climb_phase, hoisting, lives, continues, time_left, was_hit, took_item, play_ticks, game_over, score,
+      items, events, place, emptied, motor, spin_phase, cues, changes, chips, drilled, prev_jump, camera_x, camera_y, wall_x,
+      wall_speed, look_down, rng);
+}
+
+template <class A> void fields(A& a, Trigger& v) {
+    auto& [cell, kind, under_shape, revealed, content, two_hits, under] = v;
+    a(cell, kind, under_shape, revealed, content, two_hits, under);
+}
+
+template <class A> void fields(A& a, Shard& v) {
+    auto& [x, y, bx, by, timer, dir] = v;
+    a(x, y, bx, by, timer, dir);
+}
+
+template <class A> void fields(A& a, Slide& v) {
+    auto& [block, picture, x, y, dir] = v;
+    a(block, picture, x, y, dir);
+}
+
+template <class A> void fields(A& a, Crumble& v) {
+    auto& [block, picture, age] = v;
+    a(block, picture, age);
+}
+
+template <class A> void fields(A& a, Debris& v) {
+    auto& [x, y, dir, ice, age] = v;
+    a(x, y, dir, ice, age);
+}
+
+template <class A> void fields(A& a, Bump& v) {
+    auto& [cell, picture, kind, age] = v;
+    a(cell, picture, kind, age);
+}
+
+template <class A> void fields(A& a, BlockShow& v) {
+    auto& [block, kind, age] = v;
+    a(block, kind, age);
+}
+
+template <class A> void fields(A& a, Lid& v) {
+    auto& [x, y, vy, moves] = v;
+    a(x, y, vy, moves);
+}
+
+template <class A> void fields(A& a, Spiker& v) {
+    auto& [cell, sides, state, timer, count] = v;
+    a(cell, sides, state, timer, count);
+}
+
+template <class A> void fields(A& a, Trap& v) {
+    auto& [x, y, ball, length, delay, phase, t, step, size, beats, other_head, shrinking] = v;
+    a(x, y, ball, length, delay, phase, t, step, size, beats, other_head, shrinking);
+}
+
+template <class A> void fields(A& a, PlatformLeg& v) {
+    auto& [frames, vx, vy] = v;
+    a(frames, vx, vy);
+}
+
+template <class A> void fields(A& a, Platform& v) {
+    auto& [x0, y0, left, right, top, bottom, width, height, shape, behaviour, blocks, legs, loop, alive, phase, x, y, vx, vy,
+           last_vy, leg, frames_left] = v;
+    a(x0, y0, left, right, top, bottom, width, height, shape, behaviour, blocks, legs, loop, alive, phase, x, y, vx, vy,
+      last_vy, leg, frames_left);
+}
+
+template <class A> void fields(A& a, TimedCell& v) {
+    auto& [cell, hidden] = v;
+    a(cell, hidden);
+}
+
+template <class A> void fields(A& a, TimedBlocks& v) {
+    auto& [timer, state, on, off, block, cells] = v;
+    a(timer, state, on, off, block, cells);
+}
+
+template <class A> void fields(A& a, LevelState& v) {
+    auto& [start_x, start_y, half_width, platform_cursor, spike_px, spike_py, map, shapes, triggers, shards, slides,
+           crumbling, bumps, debris, shows, lids, spikers, traps, platforms, timed] = v;
+    a(start_x, start_y, half_width, platform_cursor, spike_px, spike_py, map, shapes, triggers, shards, slides, crumbling,
+      bumps, debris, shows, lids, spikers, traps, platforms, timed);
+}
+
+template <class T> struct IsVector : std::false_type {};
+template <class T> struct IsVector<std::vector<T>> : std::true_type {};
+template <class T> struct IsStdArray : std::false_type {};
+template <class T, size_t N> struct IsStdArray<std::array<T, N>> : std::true_type {};
+
+// Numbers little-endian in their own width, vectors with their length before them.
+struct Writer {
+    std::vector<uint8_t> out;
+
+    void number(uint64_t value, size_t bytes) {
+        for (size_t i = 0; i < bytes; ++i) out.push_back(static_cast<uint8_t>(value >> (8 * i)));
+    }
+    template <class T> void one(T& v) {
+        if constexpr (std::is_same_v<T, bool>) number(v ? 1 : 0, 1);
+        else if constexpr (std::is_enum_v<T>) number(static_cast<uint64_t>(v), sizeof(T));
+        else if constexpr (std::is_integral_v<T>) number(static_cast<uint64_t>(v), sizeof(T));
+        else if constexpr (std::is_same_v<T, Fixed>) number(static_cast<uint64_t>(v.raw), 4);
+        else if constexpr (IsVector<T>::value) {
+            number(v.size(), 4);
+            for (auto& e : v) one(e);
+        } else if constexpr (std::is_array_v<T> || IsStdArray<T>::value) {
+            for (auto& e : v) one(e);
+        } else {
+            fields(*this, v);
+        }
+    }
+    template <class... T> void operator()(T&... v) { (one(v), ...); }
+};
+
+struct Reader {
+    const uint8_t* at;
+    const uint8_t* end;
+    bool good = true;
+
+    uint64_t number(size_t bytes) {
+        if (static_cast<size_t>(end - at) < bytes) {
+            good = false;
+            at = end;
+            return 0;
+        }
+        uint64_t value = 0;
+        for (size_t i = 0; i < bytes; ++i) value |= static_cast<uint64_t>(at[i]) << (8 * i);
+        at += bytes;
+        return value;
+    }
+    template <class T> void one(T& v) {
+        if constexpr (std::is_same_v<T, bool>) v = number(1) != 0;
+        else if constexpr (std::is_enum_v<T>) v = static_cast<T>(number(sizeof(T)));
+        else if constexpr (std::is_integral_v<T>) v = static_cast<T>(number(sizeof(T)));
+        else if constexpr (std::is_same_v<T, Fixed>) v.raw = static_cast<int32_t>(number(4));
+        else if constexpr (IsVector<T>::value) {
+            const uint64_t count = number(4);
+            // each element takes a byte at least: a longer count is a broken file
+            if (count > static_cast<uint64_t>(end - at)) {
+                good = false;
+                at = end;
+                return;
+            }
+            v.resize(static_cast<size_t>(count));
+            for (auto& e : v) one(e);
+        } else if constexpr (std::is_array_v<T> || IsStdArray<T>::value) {
+            for (auto& e : v) one(e);
+        } else {
+            fields(*this, v);
+        }
+    }
+    template <class... T> void operator()(T&... v) { (one(v), ...); }
+};
+
+constexpr uint32_t kMagic = 0x56535357;  // "WSSV"
+constexpr uint32_t kVersion = 1;
+
+template <class A> void seat(A& a, SavedSeat& s) { a(s.level_number, s.state.world, s.state.level); }
+
+template <class A> void body(A& a, SaveGame& s) {
+    a(s.year, s.month, s.day, s.hour, s.minute, s.picture_width, s.picture_height, s.picture, s.two_players, s.player);
+    seat(a, s.seat);
+    if (s.two_players) seat(a, s.other);
+}
+
+uint32_t checksum(const uint8_t* bytes, size_t size) {
+    Hasher h;
+    h.add_bytes(bytes, size);
+    return static_cast<uint32_t>(h.value());
+}
+
+}  // namespace
+
+Snapshot take_snapshot(const World& world, const Level& level) {
+    return {world,
+            {level.start_x, level.start_y, level.physics.half_width, static_cast<uint32_t>(level.platform_cursor),
+             level.spike_px, level.spike_py, level.map, level.shapes, level.triggers, level.shards, level.slides,
+             level.crumbling, level.bumps, level.debris, level.shows, level.lids, level.spikers, level.traps,
+             level.platforms, level.timed}};
+}
+
+void restore_snapshot(const Snapshot& snapshot, World& world, Level& level) {
+    world = snapshot.world;
+    world.events = 0;
+    world.cues.clear();
+    const LevelState& s = snapshot.level;
+    level.start_x = s.start_x;
+    level.start_y = s.start_y;
+    level.physics.half_width = s.half_width;
+    level.platform_cursor = s.platform_cursor;
+    level.spike_px = s.spike_px;
+    level.spike_py = s.spike_py;
+    level.map = s.map;
+    level.shapes = s.shapes;
+    level.triggers = s.triggers;
+    level.shards = s.shards;
+    level.slides = s.slides;
+    level.crumbling = s.crumbling;
+    level.bumps = s.bumps;
+    level.debris = s.debris;
+    level.shows = s.shows;
+    level.lids = s.lids;
+    level.spikers = s.spikers;
+    level.traps = s.traps;
+    level.platforms = s.platforms;
+    level.timed = s.timed;
+}
+
+bool snapshot_fits(const Snapshot& snapshot, const Level& level) {
+    const LevelState& s = snapshot.level;
+    const World& w = snapshot.world;
+    const size_t cells = level.map.size();
+    if (s.map.size() != cells || s.shapes.size() != level.shapes.size() || s.platforms.size() != level.platforms.size() ||
+        s.traps.size() != level.traps.size() || s.timed.size() != level.timed.size())
+        return false;
+    for (const uint16_t block : s.map)
+        if (block >= level.blocks.size()) return false;
+    for (const Trigger& t : s.triggers)
+        if (t.cell >= cells) return false;
+    for (const Enemy& e : w.enemies)
+        if (e.kind >= level.enemy_kinds.size() || (e.home != Enemy::kNoHome && e.home >= level.spawns.size())) return false;
+    for (const Shot& shot : w.shots)
+        if (shot.kind >= level.enemy_kinds.size()) return false;
+    for (const Peek& p : w.peeks)
+        if (p.cell >= cells) return false;
+    return w.helmet < 10 && w.change_from < 10 && w.riding >= 0 && static_cast<size_t>(w.riding) <= level.platforms.size();
+}
+
+std::vector<uint8_t> write_save(const SaveGame& save) {
+    Writer w;
+    w.number(kMagic, 4);
+    w.number(kVersion, 4);
+    SaveGame copy = save;  // the field lists take what they can also read into
+    body(w, copy);
+    w.number(checksum(w.out.data(), w.out.size()), 4);
+    return std::move(w.out);
+}
+
+bool read_save(const uint8_t* bytes, size_t size, SaveGame& out) {
+    if (size < 12) return false;
+    Reader sum{bytes + size - 4, bytes + size};
+    if (sum.number(4) != checksum(bytes, size - 4)) return false;
+    Reader r{bytes, bytes + size - 4};
+    if (r.number(4) != kMagic || r.number(4) != kVersion) return false;
+    out = SaveGame{};
+    body(r, out);
+    return r.good && r.at == r.end &&
+           out.picture.size() == static_cast<size_t>(out.picture_width) * out.picture_height * 3;
+}
+
+}  // namespace ws

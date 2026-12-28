@@ -740,7 +740,9 @@ void shows_step(World& w, Level& level) {
         const uint32_t cell = s.block.cell;
         ++s.age;
         bool ends = false;
-        if (s.kind == BlockShow::Kind::kWobble) {
+        if (s.kind == BlockShow::Kind::kPuff) {
+            ends = s.age >= kPuffLife;
+        } else if (s.kind == BlockShow::Kind::kWobble) {
             // The two pictures of its pair by turns; the second comes first and stays for 2, 1, 2 and 3 frames.
             static constexpr char kTurns[] = "BBABAABBAABBBAA";
             const int pair = s.block.content != 0 ? 0 : 2;
@@ -1163,6 +1165,7 @@ void open_box(World& w, Level& level, uint32_t cell) {
     } else {
         level.map[cell] = level.used_block;
         t->kind = Block::kBreakable;
+        start_show(level, *t, BlockShow::Kind::kPuff);  // 0x102B8, started with what comes out
         items_spawn(w, t->content, static_cast<int>(cell % static_cast<uint32_t>(level.width)),
                     static_cast<int>(cell / static_cast<uint32_t>(level.width)));
     }
@@ -1865,7 +1868,8 @@ void respawn(World& w, const Level& level) {
 void level_player_died(World& w) { lose_life(w); }
 
 // Blocks on a clock (0xF730): solid for `on` frames, two short steps, gone for `off`, two short steps, and back.
-void timed_step(Level& level) {
+// `placed` gets the cells that came back this frame.
+void timed_step(Level& level, std::vector<uint32_t>* placed = nullptr) {
     for (TimedBlocks& t : level.timed) {
         if (--t.timer != 0) continue;
         bool place_them = false, remove_them = false;
@@ -1889,7 +1893,29 @@ void timed_step(Level& level) {
         for (const TimedCell& cell : t.cells) {
             level.map[cell.cell] = place_them ? t.block : cell.hidden;
             level.shapes[cell.cell] = place_them ? Shape::kSolid : Shape::kEmpty;
+            if (place_them && placed != nullptr) placed->push_back(cell.cell);
         }
+    }
+}
+
+// A block that comes back around the feet of a player who is falling or standing takes them up onto it, if they were no
+// more than this far below its top when the frame began (measured on levels 06 and 5d; how the original does it is not
+// known).
+constexpr int kLiftDepth = 19;  // from the engine's feet line, one pixel under the original's
+
+void land_on_placed(World& w, const Level& level, const std::vector<uint32_t>& placed, Fixed prev_y) {
+    if (w.dead || w.vy < Fixed{}) return;
+    const int half = body_of(w, level.physics).half, x = w.x.to_int();
+    for (const uint32_t cell : placed) {
+        const int left = static_cast<int>(cell % static_cast<uint32_t>(level.width)) * kBlockSize;
+        const int top = static_cast<int>(cell / static_cast<uint32_t>(level.width)) * kBlockSize;
+        const int depth = prev_y.to_int() - top;
+        if (x + half < left || x - half >= left + kBlockSize || depth < 0 || depth > kLiftDepth) continue;
+        if (solid_at(level, left, top - 1)) continue;
+        w.y = Fixed::from_int(top);
+        w.vy = Fixed{};
+        w.on_ground = true;
+        return;
     }
 }
 
@@ -2112,8 +2138,11 @@ void level_world_step(World& w, Input in, Level& level) {
         else if (wall_at(level, x + body.half, feet, body.height, 0))
             place(w, floor_block(x + body.half) * kBlockSize - body.half - 1);
     }
-    timed_step(level);
-    if (!w.dead) touch_blocks(w, level);
+    std::vector<uint32_t> placed;
+    timed_step(level, &placed);
+    land_on_placed(w, level, placed, prev_y);
+    // Nothing is set off by a player a helmet is going on (measured: a crumbling block beside him starts when it is on).
+    if (!w.dead && w.change_age >= w.change_length) touch_blocks(w, level);
     shards_step(w, level);
     shows_step(w, level);
     crumbling_step(level);

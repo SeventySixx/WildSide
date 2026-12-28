@@ -13,7 +13,8 @@ player standing still (`tools/compare_enemies.py`); later also long games, the w
 
 ## Added by the port
 
-The F1 / L3+R3 menu and its settings (scaling, 4:3, smoothing, volume) are not in the original.
+The F1 / L3+R3 menu and its settings (scaling, 4:3, smoothing, volume, dead zone of the stick) are not in the original,
+nor are the screen filters, the rewind, saved games and autosave, and the controller's vibration.
 
 ## Terrain, movement, levels
 
@@ -73,3 +74,10 @@ The F1 / L3+R3 menu and its settings (scaling, 4:3, smoothing, volume) are not i
 | Verified | A boss head that only comes into range during play is shown (still) two frames before the original shows it. |
 | Unverified | A little head of the last boss that has fired stays 80 frames as a picture only; whether it can still hurt or be stomped in the original is not known. |
 | Unverified | Arriving through an exit block next to certain cells, the original moves the player 5 px aside and the engine does not (2 of 187 ways out: levels `29`, `3F`). |
+
+## Contact with a falling pick-up (open, 2026-12-28)
+
+A diamond falling past a jumping player can be taken by the engine and missed by the original, by a pixel or two (seen
+on level `39`, game 5 of `long_play`; the diamond counters then differ). The engine's contact box was measured on an item
+at rest. The cause is UNVERIFIED: the original's test is its general object collision (around `0x1C00`-`0x1D5A`), not yet
+reconstructed, and its boxes may differ with the player's pose.

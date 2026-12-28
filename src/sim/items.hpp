@@ -14,6 +14,10 @@ inline constexpr uint8_t kContentLastHelmet = 10;
 inline constexpr uint8_t kContentDiamonds = 14;   // a handful of diamonds (UNVERIFIED count)
 // A diamond just taken, on its way to the counter (not a box content): its x and y are places on the screen.
 inline constexpr uint8_t kContentTaken = 16;
+// An extra life and a clock fly to their counters in the same way (0xFE7A, 0xFF1E), and count on arrival.
+inline constexpr uint8_t kContentTakenLife = 17;
+inline constexpr uint8_t kContentTakenTime = 18;
+inline constexpr int kPuffLife = 24;  // frames the flash over an opened box lasts (script at 0x102DE)
 inline constexpr int kTakenFlight = 33;  // frames until it is counted (measured)
 
 // Puts the content of the prize at cell (bx, by) on top of it.
@@ -22,7 +26,7 @@ void items_spawn(World& w, uint8_t content, int bx, int by);
 // One frame: items fall, wait, are picked up by the player or expire.
 void items_step(World& w, const Level& level, Fixed x, Fixed y);  // x, y: where the player started the frame
 
-// How many frames an item waits, and whether its picture is hidden this frame (the last frames flicker).
+// How many frames an item waits (a helmet: no limit, this is not used), and whether its picture is hidden this frame (the last frames flicker).
 uint16_t item_life(uint8_t kind);
 bool item_blinks(const Item& item);
 

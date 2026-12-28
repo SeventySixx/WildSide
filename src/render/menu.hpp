@@ -2,13 +2,31 @@
 // one of the original's. No SDL: the platform feeds it keys and positions and carries out what changes.
 #pragma once
 
+#include <array>
 #include <cstdint>
 #include <string>
 
 #include "render/framebuffer.hpp"
+#include "retrofx/chain.hpp"
 #include "sim/controls.hpp"
 
 namespace ws {
+
+// What the player can bind, a key and a controller button each. Run, jump and power are the original's buttons A, B
+// and C (the button mode may swap what they do); the second jump and the menu are extras. The menu also always opens
+// with F1 and with both sticks pressed, so that it cannot be lost.
+enum BindAction {
+    kBindUp, kBindDown, kBindLeft, kBindRight, kBindRun, kBindJump, kBindJump2, kBindPower, kBindStart,
+    kBindRewind, kBindSave, kBindLoad, kBindMenu, kBinds
+};
+
+// Codes of controller buttons are SDL's; the triggers, which SDL has as axes, follow them.
+inline constexpr int kPadLeftTrigger = 100, kPadRightTrigger = 101;
+inline constexpr int kUnbound = -1;
+
+inline constexpr int kSaveSlots = 5;                // the player's own
+inline constexpr int kAutoSlot = kSaveSlots;        // and the one written at each level start
+inline constexpr int kSlots = kSaveSlots + 1;
 
 // What the menu can change; the controller settings are the original's own (sim/controls.hpp).
 struct Settings {
@@ -20,29 +38,61 @@ struct Settings {
     bool vsync = true;
     int volume = 10;  // 0..kMaxVolume
     bool mute = false;
+    int slot = 0;  // the one saved to and loaded from, 0..kAutoSlot
+    bool autosave = true;
+    bool vibration = true;
+    int dead_zone = 35;  // of the left stick, in hundredths of its travel
+    // SDL scancodes: the arrows, X, Z, Space, C, Return, Backspace, F5, F9, none.
+    std::array<int, kBinds> keys{82, 81, 80, 79, 27, 29, 44, 6, 40, 42, 62, 66, kUnbound};
+    // SDL buttons: the d-pad, West, South, none, East, Start, the left shoulder, none, none, none.
+    std::array<int, kBinds> pads{11, 12, 13, 14, 2, 0, kUnbound, 1, 6, 9, kUnbound, kUnbound, kUnbound};
+    retrofx::Chain shaders;    // all off
+    bool see_through = false;  // the menu's background on the shaders tab
 };
 
 inline constexpr int kMinScale = 1, kMaxScale = 6, kMaxVolume = 10;
+inline constexpr int kMinDeadZone = 5, kMaxDeadZone = 90, kDeadZoneStep = 5;
 
 enum MenuTab { kTabGame, kTabVideo, kTabAudio, kTabControls, kTabShaders, kTabMods, kMenuTabs };
+
+// The row above the first: the tabs themselves, where left and right change tab.
+inline constexpr int kRowTabs = -1;
 
 struct Menu {
     bool open = false;
     int tab = kTabGame;
-    int row = 0;
+    int row = 0;       // or kRowTabs
+    int top = 0;       // the first row shown, when they do not all fit
+    int filter = -1;   // on the shaders tab: the place in the chain whose page is open, -1 = the list
+    int binding = -1;  // waiting for a key or button: action, or action + kBinds for the controller's
+    int column = 0;    // along a binding's row (key, button) or a filter's (check box, down, up, options)
 };
 
-enum class MenuKey { kUp, kDown, kLeft, kRight, kAccept, kBack, kPreviousTab, kNextTab };
+enum class MenuKey { kUp, kDown, kLeft, kRight, kAccept, kBack, kPreviousTab, kNextTab, kMoveUp, kMoveDown };
 
 // What the caller has to do besides applying the settings.
-enum class MenuAction { kNone, kClose, kTitle, kQuit };
+enum class MenuAction { kNone, kClose, kTitle, kQuit, kSave, kLoad };
 
-// Rows of a tab that can be chosen.
-int menu_rows(int tab);
+// What the menu shows and the platform knows.
+struct SlotText {
+    bool used = false;
+    std::string what, date, time;
+};
+
+struct MenuView {
+    std::array<SlotText, kSlots> slots;
+    std::array<std::string, kBinds> keys, pads;  // the names of what is bound
+};
+
+// Rows that can be chosen as the menu stands.
+int menu_rows(const Menu& menu);
 void menu_open(Menu& menu);
 MenuAction menu_key(Menu& menu, Settings& settings, Controls& controls, MenuKey key);
+// The key or button the menu was waiting for (`binding`); kUnbound leaves the action without. The same code is taken
+// from any other action of that device.
+void menu_bind(Menu& menu, Settings& settings, int code);
 // The pointer at (x, y) of the menu's picture: the row under it is chosen.
-void menu_point(Menu& menu, int x, int y);
+void menu_point(Menu& menu, const Settings& settings, int x, int y);
 // A click there: a tab is shown, a value goes on (back with the left half of its row, or `backwards`).
 MenuAction menu_click(Menu& menu, Settings& settings, Controls& controls, int x, int y, bool backwards);
 
@@ -55,8 +105,14 @@ inline constexpr int kMenuSmallWidth = 856, kMenuSmallHeight = 600;
 // Where the logo goes, straddling the top edge of the box, in the game's pixels.
 inline constexpr int kMenuLogoWidth = 132, kMenuLogoHeight = 54, kMenuLogoTop = 4;
 
+// The picture of the chosen save slot, in the menu's pixels, drawn over the menu by the caller.
+inline constexpr int kPreviewLeft = 368, kPreviewTop = 176, kPreviewWidth = 224, kPreviewHeight = 156;
+
 // Draws the menu over two cleared pictures, `small` to be laid over `fb`; index 0 is what shows the game behind.
-void render_menu(Framebuffer& fb, Framebuffer& small, const Menu& menu, const Settings& settings, const Controls& controls);
+void render_menu(Framebuffer& fb, Framebuffer& small, const Menu& menu, const Settings& settings, const Controls& controls,
+                 const MenuView& view);
+// A short message at the foot of the picture, on the finer layer.
+void render_notice(Framebuffer& small, const char* text);
 // The colour of an index of that picture, with its opacity.
 struct MenuColour {
     uint8_t r, g, b, a;

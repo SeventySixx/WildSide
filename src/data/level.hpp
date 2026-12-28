@@ -756,7 +756,7 @@ struct TileTrack {
 // A block going through a change of its looks: a growing block's copy appearing, one with no room vanishing, a
 // countdown block counting, or a rubber one wobbling after a charge (`block.revealed` is its own picture).
 struct BlockShow {
-    enum class Kind : uint8_t { kAppear, kVanish, kCount, kWobble };
+    enum class Kind : uint8_t { kAppear, kVanish, kCount, kWobble, kPuff };  // kPuff: the flash over an opened box
     Trigger block;  // as it was (and, for a copy, as it will be)
     Kind kind = Kind::kAppear;
     int age = 0;
@@ -865,6 +865,7 @@ struct Level {
         }
         return lo < triggers.size() && triggers[lo].cell == cell ? &triggers[lo] : nullptr;
     }
+    const Trigger* trigger_at(int bx, int by) const { return const_cast<Level*>(this)->trigger_at(bx, by); }
     // Outside the map everything is empty.
     Shape shape_at(int bx, int by) const {
         if (bx < 0 || by < 0 || bx >= width || by >= height) return Shape::kEmpty;

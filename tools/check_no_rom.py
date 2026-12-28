@@ -10,7 +10,8 @@ import sys
 
 MAX_SIZE = 256 * 1024
 # The project's own artwork: allowed to be large.
-LARGE_OK = {"images/logo.png", "images/icon.png"}
+LARGE_OK = {"images/logo.png", "images/icon.png",
+            "libs/retrofx/generated/shaders.hpp"}  # the compiled screen filters (libs/retrofx)
 BAD_EXT = {".gen", ".smd", ".bin", ".rom", ".68k", ".z80", ".sav", ".srm"}
 # Built at runtime so this file does not match its own check.
 MAGICS = (b"SEGA MEGA " + b"DRIVE", b"SEGA " + b"GENESIS")

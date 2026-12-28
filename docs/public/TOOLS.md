@@ -9,6 +9,11 @@ build\local-win\wildside.exe --level <file> --play --menu 1 --script "wait 3" --
 Prints `frames=N world_hash=...`. The hash must equal the one printed by `ws_tests` for the same frame count.
 `--replay` feeds the built-in procedural input; without it live keyboard/gamepad is used.
 
+`--script` with `--shots` also takes `rewind N`, `save 1` and `load 1` (the port's own actions, on the slot set), keeps
+its settings and saves in the shots folder (`wildside.cfg` there is read, so filters can be tried), and writes the last
+composed picture, filters included, as `screen.png` (or `menu.png` with `--menu`). The filters need a real window: with
+`SDL_VIDEODRIVER=dummy` there is no `gpu` renderer.
+
 ## Looking at a frame (PPM → PNG, 3× upscaled)
 The Read tool shows PNG, not PPM. Convert with a stdlib-only Python script (no Pillow on this machine):
 the one used in Milestone 0 lives in the session scratchpad; re-create it if needed (zlib + struct,
@@ -314,3 +319,10 @@ frame. A scripted run of the game with `--shots` writes the engine's own request
 - `tools/ghidra_run.ps1 -Script Range.java -ScriptArgs "<from> <to>"`: addresses in hex **without** `0x`.
 - `compare_enemies.py` leaves out objects above the top of the map, and `ws_trace` prints an enemy's y one pixel up:
   neither is a difference of the game.
+
+## Shader compiler and filter pictures (2026-12-28)
+- DXC (release v1.10.2611 of `microsoft/DirectXShaderCompiler`) is in `<PROJECT_ROOT>/toolchain/dxc`. After changing a
+  shader: `python -I -B libs/retrofx/tools/compile_shaders.py ../toolchain/dxc/bin/x64/dxc.exe`.
+- A filter is checked without playing by a small program (`scratch/xbr/shot.cpp`): hidden window, `gpu` renderer,
+  `Filters::apply` on a frame dumped with `--dump`, `SDL_RenderReadPixels`. It needs `SDL3.dll` on PATH and a real card.
+  A missing texture makes SDL's Direct3D 12 code crash: `lldb --batch -o run -o "bt 8" -- ...` shows where.

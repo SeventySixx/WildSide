@@ -27,7 +27,7 @@ still drift apart sooner or later, and a few details are simplified or missing. 
 ## Requirements
 
 - CMake >= 3.21, a C++20 compiler (clang/gcc/MSVC), Ninja (recommended)
-- SDL3 (only for the game executable; tests do not need it)
+- SDL 3.4 or later (only for the game executable; tests do not need it)
 - Python 3, to convert your ROM
 - ymfm (FM synthesis, BSD 3-Clause) is included in `third_party/ymfm`
 
@@ -55,6 +55,8 @@ wildside --level assets_generated/wsl/level_00.wsl
 
 A windowed game starts with the logo, the story and the title screen.
 
+These are the defaults: every one but Esc and Alt+Enter can be changed in the menu (controls tab).
+
 | Action | Keyboard | Gamepad |
 |---|---|---|
 | Move, crouch | arrows | D-pad / left stick |
@@ -62,14 +64,26 @@ A windowed game starts with the logo, the story and the title screen.
 | Run | X | X |
 | Helmet power | C | B |
 | Pause menu | Enter | Start |
+| Rewind (hold, up to 10 seconds) | Backspace | L1 |
+| Quick save / quick load | F5 / F9 | not bound |
 | WildSide menu | F1 | L3+R3 (both sticks pressed) |
 | Full screen | Alt+Enter | |
 | Quit | Esc | |
 
-The WildSide menu stops the game and has six tabs: game (resume, back to the title, quit), video, audio, controls,
-shaders and mods (both empty for now). It is used with the mouse, or with arrows, Enter, Esc and Q/E
-for the tabs, or with the D-pad or left stick, A, B and LB/RB. The settings are saved in `wildside.cfg` beside the
-program.
+The WildSide menu stops the game and has six tabs: game, video, audio, controls, shaders and mods (empty for now). It is
+used with the mouse, or with arrows, Enter and Esc, or with the D-pad or left stick, A and B. The tabs are the row above
+the first one: with the cursor there, left and right change tab. Q/E and LB/RB change tab from anywhere.
+The settings are saved in `wildside.cfg` beside the program.
+
+- **Game**: resume, save, load, the slot (five of the player's and one automatic) with a picture, date and time of what
+  is in it, autosave at the start of each level (on unless turned off), back to the title, quit. Saves are in `saves/`
+  beside the program.
+- **Controls**: the original's button modes, always run, two controllers, dead zone of the left stick, vibration, and the
+  key and the button of every action, with a way back to the defaults. F1 and L3+R3 always open the menu.
+- **Shaders**: screen filters, all off at first. Each line has a check box, the name, two arrows that
+  move it later or earlier in the order it is drawn (also R/F, or X/Y on a controller) and, where there is something to
+  set, "options"; left and right move along the line. The menu's background can be made see-through to
+  watch the game while setting them.
 
 What the buttons do can also be changed on the options screen.
 
@@ -82,6 +96,10 @@ wildside [--level file.wsl] [--scale N] [--fullscreen] [--intro] [--round N] [--
          [--frames N] [--replay] [--dump out.ppm]                          # run N frames, print the state hash
          [--script "buttons count; ..."] [--shots folder] [--every N]      # scripted run, saving pictures
 ```
+
+## Licences
+
+Third-party and included code, with their notices, is listed in [`licenses.md`](licenses.md).
 
 ## Documentation
 

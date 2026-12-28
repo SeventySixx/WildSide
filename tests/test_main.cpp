@@ -21,6 +21,9 @@
 #include "render/options.hpp"
 #include "render/level_view.hpp"
 #include "render/tally.hpp"
+#include "rewindfx/history.hpp"
+#include "rewindfx/tape.hpp"
+#include "sim/snapshot.hpp"
 #include "sim/enemies.hpp"
 #include "sim/effects.hpp"
 #include "sim/level_sim.hpp"
@@ -839,7 +842,17 @@ void test_menu() {
     CHECK(menu.open && menu.tab == ws::kTabGame && menu.row == 0);
     CHECK(ws::menu_key(menu, s, c, ws::MenuKey::kAccept) == ws::MenuAction::kClose);
     ws::menu_key(menu, s, c, ws::MenuKey::kUp);
-    CHECK(menu.row == 2 && ws::menu_key(menu, s, c, ws::MenuKey::kAccept) == ws::MenuAction::kQuit);
+    CHECK(menu.row == ws::kRowTabs);
+    ws::menu_key(menu, s, c, ws::MenuKey::kRight);  // on the tabs, left and right change tab
+    CHECK(menu.tab == ws::kTabVideo && menu.row == ws::kRowTabs);
+    ws::menu_key(menu, s, c, ws::MenuKey::kLeft);
+    ws::menu_key(menu, s, c, ws::MenuKey::kAccept);  // into the tab
+    CHECK(menu.tab == ws::kTabGame && menu.row == 0);
+    ws::menu_key(menu, s, c, ws::MenuKey::kRight);  // a command: left and right do nothing
+    CHECK(menu.tab == ws::kTabGame && menu.row == 0);
+    ws::menu_key(menu, s, c, ws::MenuKey::kUp);
+    ws::menu_key(menu, s, c, ws::MenuKey::kUp);
+    CHECK(menu.row == 6 && ws::menu_key(menu, s, c, ws::MenuKey::kAccept) == ws::MenuAction::kQuit);
     ws::menu_key(menu, s, c, ws::MenuKey::kNextTab);
     ws::menu_key(menu, s, c, ws::MenuKey::kDown);
     ws::menu_key(menu, s, c, ws::MenuKey::kRight);
@@ -848,14 +861,14 @@ void test_menu() {
     CHECK(s.scale == ws::kMaxScale);
     ws::menu_key(menu, s, c, ws::MenuKey::kPreviousTab);
     ws::menu_key(menu, s, c, ws::MenuKey::kPreviousTab);
-    CHECK(menu.tab == ws::kTabMods && ws::menu_rows(menu.tab) == 0);
+    CHECK(menu.tab == ws::kTabMods && ws::menu_rows(menu) == 0);
     CHECK(ws::menu_key(menu, s, c, ws::MenuKey::kAccept) == ws::MenuAction::kNone);
     ws::menu_key(menu, s, c, ws::MenuKey::kRight);  // nothing to change there: on to the next tab
     CHECK(menu.tab == ws::kTabGame);
 
     ws::Framebuffer fb(ws::kMenuWidth, ws::kMenuHeight);
     ws::Framebuffer small(ws::kMenuSmallWidth, ws::kMenuSmallHeight);
-    ws::render_menu(fb, small, menu, s, c);
+    ws::render_menu(fb, small, menu, s, c, ws::MenuView{});
     // clicks: every tab is reached along the strip, and a row of the audio tab changes
     bool reached[ws::kMenuTabs] = {};
     for (int x = 0; x < fb.width(); ++x) {
@@ -866,7 +879,7 @@ void test_menu() {
     menu.tab = ws::kTabAudio;
     ws::menu_click(menu, s, c, 80, 180, true);
     CHECK(s.volume == ws::kMaxVolume - 1);
-    ws::menu_point(menu, 80, 210);
+    ws::menu_point(menu, s, 80, 210);
     CHECK(menu.row == 1);
 
     ws::Settings read;
@@ -875,6 +888,136 @@ void test_menu() {
     s.mute = true;
     ws::read_settings(ws::write_settings(s, c) + "volume\nunknown 3\nscale 99\n", read, controls);
     CHECK(read.volume == s.volume && read.mute && read.scale == ws::kMaxScale && controls.mode == 4);
+}
+
+// A state taken out, written to a save file and read back goes on exactly as the game it was taken from.
+void test_saved_games() {
+    const std::vector<std::string> rows = {"..........", "..........", "##########"};
+    ws::Level level = make_level(rows, 24, 32);
+    ws::World w;
+    ws::level_world_init(w, level);
+    ws::Input right;
+    right.held = ws::kBtnRight;
+    for (int i = 0; i < 20; ++i) ws::level_world_step(w, right, level);
+    ws::SaveGame save;
+    save.year = 2000;
+    save.picture_width = save.picture_height = 1;
+    save.picture = {1, 2, 3};
+    save.seat = {7, ws::take_snapshot(w, level)};
+    std::vector<uint8_t> file = ws::write_save(save);
+    for (int i = 0; i < 30; ++i) ws::level_world_step(w, right, level);
+    const uint64_t went_to = ws::world_hash(w);
+
+    ws::SaveGame read;
+    CHECK(ws::read_save(file.data(), file.size(), read));
+    CHECK(read.year == 2000 && read.seat.level_number == 7 && read.picture == save.picture && !read.two_players);
+    ws::Level again = make_level(rows, 24, 32);
+    ws::World loaded;
+    CHECK(ws::snapshot_fits(read.seat.state, again));
+    ws::restore_snapshot(read.seat.state, loaded, again);
+    for (int i = 0; i < 30; ++i) ws::level_world_step(loaded, right, again);
+    CHECK(ws::world_hash(loaded) == went_to);
+    ws::Level other = make_level({"....", "####"}, 8, 0);
+    CHECK(!ws::snapshot_fits(read.seat.state, other));
+    file[file.size() / 2] ^= 1;
+    CHECK(!ws::read_save(file.data(), file.size(), read));
+    CHECK(!ws::read_save(file.data(), 5, read));
+}
+
+// The rewind's history goes back two frames a step to the oldest it holds; the tape gives as much sound as it took.
+void test_rewind() {
+    rewindfx::History<int> history{4, 2};
+    for (int i = 1; i <= 6; ++i) history.record(i);
+    CHECK(history.size() == 4);
+    CHECK(history.back() == 5);
+    CHECK(history.back() == 3);
+    CHECK(!history.back().has_value());
+    rewindfx::Tape tape{4, 2};
+    CHECK(tape.rewind().empty());
+    const std::vector<float> frame(100, 0.5F);
+    tape.record(frame);
+    CHECK(tape.rewind().size() == frame.size() && tape.size() == 0);
+}
+
+// Filters start off, can be switched, set and moved from the menu; bindings are kept one to an action.
+void test_menu_extras() {
+    ws::Menu menu;
+    ws::Settings s;
+    ws::Controls c;
+    CHECK(!s.shaders.active() && s.autosave && s.vibration);
+    ws::menu_open(menu);
+    menu.tab = ws::kTabShaders;
+    // Scale2x is held first: it does not go down, nor does the next one go above it
+    const int held = s.shaders.items()[0].effect;
+    CHECK(!s.shaders.move(0, 1) && !s.shaders.move(1, -1) && s.shaders.items()[0].effect == held);
+    CHECK(retrofx::Chain::parse("crt:1;scale2x:1").items()[0].effect == held);
+    // of the two smoothers one at most is on
+    s.shaders.toggle(0);
+    s.shaders.toggle(1);
+    CHECK(!s.shaders.items()[0].enabled && s.shaders.items()[1].enabled && !s.shaders.move(2, -1));
+    s.shaders.toggle(1);
+    const retrofx::Chain both = retrofx::Chain::parse("crt:1;xbr:1;scale2x:1");
+    CHECK(both.items()[0].enabled && !both.items()[1].enabled && both.items()[2].enabled);
+    // the fifth filter has nothing to set, the one after it has
+    for (int i = 0; i < 5; ++i) ws::menu_key(menu, s, c, ws::MenuKey::kDown);
+    ws::menu_key(menu, s, c, ws::MenuKey::kAccept);  // the check box
+    CHECK(s.shaders.items()[4].enabled);
+    const int first = s.shaders.items()[4].effect;
+    ws::menu_key(menu, s, c, ws::MenuKey::kRight);
+    ws::menu_key(menu, s, c, ws::MenuKey::kAccept);  // the arrow down
+    CHECK(menu.row == 6 && s.shaders.items()[5].effect == first);
+    // with nothing to set, the row ends at the arrow up
+    for (int i = 0; i < 5; ++i) ws::menu_key(menu, s, c, ws::MenuKey::kRight);
+    ws::menu_key(menu, s, c, ws::MenuKey::kAccept);
+    CHECK(menu.row == 5 && menu.filter == -1 && s.shaders.items()[4].effect == first);
+    ws::menu_key(menu, s, c, ws::MenuKey::kMoveDown);
+    ws::menu_key(menu, s, c, ws::MenuKey::kUp);  // the other one, which has options
+    ws::menu_key(menu, s, c, ws::MenuKey::kRight);
+    ws::menu_key(menu, s, c, ws::MenuKey::kAccept);
+    CHECK(menu.filter == 4 && menu.row == 0);
+    ws::menu_key(menu, s, c, ws::MenuKey::kBack);
+    ws::menu_key(menu, s, c, ws::MenuKey::kDown);
+    menu.column = 0;
+    menu.filter = 5;  // the page of the one with nothing to set
+    menu.row = 0;
+    ws::menu_key(menu, s, c, ws::MenuKey::kDown);
+    ws::menu_key(menu, s, c, ws::MenuKey::kLeft);
+    CHECK(menu.filter == 4 && s.shaders.items()[4].effect == first);
+    CHECK(ws::menu_key(menu, s, c, ws::MenuKey::kBack) == ws::MenuAction::kNone && menu.filter == -1 && menu.row == 5);
+    menu.row = 0;
+    ws::menu_key(menu, s, c, ws::MenuKey::kAccept);
+    CHECK(s.see_through);
+
+    menu.tab = ws::kTabGame;
+    menu.row = 1;
+    CHECK(ws::menu_key(menu, s, c, ws::MenuKey::kAccept) == ws::MenuAction::kSave);
+    menu.row = 3;
+    ws::menu_key(menu, s, c, ws::MenuKey::kLeft);
+    CHECK(s.slot == ws::kAutoSlot);
+
+    menu.tab = ws::kTabControls;
+    menu.row = menu.top = 0;
+    for (int i = 0; i < 5 + ws::kBindRewind; ++i) ws::menu_key(menu, s, c, ws::MenuKey::kDown);
+    ws::menu_key(menu, s, c, ws::MenuKey::kAccept);
+    CHECK(menu.binding == ws::kBindRewind);
+    ws::menu_bind(menu, s, s.keys[ws::kBindSave]);
+    CHECK(menu.binding == -1 && s.keys[ws::kBindRewind] == 62 && s.keys[ws::kBindSave] == ws::kUnbound);
+    // the other column binds the controller's button; taking one in use leaves its action without
+    ws::menu_key(menu, s, c, ws::MenuKey::kRight);
+    ws::menu_key(menu, s, c, ws::MenuKey::kAccept);
+    CHECK(menu.binding == ws::kBindRewind + ws::kBinds);
+    ws::menu_bind(menu, s, s.pads[ws::kBindJump]);
+    CHECK(s.pads[ws::kBindRewind] == 0 && s.pads[ws::kBindJump] == ws::kUnbound);
+
+    ws::Settings read;
+    ws::Controls controls;
+    s.dead_zone = 50;
+    ws::read_settings(ws::write_settings(s, c), read, controls);
+    CHECK(read.shaders == s.shaders && read.see_through && read.slot == s.slot && read.dead_zone == 50);
+    CHECK(read.keys == s.keys && read.pads == s.pads);
+    menu.row = 5 + ws::kBinds;
+    ws::menu_key(menu, s, c, ws::MenuKey::kAccept);
+    CHECK(s.keys == ws::Settings{}.keys && s.pads == ws::Settings{}.pads);
 }
 
 void test_crumbling() {
@@ -3451,6 +3594,9 @@ int main() {
     test_surfaces();
     test_crumbling();
     test_menu();
+    test_menu_extras();
+    test_saved_games();
+    test_rewind();
     test_platforms();
     test_spikers();
     test_bonuses();

@@ -51,3 +51,20 @@ free of SDL and covered by the unit tests; `platform` feeds it and carries out t
 loaded with SDL's own PNG reader and drawn at window resolution. The shaders and mods tabs are empty:
 what goes in the first is still to be said by the user, and there is no mod system.
 Its lettering is its own 10x14 font (`render/menu_font.cpp`) on a picture twice the game's size.
+
+## D16: screen filters, rewind, saved games (2026-12-28, asked for by the user; the technical choices are the assistant's)
+- `libs/retrofx` and `libs/rewindfx` are copied from another project of the same author (MIT). One change: retrofx's
+  CMake file builds the SDL part only when SDL is there, so the tests-only build still has the list of filters.
+- The window now uses SDL's `gpu` renderer, needed by the filters, and falls back to the default one without it.
+- A state of play (`sim/snapshot.cpp`) is the `World` plus the parts of the `Level` that play changes. Its field lists are
+  structured bindings, so a new member stops the build until it is listed. The rewind keeps 600 of them in memory; a save
+  file holds one (two in a game of two) with a version number and a checksum. Old saves are refused, not converted.
+- Loading reads the level again from its converted file and puts the state over it.
+- Rewind goes back two frames for each frame held, as the library's picture and sound are made for. When the ten seconds
+  are used up the game goes on even with the key held.
+- Vibration (`platform/rumble.hpp`) follows the world's sound events; it is outside the simulation.
+
+The smoothers, Scale2x and xBR level 4 (Hyllian, MIT), are always the first two filters of the chain and one at most
+is on: they compare the game's own pixels, which are gone once another filter has enlarged the picture. (Changes to the
+copied library: held places, filters of several passes, a copy of pictures that have no GPU texture.) Shaders are
+compiled with Microsoft's DXC, kept in `<PROJECT_ROOT>/toolchain/dxc`.

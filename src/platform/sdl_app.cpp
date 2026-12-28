@@ -5,6 +5,7 @@
 #include <algorithm>
 #include <array>
 #include <cstdio>
+#include <optional>
 #include <sstream>
 #include <string>
 #include <utility>
@@ -16,7 +17,12 @@
 #include "data/intro.hpp"
 #include "data/demo.hpp"
 #include "data/title.hpp"
+#include "platform/rumble.hpp"
+#include "platform/saves.hpp"
 #include "platform/sound.hpp"
+#include "retrofx/filters.hpp"
+#include "rewindfx/history.hpp"
+#include "sim/snapshot.hpp"
 #include "render/card.hpp"
 #include "render/tally.hpp"
 #include "render/intro.hpp"
@@ -41,37 +47,53 @@ namespace {
 // Set by Alt+Enter: that press of Enter is not the game's start, however long it is held.
 bool enter_taken = false;
 
-uint16_t read_keyboard() {
-    const bool* k = SDL_GetKeyboardState(nullptr);
+// The menu's numbers for keys and buttons are SDL's.
+static_assert(SDL_SCANCODE_UP == 82 && SDL_SCANCODE_DOWN == 81 && SDL_SCANCODE_LEFT == 80 && SDL_SCANCODE_RIGHT == 79);
+static_assert(SDL_SCANCODE_X == 27 && SDL_SCANCODE_Z == 29 && SDL_SCANCODE_SPACE == 44 && SDL_SCANCODE_C == 6);
+static_assert(SDL_SCANCODE_RETURN == 40 && SDL_SCANCODE_BACKSPACE == 42 && SDL_SCANCODE_F5 == 62 && SDL_SCANCODE_F9 == 66);
+static_assert(SDL_GAMEPAD_BUTTON_SOUTH == 0 && SDL_GAMEPAD_BUTTON_EAST == 1 && SDL_GAMEPAD_BUTTON_WEST == 2 &&
+              SDL_GAMEPAD_BUTTON_START == 6 && SDL_GAMEPAD_BUTTON_LEFT_SHOULDER == 9);
+static_assert(SDL_GAMEPAD_BUTTON_DPAD_UP == 11 && SDL_GAMEPAD_BUTTON_DPAD_DOWN == 12 && SDL_GAMEPAD_BUTTON_DPAD_LEFT == 13 &&
+              SDL_GAMEPAD_BUTTON_DPAD_RIGHT == 14);
+
+bool key_down(int code) {
+    int keys = 0;
+    const bool* k = SDL_GetKeyboardState(&keys);
+    return code >= 0 && code < keys && k[code];
+}
+
+bool button_down(SDL_Gamepad* pad, int code) {
+    if (pad == nullptr || code == kUnbound) return false;
+    if (code == kPadLeftTrigger) return SDL_GetGamepadAxis(pad, SDL_GAMEPAD_AXIS_LEFT_TRIGGER) > 16000;
+    if (code == kPadRightTrigger) return SDL_GetGamepadAxis(pad, SDL_GAMEPAD_AXIS_RIGHT_TRIGGER) > 16000;
+    return SDL_GetGamepadButton(pad, static_cast<SDL_GamepadButton>(code));
+}
+
+// The game's buttons, in the order of the bindings from kBindUp to kBindStart.
+constexpr uint16_t kBoundButtons[] = {kBtnUp,   kBtnDown,    kBtnLeft,  kBtnRight, kBtnAction,
+                                      kBtnJump, kBtnJump,    kBtnSpecial, kBtnStart};
+
+uint16_t read_keyboard(const Settings& s) {
+    if (!key_down(SDL_SCANCODE_RETURN)) enter_taken = false;
     uint16_t h = 0;
-    if (k[SDL_SCANCODE_UP]) h |= kBtnUp;
-    if (k[SDL_SCANCODE_DOWN]) h |= kBtnDown;
-    if (k[SDL_SCANCODE_LEFT]) h |= kBtnLeft;
-    if (k[SDL_SCANCODE_RIGHT]) h |= kBtnRight;
-    if (k[SDL_SCANCODE_Z] || k[SDL_SCANCODE_SPACE]) h |= kBtnJump;
-    if (k[SDL_SCANCODE_X]) h |= kBtnAction;
-    if (k[SDL_SCANCODE_C]) h |= kBtnSpecial;
-    if (!k[SDL_SCANCODE_RETURN])
-        enter_taken = false;
-    else if (!enter_taken)
-        h |= kBtnStart;
+    for (size_t i = 0; i <= kBindStart; ++i)
+        if (key_down(s.keys[i]) && !(enter_taken && s.keys[i] == SDL_SCANCODE_RETURN)) h |= kBoundButtons[i];
     return h;
 }
 
-uint16_t read_gamepad(SDL_Gamepad* pad) {
+// What a --script may ask for besides the game's buttons; taken out before the game sees them.
+constexpr uint16_t kScriptRewind = 0x100, kScriptSave = 0x200, kScriptLoad = 0x400;
+
+// The left stick moves left and right whatever is bound.
+uint16_t read_gamepad(SDL_Gamepad* pad, const Settings& s) {
     if (!pad) return 0;
     uint16_t h = 0;
-    if (SDL_GetGamepadButton(pad, SDL_GAMEPAD_BUTTON_DPAD_UP)) h |= kBtnUp;
-    if (SDL_GetGamepadButton(pad, SDL_GAMEPAD_BUTTON_DPAD_DOWN)) h |= kBtnDown;
-    if (SDL_GetGamepadButton(pad, SDL_GAMEPAD_BUTTON_DPAD_LEFT)) h |= kBtnLeft;
-    if (SDL_GetGamepadButton(pad, SDL_GAMEPAD_BUTTON_DPAD_RIGHT)) h |= kBtnRight;
-    if (SDL_GetGamepadButton(pad, SDL_GAMEPAD_BUTTON_SOUTH)) h |= kBtnJump;
-    if (SDL_GetGamepadButton(pad, SDL_GAMEPAD_BUTTON_WEST)) h |= kBtnAction;
-    if (SDL_GetGamepadButton(pad, SDL_GAMEPAD_BUTTON_EAST)) h |= kBtnSpecial;
-    if (SDL_GetGamepadButton(pad, SDL_GAMEPAD_BUTTON_START)) h |= kBtnStart;
+    for (size_t i = 0; i <= kBindStart; ++i)
+        if (button_down(pad, s.pads[i])) h |= kBoundButtons[i];
     const Sint16 ax = SDL_GetGamepadAxis(pad, SDL_GAMEPAD_AXIS_LEFTX);
-    if (ax < -12000) h |= kBtnLeft;
-    if (ax > 12000) h |= kBtnRight;
+    const int dead = s.dead_zone * 32767 / 100;
+    if (ax < -dead) h |= kBtnLeft;
+    if (ax > dead) h |= kBtnRight;
     return h;
 }
 
@@ -252,7 +274,8 @@ Tally read_tally(const std::string& level_path) {
 std::vector<uint16_t> read_script(const std::string& script) {
     static constexpr struct { const char* name; uint16_t bit; } kNames[] = {
         {"up", kBtnUp},       {"down", kBtnDown},      {"left", kBtnLeft},    {"right", kBtnRight},
-        {"jump", kBtnJump},   {"run", kBtnAction},     {"special", kBtnSpecial}, {"start", kBtnStart}};
+        {"jump", kBtnJump},   {"run", kBtnAction},     {"special", kBtnSpecial}, {"start", kBtnStart},
+        {"rewind", kScriptRewind}, {"save", kScriptSave}, {"load", kScriptLoad}};
     std::vector<uint16_t> steps;
     std::istringstream parts(script);
     std::string part;
@@ -333,6 +356,8 @@ bool menu_button(Uint8 button, MenuKey& key) {
         case SDL_GAMEPAD_BUTTON_EAST: key = MenuKey::kBack; return true;
         case SDL_GAMEPAD_BUTTON_LEFT_SHOULDER: key = MenuKey::kPreviousTab; return true;
         case SDL_GAMEPAD_BUTTON_RIGHT_SHOULDER: key = MenuKey::kNextTab; return true;
+        case SDL_GAMEPAD_BUTTON_WEST: key = MenuKey::kMoveUp; return true;
+        case SDL_GAMEPAD_BUTTON_NORTH: key = MenuKey::kMoveDown; return true;
         default: return false;
     }
 }
@@ -353,9 +378,59 @@ bool menu_scancode(SDL_Scancode code, MenuKey& key) {
         case SDL_SCANCODE_E:
         case SDL_SCANCODE_TAB:
         case SDL_SCANCODE_PAGEDOWN: key = MenuKey::kNextTab; return true;
+        case SDL_SCANCODE_R: key = MenuKey::kMoveUp; return true;
+        case SDL_SCANCODE_F: key = MenuKey::kMoveDown; return true;
         default: return false;
     }
 }
+
+// Kept back: they cancel, unbind or open the menu, or are part of Alt+Enter and of the pair that opens the menu.
+bool reserved_key(SDL_Scancode code) {
+    for (const SDL_Scancode taken :
+         {SDL_SCANCODE_ESCAPE, SDL_SCANCODE_DELETE, SDL_SCANCODE_F1, SDL_SCANCODE_LALT, SDL_SCANCODE_RALT})
+        if (code == taken) return true;
+    return false;
+}
+
+bool reserved_button(Uint8 button) {
+    return button == SDL_GAMEPAD_BUTTON_LEFT_STICK || button == SDL_GAMEPAD_BUTTON_RIGHT_STICK ||
+           button == SDL_GAMEPAD_BUTTON_GUIDE;
+}
+
+std::string key_label(int code) {
+    return code == kUnbound ? std::string() : std::string(SDL_GetScancodeName(static_cast<SDL_Scancode>(code)));
+}
+
+std::string button_label(int code) {
+    switch (code) {
+        case kUnbound: return "";
+        case kPadLeftTrigger: return "L2";
+        case kPadRightTrigger: return "R2";
+        case SDL_GAMEPAD_BUTTON_LEFT_SHOULDER: return "L1";
+        case SDL_GAMEPAD_BUTTON_RIGHT_SHOULDER: return "R1";
+        case SDL_GAMEPAD_BUTTON_SOUTH: return "A";
+        case SDL_GAMEPAD_BUTTON_EAST: return "B";
+        case SDL_GAMEPAD_BUTTON_WEST: return "X";
+        case SDL_GAMEPAD_BUTTON_NORTH: return "Y";
+        case SDL_GAMEPAD_BUTTON_START: return "START";
+        case SDL_GAMEPAD_BUTTON_BACK: return "BACK";
+        case SDL_GAMEPAD_BUTTON_DPAD_UP: return "PAD UP";
+        case SDL_GAMEPAD_BUTTON_DPAD_DOWN: return "PAD DOWN";
+        case SDL_GAMEPAD_BUTTON_DPAD_LEFT: return "PAD LEFT";
+        case SDL_GAMEPAD_BUTTON_DPAD_RIGHT: return "PAD RIGHT";
+        default: {
+            const char* name = SDL_GetGamepadStringForButton(static_cast<SDL_GamepadButton>(code));
+            return name != nullptr ? name : "BUTTON " + std::to_string(code);
+        }
+    }
+}
+
+// Whether the key or the button bound to an action is down.
+bool bound_down(const Settings& s, BindAction action, SDL_Gamepad* pad) {
+    return key_down(s.keys[action]) || button_down(pad, s.pads[action]);
+}
+
+constexpr int kPictureWidth = 160, kPictureHeight = 112;  // of a saved game: half the game's screen
 
 }  // namespace
 
@@ -554,6 +629,17 @@ int run_app(const AppOptions& opts) {
     const std::string first_level_path = opts.level_path;
     const Replay replay = make_test_replay(opts.max_frames ? opts.max_frames : 1);
 
+    // The rewind: ten seconds of states, gone back through at twice the speed while its key is held.
+    rewindfx::History<Snapshot> history{600, 2};
+    bool rewinding = false, rewind_spent = false;  // spent: the key has to be let go before it does anything again
+    bool rewound_from_death = false;
+    unsigned rewind_steps = 0;
+    const auto forget_history = [&]() {
+        history.clear();
+        sound.forget();
+    };
+    std::array<int, 2> autosaved{-1, -1};  // by player: the level the automatic save is of
+
     // A new game: the first level, the helmet-less player, the counters start over.
     const auto new_game = [&](bool story = true) {
         level_path = first_level_path;
@@ -576,6 +662,8 @@ int run_app(const AppOptions& opts) {
         two_players = false;
         player = 0;
         fade_in = 0;
+        autosaved = {-1, -1};
+        forget_history();
     };
 
     // The other player's turn, if they have a life left.
@@ -587,6 +675,7 @@ int run_app(const AppOptions& opts) {
         std::swap(level_path, other.path);
         world.frame = elapsed;
         player ^= 1;
+        forget_history();
         enemy_art = read_enemy_art(level_path, level, enemy_sets);
         palette = level_palette(level, sprites, enemy_art, item_art);
         return true;
@@ -614,11 +703,13 @@ int run_app(const AppOptions& opts) {
         level_world_init(world, level);
         palette = level_palette(level, sprites, enemy_art, item_art);
         demo_frame = 0;
+        forget_history();
         screen = Screen::kDemo;
     };
 
     // What leaving a level does: a lost life, or the destination loaded.
     const auto change_level = [&]() {
+        forget_history();
         if (world.gone) {
             // A life and the helmet are lost; the level starts over.
             level_player_died(world);
@@ -674,9 +765,11 @@ int run_app(const AppOptions& opts) {
     const std::string home = base != nullptr ? base : "";
     const std::string settings_path = home + "wildside.cfg";
     Settings settings;
-    if (interactive) {
+    const bool checking = scripted && !opts.shots.empty();  // keeps its settings and saves beside its pictures
+    if (interactive || checking) {
         size_t size = 0;
-        if (void* bytes = SDL_LoadFile(settings_path.c_str(), &size)) {
+        const std::string from = checking ? opts.shots + "/wildside.cfg" : settings_path;
+        if (void* bytes = SDL_LoadFile(from.c_str(), &size)) {
             read_settings(std::string(static_cast<const char*>(bytes), size), settings, controls);
             SDL_free(bytes);
         }
@@ -694,8 +787,11 @@ int run_app(const AppOptions& opts) {
     SDL_Window* window = nullptr;
     SDL_Renderer* renderer = nullptr;
     const SDL_WindowFlags flags = SDL_WINDOW_RESIZABLE | (settings.fullscreen ? SDL_WINDOW_FULLSCREEN : 0);
-    if (!SDL_CreateWindowAndRenderer("WildSide", fb.width() * settings.scale, fb.height() * settings.scale,
-                                     flags, &window, &renderer)) {
+    window = SDL_CreateWindow("WildSide", fb.width() * settings.scale, fb.height() * settings.scale, flags);
+    // The screen filters and the rewind's picture need the "gpu" renderer; without it the game runs, plain.
+    if (window != nullptr) renderer = SDL_CreateRenderer(window, "gpu");
+    if (window != nullptr && renderer == nullptr) renderer = SDL_CreateRenderer(window, nullptr);
+    if (renderer == nullptr) {
         std::fprintf(stderr, "Window creation failed: %s\n", SDL_GetError());
         sound.close();
         SDL_Quit();
@@ -756,9 +852,130 @@ int run_app(const AppOptions& opts) {
         SDL_DestroySurface(picture);
         if (logo != nullptr) SDL_SetTextureScaleMode(logo, SDL_SCALEMODE_LINEAR);
     }
+    std::optional<retrofx::Filters> filters;
+    filters.emplace(renderer);
+
+    // Saved games: what the menu shows of each slot, and a short message over the game.
+    const std::string saves = (checking ? opts.shots + "/" : home) + "saves/";
+    const bool can_store = playing_level && (interactive || checking);
+    MenuView view;
+    std::array<std::vector<uint8_t>, kSlots> slot_pictures;
+    SDL_Texture* preview =
+        SDL_CreateTexture(renderer, SDL_PIXELFORMAT_RGB24, SDL_TEXTUREACCESS_STREAMING, kPictureWidth, kPictureHeight);
+    std::string notice;
+    Uint64 notice_until = 0;
+    const auto say = [&](const std::string& text) {
+        notice = text;
+        notice_until = SDL_GetTicks() + 1800;
+    };
+    const auto slot_title = [](int slot) { return slot == kAutoSlot ? std::string("AUTO") : std::to_string(slot + 1); };
+    const auto refresh_slot = [&](int slot) {
+        const size_t i = static_cast<size_t>(slot);
+        view.slots[i] = SlotText{};
+        slot_pictures[i].clear();
+        SaveGame game;
+        if (!can_store || !fetch_save(saves, slot, game)) return;
+        char what[48], date[24], time[16];
+        std::snprintf(what, sizeof what, "LEVEL %02X - LIVES %d", static_cast<unsigned>(game.seat.level_number),
+                      game.seat.state.world.lives);
+        std::snprintf(date, sizeof date, "%02d/%02d/%04d", game.day, game.month, game.year);
+        std::snprintf(time, sizeof time, "%02d:%02d", game.hour, game.minute);
+        view.slots[i] = {true, what, date, time};
+        if (game.picture_width == kPictureWidth && game.picture_height == kPictureHeight)
+            slot_pictures[i] = std::move(game.picture);
+    };
+    const auto refresh_menu = [&]() {
+        for (int slot = 0; slot < kSlots; ++slot) refresh_slot(slot);
+    };
+    Framebuffer moment(fb.width(), fb.height());
+    const auto store = [&](int slot) {
+        const int number = level_number(level_path);
+        if (!can_store || number < 0) return false;
+        SaveGame game;
+        SDL_Time now = 0;
+        SDL_DateTime date{};
+        if (SDL_GetCurrentTime(&now) && SDL_TimeToDateTime(now, &date, true)) {
+            game.year = static_cast<uint16_t>(date.year);
+            game.month = static_cast<uint8_t>(date.month);
+            game.day = static_cast<uint8_t>(date.day);
+            game.hour = static_cast<uint8_t>(date.hour);
+            game.minute = static_cast<uint8_t>(date.minute);
+        }
+        // the picture is drawn for the purpose: what is on the screen may be fading or paused
+        render_level(moment, level, world, sprites, enemy_art, item_art, 0, hud, traps);
+        std::vector<uint8_t> colours(rgba_size(moment));
+        moment.to_rgba(turned_colours(palette, level, scenery_frames), colours.data());
+        game.picture_width = kPictureWidth;
+        game.picture_height = kPictureHeight;
+        for (int y = 0; y < kPictureHeight; ++y)
+            for (int x = 0; x < kPictureWidth; ++x) {
+                const size_t at = static_cast<size_t>(y * 2 * moment.width() + x * 2) * 4;
+                game.picture.insert(game.picture.end(), {colours[at], colours[at + 1], colours[at + 2]});
+            }
+        game.seat = {static_cast<uint8_t>(number), take_snapshot(world, level)};
+        game.two_players = two_players;
+        game.player = static_cast<uint8_t>(player);
+        if (two_players)
+            game.other = {static_cast<uint8_t>(std::max(level_number(other.path), 0)), take_snapshot(other.world, other.level)};
+        if (!store_save(saves, slot, game)) return false;
+        refresh_slot(slot);
+        return true;
+    };
+    const auto save_game = [&]() {
+        if (settings.slot == kAutoSlot)
+            say("THE AUTO SLOT IS WRITTEN BY THE GAME");
+        else if ((screen != Screen::kPlay && screen != Screen::kPaused) || world.dead || !store(settings.slot))
+            say("CANNOT SAVE NOW");
+        else
+            say("SAVED IN SLOT " + slot_title(settings.slot));
+    };
+    // Goes on from a saved game; nothing changes if the slot or its level cannot be read.
+    const auto load_game = [&]() {
+        SaveGame game;
+        if (!can_store || !fetch_save(saves, settings.slot, game)) {
+            say("SLOT " + slot_title(settings.slot) + " IS EMPTY");
+            return false;
+        }
+        const auto bring = [&](const SavedSeat& seat, Seat& into) {
+            into.path = level_file(folder_of(first_level_path), seat.level_number);
+            if (!read_level(into.path, into.level) || !snapshot_fits(seat.state, into.level)) return false;
+            restore_snapshot(seat.state, into.world, into.level);
+            return true;
+        };
+        Seat now, waiting;
+        if (!bring(game.seat, now) || (game.two_players && !bring(game.other, waiting))) {
+            say("THIS SAVE DOES NOT FIT THE GAME'S FILES");
+            return false;
+        }
+        world = std::move(now.world);
+        level = std::move(now.level);
+        level_path = now.path;
+        two_players = game.two_players;
+        player = game.two_players ? game.player & 1 : 0;
+        if (two_players) other = std::move(waiting);
+        enemy_art = read_enemy_art(level_path, level, enemy_sets);
+        palette = level_palette(level, sprites, enemy_art, item_art);
+        shown_helmet = -1;  // its sprites are chosen again
+        screen = Screen::kPlay;
+        fade_in = 0;
+        menu = leaving = tallied = restarted = false;
+        history.clear();
+        sound.jump();
+        rewinding = false;
+        autosaved = {-1, -1};
+        autosaved[static_cast<size_t>(player)] = level_number(level_path);  // loading is no start of a level
+        say("LOADED SLOT " + slot_title(settings.slot));
+        return true;
+    };
+
+    Rumble rumble;
+    bool triggers[2] = {false, false};  // held, on any controller
+    int waited_for = -1;                // the binding the menu is waiting for, and since when
+    Uint64 waited_since = 0;
     uint16_t swallowed = 0;  // held when the menu closed: not the game's until let go
     int stick_x = 0, stick_y = 0;  // the direction the left stick is held in, for the menu
     if (opts.menu >= 0) {
+        refresh_menu();
         menu_open(menu_box);
         menu_box.tab = std::min(opts.menu, kMenuTabs - 1);
     }
@@ -779,22 +996,32 @@ int run_app(const AppOptions& opts) {
         const Settings before = settings;
         const auto close_menu = [&]() {
             menu_box.open = false;
-            swallowed = static_cast<uint16_t>(read_keyboard() | read_gamepad(pad) | read_gamepad(second_pad) | kBtnStart);
+            menu_box.binding = -1;
+            swallowed = static_cast<uint16_t>(read_keyboard(settings) | read_gamepad(pad, settings) |
+                                              read_gamepad(second_pad, settings) | kBtnStart);
+            rewind_spent = true;  // the key that closed the menu may be the rewind's
             save_settings();
         };
         const auto toggle_menu = [&]() {
             if (menu_box.open)
                 close_menu();
-            else
+            else {
+                refresh_menu();
                 menu_open(menu_box);
+                rumble.stop(pad);
+                rumble.stop(second_pad);
+            }
         };
+        bool want_save = false, want_load = false;
         const auto act = [&](MenuAction action) {
             if (action == MenuAction::kQuit) running = false;
             if (action == MenuAction::kTitle && playing_level) {
                 leaving = tallied = restarted = false;  // whatever was on its way is dropped
                 new_game(false);
             }
-            if (action != MenuAction::kNone) close_menu();
+            if (action == MenuAction::kSave) save_game();  // the menu stays, showing the slot
+            if (action == MenuAction::kLoad && load_game()) close_menu();
+            if (action == MenuAction::kClose || action == MenuAction::kTitle || action == MenuAction::kQuit) close_menu();
         };
         // Where the pointer is, in the menu's picture.
         const auto pointed = [&](SDL_Event e, int& x, int& y) {
@@ -812,6 +1039,60 @@ int run_app(const AppOptions& opts) {
                 continue;
             }
             MenuKey key{};
+            const bool capturing = menu_box.open && menu_box.binding >= 0;
+            if (ev.type == SDL_EVENT_KEY_DOWN && capturing && ev.key.scancode != SDL_SCANCODE_F1) {
+                // Waiting for a key, or for a button with the keyboard only to give up or unbind.
+                if (ev.key.repeat) continue;
+                if (ev.key.scancode == SDL_SCANCODE_ESCAPE)
+                    menu_box.binding = -1;
+                else if (ev.key.scancode == SDL_SCANCODE_DELETE)
+                    menu_bind(menu_box, settings, kUnbound);
+                else if (menu_box.binding < kBinds && !reserved_key(ev.key.scancode))
+                    menu_bind(menu_box, settings, ev.key.scancode);
+                continue;
+            }
+            if (ev.type == SDL_EVENT_GAMEPAD_BUTTON_DOWN && capturing) {
+                if (menu_box.binding < kBinds)
+                    menu_box.binding = -1;  // a key was waited for
+                else if (!reserved_button(ev.gbutton.button))
+                    menu_bind(menu_box, settings, ev.gbutton.button);
+                continue;
+            }
+            if (ev.type == SDL_EVENT_GAMEPAD_AXIS_MOTION && (ev.gaxis.axis == SDL_GAMEPAD_AXIS_LEFT_TRIGGER ||
+                                                             ev.gaxis.axis == SDL_GAMEPAD_AXIS_RIGHT_TRIGGER)) {
+                const int side = ev.gaxis.axis == SDL_GAMEPAD_AXIS_LEFT_TRIGGER ? 0 : 1;
+                const int code = side == 0 ? kPadLeftTrigger : kPadRightTrigger;
+                const bool down = ev.gaxis.value > 16000;
+                if (down && !triggers[side]) {
+                    if (capturing && menu_box.binding >= kBinds)
+                        menu_bind(menu_box, settings, code);
+                    else if (settings.pads[kBindMenu] == code)
+                        toggle_menu();
+                    else if (!menu_box.open) {
+                        want_save = want_save || settings.pads[kBindSave] == code;
+                        want_load = want_load || settings.pads[kBindLoad] == code;
+                    }
+                }
+                triggers[side] = down;
+            }
+            if (ev.type == SDL_EVENT_KEY_DOWN && !ev.key.repeat && ev.key.scancode == settings.keys[kBindMenu]) {
+                toggle_menu();
+                continue;
+            }
+            if (ev.type == SDL_EVENT_GAMEPAD_BUTTON_DOWN && ev.gbutton.button == settings.pads[kBindMenu]) {
+                toggle_menu();
+                continue;
+            }
+            if (ev.type == SDL_EVENT_KEY_DOWN && !menu_box.open && !ev.key.repeat) {
+                want_save = want_save || settings.keys[kBindSave] == ev.key.scancode;
+                want_load = want_load || settings.keys[kBindLoad] == ev.key.scancode;
+            }
+            if (ev.type == SDL_EVENT_GAMEPAD_BUTTON_DOWN && !menu_box.open) {
+                want_save = want_save || settings.pads[kBindSave] == ev.gbutton.button;
+                want_load = want_load || settings.pads[kBindLoad] == ev.gbutton.button;
+            }
+            if (ev.type == SDL_EVENT_MOUSE_WHEEL && menu_box.open && ev.wheel.y != 0)
+                act(menu_key(menu_box, settings, controls, ev.wheel.y > 0 ? MenuKey::kUp : MenuKey::kDown));
             if (ev.type == SDL_EVENT_KEY_DOWN) {
                 if (ev.key.scancode == SDL_SCANCODE_F1) {
                     if (!ev.key.repeat) toggle_menu();
@@ -846,7 +1127,7 @@ int run_app(const AppOptions& opts) {
             int x = 0, y = 0;
             if (ev.type == SDL_EVENT_MOUSE_MOTION && menu_box.open) {
                 pointed(ev, x, y);
-                menu_point(menu_box, x, y);
+                menu_point(menu_box, settings, x, y);
             }
             if (ev.type == SDL_EVENT_MOUSE_BUTTON_DOWN && menu_box.open &&
                 (ev.button.button == SDL_BUTTON_LEFT || ev.button.button == SDL_BUTTON_RIGHT)) {
@@ -871,6 +1152,15 @@ int run_app(const AppOptions& opts) {
         }
 
         apply_settings(before, false);
+        // a key or button waited for too long is given up: a controller alone has no other way out
+        if (menu_box.binding != waited_for) {
+            waited_for = menu_box.binding;
+            waited_since = SDL_GetTicks();
+        } else if (menu_box.binding >= 0 && SDL_GetTicks() - waited_since > 5000) {
+            menu_box.binding = -1;
+        }
+        if (want_save) save_game();
+        if (want_load) load_game();
 
         const Uint64 now = SDL_GetTicksNS();
         acc += std::min<Uint64>(now - last, 5 * kStepNs);  // avoid a spiral of death
@@ -887,10 +1177,20 @@ int run_app(const AppOptions& opts) {
             } else {
                 // With two controllers the second player's turn is played on the second one.
                 const bool own_pad = player == 1 && controls.two_pads && second_pad != nullptr;
-                in.held = own_pad ? read_gamepad(second_pad) : static_cast<uint16_t>(read_keyboard() | read_gamepad(pad));
+                in.held = own_pad ? read_gamepad(second_pad, settings)
+                                  : static_cast<uint16_t>(read_keyboard(settings) | read_gamepad(pad, settings));
             }
             if (opts.max_frames != 0 && !opts.use_test_replay) in.held = 0;  // a headless check must repeat: no live input
             if (scripted) in.held = script[step_at];
+            SDL_Gamepad* const playing_pad = player == 1 && controls.two_pads && second_pad != nullptr ? second_pad : pad;
+            bool rewind_held = opts.max_frames == 0 && !scripted && bound_down(settings, kBindRewind, playing_pad);
+            if (scripted) {
+                rewind_held = (in.held & kScriptRewind) != 0;
+                const bool first = step_at == 0 || script[step_at - 1] != in.held;
+                if (first && (in.held & kScriptSave) != 0) save_game();
+                if (first && (in.held & kScriptLoad) != 0) load_game();
+                in.held = static_cast<uint16_t>(in.held & 0xFF);
+            }
             swallowed = static_cast<uint16_t>(swallowed & in.held);
             in.held = static_cast<uint16_t>(in.held & ~swallowed);
             if (opts.auto_special != 0 && world.frame != 0 && world.frame % opts.auto_special == 0)
@@ -899,7 +1199,33 @@ int run_app(const AppOptions& opts) {
             const uint16_t fresh = static_cast<uint16_t>(in.held & ~held_before);
             held_before = in.held;
             const bool go = (fresh & (kBtnStart | kBtnJump)) != 0;
-            if (screen == Screen::kIntro) {
+            if (!rewind_held) rewind_spent = false;
+            bool went_back = false;
+            if (playing_level && screen == Screen::kPlay && rewind_held && !rewind_spent) {
+                const bool was_dead = world.dead;
+                if (std::optional<Snapshot> earlier = history.back()) {
+                    restore_snapshot(*earlier, world, level);
+                    went_back = true;
+                    if (!rewinding) {
+                        rewinding = true;
+                        rewound_from_death = false;
+                        rewind_steps = 0;
+                        rumble.stop(playing_pad);
+                    }
+                    rewound_from_death = rewound_from_death || was_dead;
+                    ++rewind_steps;
+                } else {
+                    rewind_spent = true;  // the ten seconds are used up: the game goes on, the key still held
+                }
+            }
+            if (!went_back && rewinding) {
+                rewinding = false;
+                sound.rewind_end(rewound_from_death, world.diamonds);
+            }
+            if (went_back) {
+                sound.rewind_step();
+                scenery_frames = scenery_frames > 3 ? scenery_frames - 3 : 0;  // the scenery runs backwards too
+            } else if (screen == Screen::kIntro) {
                                 if (go) {
                     if (!skip_intro(intro, intro_at)) {
                         idle_frames = 0;
@@ -1074,7 +1400,16 @@ int run_app(const AppOptions& opts) {
                 world.place = static_cast<uint16_t>(std::max(level_number(level_path), 0));
                 Input pressed_now = in;
                 if (opts.max_frames == 0) pressed_now.held = apply_controls(controls, in.held);
+                if (opts.max_frames == 0) history.record(take_snapshot(world, level));
                 level_world_step(world, pressed_now, level);
+                if (settings.vibration && opts.max_frames == 0) rumble.follow(playing_pad, world);
+                // the automatic save: once a level, as soon as its picture has come in
+                const int number_now = level_number(level_path);
+                if (settings.autosave && fade_in == 0 && !world.dead && !world.finished && !world.gone &&
+                    autosaved[static_cast<size_t>(player)] != number_now && store(kAutoSlot)) {
+                    autosaved[static_cast<size_t>(player)] = number_now;
+                    say("AUTOSAVED");
+                }
                 if (opts.max_frames == 0)
                     sound.follow(SoundScene::kPlay, level_number(level_path), level, world, true);
                 // Restarting or changing level resets the world; the session's frame count goes on.
@@ -1241,21 +1576,53 @@ int run_app(const AppOptions& opts) {
         SDL_UpdateTexture(tex, nullptr, rgba.data(), fb.width() * 4);
         SDL_SetRenderDrawColor(renderer, 0, 0, 0, 255);
         SDL_RenderClear(renderer);
-        SDL_RenderTexture(renderer, tex, nullptr, nullptr);
+        // the player's filters, then the rewind's picture, at the size the game is shown
+        SDL_Texture* picture = tex;
+        SDL_FRect area{};
+        if (SDL_GetRenderLogicalPresentationRect(renderer, &area)) {
+            const int wide = static_cast<int>(area.w), tall = static_cast<int>(area.h);
+            picture = filters->apply(picture, wide, tall, settings.shaders);
+            if (rewinding) {
+                const float parameters[]{static_cast<float>(rewind_steps) / static_cast<float>(kSimHz), 1.0F,
+                                         static_cast<float>(fb.height())};
+                picture = filters->apply_effect("vhs", picture, wide, tall, parameters);
+            }
+        }
+        SDL_RenderTexture(renderer, picture, nullptr, nullptr);
+        const bool noticed = !notice.empty() && SDL_GetTicks() < notice_until;
         if (menu_box.open) {
-            render_menu(menu_fb, menu_small, menu_box, settings, controls);
+            render_menu(menu_fb, menu_small, menu_box, settings, controls, [&]() -> const MenuView& {
+                for (size_t i = 0; i < kBinds; ++i) {
+                    view.keys[i] = key_label(settings.keys[i]);
+                    view.pads[i] = button_label(settings.pads[i]);
+                }
+                return view;
+            }());
+            if (noticed) render_notice(menu_small, notice.c_str());
             show_layer(menu_tex, menu_fb);
             show_layer(menu_small_tex, menu_small);
+            const std::vector<uint8_t>& slot = slot_pictures[static_cast<size_t>(settings.slot)];
+            if (menu_box.tab == kTabGame && !slot.empty()) {
+                SDL_UpdateTexture(preview, nullptr, slot.data(), kPictureWidth * 3);
+                const float across = static_cast<float>(fb.width()) / kMenuWidth,
+                            down = static_cast<float>(logical_height()) / kMenuHeight;
+                const SDL_FRect at{kPreviewLeft * across, kPreviewTop * down, kPreviewWidth * across, kPreviewHeight * down};
+                SDL_RenderTexture(renderer, preview, nullptr, &at);
+            }
             // drawn at the window's own resolution, so it stays sharp
             const float tall = static_cast<float>(logical_height()) / static_cast<float>(fb.height());
             const SDL_FRect at{static_cast<float>(fb.width() - kMenuLogoWidth) / 2, static_cast<float>(kMenuLogoTop) * tall,
                                static_cast<float>(kMenuLogoWidth), static_cast<float>(kMenuLogoHeight) * tall};
             if (logo != nullptr) SDL_RenderTexture(renderer, logo, nullptr, &at);
-            if (opts.menu >= 0 && !running && !opts.shots.empty()) {  // the composed picture, for checks
-                if (SDL_Surface* shown = SDL_RenderReadPixels(renderer, nullptr)) {
-                    SDL_SavePNG(shown, (opts.shots + "/menu.png").c_str());
-                    SDL_DestroySurface(shown);
-                }
+        } else if (noticed) {
+            menu_small.clear(0);
+            render_notice(menu_small, notice.c_str());
+            show_layer(menu_small_tex, menu_small);
+        }
+        if (!running && checking) {  // the composed picture, with filters and menu
+            if (SDL_Surface* shown = SDL_RenderReadPixels(renderer, nullptr)) {
+                SDL_SavePNG(shown, (opts.shots + (opts.menu >= 0 ? "/menu.png" : "/screen.png")).c_str());
+                SDL_DestroySurface(shown);
             }
         }
         SDL_RenderPresent(renderer);
@@ -1280,6 +1647,10 @@ int run_app(const AppOptions& opts) {
     if (shot_log != nullptr) std::fclose(shot_log);
     if (pad) SDL_CloseGamepad(pad);
     if (second_pad) SDL_CloseGamepad(second_pad);
+    rumble.stop(pad);
+    rumble.stop(second_pad);
+    filters.reset();  // before its renderer
+    SDL_DestroyTexture(preview);
     SDL_DestroyTexture(tex);
     SDL_DestroyTexture(menu_tex);
     SDL_DestroyTexture(menu_small_tex);
