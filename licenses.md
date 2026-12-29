@@ -93,7 +93,8 @@ The game is linked with [SDL 3](https://libsdl.org), zlib licence; it is not inc
   `wildside-setup`; fetched at fixed versions by `cmake/archive.cmake`.
 - CPython (PSF licence), shipped in `python/` to run the converter: the official embeddable package on Windows, the
   [python-build-standalone](https://github.com/astral-sh/python-build-standalone) build on Linux, which also links in
-  other libraries under their own licences (listed in that project's documentation).
+  bzip2, expat, libedit, libffi, liblzma, libuuid, mpdecimal, ncurses, OpenSSL 3, zlib and zlib-ng, each under its own
+  licence (texts in `packaging/linux/licenses/`, in the package's `licenses/` folder).
 
 ## Linux packages
 

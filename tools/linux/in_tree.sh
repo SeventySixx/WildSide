@@ -74,6 +74,9 @@ cp /src/third_party/ymfm/LICENSE "$out/licenses/ymfm.txt"
 cp /src/libs/retrofx/LICENSE "$out/licenses/retrofx.txt"
 cp /work/SDL3-$sdl/LICENSE.txt "$out/licenses/SDL3.txt"
 cp /usr/share/doc/gcc-12-base/copyright "$out/licenses/gcc-runtime.txt"
+# The libraries inside the portable Python: texts taken from the "full" archive of the same release, for the modules
+# left in the package (its PYTHON.json says who links what). Take them again when python_release changes.
+cp /src/packaging/linux/licenses/python-*.txt "$out/licenses/"
 
 tar -czf "/src/dist/$name.tar.gz" -C /work/stage $name
 

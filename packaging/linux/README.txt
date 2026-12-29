@@ -15,4 +15,4 @@ Saves and settings are in ~/.local/share/SeventySixx/WildSide. The converted gam
 
 Copyright (C) 2026 SeventySixx. Free software under the GNU General Public License, version 3 or later (file
 LICENSE), without any warranty. Source code: https://github.com/SeventySixx/WildSide
-Other people's software keeps its own licence: licenses.md, the "licenses" folder and python/lib/python3.13.
+Other people's software keeps its own licence: licenses.md and the "licenses" folder.
