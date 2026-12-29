@@ -1,5 +1,6 @@
 #include "audio/bank.hpp"
 
+#include <cstddef>
 #include <cstring>
 
 #include "data/reader.hpp"

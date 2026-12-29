@@ -2,6 +2,7 @@
 // 64 are used as 4 lines x 16 colours (the layout idea of the original console, not emulating it).
 #pragma once
 
+#include <cstddef>
 #include <array>
 #include <cstdint>
 #include <vector>

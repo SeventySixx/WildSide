@@ -1,5 +1,6 @@
 #include "platform/sound.hpp"
 
+#include <cstddef>
 #include <algorithm>
 #include <cstdio>
 #include <vector>

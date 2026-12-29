@@ -1,5 +1,6 @@
 #include "render/tally.hpp"
 
+#include <cstddef>
 #include <algorithm>
 #include <vector>
 

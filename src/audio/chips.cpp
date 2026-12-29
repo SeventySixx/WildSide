@@ -1,5 +1,6 @@
 #include "audio/chips.hpp"
 
+#include <cstddef>
 #include <algorithm>
 
 #include "ymfm_opn.h"

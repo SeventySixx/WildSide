@@ -1,5 +1,6 @@
 #include "render/card.hpp"
 
+#include <cstddef>
 #include <algorithm>
 #include <cstdint>
 

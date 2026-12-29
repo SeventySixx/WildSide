@@ -1,5 +1,6 @@
 #include "data/sprites.hpp"
 
+#include <cstddef>
 #include <cstring>
 
 #include "data/reader.hpp"

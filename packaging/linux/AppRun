@@ -1,0 +1,6 @@
+#!/bin/sh
+# The game starts the installer by itself when there is nothing to play yet. The inside of the image cannot be written:
+# the converted game goes to the player's folder.
+here=$(dirname "$(readlink -f "$0")")/usr/bin
+export WILDSIDE_APPIMAGE=1
+exec "$here/wildside" "$@"

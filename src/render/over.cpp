@@ -1,5 +1,6 @@
 #include "render/over.hpp"
 
+#include <cstddef>
 #include <algorithm>
 
 #include "render/level_view.hpp"

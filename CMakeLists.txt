@@ -38,7 +38,11 @@ wildside_warnings(ws_sim)
 # For the release: the compiler's runtime inside the programs, so that no DLL of the toolchain has to go with them.
 option(WILDSIDE_STATIC_RUNTIME "Link the compiler's runtime into the programs" OFF)
 if(WILDSIDE_STATIC_RUNTIME)
-    add_link_options(-static)
+    if(WIN32)
+        add_link_options(-static)
+    else()  # the system's C library stays outside
+        add_link_options(-static-libstdc++ -static-libgcc)
+    endif()
 endif()
 
 if(WILDSIDE_BUILD_GAME)
@@ -92,10 +96,14 @@ if(WILDSIDE_BUILD_GAME)
     endif()
     target_link_libraries(wildside PRIVATE ws_platform)
     wildside_warnings(wildside)
-    add_custom_command(TARGET wildside POST_BUILD
-        COMMAND ${CMAKE_COMMAND} -E copy_if_different $<TARGET_RUNTIME_DLLS:wildside>
-                $<TARGET_FILE_DIR:wildside>
-        COMMAND_EXPAND_LISTS)
+    if(WIN32)
+        add_custom_command(TARGET wildside POST_BUILD
+            COMMAND ${CMAKE_COMMAND} -E copy_if_different $<TARGET_RUNTIME_DLLS:wildside>
+                    $<TARGET_FILE_DIR:wildside>
+            COMMAND_EXPAND_LISTS)
+    else()  # SDL travels beside the programs, which look for it there
+        set_target_properties(wildside PROPERTIES BUILD_WITH_INSTALL_RPATH TRUE INSTALL_RPATH "$ORIGIN")
+    endif()
     add_custom_command(TARGET wildside POST_BUILD  # the menu's logo, read from beside the program
         COMMAND ${CMAKE_COMMAND} -E copy_if_different ${CMAKE_CURRENT_SOURCE_DIR}/images/logo.png
                 $<TARGET_FILE_DIR:wildside>)
@@ -107,6 +115,9 @@ if(WILDSIDE_BUILD_GAME)
     add_executable(wildside-setup WIN32 apps/setup/main.cpp src/platform/setup_app.cpp)
     target_link_libraries(wildside-setup PRIVATE ws_setup ws_render SDL3::SDL3)
     target_compile_definitions(wildside-setup PRIVATE WS_VERSION="${PROJECT_VERSION}")
+    if(NOT WIN32)
+        set_target_properties(wildside-setup PROPERTIES BUILD_WITH_INSTALL_RPATH TRUE INSTALL_RPATH "$ORIGIN")
+    endif()
     if(WIN32)
         target_sources(wildside-setup PRIVATE ${CMAKE_CURRENT_BINARY_DIR}/wildside.rc)
     endif()

@@ -1,5 +1,6 @@
 #include "platform/saves.hpp"
 
+#include <cstddef>
 #include <SDL3/SDL.h>
 
 #include <cstdio>

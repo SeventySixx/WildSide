@@ -1,5 +1,6 @@
 #include "render/menu.hpp"
 
+#include <cstddef>
 #include <algorithm>
 #include <cctype>
 #include <cstdio>

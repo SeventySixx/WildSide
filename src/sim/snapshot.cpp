@@ -1,5 +1,6 @@
 #include "sim/snapshot.hpp"
 
+#include <cstddef>
 #include <array>
 #include <type_traits>
 #include <utility>

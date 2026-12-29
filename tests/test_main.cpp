@@ -2,6 +2,7 @@
 //
 // Golden hashes pin the *current* behaviour of the placeholder simulation/renderer. If a change
 // intentionally alters behaviour, update them in the same commit and say why in the message.
+#include <cstddef>
 #include <algorithm>
 #include <cinttypes>
 #include <cstdio>

@@ -1,10 +1,14 @@
 # WildSide 0.6.0
 
-First release: a native reimplementation of a 16-bit Mega Drive platform game, for Windows 10/11, 64-bit.
+First release: a native reimplementation of a 16-bit Mega Drive platform game, for Windows 10/11 and Linux (x86-64,
+glibc 2.35 or later, e.g. Ubuntu 22.04).
 You need a dump of your own cartridge (Kid Chameleon, USA / Europe); the package contains no game data.
 
 ## Start
-Unpack the zip, run `wildside-setup.exe`, drop your ROM on it (also inside zip, rar, 7z or tar.gz), press PLAY.
+- Windows: unpack the zip and run `wildside-setup.exe`.
+- Linux: make the AppImage executable and start it, or unpack the tar.gz and run `./wildside`.
+
+Then drop your ROM on the installer (also inside zip, rar, 7z or tar.gz) and press PLAY.
 
 ## What is in it
 - The whole game, from the title to the ending, with the nine helmets, one or two players, music and sound.
@@ -13,7 +17,7 @@ Unpack the zip, run `wildside-setup.exe`, drop your ROM on it (also inside zip, 
 
 ## Known limits
 - It is not identical to the original: the known differences are listed in `docs/public/DIFFERENCES.md`.
-- Tested on Windows only.
+- On Linux it has only been tried under WSL: not yet on a real desktop, Steam Deck or with a controller.
 - The Mods tab is empty.
 
 ## Licence

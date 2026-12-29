@@ -3,6 +3,7 @@
 #include "sim/enemies.hpp"
 #include "sim/items.hpp"
 
+#include <cstddef>
 #include <algorithm>
 
 #include "data/sprites.hpp"

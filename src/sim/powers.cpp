@@ -1,5 +1,6 @@
 #include "sim/powers.hpp"
 
+#include <cstddef>
 #include <algorithm>
 
 #include "data/sprites.hpp"

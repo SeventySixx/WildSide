@@ -1,5 +1,6 @@
 #include "data/intro.hpp"
 
+#include <cstddef>
 #include <algorithm>
 #include <cstring>
 

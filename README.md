@@ -49,6 +49,9 @@ If SDL3 is not found, pass `-DCMAKE_PREFIX_PATH=<path to SDL3>` or create a
 Unpack it, start `wildside-setup.exe` and drop your ROM on it: see `packaging/README.txt`. To build the package:
 `tools/make_release.ps1`.
 
+On Linux (`.tar.gz` and AppImage, see `packaging/linux/README.txt`): `tools/linux/setup_env.sh` once, then
+`tools/linux/build_release.sh` (Debian, Ubuntu or WSL, as root).
+
 ## Play
 
 Convert your ROM once (again after updating the tools), then start from the first level:

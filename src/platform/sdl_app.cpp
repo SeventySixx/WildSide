@@ -1,5 +1,6 @@
 #include "platform/sdl_app.hpp"
 
+#include <cstddef>
 #include <SDL3/SDL.h>
 
 #include <algorithm>
@@ -17,6 +18,7 @@
 #include "data/intro.hpp"
 #include "data/demo.hpp"
 #include "data/title.hpp"
+#include "platform/folders.hpp"
 #include "platform/rumble.hpp"
 #include "platform/saves.hpp"
 #include "platform/sound.hpp"
@@ -454,19 +456,14 @@ constexpr unsigned kIntroMenuFrame = 0xB9 + 14;  // as late as the title slides 
 
 int run_app(const AppOptions& given) {
     AppOptions opts = given;
-    // Started with nothing to say what to play: the levels the installer put beside the program, or else the installer.
+    // Started with nothing to say what to play: the levels the installer converted, or else the installer.
     if (opts.level_path.empty() && !opts.use_test_replay && opts.max_frames == 0) {
-        const char* base = SDL_GetBasePath();
-        const std::string own = base != nullptr ? base : "./";
-        const std::string level = own + "data/level_00.wsl", setup = own + "wildside-setup.exe";
+        const std::string level = install_folder() + "data/level_00.wsl", setup = program_path("wildside-setup");
         if (SDL_GetPathInfo(level.c_str(), nullptr)) {
             opts.level_path = level;
         } else if (SDL_GetPathInfo(setup.c_str(), nullptr)) {
             const char* args[] = {setup.c_str(), nullptr};
-            if (SDL_Process* process = SDL_CreateProcess(args, false)) {
-                SDL_DestroyProcess(process);
-                return 0;
-            }
+            if (start_program(args)) return 0;
         }
     }
     if (!SDL_Init(SDL_INIT_VIDEO | SDL_INIT_GAMEPAD)) {

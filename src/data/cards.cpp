@@ -1,5 +1,6 @@
 #include "data/cards.hpp"
 
+#include <cstddef>
 #include <cstring>
 
 #include "data/reader.hpp"

@@ -4,6 +4,7 @@
 #include "sim/items.hpp"
 #include "sim/powers.hpp"
 
+#include <cstddef>
 #include <algorithm>
 #include <string>
 

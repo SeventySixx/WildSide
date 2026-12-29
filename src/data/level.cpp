@@ -1,5 +1,6 @@
 #include "data/level.hpp"
 
+#include <cstddef>
 #include <algorithm>
 #include <cstring>
 #include <iterator>

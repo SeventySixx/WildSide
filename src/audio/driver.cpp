@@ -1,5 +1,6 @@
 #include "audio/driver.hpp"
 
+#include <cstddef>
 #include <algorithm>
 
 namespace ws {

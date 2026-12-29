@@ -1,5 +1,6 @@
 #include "platform/setup_app.hpp"
 
+#include <cstddef>
 #include <SDL3/SDL.h>
 
 #include <algorithm>
@@ -9,6 +10,7 @@
 #include <sstream>
 #include <vector>
 
+#include "platform/folders.hpp"
 #include "render/framebuffer.hpp"
 #include "render/menu_font.hpp"
 #include "setup/rom_archive.hpp"
@@ -306,18 +308,16 @@ void SDLCALL chosen(void* data, const char* const* files, int) {
     SDL_UnlockMutex(answer.lock);
 }
 
-bool play(const Setup& s) {
-#ifdef _WIN32
-    const std::string game = utf8(s.home / "wildside.exe");
-#else
-    const std::string game = utf8(s.home / "wildside");
-#endif
+bool play(const Setup& s, SDL_Window* window) {
+    const std::string game = program_path("wildside");
     const std::string level = utf8(data_of(s) / "level_00.wsl");
     const char* args[] = {game.c_str(), "--level", level.c_str(), nullptr};
-    SDL_Process* process = SDL_CreateProcess(args, false);
-    if (process == nullptr) return false;
-    SDL_DestroyProcess(process);  // it goes on by itself
-    return true;
+#ifndef _WIN32
+    SDL_HideWindow(window);  // the installer waits for the game to end, out of sight
+#else
+    static_cast<void>(window);
+#endif
+    return start_program(args);
 }
 
 }  // namespace
@@ -327,13 +327,16 @@ int run_setup(const SetupOptions& options) {
     SDL_SetHint(SDL_HINT_MOUSE_FOCUS_CLICKTHROUGH, "1");
     SDL_SetHint(SDL_HINT_FORCE_RAISEWINDOW, "1");
     if (!SDL_Init(SDL_INIT_VIDEO)) return 1;
-    const char* base = SDL_GetBasePath();
-    const std::string own = base != nullptr ? base : "./";
+    const std::string own = program_folder();
     Setup setup;
-    setup.home = utf8_path(options.folder.empty() ? own : options.folder);
+    setup.home = utf8_path(options.folder.empty() ? install_folder() : options.folder);
+#ifdef _WIN32
     setup.python = utf8_path(options.python.empty() ? own + "python/pythonw.exe" : options.python);
-#ifndef _WIN32
-    if (options.python.empty()) setup.python = "python3";
+#else
+    const std::string shipped = own + "python/bin/python3";  // or else the system's
+    setup.python = utf8_path(!options.python.empty()                    ? options.python
+                             : SDL_GetPathInfo(shipped.c_str(), nullptr) ? shipped
+                                                                         : std::string("python3"));
 #endif
     setup.converter = utf8_path(options.converter.empty() ? own + "converter/convert_levels.py" : options.converter);
     std::error_code ignored;
@@ -365,7 +368,7 @@ int run_setup(const SetupOptions& options) {
             SDL_ConvertEventToRenderCoordinates(renderer, &event);
             const bool busy = setup.state == State::kWorking;
             const auto launch = [&]() {
-                if (!busy && setup.installed && play(setup)) running = false;
+                if (!busy && setup.installed && play(setup, window)) running = false;
             };
             if (event.type == SDL_EVENT_QUIT) running = false;
             if (event.type == SDL_EVENT_MOUSE_MOTION) {

@@ -1,0 +1,8 @@
+[Desktop Entry]
+Type=Application
+Name=WildSide
+Comment=A native reimplementation of a Mega Drive platform game
+Exec=wildside
+Icon=wildside
+Categories=Game;
+Terminal=false

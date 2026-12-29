@@ -1,5 +1,6 @@
 // Writes one sequence of a sound file to a WAV file, to listen to it outside the game.
 //   wildside_sound <sound.wsa> <sequence> <seconds> <out.wav>
+#include <cstddef>
 #include <cstdio>
 #include <cstdlib>
 #include <fstream>

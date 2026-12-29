@@ -2,6 +2,7 @@
 
 #include "sim/effects.hpp"
 
+#include <cstddef>
 #include <algorithm>
 #include <cstdlib>
 

@@ -1,5 +1,6 @@
 #include "data/tally.hpp"
 
+#include <cstddef>
 #include <cstring>
 
 #include "data/reader.hpp"

@@ -1,6 +1,7 @@
 // Tile and tilemap data types (engine-native, not the console's VRAM layout).
 #pragma once
 
+#include <cstddef>
 #include <array>
 #include <cstdint>
 #include <vector>

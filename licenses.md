@@ -91,4 +91,12 @@ The game is linked with [SDL 3](https://libsdl.org), zlib licence; it is not inc
 
 - libarchive (BSD 2-clause), zlib (zlib), bzip2 (BSD-style) and liblzma of XZ Utils (0BSD), linked into
   `wildside-setup`; fetched at fixed versions by `cmake/archive.cmake`.
-- CPython, the official embeddable package (PSF licence), shipped in `python/` to run the converter.
+- CPython (PSF licence), shipped in `python/` to run the converter: the official embeddable package on Windows, the
+  [python-build-standalone](https://github.com/astral-sh/python-build-standalone) build on Linux, which also links in
+  other libraries under their own licences (listed in that project's documentation).
+
+## Linux packages
+
+- The programs contain libstdc++ and libgcc of GCC (GPL 3 with the GCC Runtime Library Exception).
+- The AppImage starts with [type2-runtime](https://github.com/AppImage/type2-runtime) (MIT), which contains squashfuse
+  (BSD 2-clause) and libfuse (LGPL 2.1).

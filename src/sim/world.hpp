@@ -2,6 +2,7 @@
 // It exists to exercise the fixed timestep, fixed-point maths, RNG and replay machinery.
 #pragma once
 
+#include <cstddef>
 #include <cstdint>
 #include <vector>
 

@@ -1,5 +1,6 @@
 #include "sim/items.hpp"
 
+#include <cstddef>
 #include <algorithm>
 #include <cstdlib>
 

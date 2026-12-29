@@ -337,3 +337,15 @@ runs the tests and writes `dist\WildSide-<version>-win64` and its zip. It needs 
 `wildside-setup --rom <file> --shot <png> --folder <dir> --python <exe> --converter <py>` installs without a click and
 saves a picture of the window at the end (`SDL_VIDEODRIVER=dummy` works, but then every frame takes about a second
 when started with `Start-Process`).
+
+## Linux release (2026-12-30)
+
+Built on a Windows machine through WSL (any Debian or Ubuntu system does), inside an Ubuntu 22.04 tree of its own so
+that the programs need no newer C library than glibc 2.35. Once, as root: `sh tools/linux/setup_env.sh`. Then, as root
+in the repository: `sh tools/linux/build_release.sh`, which leaves the `.tar.gz` and the `.AppImage` in `dist/`.
+
+- Check: install with `wildside-setup --rom <dump> --shot out.png`, then `wildside --level data/level_00.wsl --frames
+  300 --dump out.ppm`: the world hash and the picture must equal those of the Windows build.
+- Without a display (inside the tree): `SDL_VIDEODRIVER=offscreen SDL_AUDIODRIVER=dummy SDL_RENDER_DRIVER=software`.
+  `/proc` must be mounted, or the programs do not find the SDL beside them.
+- Stopping an AppImage run with `APPIMAGE_EXTRACT_AND_RUN` leaves the game running: check with `pgrep wildside`.
