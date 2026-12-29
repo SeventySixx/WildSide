@@ -14,4 +14,7 @@ Afterwards wildside.exe starts the game directly. In game, F1 (or both sticks pr
 The converted game is in "data", in this folder. Your saves and settings are in
 %APPDATA%\SeventySixx\WildSide (paste that into the Explorer address bar).
 
-Licences: licenses.md, the "licenses" folder and python\LICENSE.txt.
+Copyright (C) 2026 SeventySixx. Free software under the GNU General Public License, version 3 or later
+(file LICENSE), without any warranty. Source code: https://github.com/SeventySixx/WildSide
+
+Other people's software keeps its own licence: licenses.md, the "licenses" folder and python\LICENSE.txt.

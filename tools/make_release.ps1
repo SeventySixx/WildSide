@@ -30,7 +30,7 @@ New-Item -ItemType Directory -Force $out, "$out\converter", "$out\python", "$out
 Copy-Item "$build\wildside.exe", "$build\wildside-setup.exe", "$build\SDL3.dll", "$build\logo.png" $out
 Copy-Item "$repo\tools\convert_levels.py", "$repo\tools\extract_*.py", "$repo\tools\md_*.py" "$out\converter"
 Copy-Item "$Python\*" "$out\python" -Recurse
-Copy-Item "$repo\packaging\README.txt", "$repo\licenses.md" $out
+Copy-Item "$repo\packaging\README.txt", "$repo\LICENSE", "$repo\licenses.md" $out
 $licenses = @{
     'zlib.txt'       = "$build\_deps\zlib-src\LICENSE"
     'bzip2.txt'      = "$build\_deps\bzip2-src\LICENSE"
@@ -40,6 +40,7 @@ $licenses = @{
     'retrofx.txt'    = "$repo\libs\retrofx\LICENSE"
     'SDL3.txt'       = "$repo\..\toolchain\SDL3\LICENSE.txt"
     'llvm.txt'       = "$repo\..\toolchain\llvm-mingw\LICENSE.TXT"
+    'mingw-w64-runtime.txt' = "$repo\..\toolchain\llvm-mingw\x86_64-w64-mingw32\share\mingw32\COPYING.MinGW-w64-runtime.txt"
 }
 foreach ($entry in $licenses.GetEnumerator()) {
     $found = Get-Item $entry.Value -ErrorAction SilentlyContinue

@@ -76,3 +76,8 @@ compiled with Microsoft's DXC, kept in `<PROJECT_ROOT>/toolchain/dxc`.
 description of the original's formats. New dependencies, approved by the user: libarchive with zlib, bzip2 and xz
 (static, only in the installer) and CPython (only in the release package). The converted files go to `data/` beside the
 game, which `wildside` started without arguments plays. `tools/make_release.ps1` builds and packs the release.
+
+## D18 - Licence: GPL-3.0-or-later (2026-12-30)
+
+Chosen by the user, copyright SeventySixx: whoever distributes a changed version publishes its source. It covers the
+project's code and documents only, not anything read from a ROM. `libs/retrofx` and `third_party/` keep their licences.

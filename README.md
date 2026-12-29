@@ -108,7 +108,12 @@ wildside [--level file.wsl] [--scale N] [--fullscreen] [--intro] [--round N] [--
 
 ## Licences
 
-Third-party and included code, with their notices, is listed in [`licenses.md`](licenses.md).
+Copyright (C) 2026 SeventySixx
+
+WildSide is licensed under the GNU General Public License, version 3 or later (GPL-3.0-or-later). This covers the
+project's own code and documents, not anything read from your ROM. It comes without warranty: see [`LICENSE`](LICENSE).
+
+Third-party and included code keeps its own licences, listed with their notices in [`licenses.md`](licenses.md).
 
 ## Documentation
 
