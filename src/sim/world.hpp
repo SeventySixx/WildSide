@@ -233,7 +233,9 @@ struct World {
     uint16_t place = 0;
     std::vector<uint32_t> emptied;
     bool motor = false;         // a flying machine is close enough to be heard
-    uint16_t spin_phase = 0;    // helmet 2: which picture of the spin, in 256ths
+    // Which picture of a helmet's own moving parts: helmet 2, the spin in 256ths; helmet 1, the flame behind the
+    // board; helmet 5, the gunner (0x100 = ducked, the low byte counts down while he moves).
+    uint16_t spin_phase = 0;
     std::vector<uint8_t> cues;  // sounds of the last level step, by the original's sequence numbers; not hashed
     uint32_t changes = 0;     // running hash of the blocks changed in the level
     std::vector<Chip> chips;

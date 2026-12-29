@@ -25,6 +25,9 @@ void draw_sprite(Framebuffer& fb, const Frame& f, int x, int y, bool mirrored, i
 void draw_player(Framebuffer& fb, const Level& level, const World& world, const SpriteSet* sprites = nullptr,
                  const ItemArt& items = {});
 
+// The original's status bar alone, its parts `slide` pixels out towards the sides.
+void render_status(Framebuffer& fb, const Level& level, const World& world, const SpriteSet& hud, int slide);
+
 // What moves by itself in the picture, `frame` frames into the session: animated tiles are written into the level and
 // the frame noted for the drifting and waving rows; the turning colours are returned separately.
 void animate_scenery(Level& level, uint32_t frame);
@@ -32,10 +35,19 @@ Palette turned_colours(const Palette& palette, const Level& level, uint32_t fram
 
 Palette level_palette(const Level& level, const SpriteSet* sprites = nullptr, const EnemyArt& enemies = {}, const ItemArt& items = {});
 
+// What differs while a level is being left at its flag (0xC048). Scenery and objects stop where they are.
+struct Leaving {
+    const uint8_t* room = nullptr;  // 320 x 224 palette entries in place of the background, or nullptr
+    bool objects_gone = false;      // flag, enemies and every other object have been removed
+    int object_rows = 0;            // wiped from the objects' pictures
+    int player_rows = 0;            // and from the player's
+};
+
 void render_level(Framebuffer& fb, const Level& level, const World& world, const SpriteSet* sprites = nullptr,
                   const EnemyArt& enemies = {}, const ItemArt& items = {},
                   int dissolve = 0, const SpriteSet* hud = nullptr, const SpriteSet* traps = nullptr, bool status = true,  // status: draw the bar
-                  int status_slide = 0);  // pixels the bar's parts have moved out to the sides (game over, 0xC428)
+                  int status_slide = 0,
+                  const Leaving* leaving = nullptr);  // pixels the bar's parts have moved out to the sides (game over, 0xC428)
 // The animations and the 8x8 pictures of the status bar's file (hud.wss).
 inline constexpr int kHudActions = 2;
 enum HudPicture { kHudDigit = 0, kHudColon = 10, kHudTimes, kHudPoint, kHudPointLost, kHudPictures };

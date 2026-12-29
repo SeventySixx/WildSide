@@ -1,6 +1,7 @@
 #include "render/tally.hpp"
 
 #include <algorithm>
+#include <vector>
 
 namespace ws {
 namespace {
@@ -47,6 +48,14 @@ int for_plan(const Level& level, const World& world, int frames, Visit visit) {
     return frame + 1;
 }
 
+// Measured against the original, in frames after the flag (it takes more than a frame a step here).
+constexpr int kObjectsFirst = 8, kObjectsRow = 6;  // the objects' pictures lose a row
+constexpr int kObjectsGone = 60;                   // the flag and the objects are removed
+constexpr int kStatusLeaves = 69;                  // the status bar starts out, a pixel a frame
+constexpr int kPlayerFirst = 72, kPlayerRow = 4;   // the player's picture loses a row
+
+int rows_wiped(int frame, int first, int every) { return frame < first ? 0 : std::min((frame - first) / every + 1, 8); }
+
 int fly_frames(int line) { return 28 + 8 * line; }
 
 void draw_word(Framebuffer& fb, const Tally& tally, int word, int x, int y) {
@@ -78,9 +87,13 @@ TallyTimes tally_times(const Level& level, const World& world, const BonusCount&
 
 Palette tally_palette(const Palette& level, const Tally& tally, const TallyTimes& times, int frame) {
     Palette out = level;
+    if (frame < times.room) return out;  // the level still has all its own colours
     const int dim = std::clamp(frame - (times.count - 28), 0, 8);  // to half
     const int in = std::clamp(frame - times.room, 0, 16);
     out.colors[kPlanBase] = {};
+    // the backdrop fades out as the room fades in
+    const auto fade = [&](uint8_t v) { return static_cast<uint8_t>(v * (16 - in) / 16); };
+    out.colors[0] = {fade(level.colors[0].r), fade(level.colors[0].g), fade(level.colors[0].b)};
     for (size_t i = 1; i < 16; ++i) {
         const LevelColour& c = tally.palette[i];
         const auto shade = [&](uint8_t v) { return static_cast<uint8_t>(v * in * (16 - dim) / 256); };
@@ -102,32 +115,37 @@ void extra_life_place(int age, int& x, int& y) {
     }
 }
 
-void render_tally(Framebuffer& fb, const Level& level, const World& world, const SpriteSet* sprites, const Tally& tally,
-                  const BonusCount& bonuses, int frame,
-                  const SpriteSet* hud, int life_age) {
-    // Everything but the player is gone.
-    World alone = world;
-    alone.enemies.clear();
-    alone.shots.clear();
-    alone.items.clear();
+void render_tally(Framebuffer& fb, const Level& level, const World& world, const SpriteSet* sprites,
+                  const EnemyArt& enemies, const ItemArt& items, const SpriteSet* traps, const Tally& tally,
+                  const BonusCount& bonuses, int frame, const SpriteSet* hud, int life_age) {
     const TallyTimes times = tally_times(level, world, bonuses);
-    render_level(fb, level, alone, sprites, {}, {}, std::clamp((frame - 4) * 16 / 50, 0, 16), hud);
+    std::vector<uint8_t> room(size_t{320} * 224, 0);  // entry 0 is the backdrop
+    const bool in_room = frame >= times.room && tally.room.size() == room.size();
+    if (in_room)
+        for (size_t i = 0; i < room.size(); ++i)
+            if (tally.room[i] != 0) room[i] = static_cast<uint8_t>(kPlanBase + tally.room[i]);
+    Leaving leaving;
+    leaving.room = in_room ? room.data() : nullptr;
+    leaving.objects_gone = frame >= kObjectsGone;
+    leaving.object_rows = rows_wiped(frame, kObjectsFirst, kObjectsRow);
+    leaving.player_rows = rows_wiped(frame, kPlayerFirst, kPlayerRow);
+    render_level(fb, level, world, sprites, enemies, items, std::clamp((frame - 4) * 16 / 50, 0, 16), hud, traps,
+                 false, 0, &leaving);
     const int cam_x = world.camera_x.to_int(), cam_y = world.camera_y.to_int();
-    if (frame >= times.room && tally.room.size() == size_t{320} * 224)
-        for (int y = 0; y < std::min(fb.height(), 224); ++y)
-            for (int x = 0; x < std::min(fb.width(), 320); ++x)
-                fb.set_pixel(x, y, static_cast<uint8_t>(kPlanBase + tally.room[static_cast<size_t>(y * 320 + x)]));
+    // A cell of the plan takes the place of the level's, its empty parts showing the room.
     for_plan(level, world, frame - times.plan, [&](int bx, int by, PlanBlock block) {
         const auto& pixels = tally.blocks[static_cast<size_t>(block)];
         for (int y = 0; y < kBlockSize; ++y)
             for (int x = 0; x < kBlockSize; ++x) {
                 const uint8_t v = pixels[static_cast<size_t>(y * kBlockSize + x)];
-                if (v != 0)
-                    fb.set_pixel(bx * kBlockSize + x - cam_x, by * kBlockSize + y - cam_y,
-                                 static_cast<uint8_t>(kPlanBase + v));
+                const int sx = bx * kBlockSize + x - cam_x, sy = by * kBlockSize + y - cam_y;
+                if (sx < 0 || sy < 0 || sx >= 320 || sy >= 224) continue;
+                fb.set_pixel(sx, sy, v != 0 ? static_cast<uint8_t>(kPlanBase + v)
+                                            : room[static_cast<size_t>(sy * 320 + sx)]);
             }
     });
-    if (frame >= times.plan) draw_player(fb, level, alone, sprites);
+    // the bar is made of sprites, in front of the plan
+    if (hud != nullptr) render_status(fb, level, world, *hud, std::max(0, frame - kStatusLeaves));
     if (frame < times.words) return;
 
     const int age = frame - times.words;

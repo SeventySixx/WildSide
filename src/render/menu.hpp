@@ -3,6 +3,7 @@
 #pragma once
 
 #include <array>
+#include <vector>
 #include <cstdint>
 #include <string>
 
@@ -13,7 +14,7 @@
 namespace ws {
 
 // What the player can bind, a key and a controller button each. Run, jump and power are the original's buttons A, B
-// and C (the button mode may swap what they do); the second jump and the menu are extras. The menu also always opens
+// and C; the second jump and the menu are extras. The menu also always opens
 // with F1 and with both sticks pressed, so that it cannot be lost.
 enum BindAction {
     kBindUp, kBindDown, kBindLeft, kBindRight, kBindRun, kBindJump, kBindJump2, kBindPower, kBindStart,
@@ -36,6 +37,8 @@ struct Settings {
     bool wide_pixels = false;   // shown at 4:3, as on a television
     bool smooth = false;
     bool vsync = true;
+    int brightness = 0;  // of the game's picture, -kMaxTone..kMaxTone
+    int contrast = 0;
     int volume = 10;  // 0..kMaxVolume
     bool mute = false;
     int slot = 0;  // the one saved to and loaded from, 0..kAutoSlot
@@ -51,6 +54,13 @@ struct Settings {
 };
 
 inline constexpr int kMinScale = 1, kMaxScale = 6, kMaxVolume = 10;
+inline constexpr int kMaxTone = 20;
+// What the menu's 0 stands for, in the same steps.
+inline constexpr int kBaseBrightness = -5, kBaseContrast = -8;
+
+// Brightness (3 levels of 255 a step) and contrast (2.5% a step, round the middle grey) of an RGBA picture.
+void adjust_picture(std::vector<uint8_t>& rgba, int brightness, int contrast);
+
 inline constexpr int kMinDeadZone = 5, kMaxDeadZone = 90, kDeadZoneStep = 5;
 
 enum MenuTab { kTabGame, kTabVideo, kTabAudio, kTabControls, kTabShaders, kTabMods, kMenuTabs };
@@ -87,6 +97,8 @@ struct MenuView {
 // Rows that can be chosen as the menu stands.
 int menu_rows(const Menu& menu);
 void menu_open(Menu& menu);
+// The game tab with the cursor on the slot: where a save that the slot refuses sends the player.
+void menu_show_slot(Menu& menu);
 MenuAction menu_key(Menu& menu, Settings& settings, Controls& controls, MenuKey key);
 // The key or button the menu was waiting for (`binding`); kUnbound leaves the action without. The same code is taken
 // from any other action of that device.
@@ -102,6 +114,9 @@ inline constexpr int kMenuWidth = 640, kMenuHeight = 448;
 // tabs' names with its letters still whole.
 inline constexpr int kMenuSmallWidth = 856, kMenuSmallHeight = 600;
 
+// The signature and the version lie on a finer picture still, to be three quarters of the size of the box's text.
+inline constexpr int kMenuSignWidth = 1141, kMenuSignHeight = 800;
+
 // Where the logo goes, straddling the top edge of the box, in the game's pixels.
 inline constexpr int kMenuLogoWidth = 132, kMenuLogoHeight = 54, kMenuLogoTop = 4;
 
@@ -111,8 +126,12 @@ inline constexpr int kPreviewLeft = 368, kPreviewTop = 176, kPreviewWidth = 224,
 // Draws the menu over two cleared pictures, `small` to be laid over `fb`; index 0 is what shows the game behind.
 void render_menu(Framebuffer& fb, Framebuffer& small, const Menu& menu, const Settings& settings, const Controls& controls,
                  const MenuView& view);
+// The signature above the box, at its left, and the version inside it, at the foot's right.
+void render_menu_signature(Framebuffer& sign);
 // A short message at the foot of the picture, on the finer layer.
 void render_notice(Framebuffer& small, const char* text);
+// Why the automatic slot was not saved to, on a finer layer of its own, over the slot's picture.
+void render_slot_warning(Framebuffer& small);
 // The colour of an index of that picture, with its opacity.
 struct MenuColour {
     uint8_t r, g, b, a;

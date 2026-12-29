@@ -22,12 +22,13 @@ constexpr int kBoltBoxX = -2, kBoltBoxY = -7, kBoltBoxW = 4, kBoltBoxH = 14;
 constexpr int kStrikeReach = 28, kStrikeHeight = 10;
 constexpr int kStrikeBoxX = -6, kStrikeBoxY = -8, kStrikeBoxW = 12, kStrikeBoxH = 16;
 constexpr uint16_t kStrikeFrames = 4;
-// Helmet 5 (on the ground only): a pose of 11 frames; a box 46x15 around the player hurts for as long, and on the 3rd frame
+// Helmet 5 (0x86FA): a pose of 11 frames; a box 46x15 around the player hurts for as long, and on the 3rd frame
 // a toss starts 26 pixels ahead, 8 above the feet, at 4 pixels per frame. It falls (1/16 pixel per frame squared) and bounces
 // four times in all, off walls (losing a pixel of speed) and floors or ceilings (keeping 3/4 of the speed), and ends on the
 // fourth, on an enemy or outside the window. At most 8 tosses fly at once.
 constexpr int kSweepBoxX = -23, kSweepBoxY = -15, kSweepBoxW = 46, kSweepBoxH = 15;
 constexpr uint16_t kSweepFrames = 11;
+constexpr uint16_t kSweepAfter = 2;  // the object that fires takes this long to appear (compared with the running game)
 constexpr int kTossReach = 26, kTossHeight = 8, kTossSpeed = 4;
 constexpr int kTossBoxX = -3, kTossBoxY = -5, kTossBoxW = 6, kTossBoxH = 7;
 constexpr uint8_t kTossBounces = 4;
@@ -52,9 +53,10 @@ struct Power {
     bool holds;
 };
 constexpr Power kPowers[] = {
-    {8, PowerAction::kPoseBolt, 17, 6, true},
-    {3, PowerAction::kPoseStrike, 12, 8, false},
-    {5, PowerAction::kPoseSweep, 11, 3, false},
+    {8, PowerAction::kPoseBolt, kPowerLag + 17, kPowerLag + 6, true},
+    {8, PowerAction::kExtra, kPowerLag + 17, kPowerLag + 6, false},  // the same bolt, off the ground (0x8B60)
+    {3, PowerAction::kPoseStrike, kPowerLag + 12, kPowerLag + 8, false},
+    {5, PowerAction::kPoseSweep, 13, 6, false},
 };
 
 uint8_t pose_of(PowerAction a) { return static_cast<uint8_t>(static_cast<uint8_t>(a) + 1); }
@@ -151,6 +153,7 @@ const Power* power_of_helmet(uint8_t helmet) {
 void fire(World& w, const Power& p) {
     switch (p.pose) {
         case PowerAction::kPoseBolt: throw_bolt(w); break;
+        case PowerAction::kExtra: throw_bolt(w); break;
         case PowerAction::kPoseStrike: strike(w); break;
         case PowerAction::kPoseSweep: toss(w); break;
         default: break;
@@ -317,6 +320,10 @@ bool step_attack(World& w, Level& level, Attack& a) {
     }
     if (a.kind == Attack::Kind::kPuff) return a.age < kPuffFrames;
     if (a.kind == Attack::Kind::kWave || a.kind == Attack::Kind::kBeam) {
+        if (a.bounces != 0 && --a.bounces != 0) {
+            --a.age;
+            return true;
+        }
         --a.age;  // step_wave counts frames from 0
         return step_wave(w, level, a);
     }
@@ -353,7 +360,8 @@ bool step_attack(World& w, Level& level, Attack& a) {
 
 bool power_holds_player(const World& w) {
     const Power* p = power_of_pose(w.pose);
-    return p != nullptr && p->holds && w.on_ground;
+    // From the press on, before the pose shows, and he may steer again while its last frames are still up.
+    return p != nullptr && p->holds && w.on_ground && w.pose_age + kPowerLag < p->pose_frames;
 }
 
 void powers_reset(World& w) {
@@ -396,8 +404,8 @@ void powers_step(World& w, Input in, Level& level) {
         Attack a;
         a.kind = Attack::Kind::kWave;
         a.mirrored = w.facing_left;
+        a.bounces = kPowerLag;  // frames before it starts
         w.attacks.push_back(a);
-        if (!step_wave(w, level, w.attacks.back())) w.attacks.pop_back();
         return;
     }
     // The special button alone: the free beam.
@@ -408,29 +416,32 @@ void powers_step(World& w, Input in, Level& level) {
         Attack a;
         a.kind = Attack::Kind::kBeam;
         a.mirrored = w.facing_left;
+        a.bounces = kPowerLag;
         w.attacks.push_back(a);
-        if (!step_wave(w, level, w.attacks.back())) w.attacks.pop_back();
         return;
     }
     if (w.pose == pose_of(PowerAction::kPoseBeam)) {
-        if (++w.pose_age >= kWavePoseFrames) {
+        if (++w.pose_age >= kPowerLag + kWavePoseFrames) {
             w.pose = 0;
             w.pose_age = 0;
         }
     } else if (const Power* p = power_of_pose(w.pose)) {
         ++w.pose_age;
+        if (p->pose == PowerAction::kPoseSweep && w.pose_age == kSweepAfter) sweep(w);
         if (w.pose_age == p->fire_at) fire(w, *p);
         if (w.pose_age >= p->pose_frames) {
             w.pose = 0;
             w.pose_age = 0;
         }
     } else if (const Power* start = pressed && !w.crouching ? power_of_helmet(w.helmet) : nullptr) {
-        if (start->pose == PowerAction::kPoseSweep && (!w.on_ground || tosses_flying(w) >= kMaxTosses)) return;
-        w.pose = pose_of(start->pose);
+        // In the air the original has no strike: with C held in a fall the sword turns down instead.
+        if (start->pose == PowerAction::kPoseStrike && !w.on_ground) return;
+        // The tank fires on the ground and off it (0xA87A), once the last shot's smoke is over.
+        if (start->pose == PowerAction::kPoseSweep && (w.pose != 0 || tosses_flying(w) >= kMaxTosses)) return;
+        const bool high = start->pose == PowerAction::kPoseBolt && !w.on_ground;
+        w.pose = pose_of(high ? PowerAction::kExtra : start->pose);
         w.pose_age = 0;
         w.events |= kEventPower;
-        if (start->holds && w.on_ground) w.vx = Fixed{};
-        if (start->pose == PowerAction::kPoseSweep) sweep(w);
     }
 }
 

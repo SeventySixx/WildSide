@@ -1,5 +1,6 @@
 cmake_minimum_required(VERSION 3.21)
-project(WildSide VERSION 0.1.0 LANGUAGES CXX)
+# The version is shown in the F1 menu: check it and raise it before every release.
+project(WildSide VERSION 0.6.0 LANGUAGES CXX)
 
 set(CMAKE_CXX_STANDARD 20)
 set(CMAKE_CXX_STANDARD_REQUIRED ON)
@@ -34,8 +35,15 @@ add_library(ws_sim STATIC src/sim/world.cpp src/sim/replay.cpp src/sim/level_sim
 target_link_libraries(ws_sim PUBLIC ws_core ws_data)
 wildside_warnings(ws_sim)
 
+# For the release: the compiler's runtime inside the programs, so that no DLL of the toolchain has to go with them.
+option(WILDSIDE_STATIC_RUNTIME "Link the compiler's runtime into the programs" OFF)
+if(WILDSIDE_STATIC_RUNTIME)
+    add_link_options(-static)
+endif()
+
 if(WILDSIDE_BUILD_GAME)
     find_package(SDL3 3.4 REQUIRED CONFIG)
+    include(cmake/archive.cmake)  # for the installer
 endif()
 # libs: the screen filters and the parts of the rewind (libs/*/README.md), built without our warnings.
 add_subdirectory(libs/retrofx)
@@ -47,6 +55,7 @@ add_library(ws_render STATIC src/render/framebuffer.cpp src/render/placeholder.c
                              src/render/card.cpp src/render/tally.cpp src/render/title.cpp
                              src/render/intro.cpp src/render/over.cpp src/render/options.cpp src/render/menu.cpp src/render/menu_font.cpp)
 target_link_libraries(ws_render PUBLIC ws_core ws_sim retrofx_chain)
+target_compile_definitions(ws_render PRIVATE WS_VERSION="${PROJECT_VERSION}")
 wildside_warnings(ws_render)
 
 # ymfm: third-party FM synthesis (third_party/ymfm), built without our warnings.
@@ -73,6 +82,9 @@ if(WILDSIDE_BUILD_GAME)
     wildside_warnings(ws_platform)
 
     add_executable(wildside apps/game/main.cpp)
+    if(WILDSIDE_STATIC_RUNTIME)  # the release opens no console window beside the game
+        set_target_properties(wildside PROPERTIES WIN32_EXECUTABLE TRUE)
+    endif()
     if(WIN32)  # the icon of images/
         enable_language(RC)
         configure_file(apps/game/wildside.rc.in wildside.rc @ONLY)
@@ -87,6 +99,18 @@ if(WILDSIDE_BUILD_GAME)
     add_custom_command(TARGET wildside POST_BUILD  # the menu's logo, read from beside the program
         COMMAND ${CMAKE_COMMAND} -E copy_if_different ${CMAKE_CURRENT_SOURCE_DIR}/images/logo.png
                 $<TARGET_FILE_DIR:wildside>)
+
+    # The installer: reads the player's ROM, also from an archive, and has tools/convert_levels.py convert it.
+    add_library(ws_setup STATIC src/setup/rom_archive.cpp)
+    target_link_libraries(ws_setup PUBLIC ws_core ws_libarchive)
+    wildside_warnings(ws_setup)
+    add_executable(wildside-setup WIN32 apps/setup/main.cpp src/platform/setup_app.cpp)
+    target_link_libraries(wildside-setup PRIVATE ws_setup ws_render SDL3::SDL3)
+    target_compile_definitions(wildside-setup PRIVATE WS_VERSION="${PROJECT_VERSION}")
+    if(WIN32)
+        target_sources(wildside-setup PRIVATE ${CMAKE_CURRENT_BINARY_DIR}/wildside.rc)
+    endif()
+    wildside_warnings(wildside-setup)
 endif()
 
 if(WILDSIDE_BUILD_TESTS)

@@ -68,3 +68,11 @@ The smoothers, Scale2x and xBR level 4 (Hyllian, MIT), are always the first two 
 is on: they compare the game's own pixels, which are gone once another filter has enlarged the picture. (Changes to the
 copied library: held places, filters of several passes, a copy of pictures that have no GPU texture.) Shaders are
 compiled with Microsoft's DXC, kept in `<PROJECT_ROOT>/toolchain/dxc`.
+
+## D17 - Installer: a window of our own, the Python converter shipped with it, libarchive (2026-12-29)
+
+`wildside-setup` takes the player's ROM (drop or file dialog, also inside zip, rar, 7z, tar.*), and runs
+`tools/convert_levels.py` with the official embeddable Python shipped beside it: the converter stays the single
+description of the original's formats. New dependencies, approved by the user: libarchive with zlib, bzip2 and xz
+(static, only in the installer) and CPython (only in the release package). The converted files go to `data/` beside the
+game, which `wildside` started without arguments plays. `tools/make_release.ps1` builds and packs the release.

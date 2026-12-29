@@ -1025,6 +1025,29 @@ VERIFIED (code `0x7678`, `0xA276`-`0xA426`, probe `0x922C`); not compared agains
 - when the cell 24 px up beside the player is no longer solid, the player is thrown up at 4 px/frame;
 - poses `0x4B8`, `0x4B4`, `0x4B0` by a phase 0..191 that advances with vy.
 
+### Helmet abilities against the running game (read and compared 2026-12-28)
+
+VERIFIED (same button script on the original and the engine for all nine helmets on level `02`; positions compared
+every frame, pictures by eye).
+
+- A power shows 2 frames after the press: pose, the hold on the ground, the shot and the wave all start that late. The
+  walking player's speed is cleared on the press itself. The tank is slower still: smoke after 2 frames, skull at the 6th.
+- Which powers exist depends on the state the player is in, not on one common test. Standing (`0x766E`): helmet 6 grab,
+  3 strike, 8 bolt, 5 shot, 4 beam. Walking (`0x8CB6`): the same without the grab. Jumping (`0xA7F8`): 8 (its own pose,
+  `0x8B60`), 2 spin, 1 turn over, 5 shot, 4 beam; no strike and no grab. A held C while falling turns helmet 3's sword
+  down (`0xB340`).
+- **Helmet 1**: the board keeps its own pace lying down as well (`0x9A0A`), goes on when the rider gets up, and in the
+  air meets walls as a walker does. A press turns it over and restarts a turn already under way (`0xA864`); upside down
+  it needs room above (`0xA848`). Upside down it rises faster while neither jump nor right is held, to 7.5 px/frame at
+  most (`0xB1A4`). Two sprites (`0x98F2`): the rider, frames `0x13C`..`0x150` in the order of the pairs at `0x96AC`, and
+  a flame behind (`0x12C`..`0x134`) that runs twice as fast with A held.
+- **Helmet 5**: two sprites, the tank (`0x474`..`0x480`, one step per 16 px/frame of speed, also in the air) and the
+  gunner (`0x975C`: `0x448`, a waving flag in the air, `0x438` firing, ducked `0x42C` while down is held or a solid cell
+  is where his head is, `0x96E8`). The shot (`0x86FA`) is the same on the ground and in the air. Skulls use the player's
+  colour line.
+- **Player colours**: a helmet's line is the twelve words at the set's own entry of the frame table; entries 13..15 are
+  black.
+
 ### Type 35: the three flying heads (read 2026-12-23)
 
 VERIFIED by reading, and the frames by rendering them; not compared against the running game.
@@ -1440,14 +1463,19 @@ the pole and the cloth (tiles `0x69A`). The cloth waves by copying six pictures 
 `0x5192`, `0x5412`, `0x5692`, `0x5912`) over those tiles, six frames each (`0x4640`, table `0x465A`, DMA at `0x5DA6`).
 Both use colour line 0 of the level. Hidden in levels `0x10`, `0x1E`, `0x2A` and `0x33` until something turns them on.
 
-## Reaching the flag (2026-12-23)
+## Reaching the flag (2026-12-23, compared with the running game 2026-12-28)
 
-VERIFIED by reading the code and drawing its tiles; not compared with the running game. `0xC048`: everything but the player
-stops and goes; the background tiles dissolve over 16 steps of 2 frames (4x4 ordered pattern, offsets at `0xC418`); from
-`0xC116` the view is redrawn cell by cell as a plan (12 units of work a frame, an empty cell 2, others 6): six 16x16 blocks
-for empty, the two slopes, solid, class 7 and special words (bit 15), tiles at `0xCAB2`, kinds at `0xC2C2`, colours at
-`0xD00C`. Then (`0xD468`) the lines fly in at 8 pixels a frame, from the bottom up: CONTINUES, SCORE, and the bonuses
-(words: tiles at `[0xA1A52]`; digits: ids at `0xC550`):
+VERIFIED (code `0xC048`, and the running game frame by frame on level `02`). Scenery and objects stop. The background
+tiles dissolve over 16 steps (4x4 ordered pattern, offsets at `0xC418`) while the objects' tiles (`0x2FB..0x624`) are
+wiped one row of every tile at a time (`0xC2F2`). After a 36-frame wait the flag and every object but the player are
+removed, the player's tiles (`0x625..`) are wiped the same way (`0xC326`) and the status bar's sprites leave for the
+sides, 1 px a frame (`0xC428`). A wireframe room (tiles at `0xC65A`, Enigma map of 40x28 at `0xCC0E`, loaded at tile
+`0x2FB`) is written to the **background plane only**, while the palette fades over 16 steps, the backdrop going to
+black: the level's foreground stays in front of it. Then the foreground is redrawn cell by cell as a plan (`0xC1FE`;
+12 units of work a frame, an empty cell 2, others 6): six 16x16 blocks for empty, the two slopes, solid, class 7 and
+special words (bit 15), tiles at `0xCAB2`, kinds at `0xC2C2`, colours at `0xD00C`. An empty cell of the plan takes
+away what was there. The bar, made of sprites, stays in front. Then (`0xD468`) the lines fly in at 8 pixels a frame,
+from the bottom up: CONTINUES, SCORE, and the bonuses (words: tiles at `[0xA1A52]`; digits: ids at `0xC550`):
 
 | Bonus | Points | Given when |
 |---|---|---|
@@ -1457,11 +1485,12 @@ for empty, the two slopes, solid, class 7 and special words (bit 15), tiles at `
 | PATH | table `0xD8E8` x 1000 | levels below `0x49` with a figure |
 | SPEED, "UNDER n SECONDS!" | 10000 | levels below `0x49`, seconds played (`0xFFFFFC3D`, clocks included) within table `0xD934` |
 
-Measured on the console (which takes more than a frame a step here): the level dissolves from 4 to 54 frames after
-the flag, the plan starts at 86. From when the words set off, the count waits 90 frames, 8 to dim and 20 more
-(`0xD702`); the console stretches that too, by 20 to 50 frames. Once the level is gone a wireframe room replaces the background and fades in over 16 steps (tiles at
-`0xC65A`, Enigma map of 40x28 at `0xCC0E`, loaded at tile `0x2FB`, `0xC136..0xC19A`); it, the plan and the words all use
-the colours at `0xD00C`, and only the room and the plan are dimmed before the count. VERIFIED (compared). During the
+Measured on the console (which takes more than a frame a step here), in frames after the flag: the background
+dissolves from 4 to 54; the objects lose their rows from 8, one every 6; the flag and the objects are gone at 60; the
+room comes in from 68 to 84; the bar sets off at 69; the player loses a row every 4 from 72; the plan starts at about 85.
+From when the words set off, the count waits 90 frames, 8 to dim and 20 more (`0xD702`); the console stretches that
+too, by 20 to 50 frames. The room, the plan and the words use the colours at `0xD00C`, and only the room and the plan
+are dimmed before the count. VERIFIED (compared). During the
 count the original often takes two frames a step (the console cannot keep up), and a score that brings an extra life
 sends "EXTRA LIFE" flying round the screen (object `0xC5DE`, frame `0xF00`, 116 x 8, in the words' art): from
 x = -64, y = 0 of the view at 2 and 4 px a frame, turning back past x -8 and 208 and past y 8 and 216. VERIFIED

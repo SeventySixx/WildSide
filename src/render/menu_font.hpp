@@ -14,7 +14,7 @@ struct MenuInk {
     uint8_t top, middle, foot, shadow;
 };
 
-// Capitals, digits and - . : ! + < > / % ; anything else is a space.
+// Capitals, digits, punctuation and the small letters c e i n t v x y; anything else is a space.
 void draw_menu_text(Framebuffer& fb, int x, int y, const char* text, const MenuInk& ink);
 int menu_text_width(const char* text);
 

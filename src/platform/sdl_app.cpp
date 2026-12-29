@@ -430,7 +430,17 @@ bool bound_down(const Settings& s, BindAction action, SDL_Gamepad* pad) {
     return key_down(s.keys[action]) || button_down(pad, s.pads[action]);
 }
 
-constexpr int kPictureWidth = 160, kPictureHeight = 112;  // of a saved game: half the game's screen
+constexpr int kPictureWidth = 320, kPictureHeight = 224;  // of a saved game: the game's screen
+
+// Earlier saves hold a picture of half that size: every pixel of it is doubled both ways.
+std::vector<uint8_t> doubled(const std::vector<uint8_t>& small) {
+    std::vector<uint8_t> full(static_cast<size_t>(kPictureWidth * kPictureHeight * 3));
+    for (size_t i = 0; i < full.size(); ++i) {
+        const size_t pixel = i / 3, x = pixel % kPictureWidth, y = pixel / kPictureWidth;
+        full[i] = small[(y / 2 * (kPictureWidth / 2) + x / 2) * 3 + i % 3];
+    }
+    return full;
+}
 
 }  // namespace
 
@@ -442,7 +452,23 @@ constexpr size_t kFiguresScene = 6, kHeroScene = 10;
 // The frame of the arrival from which a press opens the menu rather than only showing the title.
 constexpr unsigned kIntroMenuFrame = 0xB9 + 14;  // as late as the title slides on the running game
 
-int run_app(const AppOptions& opts) {
+int run_app(const AppOptions& given) {
+    AppOptions opts = given;
+    // Started with nothing to say what to play: the levels the installer put beside the program, or else the installer.
+    if (opts.level_path.empty() && !opts.use_test_replay && opts.max_frames == 0) {
+        const char* base = SDL_GetBasePath();
+        const std::string own = base != nullptr ? base : "./";
+        const std::string level = own + "data/level_00.wsl", setup = own + "wildside-setup.exe";
+        if (SDL_GetPathInfo(level.c_str(), nullptr)) {
+            opts.level_path = level;
+        } else if (SDL_GetPathInfo(setup.c_str(), nullptr)) {
+            const char* args[] = {setup.c_str(), nullptr};
+            if (SDL_Process* process = SDL_CreateProcess(args, false)) {
+                SDL_DestroyProcess(process);
+                return 0;
+            }
+        }
+    }
     if (!SDL_Init(SDL_INIT_VIDEO | SDL_INIT_GAMEPAD)) {
         std::fprintf(stderr, "SDL_Init failed: %s\n", SDL_GetError());
         return 1;
@@ -759,11 +785,13 @@ int run_app(const AppOptions& opts) {
         change_level();
     };
 
-    // The F1 menu's settings are kept beside the program; headless and scripted runs neither read nor write them.
+    // The F1 menu's settings and the saves are the player's, in their own folder; headless and scripted runs neither read
+    // nor write them.
     const bool interactive = opts.max_frames == 0 && !scripted;
     const char* base = SDL_GetBasePath();
     const std::string home = base != nullptr ? base : "";
-    const std::string settings_path = home + "wildside.cfg";
+    const std::string user = interactive ? user_folder(home) : home;
+    const std::string settings_path = user + "wildside.cfg";
     Settings settings;
     const bool checking = scripted && !opts.shots.empty();  // keeps its settings and saves beside its pictures
     if (interactive || checking) {
@@ -833,6 +861,13 @@ int run_app(const AppOptions& opts) {
     };
     SDL_Texture* menu_tex = menu_layer(menu_fb);
     SDL_Texture* menu_small_tex = menu_layer(menu_small);
+    Framebuffer menu_sign(kMenuSignWidth, kMenuSignHeight);
+    render_menu_signature(menu_sign);  // it never changes
+    SDL_Texture* menu_sign_tex = menu_layer(menu_sign);
+    SDL_SetTextureScaleMode(menu_sign_tex, SDL_SCALEMODE_LINEAR);  // usually shown smaller than it is
+    Framebuffer menu_warning(kMenuSmallWidth, kMenuSmallHeight);
+    render_slot_warning(menu_warning);
+    SDL_Texture* menu_warning_tex = menu_layer(menu_warning);
     std::vector<uint8_t> menu_rgba;
     const auto show_layer = [&](SDL_Texture* layer, const Framebuffer& picture) {
         menu_rgba.resize(rgba_size(picture));
@@ -846,6 +881,17 @@ int run_app(const AppOptions& opts) {
         SDL_UpdateTexture(layer, nullptr, menu_rgba.data(), picture.width() * 4);
         SDL_RenderTexture(renderer, layer, nullptr, nullptr);
     };
+    {
+        std::vector<uint8_t> pixels(rgba_size(menu_warning));
+        for (size_t i = 0; i < menu_warning.pixels().size(); ++i) {
+            const MenuColour c = menu_colour(menu_warning.pixels()[i]);
+            pixels[i * 4] = c.r;
+            pixels[i * 4 + 1] = c.g;
+            pixels[i * 4 + 2] = c.b;
+            pixels[i * 4 + 3] = c.a;
+        }
+        SDL_UpdateTexture(menu_warning_tex, nullptr, pixels.data(), menu_warning.width() * 4);
+    }
     SDL_Texture* logo = nullptr;  // without logo.png beside the program the name is written instead
     if (SDL_Surface* picture = SDL_LoadPNG((home + "logo.png").c_str())) {
         logo = SDL_CreateTextureFromSurface(renderer, picture);
@@ -856,7 +902,7 @@ int run_app(const AppOptions& opts) {
     filters.emplace(renderer);
 
     // Saved games: what the menu shows of each slot, and a short message over the game.
-    const std::string saves = (checking ? opts.shots + "/" : home) + "saves/";
+    const std::string saves = (checking ? opts.shots + "/" : user) + "saves/";
     const bool can_store = playing_level && (interactive || checking);
     MenuView view;
     std::array<std::vector<uint8_t>, kSlots> slot_pictures;
@@ -864,7 +910,11 @@ int run_app(const AppOptions& opts) {
         SDL_CreateTexture(renderer, SDL_PIXELFORMAT_RGB24, SDL_TEXTUREACCESS_STREAMING, kPictureWidth, kPictureHeight);
     std::string notice;
     Uint64 notice_until = 0;
+    // A save the automatic slot refused: first the usual notice; when that goes, the menu on the slot with a warning
+    // that stays until another slot is chosen or the menu is closed.
+    bool slot_refused = false, asking_slot = false;
     const auto say = [&](const std::string& text) {
+        slot_refused = false;
         notice = text;
         notice_until = SDL_GetTicks() + 1800;
     };
@@ -883,6 +933,8 @@ int run_app(const AppOptions& opts) {
         view.slots[i] = {true, what, date, time};
         if (game.picture_width == kPictureWidth && game.picture_height == kPictureHeight)
             slot_pictures[i] = std::move(game.picture);
+        else if (game.picture_width == kPictureWidth / 2 && game.picture_height == kPictureHeight / 2)
+            slot_pictures[i] = doubled(game.picture);
     };
     const auto refresh_menu = [&]() {
         for (int slot = 0; slot < kSlots; ++slot) refresh_slot(slot);
@@ -909,7 +961,7 @@ int run_app(const AppOptions& opts) {
         game.picture_height = kPictureHeight;
         for (int y = 0; y < kPictureHeight; ++y)
             for (int x = 0; x < kPictureWidth; ++x) {
-                const size_t at = static_cast<size_t>(y * 2 * moment.width() + x * 2) * 4;
+                const size_t at = static_cast<size_t>(y * moment.width() + x) * 4;
                 game.picture.insert(game.picture.end(), {colours[at], colours[at + 1], colours[at + 2]});
             }
         game.seat = {static_cast<uint8_t>(number), take_snapshot(world, level)};
@@ -922,9 +974,10 @@ int run_app(const AppOptions& opts) {
         return true;
     };
     const auto save_game = [&]() {
-        if (settings.slot == kAutoSlot)
+        if (settings.slot == kAutoSlot) {
             say("THE AUTO SLOT IS WRITTEN BY THE GAME");
-        else if ((screen != Screen::kPlay && screen != Screen::kPaused) || world.dead || !store(settings.slot))
+            slot_refused = true;
+        } else if ((screen != Screen::kPlay && screen != Screen::kPaused) || world.dead || !store(settings.slot))
             say("CANNOT SAVE NOW");
         else
             say("SAVED IN SLOT " + slot_title(settings.slot));
@@ -997,6 +1050,7 @@ int run_app(const AppOptions& opts) {
         const auto close_menu = [&]() {
             menu_box.open = false;
             menu_box.binding = -1;
+            slot_refused = asking_slot = false;
             swallowed = static_cast<uint16_t>(read_keyboard(settings) | read_gamepad(pad, settings) |
                                               read_gamepad(second_pad, settings) | kBtnStart);
             rewind_spent = true;  // the key that closed the menu may be the rewind's
@@ -1161,6 +1215,14 @@ int run_app(const AppOptions& opts) {
         }
         if (want_save) save_game();
         if (want_load) load_game();
+        if (slot_refused && SDL_GetTicks() >= notice_until) {
+            slot_refused = false;
+            if (settings.slot == kAutoSlot) {
+                if (!menu_box.open) toggle_menu();
+                menu_show_slot(menu_box);
+                asking_slot = true;
+            }
+        }
 
         const Uint64 now = SDL_GetTicksNS();
         acc += std::min<Uint64>(now - last, 5 * kStepNs);  // avoid a spiral of death
@@ -1491,7 +1553,8 @@ int run_app(const AppOptions& opts) {
                 palette = level_palette(level, sprites, enemy_art, item_art);
             }
             if (screen == Screen::kTally || (screen == Screen::kFade && tallied))
-                render_tally(fb, level, world, sprites, tally, bonuses, static_cast<int>(tally_frames), hud,
+                render_tally(fb, level, world, sprites, enemy_art, item_art, traps, tally, bonuses,
+                             static_cast<int>(tally_frames), hud,
                              life_at < 0 ? -1 : static_cast<int>(tally_frames) - life_at);
             else
                 render_level(fb, level, world, sprites, enemy_art, item_art, 0, hud, traps);
@@ -1573,6 +1636,8 @@ int run_app(const AppOptions& opts) {
             }
             if (++step_at >= script.size()) running = false;
         }
+        // after the pause and the shots: the player's tone is for the screen only
+        adjust_picture(rgba, kBaseBrightness + settings.brightness, kBaseContrast + settings.contrast);
         SDL_UpdateTexture(tex, nullptr, rgba.data(), fb.width() * 4);
         SDL_SetRenderDrawColor(renderer, 0, 0, 0, 255);
         SDL_RenderClear(renderer);
@@ -1589,6 +1654,7 @@ int run_app(const AppOptions& opts) {
             }
         }
         SDL_RenderTexture(renderer, picture, nullptr, nullptr);
+        if (settings.slot != kAutoSlot) asking_slot = false;
         const bool noticed = !notice.empty() && SDL_GetTicks() < notice_until;
         if (menu_box.open) {
             render_menu(menu_fb, menu_small, menu_box, settings, controls, [&]() -> const MenuView& {
@@ -1601,6 +1667,7 @@ int run_app(const AppOptions& opts) {
             if (noticed) render_notice(menu_small, notice.c_str());
             show_layer(menu_tex, menu_fb);
             show_layer(menu_small_tex, menu_small);
+            show_layer(menu_sign_tex, menu_sign);
             const std::vector<uint8_t>& slot = slot_pictures[static_cast<size_t>(settings.slot)];
             if (menu_box.tab == kTabGame && !slot.empty()) {
                 SDL_UpdateTexture(preview, nullptr, slot.data(), kPictureWidth * 3);
@@ -1608,6 +1675,19 @@ int run_app(const AppOptions& opts) {
                             down = static_cast<float>(logical_height()) / kMenuHeight;
                 const SDL_FRect at{kPreviewLeft * across, kPreviewTop * down, kPreviewWidth * across, kPreviewHeight * down};
                 SDL_RenderTexture(renderer, preview, nullptr, &at);
+            }
+            if (menu_box.tab == kTabGame && asking_slot) {
+                // it pulses, growing and brightening about the middle of the picture, to be seen
+                const float phase = static_cast<float>(SDL_GetTicks() % 800) / 800.0F;
+                const float beat = phase < 0.5F ? 2.0F * phase : 2.0F - 2.0F * phase;
+                const float wide = static_cast<float>(fb.width()), tall = static_cast<float>(logical_height());
+                const float x = wide * (kPreviewLeft + kPreviewWidth / 2) / kMenuWidth;
+                const float y = tall * (kPreviewTop + kPreviewHeight / 2) / kMenuHeight;
+                const float grown = 1.0F + 0.07F * beat;
+                const SDL_FRect over{x - x * grown, y - y * grown, wide * grown, tall * grown};
+                SDL_SetTextureAlphaMod(menu_warning_tex, static_cast<Uint8>(150.0F + 105.0F * beat));
+                // drawn once: the layer is only laid again
+                SDL_RenderTexture(renderer, menu_warning_tex, nullptr, &over);
             }
             // drawn at the window's own resolution, so it stays sharp
             const float tall = static_cast<float>(logical_height()) / static_cast<float>(fb.height());
@@ -1654,6 +1734,8 @@ int run_app(const AppOptions& opts) {
     SDL_DestroyTexture(tex);
     SDL_DestroyTexture(menu_tex);
     SDL_DestroyTexture(menu_small_tex);
+    SDL_DestroyTexture(menu_sign_tex);
+    SDL_DestroyTexture(menu_warning_tex);
     if (logo != nullptr) SDL_DestroyTexture(logo);
     SDL_DestroyRenderer(renderer);
     SDL_DestroyWindow(window);

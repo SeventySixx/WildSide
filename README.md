@@ -44,6 +44,11 @@ ctest --preset default
 If SDL3 is not found, pass `-DCMAKE_PREFIX_PATH=<path to SDL3>` or create a
 `CMakeUserPresets.json` (git-ignored) with your local paths.
 
+## Release package
+
+Unpack it, start `wildside-setup.exe` and drop your ROM on it: see `packaging/README.txt`. To build the package:
+`tools/make_release.ps1`.
+
 ## Play
 
 Convert your ROM once (again after updating the tools), then start from the first level:
@@ -72,20 +77,24 @@ These are the defaults: every one but Esc and Alt+Enter can be changed in the me
 
 The WildSide menu stops the game and has six tabs: game, video, audio, controls, shaders and mods (empty for now). It is
 used with the mouse, or with arrows, Enter and Esc, or with the D-pad or left stick, A and B. The tabs are the row above
-the first one: with the cursor there, left and right change tab. Q/E and LB/RB change tab from anywhere.
-The settings are saved in `wildside.cfg` beside the program.
+the first one: with the cursor there, left and right change tab. Q/E and LB/RB change tab from anywhere. The cursor is on the tabs when the
+menu opens and after a change of tab.
+Settings (`wildside.cfg`) and saves (`saves/`) are kept in the user's folder, on Windows
+`%APPDATA%\SeventySixx\WildSide`.
 
 - **Game**: resume, save, load, the slot (five of the player's and one automatic) with a picture, date and time of what
-  is in it, autosave at the start of each level (on unless turned off), back to the title, quit. Saves are in `saves/`
-  beside the program.
-- **Controls**: the original's button modes, always run, two controllers, dead zone of the left stick, vibration, and the
+  is in it, autosave at the start of each level (on unless turned off), back to the title, quit. A quick save with the automatic slot chosen says so and
+  then opens the menu on the slot, to pick another. Saves are in `saves/` in that folder.
+- **Controls**: always run, two controllers, dead zone of the left stick, vibration, and the
   key and the button of every action, with a way back to the defaults. F1 and L3+R3 always open the menu.
-- **Shaders**: screen filters, all off at first. Each line has a check box, the name, two arrows that
+- **Shaders**: screen filters, all off at first. Each line has a check box, the name, arrows (only where it can go that way) that
   move it later or earlier in the order it is drawn (also R/F, or X/Y on a controller) and, where there is something to
   set, "options"; left and right move along the line. The menu's background can be made see-through to
-  watch the game while setting them.
+  watch the game while setting them. The two edge smoothers
+  are joined under number 1: at most one of them is on.
 
-What the buttons do can also be changed on the options screen.
+The original's six button modes are not offered: bind the
+keys and buttons instead.
 
 The helmet power button does something different with each helmet: find out by playing.
 

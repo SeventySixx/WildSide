@@ -2,6 +2,7 @@
 #include "render/text.hpp"
 #include "sim/level_sim.hpp"
 #include "sim/items.hpp"
+#include "sim/powers.hpp"
 
 #include <algorithm>
 #include <string>
@@ -12,6 +13,7 @@ void draw_sprite(Framebuffer& fb, const Frame& f, int x, int y, bool mirrored, i
     // Mirroring is about the actor position: the right edge becomes x - left.
     const int left = mirrored ? x - f.left - f.width : x + f.left;
     for (int r = 0; r < f.height; ++r) {
+        if (r % 8 < fb.erased_rows) continue;
         for (int c = 0; c < f.width; ++c) {
             const uint8_t v = f.pixels[static_cast<size_t>(r * f.width + (mirrored ? f.width - 1 - c : c))];
             if (v != 0) fb.set_pixel(left + c, y + f.top + r, static_cast<uint8_t>(base + v));
@@ -150,6 +152,7 @@ void set_colours(Palette& pal, int base, const SpriteSet& sprites) {
 // Like draw_sprite, turned by quarter turns around the anchor (1: clinging to a wall on the right).
 void draw_turned(Framebuffer& fb, const Frame& f, int x, int y, bool mirrored, int quarter, int palette_base) {
     for (int row = 0; row < f.height; ++row) {
+        if (row % 8 < fb.erased_rows) continue;
         for (int column = 0; column < f.width; ++column) {
             const uint8_t v = f.pixels[static_cast<size_t>(row * f.width + column)];
             if (v == 0) continue;
@@ -500,7 +503,7 @@ bool draw_thrown(Framebuffer& fb, const World& world, const Attack& a, const Spr
     };
     const int x = a.x.to_int() - cam_x, y = a.y.to_int() - cam_y;
     if (a.kind == Attack::Kind::kToss) {
-        put(18, static_cast<size_t>(a.age / 7 % 2), x, y, 0);
+        put(18, static_cast<size_t>(a.age / 7 % 2), x, y, kSpriteBase);  // the player's colour line
         return true;
     }
     if (a.age == 0) return false;
@@ -890,6 +893,51 @@ Palette level_palette(const Level& level, const SpriteSet* sprites, const EnemyA
     return pal;
 }
 
+// Helmets 1 and 5 are two sprites: the board's rider and the flame behind it, the tank and its gunner.
+void draw_mounted(Framebuffer& fb, const Level& level, const World& world, const SpriteSet& sprites, int px, int py) {
+    const auto list = [&](PowerAction a) -> const auto& {
+        return sprites.actions[size_t{kActions} + static_cast<size_t>(a)];
+    };
+    const auto put = [&](int frame) {
+        if (world.flipped)
+            draw_turned(fb, sprites.frames[static_cast<size_t>(frame)], px,
+                        py - standing_height(level.physics, world.helmet), !world.facing_left, 2, kSpriteBase);
+        else
+            draw_sprite(fb, sprites.frames[static_cast<size_t>(frame)], px, py, world.facing_left, kSpriteBase);
+    };
+    const auto& cycle = sprites.actions[world.action % kActions];
+    if (world.helmet == 1) {
+        if (world.flipping != 0) {  // no flame while it turns over
+            const auto& turn = list(PowerAction::kSpin);
+            put(turn[std::min<size_t>(world.flipping >> 3u, turn.size() - 1)]);
+            return;
+        }
+        const auto& flame = list(PowerAction::kToss);
+        const unsigned phase = (world.spin_phase * 2u) & 0xFFu;
+        put(flame[phase < 0x55 ? 0 : phase < 0xAA ? 1 : 2]);
+        const auto& ride = list(PowerAction::kExtra);
+        put(world.crouching ? cycle[(world.anim_phase >> 8) % cycle.size()] : ride[world.frame % ride.size()]);
+        return;
+    }
+    const auto& duck = list(PowerAction::kPoseStrike);
+    const auto& flag = list(PowerAction::kToss);
+    int gunner = flag[world.on_ground ? 0 : (world.anim_phase >> 8u) % flag.size()];
+    if ((world.spin_phase & 0xFF) != 0)
+        gunner = duck[0];
+    else if ((world.spin_phase & 0x100) != 0)
+        gunner = duck[1];
+    else if (world.pose != 0 && duck.size() > 2)
+        gunner = duck[2];  // firing (0x8BD2)
+    put(gunner);
+    const auto& tank = list(PowerAction::kExtra);
+    int body = tank[(world.anim_phase >> 8u) % tank.size()];
+    if (world.pose != 0 && world.pose_age >= kPowerLag) {
+        const auto& pose = sprites.actions[size_t{kActions} + world.pose - 1];
+        body = pose[std::min<size_t>(world.pose_age - kPowerLag, pose.size() - 1)];
+    }
+    put(body);
+}
+
 void draw_player(Framebuffer& fb, const Level& level, const World& world, const SpriteSet* sprites,
                  const ItemArt& items) {
     const int cam_x = world.camera_x.to_int();
@@ -925,6 +973,9 @@ void draw_player(Framebuffer& fb, const Level& level, const World& world, const 
         const auto& haul = sprites->actions[size_t{kActions} + 2];
         const size_t left = std::min<size_t>(world.hoisting, haul.size());
         draw_sprite(fb, sprites->frames[haul[haul.size() - left]], px, py, world.facing_left, kSpriteBase);
+    } else if (sprites != nullptr && (world.helmet == 1 || world.helmet == 5) &&
+               sprites->actions.size() > size_t{kActions} + static_cast<size_t>(PowerAction::kExtra)) {
+        draw_mounted(fb, level, world, *sprites, px, py);
     } else if (sprites != nullptr && world.spinning && !world.on_ground &&
                sprites->actions.size() > size_t{kActions} + static_cast<size_t>(PowerAction::kSpin)) {
         // The spin of helmet 2 replaces the jump and fall frames.
@@ -943,10 +994,11 @@ void draw_player(Framebuffer& fb, const Level& level, const World& world, const 
                sprites->actions.size() > size_t{kActions} + static_cast<size_t>(PowerAction::kExtra)) {
         const auto& flutter = sprites->actions[size_t{kActions} + static_cast<size_t>(PowerAction::kExtra)];
         draw_sprite(fb, sprites->frames[flutter[world.frame % flutter.size()]], px, py, world.facing_left, kSpriteBase);
-    } else if (sprites != nullptr && world.pose != 0 && sprites->actions.size() >= size_t{kActions} + world.pose) {
+    } else if (sprites != nullptr && world.pose != 0 && world.pose_age >= kPowerLag &&
+               sprites->actions.size() >= size_t{kActions} + world.pose) {
         // A power's pose: one frame per simulation frame, the last one held.
         const auto& pose = sprites->actions[size_t{kActions} + world.pose - 1];
-        draw_sprite(fb, sprites->frames[pose[std::min<size_t>(world.pose_age, pose.size() - 1)]], px, py,
+        draw_sprite(fb, sprites->frames[pose[std::min<size_t>(world.pose_age - kPowerLag, pose.size() - 1)]], px, py,
                     world.facing_left, kSpriteBase);
     } else if (sprites != nullptr && world.charge == kCharged && world.on_ground &&
                sprites->actions.size() > size_t{kActions} + static_cast<size_t>(PowerAction::kExtra)) {
@@ -991,7 +1043,7 @@ void draw_traps(Framebuffer& fb, const Level& level, const SpriteSet& set, int c
 
 void render_level(Framebuffer& fb, const Level& level, const World& world, const SpriteSet* sprites,
                   const EnemyArt& enemies, const ItemArt& items, int dissolve,
-                  const SpriteSet* hud, const SpriteSet* traps, bool status, int status_slide) {
+                  const SpriteSet* hud, const SpriteSet* traps, bool status, int status_slide, const Leaving* leaving) {
     const int cam_x = world.camera_x.to_int();
     const int cam_y = world.camera_y.to_int();
     fb.clear(0);
@@ -1003,6 +1055,12 @@ void render_level(Framebuffer& fb, const Level& level, const World& world, const
             for (int x = 0; x < fb.width(); ++x)
                 if (kOrder[y % 4][x % 4] < dissolve) fb.set_pixel(x, y, 0);
     }
+    const bool gone = leaving != nullptr && leaving->objects_gone;
+    const int object_rows = leaving != nullptr ? leaving->object_rows : 0;
+    if (leaving != nullptr && leaving->room != nullptr)
+        for (int y = 0; y < std::min(fb.height(), 224); ++y)
+            for (int x = 0; x < std::min(fb.width(), 320); ++x)
+                fb.set_pixel(x, y, leaving->room[static_cast<size_t>(y * 320 + x)]);
     draw_cells(fb, level, cam_x, cam_y, false);
     draw_bumps(fb, level, cam_x, cam_y);
     draw_block_shows(fb, level, items[0], cam_x, cam_y);
@@ -1011,22 +1069,28 @@ void render_level(Framebuffer& fb, const Level& level, const World& world, const
     for (const Spawn& s : level.spawns) {
         bool known = false;
         for (const EnemyKind& k : level.enemy_kinds) known = known || k.kind == s.kind;
-        if (!known) fb.fill_rect(s.x - cam_x - 4, s.y - cam_y - 8, 8, 8, kSpawnMarker);
+        if (!known && !gone) fb.fill_rect(s.x - cam_x - 4, s.y - cam_y - 8, 8, 8, kSpawnMarker);
     }
-    draw_enemies(fb, level, world, enemies, items[0], cam_x, cam_y);
-    draw_shots(fb, world, enemies, cam_x, cam_y);
+    if (!gone) {
+        fb.erased_rows = object_rows;
+        draw_enemies(fb, level, world, enemies, items[0], cam_x, cam_y);
+        draw_shots(fb, world, enemies, cam_x, cam_y);
+        fb.erased_rows = 0;
 
-    if (level.next_level >= 0 && goal_open(world, level)) {
-        const int gx = level.goal_x - cam_x, gy = level.goal_y - cam_y;
-        draw_flag(fb, level, items[0], gx, gy);
+        if (level.next_level >= 0 && goal_open(world, level)) {
+            const int gx = level.goal_x - cam_x, gy = level.goal_y - cam_y;
+            draw_flag(fb, level, items[0], gx, gy);
+        }
+        draw_platforms(fb, level, cam_x, cam_y);
     }
 
-    draw_platforms(fb, level, cam_x, cam_y);
+    fb.erased_rows = leaving != nullptr ? leaving->player_rows : 0;
     // A hit player turns plain white for 2 frames out of every 6 while nothing can hurt him again (seen in the original).
     const bool white = world.hurt_timer != 0 && world.change_age >= world.change_length &&
                        (level.invulnerable_ticks - world.hurt_timer - 1) % 6 < 2;
     if (white) {
         Framebuffer shape(fb.width(), fb.height());  // cleared to 0, which no picture writes
+        shape.erased_rows = fb.erased_rows;
         draw_player(shape, level, world, sprites, items);
         for (int y = 0; y < fb.height(); ++y)
             for (int x = 0; x < fb.width(); ++x)
@@ -1034,14 +1098,19 @@ void render_level(Framebuffer& fb, const Level& level, const World& world, const
     } else {
         draw_player(fb, level, world, sprites, items);
     }
+    fb.erased_rows = 0;
 
-    draw_timed(fb, level, items, cam_x, cam_y);
-    draw_loose(fb, level, items, cam_x, cam_y);
-    draw_items(fb, world, items, cam_x, cam_y);
-    draw_puffs(fb, level, items[0], cam_x, cam_y);
-    if (traps != nullptr) draw_traps(fb, level, *traps, cam_x, cam_y);
-    draw_attacks(fb, world, sprites, items[0], cam_x, cam_y);
-    draw_chips(fb, world, enemies, cam_x, cam_y);
+    if (!gone) {
+        fb.erased_rows = object_rows;
+        draw_timed(fb, level, items, cam_x, cam_y);
+        draw_loose(fb, level, items, cam_x, cam_y);
+        draw_items(fb, world, items, cam_x, cam_y);
+        draw_puffs(fb, level, items[0], cam_x, cam_y);
+        if (traps != nullptr) draw_traps(fb, level, *traps, cam_x, cam_y);
+        draw_attacks(fb, world, sprites, items[0], cam_x, cam_y);
+        draw_chips(fb, world, enemies, cam_x, cam_y);
+        fb.erased_rows = 0;
+    }
     draw_cells(fb, level, cam_x, cam_y, true);
     draw_debris(fb, level, items[0], cam_x, cam_y);
     draw_wall(fb, level, world, cam_x, cam_y);
@@ -1054,6 +1123,10 @@ void render_level(Framebuffer& fb, const Level& level, const World& world, const
 
     if (!world.enemies.empty())
         for (int i = 0; i < world.health; ++i) fb.fill_rect(4 + 8 * i, 4, 6, 6, kHealth);
+}
+
+void render_status(Framebuffer& fb, const Level& level, const World& world, const SpriteSet& hud, int slide) {
+    draw_status_bar(fb, level, world, hud, slide);
 }
 
 void animate_scenery(Level& level, uint32_t frame) {

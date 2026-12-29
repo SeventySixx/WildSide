@@ -319,15 +319,19 @@ void control(World& w, Input in, const Level& level) {
         if (w.flipped) w.on_ground = false;
         w.flipped = false;
         w.flipping = 0;
-    } else if (w.flipping != 0) {
-        w.flipping = static_cast<uint8_t>(w.flipping + 2);
-        if (w.flipping == 0x11) {
-            w.flipped = !w.flipped;
-            w.on_ground = false;
+    } else {
+        if (w.flipping != 0) {
+            w.flipping = static_cast<uint8_t>(w.flipping + 2);
+            if (w.flipping == 0x11) {
+                w.flipped = !w.flipped;
+                w.on_ground = false;
+            }
+            if (w.flipping >= 0x20) w.flipping = 0;
         }
-        if (w.flipping >= 0x20) w.flipping = 0;
-    } else if (!w.on_ground && in.pressed(kBtnSpecial) && !w.prev_special) {
-        w.flipping = 1;
+        // A new press starts the turn again, even one half made; upside down only with room above (0xA848).
+        if (!w.on_ground && in.pressed(kBtnSpecial) && !w.prev_special &&
+            !(w.flipped && (w.y.to_int() < 34 || solid_at(level, w.x.to_int(), w.y.to_int() - 34))))
+            w.flipping = 1;
     }
     const bool jump = in.pressed(kBtnJump);
     const bool new_press = jump && !w.prev_jump;
@@ -335,7 +339,9 @@ void control(World& w, Input in, const Level& level) {
     const bool run = in.pressed(kBtnAction);
     const int dir = static_cast<int>(in.pressed(kBtnRight)) - static_cast<int>(in.pressed(kBtnLeft));
 
-    if (power_holds_player(w)) {  // a power's pose: no steering, no jump
+    // Helmet 8 stops on the press itself, before the step of that frame (0x8CEC); the pose follows.
+    const bool throwing = w.helmet == 8 && w.on_ground && !w.crouching && w.pose == 0 && in.pressed(kBtnSpecial) && !w.prev_special;
+    if (throwing || power_holds_player(w)) {  // a power's pose: no steering, no jump
         w.vx = Fixed{};
         return;
     }
@@ -349,7 +355,7 @@ void control(World& w, Input in, const Level& level) {
             try_stand(w, level);
             if (!w.crouching) {  // standing up takes this frame; with no direction held it stops dead
                 w.changing_stance = true;
-                if (dir == 0) w.vx = Fixed{};
+                if (dir == 0 && w.helmet != 1) w.vx = Fixed{};  // the board goes on
                 return;
             }
         } else if (!w.crouching && down && !new_press && !short_helmet(w.helmet) &&
@@ -361,13 +367,13 @@ void control(World& w, Input in, const Level& level) {
             }
         }
     }
-    if (w.crouching) {
+    if (w.crouching && w.helmet != 1) {  // lying on the board keeps its own pace (0x9A0A)
         w.vx = dir == 0 ? Fixed::from_raw(approach_zero(w.vx.raw, p.crawl_friction))
                         : Fixed::from_raw(crawl_speed(p, w.vx.raw * dir) * dir);
         return;
     }
 
-    if (w.on_ground && new_press) {
+    if (w.on_ground && new_press && !(w.crouching && w.helmet == 1)) {
         // On a slope the pace of this frame is set before the jump is taken from it (0x9F18).
         if (const int up = level.has_slopes && !w.flipped && w.helmet != 1 && w.helmet != 5 ? uphill(w, level) : 0; up != 0)
             walk_slope(w, in, level, up);
@@ -399,9 +405,13 @@ void control(World& w, Input in, const Level& level) {
     // Helmet 1 is a board that never stands still: on the ground and in the air (0xB092) it goes the way it faces, and only the opposite
     // direction turns it round (0x9A20). 0x2000 a frame up to 2 pixels per frame, or 0x4000 up to 4 with run held;
     // above 2 without run it loses 0x2000 a frame, from exactly 2 as well.
-    if (w.helmet == 1) {
-        if (dir != 0) w.facing_left = dir < 0;
-        const int way = w.facing_left ? -1 : 1;
+    if (w.helmet == 1 && dir != 0) w.facing_left = dir < 0;
+    // The way it is pushing, for the walls met in the air: the board pushes the way it faces.
+    const int push = w.helmet == 1 ? (w.facing_left ? -1 : 1) : dir;
+    const bool into_wall = !w.on_ground && push != 0 && push == w.against_wall;
+    const bool off_wall = !w.on_ground && push != 0 && push == -w.against_wall;
+    if (w.helmet == 1 && !into_wall && !off_wall && !(!w.on_ground && w.stalled)) {
+        const int way = push;
         int v = w.vx.raw * way;
         if (run)
             v = std::min(v + 0x4000, 4 << 16);
@@ -410,23 +420,24 @@ void control(World& w, Input in, const Level& level) {
         else
             v = std::min(v + 0x2000, 2 << 16);
         w.vx = Fixed::from_raw(v * way);
-    } else if (const int up = level.has_slopes && w.on_ground && !w.flipped && w.helmet != 5 ? uphill(w, level) : 0; up != 0) {
+    } else if (const int up = level.has_slopes && w.on_ground && !w.flipped && w.helmet != 1 && w.helmet != 5 ? uphill(w, level) : 0;
+               up != 0) {
         walk_slope(w, in, level, up);
-    } else if (!w.on_ground && dir != 0 && dir == w.against_wall) {
+    } else if (into_wall) {
         // Pushing into the wall he has bumped into gives no speed while some of it is still beside him (0xAAA0, 0xAF10).
         // Past its end he is first set one pixel on (0xAD34).
         // where this frame's fall, gravity included, takes him
         const int fall = w.spinning  // the spin has its own limit
                              ? std::min(w.vy.raw + w.lift, 0x28000)
                              : std::min(w.vy.raw + (w.vy.raw < 0 && jump ? p.gravity_jump_held : p.gravity), p.max_fall);
-        const int beside = w.x.to_int() + dir * (body_of(w, p).half + 1), y = (w.y + Fixed::from_raw(fall)).to_int();
+        const int beside = w.x.to_int() + push * (body_of(w, p).half + 1), y = (w.y + Fixed::from_raw(fall)).to_int();
         if (!wall_at(level, beside, y, body_of(w, p).height, 0) ||
             rubber_at(const_cast<Level&>(level), beside, y, body_of(w, p).height, 0)) {
-            w.nudge = static_cast<int8_t>(dir);
+            w.nudge = static_cast<int8_t>(push);
             w.against_wall = 0;
         }
         w.vx = Fixed{};
-    } else if (!w.on_ground && dir != 0 && dir == -w.against_wall) {
+    } else if (off_wall) {
         w.vx = Fixed{};  // the frame that leaves the wall has no sideways step
         w.against_wall = 0;
     } else if (!w.on_ground && w.stalled) {
@@ -475,8 +486,9 @@ void control(World& w, Input in, const Level& level) {
             w.lift = 0x1200;
         }
         if (w.flipped) {
-            const int up = w.vy.raw > 0 && jump ? p.gravity_jump_held : p.gravity;
-            w.vy = Fixed::from_raw(std::clamp(w.vy.raw - up, -p.max_fall, p.max_fall));
+            // 0xB1A4 tests the flags of jump and of right in one word; upwards it stops at 7.5 pixels per frame.
+            const int up = jump || in.pressed(kBtnRight) ? p.gravity_jump_held : p.gravity;
+            w.vy = Fixed::from_raw(std::clamp(w.vy.raw - up, -0x78000, p.max_fall));
             return;
         }
         int gravity = w.vy.raw < 0 && jump ? p.gravity_jump_held : p.gravity;
@@ -496,8 +508,9 @@ void control(World& w, Input in, const Level& level) {
 // Helmet 6 on a wall (docs/public/RESEARCH.md, "Helmet 6"): it slides down slowly, each press of the special button gives
 // an upward kick, jump leaps off, the opposite direction lets go and the top of the wall throws the player over it.
 bool try_grab(World& w, Input in, const Level& level) {
-    if (w.helmet != 6 || w.crouching || !in.pressed(kBtnSpecial) || w.prev_special) return false;
-    if (!wall_beside(w, level, w.y.to_int() - level.physics.height + 1, w.y.to_int())) return false;
+    // Only standing still on the ground, pushing into the wall or not: walking and jumping have no grab (0x766E).
+    if (w.helmet != 6 || w.crouching || !w.on_ground || w.vx != Fixed{} || !in.pressed(kBtnSpecial) || w.prev_special) return false;
+    if (!wall_beside(w, level, w.y.to_int() - level.physics.height, w.y.to_int() - 1)) return false;  // not the floor
     w.climbing = true;
     w.on_ground = false;
     w.vx = Fixed{};
@@ -1728,6 +1741,26 @@ bool move_vertically(World& w, Input in, Level& level) {
     return false;
 }
 
+// The second sprite of helmets 1 and 5 (0x98F2, 0x975C).
+void move_parts(World& w, const Level& level, Input in) {
+    if (w.helmet == 1) {
+        w.spin_phase = static_cast<uint16_t>((w.spin_phase + (in.pressed(kBtnAction) ? 0x20 : 0x10)) & 0xFF);
+    } else if (w.helmet == 5) {
+        // The tank's gunner ducks while down is held or a solid cell is where his head is (0x96E8).
+        const int x = w.x.to_int(), y = w.y.to_int();
+        const int left = x - (w.facing_left ? 4 : 11), right = x + (w.facing_left ? 11 : 4);
+        bool low = in.pressed(kBtnDown);
+        for (const int row : {y - 32, y - 17})
+            for (const int column : {left, right})
+                if (row >= 0 && column >= 0 && column < level.width * kBlockSize && solid_at(level, column, row)) low = true;
+        const bool ducked = (w.spin_phase & 0x100) != 0;
+        if (low != ducked)
+            w.spin_phase = static_cast<uint16_t>((low ? 0x100 : 0) | 5);
+        else if ((w.spin_phase & 0xFF) != 0)
+            --w.spin_phase;
+    }
+}
+
 // Chooses the animation from the movement state. The cycle advances with the distance covered.
 void animate(World& w, Input in) {
     if (in.pressed(kBtnRight) && !in.pressed(kBtnLeft)) w.facing_left = false;
@@ -1752,6 +1785,7 @@ void animate(World& w, Input in) {
         action = Action::kWalk;
         advance = (speed >> 11) * (w.helmet == 9 ? 2 : 1);  // helmet 9 steps twice as fast (0x95EA)
     }
+    if (w.helmet == 5) advance = speed >> 12;  // the tank's tracks, on the ground and off it (0x942A)
     w.action = static_cast<uint8_t>(action);
     // The charge of helmet 7: 16 frames of running forwards at a pixel per frame or more; jumps keep it.
     if (w.helmet != 7)
@@ -2064,7 +2098,7 @@ void level_world_step(World& w, Input in, Level& level) {
         const bool grounded = w.on_ground;
         const bool from_flat = grounded && level.has_slopes && !w.flipped && uphill(w, level) == 0;
         if (grounded && !w.changing_stance) move_horizontally(w, level);
-        const bool thrusting = w.helmet == 3 && !w.on_ground && w.vy > Fixed{} && in.pressed(kBtnSpecial) && w.pose == 0;
+        const bool thrusting = w.helmet == 3 && !w.on_ground && w.vy >= Fixed{} && in.pressed(kBtnSpecial) && w.pose == 0;
         w.thrust = static_cast<uint8_t>(thrusting ? std::min(w.thrust + 0x10, 0x7F) : 0);
         if (w.thrust == 0x10) w.cues.push_back(0x13);  // the sword turns down (0xB39E)
         bool caught = false;
@@ -2167,6 +2201,7 @@ void level_world_step(World& w, Input in, Level& level) {
         w.cues.push_back(0x51);
     }
     if (!w.climbing) animate(w, in);
+    move_parts(w, level, in);
     if (w.dead) start_dying(w, level);
     w.rng.next();
     ++w.frame;

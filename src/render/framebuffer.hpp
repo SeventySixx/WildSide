@@ -30,6 +30,10 @@ public:
     explicit Framebuffer(int w = kDefaultWidth, int h = kDefaultHeight)
         : w_(w), h_(h), pix_(static_cast<size_t>(w) * static_cast<size_t>(h), 0) {}
 
+    // Rows at the top of every 8-pixel tile that pictures drawn from now on leave out: the original takes its
+    // figures away by wiping their tiles a row at a time (0xC346). 0 draws whole.
+    int erased_rows = 0;
+
     int width() const { return w_; }
     int height() const { return h_; }
     const std::vector<uint8_t>& pixels() const { return pix_; }

@@ -86,3 +86,9 @@ OF THIS SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
 ## SDL
 
 The game is linked with [SDL 3](https://libsdl.org), zlib licence; it is not included in this repository.
+
+## Installer and release package
+
+- libarchive (BSD 2-clause), zlib (zlib), bzip2 (BSD-style) and liblzma of XZ Utils (0BSD), linked into
+  `wildside-setup`; fetched at fixed versions by `cmake/archive.cmake`.
+- CPython, the official embeddable package (PSF licence), shipped in `python/` to run the converter.

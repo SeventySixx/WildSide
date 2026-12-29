@@ -18,12 +18,16 @@ public:
         const uint32_t e = w.events;
         if (dying && !was_dying_) pulse(pad, 0xFFFF, 0xC000, 450, 5);
         if ((e & (kEventHurt | kEventTrapColumn | kEventTrapBall)) != 0) pulse(pad, 0xC000, 0x8000, 220, 4);
-        if (changing && !was_changing_) pulse(pad, 0x4000, 0x7000, 220, 3);
+        // A helmet going on or off is felt to its end. Short pulses, renewed every step, so that it stops by itself when
+        // the game does, and comes back after a stronger one.
+        if (changing) {
+            const Uint32 rest = static_cast<Uint32>(w.change_length - w.change_age) * 1000 / kSimHz;
+            pulse(pad, 0x4000, 0x7000, rest < 100 ? rest : 100, 3);
+        }
         if ((e & (kEventBlock | kEventCrumble | kEventSlide | kEventRise)) != 0) pulse(pad, 0x6000, 0x3000, 90, 2);
         if ((e & kEventBounce) != 0 || (bounced && !was_bounced_)) pulse(pad, 0x3000, 0x6000, 90, 2);
         if ((e & (kEventPower | kEventBeam | kEventWave)) != 0) pulse(pad, 0x4000, 0x8000, 130, 2);
         if ((e & (kEventPrize | kEventBonus)) != 0) pulse(pad, 0, 0x5000, 60, 1);
-        was_changing_ = changing;
         was_dying_ = dying;
         was_bounced_ = bounced;
     }
@@ -43,7 +47,7 @@ private:
     }
 
     int left_ = 0, rank_ = 0;  // steps of the pulse still to run
-    bool was_changing_ = false, was_dying_ = false, was_bounced_ = false;
+    bool was_dying_ = false, was_bounced_ = false;
 };
 
 }  // namespace ws

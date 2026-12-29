@@ -23,15 +23,6 @@ bool options_press(Controls& controls, int& cursor, uint16_t fresh, bool& moved)
             moved = true;
             break;
         case 1:
-            if (left && controls.mode > 0) {
-                --controls.mode;
-                moved = true;
-            } else if (right && controls.mode < kControlModes - 1) {
-                ++controls.mode;
-                moved = true;
-            }
-            break;
-        case 2:
             controls.fast = !controls.fast;
             moved = true;
             break;
@@ -53,9 +44,8 @@ void render_options(Framebuffer& fb, const Title& pictures, const Controls& cont
     hang(kOptionsFace + static_cast<int>((frames + (frames < kOptionsTextFrom ? 1 : 0)) % 2));
     if (frames < kOptionsTextFrom) return;
     put(kOptionsPads + 2 * (controls.two_pads ? 1 : 0) + (cursor == 0 ? 1 : 0));
-    put(kOptionsModes + 2 * (controls.mode % kControlModes) + (cursor == 1 ? 1 : 0));
-    put(kOptionsFast + 2 * (controls.fast ? 1 : 0) + (cursor == 2 ? 1 : 0));
-    put(kOptionsExit + (cursor == 3 ? 1 : 0));
+    put(kOptionsFast + 2 * (controls.fast ? 1 : 0) + (cursor == 1 ? 1 : 0));
+    put(kOptionsExit + (cursor == 2 ? 1 : 0));
 }
 
 }  // namespace ws

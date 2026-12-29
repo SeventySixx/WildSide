@@ -695,11 +695,6 @@ void test_cards() {
 void test_controls() {
     ws::Controls controls;
     CHECK(ws::apply_controls(controls, ws::kBtnJump | ws::kBtnLeft) == (ws::kBtnJump | ws::kBtnLeft));
-    controls.mode = 4;  // A uses the power, B runs, C jumps
-    CHECK(ws::apply_controls(controls, ws::kBtnAction) == ws::kBtnSpecial);
-    CHECK(ws::apply_controls(controls, ws::kBtnJump) == ws::kBtnAction);
-    CHECK(ws::apply_controls(controls, ws::kBtnSpecial) == ws::kBtnJump);
-    controls = ws::Controls{};
     controls.fast = true;  // running unless the button is held
     CHECK(ws::apply_controls(controls, 0) == ws::kBtnAction);
     CHECK(ws::apply_controls(controls, ws::kBtnAction) == 0);
@@ -709,9 +704,7 @@ void test_controls() {
     controls = ws::Controls{};
     CHECK(ws::options_press(controls, cursor, ws::kBtnRight, moved) && moved && controls.two_pads);
     CHECK(ws::options_press(controls, cursor, ws::kBtnDown, moved) && cursor == 1);
-    CHECK(ws::options_press(controls, cursor, ws::kBtnLeft, moved) && !moved && controls.mode == 0);
-    for (int i = 0; i < 9; ++i) ws::options_press(controls, cursor, ws::kBtnRight, moved);
-    CHECK(controls.mode == ws::kControlModes - 1);
+    CHECK(ws::options_press(controls, cursor, ws::kBtnRight, moved) && moved && controls.fast);
     for (int i = 0; i < 9; ++i) ws::options_press(controls, cursor, ws::kBtnDown, moved);
     CHECK(cursor == ws::kOptionsRows - 1);
     CHECK(!ws::options_press(controls, cursor, ws::kBtnLeft, moved));  // out through "exit"
@@ -839,7 +832,8 @@ void test_menu() {
     ws::Settings s;
     ws::Controls c;
     ws::menu_open(menu);
-    CHECK(menu.open && menu.tab == ws::kTabGame && menu.row == 0);
+    CHECK(menu.open && menu.tab == ws::kTabGame && menu.row == ws::kRowTabs);
+    ws::menu_key(menu, s, c, ws::MenuKey::kAccept);  // into the tab
     CHECK(ws::menu_key(menu, s, c, ws::MenuKey::kAccept) == ws::MenuAction::kClose);
     ws::menu_key(menu, s, c, ws::MenuKey::kUp);
     CHECK(menu.row == ws::kRowTabs);
@@ -853,7 +847,9 @@ void test_menu() {
     ws::menu_key(menu, s, c, ws::MenuKey::kUp);
     ws::menu_key(menu, s, c, ws::MenuKey::kUp);
     CHECK(menu.row == 6 && ws::menu_key(menu, s, c, ws::MenuKey::kAccept) == ws::MenuAction::kQuit);
-    ws::menu_key(menu, s, c, ws::MenuKey::kNextTab);
+    ws::menu_key(menu, s, c, ws::MenuKey::kNextTab);  // the cursor goes back to the tabs
+    CHECK(menu.row == ws::kRowTabs);
+    ws::menu_key(menu, s, c, ws::MenuKey::kDown);
     ws::menu_key(menu, s, c, ws::MenuKey::kDown);
     ws::menu_key(menu, s, c, ws::MenuKey::kRight);
     CHECK(menu.tab == ws::kTabVideo && menu.row == 1 && s.scale == 4);
@@ -866,6 +862,14 @@ void test_menu() {
     ws::menu_key(menu, s, c, ws::MenuKey::kRight);  // nothing to change there: on to the next tab
     CHECK(menu.tab == ws::kTabGame);
 
+    ws::menu_show_slot(menu);  // row 3: the slot
+    CHECK(menu.tab == ws::kTabGame && menu.row == 3);
+
+    std::vector<uint8_t> tone = {0, 128, 255, 7};
+    ws::adjust_picture(tone, 0, 0);
+    CHECK((tone == std::vector<uint8_t>{0, 128, 255, 7}));
+    ws::adjust_picture(tone, -10, -20);  // half the contrast, 30 levels darker; alpha is left alone
+    CHECK((tone == std::vector<uint8_t>{34, 98, 161, 7}));
     ws::Framebuffer fb(ws::kMenuWidth, ws::kMenuHeight);
     ws::Framebuffer small(ws::kMenuSmallWidth, ws::kMenuSmallHeight);
     ws::render_menu(fb, small, menu, s, c, ws::MenuView{});
@@ -884,10 +888,10 @@ void test_menu() {
 
     ws::Settings read;
     ws::Controls controls;
-    c.mode = 4;
+    c.fast = true;
     s.mute = true;
     ws::read_settings(ws::write_settings(s, c) + "volume\nunknown 3\nscale 99\n", read, controls);
-    CHECK(read.volume == s.volume && read.mute && read.scale == ws::kMaxScale && controls.mode == 4);
+    CHECK(read.volume == s.volume && read.mute && read.scale == ws::kMaxScale && controls.fast);
 }
 
 // A state taken out, written to a save file and read back goes on exactly as the game it was taken from.
@@ -947,6 +951,7 @@ void test_menu_extras() {
     CHECK(!s.shaders.active() && s.autosave && s.vibration);
     ws::menu_open(menu);
     menu.tab = ws::kTabShaders;
+    menu.row = 0;
     // Scale2x is held first: it does not go down, nor does the next one go above it
     const int held = s.shaders.items()[0].effect;
     CHECK(!s.shaders.move(0, 1) && !s.shaders.move(1, -1) && s.shaders.items()[0].effect == held);
@@ -997,7 +1002,7 @@ void test_menu_extras() {
 
     menu.tab = ws::kTabControls;
     menu.row = menu.top = 0;
-    for (int i = 0; i < 5 + ws::kBindRewind; ++i) ws::menu_key(menu, s, c, ws::MenuKey::kDown);
+    for (int i = 0; i < 4 + ws::kBindRewind; ++i) ws::menu_key(menu, s, c, ws::MenuKey::kDown);
     ws::menu_key(menu, s, c, ws::MenuKey::kAccept);
     CHECK(menu.binding == ws::kBindRewind);
     ws::menu_bind(menu, s, s.keys[ws::kBindSave]);
@@ -1015,7 +1020,7 @@ void test_menu_extras() {
     ws::read_settings(ws::write_settings(s, c), read, controls);
     CHECK(read.shaders == s.shaders && read.see_through && read.slot == s.slot && read.dead_zone == 50);
     CHECK(read.keys == s.keys && read.pads == s.pads);
-    menu.row = 5 + ws::kBinds;
+    menu.row = 4 + ws::kBinds;
     ws::menu_key(menu, s, c, ws::MenuKey::kAccept);
     CHECK(s.keys == ws::Settings{}.keys && s.pads == ws::Settings{}.pads);
 }
@@ -2512,6 +2517,13 @@ void test_power_climb() {
     run(w, level, ws::kBtnSpecial, 1);
     run(w, level, ws::kBtnLeft, 1);
     CHECK(!w.climbing && w.facing_left);  // letting go
+    ws::level_world_init(w, level);
+    w.helmet = 6;
+    run(w, level, 0, 8);
+    run(w, level, ws::kBtnRight, 120);
+    run(w, level, ws::kBtnJump, 8);
+    run(w, level, ws::kBtnJump | ws::kBtnSpecial, 1);
+    CHECK(!w.on_ground && !w.climbing);  // no grab in the air
 }
 
 // Helmet 4's special button alone shows the hidden blocks ahead for five seconds.
@@ -3113,7 +3125,7 @@ void test_power_bolt() {
     // The pose holds the player still, even against the direction keys, and lasts 17 frames.
     run(w, level, ws::kBtnSpecial | ws::kBtnRight, 1);
     CHECK(w.pose == 1 && w.attacks.empty());
-    run(w, level, ws::kBtnRight, 5);
+    run(w, level, ws::kBtnRight, ws::kPowerLag + 5);
     CHECK(w.attacks.empty());
     const int held_x = w.x.to_int();
     run(w, level, ws::kBtnRight, 1);  // 6th frame of the pose: the bolt appears
@@ -3145,7 +3157,7 @@ void test_power_bolt() {
         ws::level_world_init(w2, l2);
         run(w2, l2, 0, 10);
         run(w2, l2, ws::kBtnSpecial, 1);
-        run(w2, l2, 0, 6);
+        run(w2, l2, 0, ws::kPowerLag + 6);
         CHECK(w2.attacks.size() == 1);
         run(w2, l2, 0, 10);
         CHECK(w2.attacks.size() == 1);  // the block at x 160 is 120 pixels away: 24 frames
@@ -3209,7 +3221,7 @@ void test_power_bolt() {
         ws::level_world_init(w3, l3);
         run(w3, l3, 0, 10);
         run(w3, l3, (facing_left ? ws::kBtnLeft : ws::kBtnRight) | ws::kBtnSpecial, 1);
-        run(w3, l3, 0, 7);
+        run(w3, l3, 0, ws::kPowerLag + 7);
         CHECK(w3.attacks.size() == 1 && w3.enemies[0].state == ws::Enemy::State::kWalking);
         run(w3, l3, 0, 14);
         CHECK(w3.enemies[0].state == ws::Enemy::State::kDying || w3.enemies[0].state == ws::Enemy::State::kGone);
@@ -3249,7 +3261,7 @@ void test_power_strike() {
         run(w, level, 0, 10);
         run(w, level, ws::kBtnSpecial, 1);
         CHECK(w.pose != 0);
-        run(w, level, 0, 7);
+        run(w, level, 0, ws::kPowerLag + 7);
         CHECK(w.attacks.empty());  // wind-up
         run(w, level, 0, 1);
         CHECK(w.attacks.size() == 1 && w.attacks[0].kind == ws::Attack::Kind::kStrike);
@@ -3295,24 +3307,27 @@ void test_power_sweep() {
         ws::level_world_init(w, level);
         run(w, level, 0, 10);
         run(w, level, ws::kBtnSpecial, 1);
-        CHECK(w.pose != 0 && w.attacks.size() == 1 && w.attacks[0].kind == ws::Attack::Kind::kSweep);
-        run(w, level, 0, 2);
+        CHECK(w.pose != 0 && w.attacks.empty());
+        run(w, level, 0, ws::kPowerLag);
+        CHECK(w.attacks.size() == 1 && w.attacks[0].kind == ws::Attack::Kind::kSweep);
+        run(w, level, 0, 3);
         CHECK(w.attacks.size() == 1);
-        run(w, level, 0, 1);  // the 3rd frame: the toss
+        run(w, level, 0, 1);  // the 6th frame: the toss
         CHECK(w.attacks.size() == 2);
         run(w, level, 0, 12);
         const bool hit = w.enemies[0].state != ws::Enemy::State::kWalking;
         CHECK(hit == (enemy_x == 185));
         CHECK(w.pose == 0);
     }
-    // Not in the air.
+    // In the air too.
     {
         ws::Level level = make_level(arena, 160, 40);
         ws::World w;
         w.helmet = 5;
         ws::level_world_init(w, level);
         run(w, level, ws::kBtnSpecial, 1);
-        CHECK(!w.on_ground && w.pose == 0 && w.attacks.empty());
+        run(w, level, 0, 6);
+        CHECK(w.attacks.size() == 2 && w.attacks.back().kind == ws::Attack::Kind::kToss);
     }
     // The toss: 26 pixels ahead and 8 above the feet, 4 pixels per frame, then it falls and bounces to its end.
     {
@@ -3322,7 +3337,7 @@ void test_power_sweep() {
         ws::level_world_init(w, level);
         run(w, level, 0, 10);
         run(w, level, ws::kBtnSpecial, 1);
-        run(w, level, 0, 3);
+        run(w, level, 0, 6);
         CHECK(w.attacks.size() == 2);
         const ws::Attack& t = w.attacks[1];
         CHECK(t.kind == ws::Attack::Kind::kToss && t.x.to_int() == w.x.to_int() + 26 && t.y.to_int() == w.y.to_int() - 8);
@@ -3352,7 +3367,7 @@ void test_power_sweep() {
         ws::level_world_init(w, level);
         run(w, level, 0, 10);
         run(w, level, ws::kBtnSpecial, 1);
-        run(w, level, 0, 3);
+        run(w, level, 0, 6);
         CHECK(w.attacks.back().vx.to_int() == 4);
         for (int i = 0; i < 20 && w.attacks.back().vx.to_int() > 0; ++i) run(w, level, 0, 1);
         CHECK(w.attacks.back().vx.to_int() == -3 && w.attacks.back().bounces == 3);
@@ -3432,6 +3447,7 @@ void test_power_wave() {
         run(w, level, left ? ws::kBtnLeft : 0, 10);
         run(w, level, both | (left ? ws::kBtnLeft : 0), 1);
         CHECK(w.diamonds == 3 && w.pose != 0 && w.attacks.size() == 1);
+        run(w, level, 0, ws::kPowerLag);  // it starts with the pose
         const ws::Attack& a = w.attacks[0];
         CHECK(a.kind == ws::Attack::Kind::kWave && a.box_h == 16);
         CHECK(a.x.to_int() == w.x.to_int() + (left ? -34 : 34));

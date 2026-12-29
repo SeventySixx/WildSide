@@ -326,3 +326,14 @@ frame. A scripted run of the game with `--shots` writes the engine's own request
 - A filter is checked without playing by a small program (`scratch/xbr/shot.cpp`): hidden window, `gpu` renderer,
   `Filters::apply` on a frame dumped with `--dump`, `SDL_RenderReadPixels`. It needs `SDL3.dll` on PATH and a real card.
   A missing texture makes SDL's Direct3D 12 code crash: `lldb --batch -o run -o "bt 8" -- ...` shows where.
+- While the game is being played its `.exe` cannot be linked over. To test meanwhile, take the link command from
+  `ninja -t commands wildside.exe` (last line), change the output name to `wildside_cmp.exe` and run it in the build
+  folder; delete the copy afterwards.
+
+## Release and installer
+`powershell -ExecutionPolicy Bypass -File tools\make_release.ps1` builds `build\release` (compiler runtime linked in),
+runs the tests and writes `dist\WildSide-<version>-win64` and its zip. It needs the embeddable Python of python.org
+(3.13, amd64) unpacked in `<PROJECT_ROOT>\toolchain\python-embed`, which also runs the tools of this repo.
+`wildside-setup --rom <file> --shot <png> --folder <dir> --python <exe> --converter <py>` installs without a click and
+saves a picture of the window at the end (`SDL_VIDEODRIVER=dummy` works, but then every frame takes about a second
+when started with `Start-Process`).

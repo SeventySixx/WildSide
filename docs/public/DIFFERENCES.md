@@ -14,7 +14,7 @@ player standing still (`tools/compare_enemies.py`); later also long games, the w
 ## Added by the port
 
 The F1 / L3+R3 menu and its settings (scaling, 4:3, smoothing, volume, dead zone of the stick) are not in the original,
-nor are the screen filters, the rewind, saved games and autosave, and the controller's vibration.
+nor are the brightness and contrast settings, the screen filters, the rewind, saved games and autosave, and the controller's vibration.
 
 ## Terrain, movement, levels
 
@@ -42,12 +42,22 @@ nor are the screen filters, the rewind, saved games and autosave, and the contro
 | Unverified | Demo play: the 16 frames of the recording that pass before the player moves are measured from the two demos, not read from code; it is silent, and it ends by going back to the logo. Both were compared position by position: the first demo agrees for its whole length (three frames are a pixel off), the second for its first 890 frames; why they part there is not analysed. The first demo is played without enemies because the original shows none there; why is not known. |
 | Simplified | End of level: the count starts up to 50 frames sooner and runs at 40 points a frame, while the original often slows to half that. |
 | Unverified | On the first frame after a new helmet has gone on the original's player moves 0.375 px/frame whatever is held, although its code clears the speed; the engine starts from standing. |
+| Changed | Options screen: the row of the six button modes is left out (its place stays empty); keys and buttons are bound in the port's own menu. |
 | Simplified | Options: kept for the session only. The way in and out was compared frame by frame: the fades' steps differ slightly and the panel is a pixel off in some frames of its way down. |
 | Simplified | Two players: whoever's turn it is restarts their level afresh, as after any death; the card's "PLAYER" and number come in straight lines. |
 | Simplified | Logo, story and title: the waits while the original unpacks each scene's tiles are fixed, measured ones, and the console's 36 black frames at power-on are not shown. Compared picture by picture (`tools/compare_intro.py`): within 2 frames; the steps inside fades and turning glints are not exact. |
 | Unverified | Game over screen: that the player stays in the picture follows our reading. |
 | Simplified | Pause menu: every pure white pixel of the top 48 lines stays bright (the original spares one colour entry wherever it is). |
 | Unverified | The wait after a fade lasts a fixed time, measured on level `02`; the original's depends on what it loads. The logo, story and title screens do not have it. |
+
+## Helmets
+
+| Kind | Difference |
+|---|---|
+| Missing | The tank's gunner also ducks under an enemy passing overhead (`0x9832`); here only for down and for solid cells. |
+| Simplified | The board's rider looks about on the level's frame count, so the phase differs; the skull is drawn over the smoke of its own shot. |
+| Unverified | Helmet 9 ends a run or a wall jump a pixel off in two of the compared scripts; helmet 6 landing from a climb clears the vertical speed a frame early (same position). |
+| Unverified | Board on a ceiling against a wall: the original's speed stays 0 where ours cycles (no visible effect). Enemies and water with helmets were not compared. |
 
 ## Found by comparison, not reproduced
 

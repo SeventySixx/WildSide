@@ -6,6 +6,7 @@ Output is ROM-derived: it goes under assets_generated/ (git-ignored), never comm
 Usage: python -I tools/convert_levels.py <rom> [--out assets_generated/wsl] [--level N ...]
 """
 import argparse
+import hashlib
 import os
 import struct
 import sys
@@ -13,13 +14,16 @@ import sys
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 from extract_levels import (LEVEL_COUNT, block_map, load_vram, map_words, palettes, parse_header,  # noqa: E402
                             u16, u32)
-from extract_sprites import load_streamed_frames, pieces_for, set_palette, md_color  # noqa: E402
+from extract_sprites import load_streamed_frames, pieces_for, set_palette, md_color, SET_PALETTE_IDS  # noqa: E402
 from md_enigma import decompress as enigma  # noqa: E402
 from md_lz import decompress  # noqa: E402
 from md_entities import enemies, enemy_graphics, static_frame, variant_of  # noqa: E402
 from md_intro import FIGURE_TILES, VARIANTS, Screen, intros  # noqa: E402
 from md_ending import ending
 from md_options import demos, options_screen  # noqa: E402
+
+# The dump of the USA / Europe cartridge (a checksum only, nothing of its contents).
+ROM_SHA256 = "bc08b0188fb715ae469806843a8418d4937d2098b66d04227668865b3d4d5baa"
 
 # Original collision class -> engine shape. Classes 1 and 3 are not understood and become empty; 7 is
 # solid (and hurting, see the HURT chunk), 2 as hidden.
@@ -70,14 +74,17 @@ def helmet_physics(rom):
 # Animations of the helmet powers, in the order of ws::PowerAction (docs/public/RESEARCH.md, "Helmet powers"): each is a stream
 # address giving one frame id per simulation frame. Helmets without an entry use their idle frame for every slot.
 POWER_ANIMATIONS = {
-    8: {0: 0x8B4E, 1: 0x8B86},  # pose of the thrown bolt, the bolt
+    8: {0: 0x8B4E, 1: 0x8B86, 8: 0x8B60},  # pose of the thrown bolt, the bolt, the pose of a bolt thrown in the air
     3: {2: 0x8B3C, 8: [0x2D8, 0x2DC, 0x2E0, 0x2E4]},  # pose of the strike, the sword pointing down (0xB37C)
-    5: {3: 0x8BD8, 4: 0x8BA2},  # pose of the sweep, the sweep
+    # pose of the sweep, the sweep; the gunner the tank carries (second object, 0x975C): his duck, his seat and the
+    # flag waving in the air (0x9826); the tank itself (0x94E6)
+    5: {3: 0x8BD8, 4: 0x8BA2, 2: [0x434, 0x42C, 0x438], 6: [0x448, 0x44C, 0x450, 0x454, 0x458, 0x45C],
+        8: [0x474, 0x478, 0x47C, 0x480, 0x474, 0x478]},
     4: {5: 0x8B36},             # pose of the wave (a single frame held)
     6: {8: [0x4B8, 0x4B4, 0x4B0]},  # on a wall (table at 0xA420)
     9: {8: 0x8B6A},  # the flutter
     7: {8: [0x214, 0x218, 0x21C, 0x220, 0x224, 0x228]},  # the charging run (table 0x9688)
-    1: {},  # no power animation: the power slots repeat the idle frame
+    1: {},  # the board has no power; board_actions() fills the slots its pictures use
     2: {7: [0x398, 0x398, 0x39C, 0x39C, 0x3A0, 0x3A0]},  # the spin: 3 frames, 2 ticks each (code at 0xB2A4)
 }
 POWER_ACTIONS = 9
@@ -112,6 +119,14 @@ def change_chunk(rom):
                     for h in range(10))
 
 
+def board_actions(rom):
+    """Helmet 1's pictures (0x98F2), in power slots it has no use for: 6 the flame behind the board, 7 the board
+    turning over, 8 the rider, one frame per simulation frame (the pairs (picture, ticks) at 0x96AC)."""
+    ride = [u16(rom, 0x99FE + 2 * rom[at]) for at in range(0x96AC, 0x96D0, 2) for _ in range(rom[at + 1])]
+    turning = [u16(rom, 0x993A + 2 * i) for i in range(4)]
+    return {6: [0x12C, 0x130, 0x134], 7: turning, 8: ride}
+
+
 def player_sprites(rom, helmet=0):
     """The player's sprites as a .wss file. Frame ids come from the animation code (docs/public/RESEARCH.md): per helmet
     tables at 0x79B2 (idle), 0x9618 (walk), 0xB3B8 (air) and 0x84A2 (crawl). A helmet file also holds the power animations."""
@@ -129,7 +144,7 @@ def player_sprites(rom, helmet=0):
         cycle(crawl_at, 3) if crawl_at else idle,
     ]
     if helmet:
-        powers = POWER_ANIMATIONS[helmet]
+        powers = board_actions(rom) if helmet == 1 else POWER_ANIMATIONS[helmet]
         actions += [(powers[i] if isinstance(powers.get(i), list) else animation(rom, powers[i])) if i in powers else idle
                     for i in range(POWER_ACTIONS)]
     plain, own, _ = change_scripts(rom)
@@ -146,14 +161,21 @@ def player_sprites(rom, helmet=0):
     return sprite_file(rom, actions)
 
 
+def player_palette(rom, ptrs, frame_id):
+    """The player's colour line for the set a frame belongs to: twelve words at the set's entry of the frame table
+    itself (the set eight entries on, which set_palette reads, is not the one the player is drawn with: compared with
+    the running game's colours for every helmet). The last three entries are black there."""
+    base = ptrs[max([i for i in SET_PALETTE_IDS if i <= frame_id] or [SET_PALETTE_IDS[0]]) // 4]
+    return [(0, 0, 0)] + [md_color(u16(rom, base + 2 * k)) for k in range(12)] + [(0, 0, 0)] * 3
+
+
 def sprite_file(rom, actions):
     """A .wss file (docs/public/FORMAT.md) from lists of frame ids, one list per action."""
     ptrs, frames, _, _ = load_streamed_frames(rom)
     by_record = {ptrs[fid // 4]: f for fid, f in frames.items()}
     ids = sorted({fid for a in actions for fid in a})
-    pal = set_palette(rom, ptrs, ids[0])
     data = b"WSLS" + struct.pack("<HH", 1, 0)
-    data += bytes(c for colour in pal[:16] for c in colour[:3])
+    data += bytes(c for colour in player_palette(rom, ptrs, ids[0]) for c in colour)
     data += struct.pack("<H", len(ids))
     for fid in ids:
         f = by_record[ptrs[fid // 4]]
@@ -2033,49 +2055,50 @@ def main():
     ap.add_argument("rom")
     ap.add_argument("--out", default="assets_generated/wsl")
     ap.add_argument("--level", type=lambda s: int(s, 0), action="append", help="convert only these (repeatable)")
+    ap.add_argument("--verify", action="store_true", help="refuse any ROM but the one this was written for (exit 3)")
+    ap.add_argument("--progress", action="store_true", help="print 'PROGRESS done total' after each file")
     a = ap.parse_args()
     with open(a.rom, "rb") as f:
         rom = f.read()
+    if a.verify and hashlib.sha256(rom).hexdigest() != ROM_SHA256:
+        print("not the expected ROM")
+        return 3
     os.makedirs(a.out, exist_ok=True)
-    with open(os.path.join(a.out, "player.wss"), "wb") as f:
-        f.write(player_sprites(rom))
-    for helmet in HELMETS:
-        with open(os.path.join(a.out, f"player_{helmet}.wss"), "wb") as f:
-            f.write(player_sprites(rom, helmet))
-    for name, data in item_sprites(rom).items():
-        with open(os.path.join(a.out, f"{name}.wss"), "wb") as f:
+
+    total = 1 + len(HELMETS) + 22 + 3 * (len(ENEMIES) + 1) + len(a.level or range(LEVEL_COUNT))
+    written = 0
+
+    def save(name, data):
+        nonlocal written
+        with open(os.path.join(a.out, name), "wb") as f:
             f.write(data)
-    with open(os.path.join(a.out, "cards.wsc"), "wb") as f:
-        f.write(cards(rom))
-    with open(os.path.join(a.out, "tally.wst"), "wb") as f:
-        f.write(tally(rom))
-    with open(os.path.join(a.out, "hud.wss"), "wb") as f:
-        f.write(hud(rom))
-    with open(os.path.join(a.out, "over.wss"), "wb") as f:
-        f.write(over_sprites(rom))
-    with open(os.path.join(a.out, "trap.wss"), "wb") as f:
-        f.write(trap_sprites(rom))
-    with open(os.path.join(a.out, "pause.wsi"), "wb") as f:
-        f.write(pause_menu(rom))
+        written += 1
+        if a.progress:
+            print(f"PROGRESS {min(written, total)} {total}", flush=True)
+
+    save("player.wss", player_sprites(rom))
+    for helmet in HELMETS:
+        save(f"player_{helmet}.wss", player_sprites(rom, helmet))
+    for name, data in item_sprites(rom).items():
+        save(f"{name}.wss", data)
+    save("cards.wsc", cards(rom))
+    save("tally.wst", tally(rom))
+    save("hud.wss", hud(rom))
+    save("over.wss", over_sprites(rom))
+    save("trap.wss", trap_sprites(rom))
+    save("pause.wsi", pause_menu(rom))
     for variant in range(VARIANTS):
         name = "title_%d.wsi" % variant if variant else "title.wsi"
-        with open(os.path.join(a.out, name), "wb") as f:
-            f.write(title_screen(rom, variant))
+        save(name, title_screen(rom, variant))
     for name, content in intros(rom).items():
-        with open(os.path.join(a.out, name), "wb") as f:
-            f.write(content)
-    with open(os.path.join(a.out, "options.wsi"), "wb") as f:
-        f.write(options_screen(rom))
-    with open(os.path.join(a.out, "ending.wsi"), "wb") as f:
-        f.write(ending(rom))
-    with open(os.path.join(a.out, "demo.wsd"), "wb") as f:
-        f.write(demos(rom))
-    with open(os.path.join(a.out, "sound.wsa"), "wb") as f:
-        f.write(sound(rom))
+        save(name, content)
+    save("options.wsi", options_screen(rom))
+    save("ending.wsi", ending(rom))
+    save("demo.wsd", demos(rom))
+    save("sound.wsa", sound(rom))
     for kind in ENEMIES + (BOSS_PARTS,):
         for variant in range(3):
-            with open(os.path.join(a.out, f"enemy_{kind:02x}_{variant:x}.wss"), "wb") as f:
-                f.write(enemy_sprites(rom, kind, variant))
+            save(f"enemy_{kind:02x}_{variant:x}.wss", enemy_sprites(rom, kind, variant))
 
     done, failed, unknown = 0, 0, 0
     for level in a.level or range(LEVEL_COUNT):
@@ -2085,8 +2108,7 @@ def main():
             failed += 1
             print(f"level {level:02x}: {e}")
             continue
-        with open(os.path.join(a.out, f"level_{level:02x}.wsl"), "wb") as f:
-            f.write(data)
+        save(f"level_{level:02x}.wsl", data)
         done += 1
         unknown += odd
     print(f"converted: {done}, failed: {failed}, cells with a collision class not understood: {unknown}")

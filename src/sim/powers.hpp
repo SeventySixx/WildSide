@@ -14,6 +14,10 @@ namespace ws {
 void powers_step(World& w, Input in, Level& level);
 
 // A power keeps the player where he stands (no steering on the ground) while its pose lasts.
+// Frames between the press of the special button and the power showing: pose, hold, shot and wave all start this
+// late (compared with the running game, frame by frame).
+constexpr uint16_t kPowerLag = 2;
+
 bool power_holds_player(const World& w);
 
 // Ends every pose and attack (a level starting over).

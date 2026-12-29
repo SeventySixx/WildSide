@@ -16,6 +16,24 @@ std::string slot_path(const std::string& folder, int slot) {
 
 }  // namespace
 
+std::string user_folder(const std::string& fallback) {
+    char* given = SDL_GetPrefPath("SeventySixx", "WildSide");
+    if (given == nullptr) return fallback;
+    const std::string folder = given;
+    SDL_free(given);
+    const auto there = [](const std::string& path) { return SDL_GetPathInfo(path.c_str(), nullptr); };
+    const std::string settings = "wildside.cfg";
+    if (!there(folder + settings) && there(fallback + settings))
+        SDL_CopyFile((fallback + settings).c_str(), (folder + settings).c_str());
+    const std::string before = fallback + "saves/", after = folder + "saves/";
+    if (!there(folder + "saves") && there(fallback + "saves") && SDL_CreateDirectory(after.c_str()))
+        for (int slot = 0; slot < kSlots; ++slot) {
+            const std::string old = slot_path(before, slot);
+            if (there(old)) SDL_CopyFile(old.c_str(), slot_path(after, slot).c_str());
+        }
+    return folder;
+}
+
 bool store_save(const std::string& folder, int slot, const SaveGame& save) {
     const std::vector<uint8_t> bytes = write_save(save);
     const std::string path = slot_path(folder, slot), fresh = path + ".new";

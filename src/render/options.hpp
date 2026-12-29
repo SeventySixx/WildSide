@@ -1,4 +1,4 @@
-// The options screen (state 0x14): the three settings and the way out.
+// The options screen (state 0x14): two settings and the way out. The original's button modes are not offered.
 #pragma once
 
 #include <cstdint>
@@ -15,7 +15,7 @@ enum OptionsPicture {
     kOptionsPanel = 1,     // the panel in front of it
     kOptionsFace = 2,      // two, for alternate frames
     kOptionsPads = 4,      // one controller, two
-    kOptionsModes = 8,     // six modes
+    kOptionsModes = 8,     // six modes, not shown: keys and buttons are bound in the menu
     kOptionsFast = 20,     // the run button as it is, inverted
     kOptionsExit = 24,
     kOptionsPictures = 26
@@ -27,7 +27,7 @@ inline constexpr unsigned kOptionsBlackFrom = 16, kOptionsSeenFrom = 53, kOption
 // And from the press that leaves it: it fades out, then black until the title is back at once.
 inline constexpr unsigned kOptionsGoneAt = 60;
 
-inline constexpr int kOptionsRows = 4;
+inline constexpr int kOptionsRows = 3;
 
 // Moves the cursor and changes the values for the buttons newly pressed. `moved` says whether anything happened (the
 // menu's sound). False when the screen is left: left or right on "exit", or start.

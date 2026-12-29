@@ -11,7 +11,7 @@ namespace ws {
 
 // The first figures are measured: the original takes more than a frame a step while it dissolves the level.
 struct TallyTimes {
-    int room = 62;   // the level is gone: the room behind it comes in over 16 frames
+    int room = 68;   // the background is gone: the room comes in its place over 16 frames
     int plan = 85;   // the first cell of the plan
     int words = 0;   // the words set off
     int count = 0;   // the counting starts
@@ -23,7 +23,8 @@ TallyTimes tally_times(const Level& level, const World& world, const BonusCount&
 // words' in 48..63.
 Palette tally_palette(const Palette& level, const Tally& tally, const TallyTimes& times, int frame);
 
-void render_tally(Framebuffer& fb, const Level& level, const World& world, const SpriteSet* sprites, const Tally& tally,
+void render_tally(Framebuffer& fb, const Level& level, const World& world, const SpriteSet* sprites,
+                  const EnemyArt& enemies, const ItemArt& items, const SpriteSet* traps, const Tally& tally,
                   const BonusCount& bonuses, int frame, const SpriteSet* hud = nullptr, int life_age = -1);
 
 // Where "EXTRA LIFE" is `age` frames after the count earned it: it bounces round the screen (0xC5DE).

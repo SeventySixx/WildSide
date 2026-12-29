@@ -36,11 +36,13 @@ constexpr const char* kBindNames[kBinds] = {"up",    "down",  "left",   "right",
                                             "power", "start", "rewind", "save",  "load", "menu"};
 
 enum GameRow { kGameResume, kGameSave, kGameLoad, kGameSlot, kGameAutosave, kGameTitle, kGameQuit, kGameRows };
-enum ControlRow { kRowButtons, kRowRun, kRowTwoPads, kRowDeadZone, kRowVibration, kRowBinds };
+enum ControlRow { kRowRun, kRowTwoPads, kRowDeadZone, kRowVibration, kRowBinds };
 constexpr int kRowDefaults = kRowBinds + static_cast<int>(kBinds), kControlsRows = kRowDefaults + 1;
 // Along a filter's row in the list.
 enum FilterColumn { kColumnCheck, kColumnDown, kColumnUp, kColumnOptions };
-constexpr int kCheckLeft = kRowLeft + 12, kNameLeft = kRowLeft + 40, kDownCentre = 432, kUpCentre = 468, kOptionsCentre = 545;
+constexpr int kCheckLeft = kRowLeft + 20, kNameLeft = kRowLeft + 48, kDownCentre = 432, kUpCentre = 468, kOptionsCentre = 545;
+// The smoothers lead the chain and only one is on: they share a number and are joined by a bracket.
+constexpr int kSmoothers = 2;
 constexpr int kKeyColumn = 330, kPadColumn = 500, kColumnSplit = 415;  // of a binding's row
 
 struct TabBox {
@@ -84,7 +86,7 @@ enum PageRow { kPageEnabled, kPagePlace, kPageParameters };
 int rows_of(const Menu& menu, const Settings& s) {
     switch (menu.tab) {
         case kTabGame: return kGameRows;
-        case kTabVideo: return 6;
+        case kTabVideo: return 8;
         case kTabAudio: return 2;
         case kTabControls: return kControlsRows;
         case kTabShaders: return menu.filter < 0 ? 1 + filter_count() : kPageParameters + parameters_of(s, menu.filter) + 2;
@@ -94,16 +96,12 @@ int rows_of(const Menu& menu, const Settings& s) {
 
 bool is_binding(const Menu& menu, int row) { return menu.tab == kTabControls && row >= kRowBinds && row < kRowDefaults; }
 
-// What a binding is called: the three buttons by what they do in the chosen mode.
-std::string binding_label(int action, const Controls& c) {
-    if (action == kBindRun || action == kBindJump || action == kBindJump2 || action == kBindPower) {
-        Controls plain = c;
-        plain.fast = false;
-        const uint16_t does = apply_controls(plain, action == kBindRun ? kBtnAction : action == kBindPower ? kBtnSpecial : kBtnJump);
-        const std::string role = does == kBtnAction ? "RUN" : does == kBtnJump ? "JUMP" : "POWER";
-        return action == kBindJump2 ? role + " (2ND)" : role;
-    }
+std::string binding_label(int action) {
     switch (action) {
+        case kBindRun: return "RUN";
+        case kBindJump: return "JUMP";
+        case kBindJump2: return "JUMP (2ND)";
+        case kBindPower: return "POWER";
         case kBindUp: return "UP";
         case kBindDown: return "DOWN";
         case kBindLeft: return "LEFT";
@@ -138,6 +136,8 @@ std::string number_text(const retrofx::Parameter& p, float value) {
     return text;
 }
 
+std::string signed_text(int value) { return (value > 0 ? "+" : "") + std::to_string(value); }
+
 Row row_of(const Menu& menu, int row, const Settings& s, const Controls& c) {
     switch (menu.tab) {
         case kTabGame:
@@ -157,31 +157,32 @@ Row row_of(const Menu& menu, int row, const Settings& s, const Controls& c) {
                 case 2: return {"SCALING", s.integer_scale ? "INTEGER" : "FIT"};
                 case 3: return {"ASPECT", s.wide_pixels ? "4:3" : "SQUARE PIXELS"};
                 case 4: return {"PICTURE", s.smooth ? "SMOOTH" : "SHARP"};
+                case 5: return {"BRIGHTNESS", signed_text(s.brightness)};
+                case 6: return {"CONTRAST", signed_text(s.contrast)};
                 default: return {"VSYNC", yes_no(s.vsync)};
             }
         case kTabAudio:
             if (row == 0) return {"VOLUME", std::to_string(s.volume * 10) + "%"};
             return {"MUTE", yes_no(s.mute)};
         case kTabControls: {
-            if (row == kRowButtons) return {"BUTTONS", "MODE " + std::to_string(c.mode + 1)};
             if (row == kRowRun) return {"RUN", c.fast ? "ALWAYS" : "HOLD BUTTON"};
             if (row == kRowTwoPads) return {"TWO CONTROLLERS", yes_no(c.two_pads)};
             if (row == kRowDeadZone) return {"STICK DEAD ZONE", std::to_string(s.dead_zone) + "%"};
             if (row == kRowVibration) return {"VIBRATION", on_off(s.vibration)};
             if (row == kRowDefaults) return {"DEFAULT KEYS AND BUTTONS", ""};
-            return {binding_label(row - kRowBinds, c), ""};  // its two columns are drawn by render_menu
+            return {binding_label(row - kRowBinds), ""};  // its two columns are drawn by render_menu
         }
         case kTabShaders: {
             if (menu.filter < 0) {
                 if (row == 0) return {"SEE THROUGH THE MENU", yes_no(s.see_through)};
-                return {std::to_string(row) + ". " + upper(effect_at(s, row - 1).name), ""};  // drawn by render_menu
+                return {std::to_string(std::max(1, row - 1)) + ". " + upper(effect_at(s, row - 1).name), ""};  // drawn by render_menu
             }
             const retrofx::Item& item = s.shaders.items()[static_cast<size_t>(menu.filter)];
             const int parameters = parameters_of(s, menu.filter);
             if (row == kPageEnabled) return {"ENABLED", on_off(item.enabled)};
             if (row == kPagePlace)
                 return {"DRAWN IN PLACE",
-                        std::to_string(menu.filter + 1) + " OF " + std::to_string(filter_count()) +
+                        std::to_string(std::max(1, menu.filter)) + " OF " + std::to_string(filter_count() - 1) +
                             (s.shaders.movable(menu.filter, -1) || s.shaders.movable(menu.filter, 1) ? "" : " (ALWAYS)")};
             if (row < kPageParameters + parameters) {
                 const size_t i = static_cast<size_t>(row - kPageParameters);
@@ -198,17 +199,28 @@ int turned(int value, int step, int count) { return (value + step + count) % cou
 
 bool is_filter(const Menu& menu, int row) { return menu.tab == kTabShaders && menu.filter < 0 && row > 0; }
 
-// Where along a filter's row the cursor is: a filter with nothing to set has no "options" to be on.
+// What a filter's row has: an arrow is there only if the filter can go that way, "options" only if it has any.
+bool has_column(const Settings& s, int row, int column) {
+    if (column == kColumnDown) return s.shaders.movable(row - 1, 1);
+    if (column == kColumnUp) return s.shaders.movable(row - 1, -1);
+    return column != kColumnOptions || parameters_of(s, row - 1) > 0;
+}
+
+// Where along a filter's row the cursor is: on the check box if the row lacks what the column asks for.
 int filter_column(const Menu& menu, const Settings& s, int row) {
-    return std::min(menu.column, parameters_of(s, row - 1) > 0 ? static_cast<int>(kColumnOptions) : static_cast<int>(kColumnUp));
+    return has_column(s, row, menu.column) ? menu.column : static_cast<int>(kColumnCheck);
 }
 
 // The column a point of a filter's row is over; the name counts as the check box.
 int column_at(const Settings& s, int row, int x) {
-    if (x >= kOptionsCentre - 50 && parameters_of(s, row - 1) > 0) return kColumnOptions;
-    if (x >= (kDownCentre + kUpCentre) / 2 && x < kOptionsCentre - 50) return kColumnUp;
-    if (x >= kDownCentre - 20 && x < (kDownCentre + kUpCentre) / 2) return kColumnDown;
-    return kColumnCheck;
+    int column = kColumnCheck;
+    if (x >= kOptionsCentre - 50)
+        column = kColumnOptions;
+    else if (x >= (kDownCentre + kUpCentre) / 2)
+        column = kColumnUp;
+    else if (x >= kDownCentre - 20)
+        column = kColumnDown;
+    return has_column(s, row, column) ? column : static_cast<int>(kColumnCheck);
 }
 
 // Keeps the chosen row among those shown.
@@ -253,6 +265,8 @@ MenuAction change(Menu& menu, Settings& s, Controls& c, int step, bool accept) {
                 case 2: s.integer_scale = !s.integer_scale; break;
                 case 3: s.wide_pixels = !s.wide_pixels; break;
                 case 4: s.smooth = !s.smooth; break;
+                case 5: s.brightness = std::clamp(s.brightness + step, -kMaxTone, kMaxTone); break;
+                case 6: s.contrast = std::clamp(s.contrast + step, -kMaxTone, kMaxTone); break;
                 default: s.vsync = !s.vsync; break;
             }
             break;
@@ -263,9 +277,7 @@ MenuAction change(Menu& menu, Settings& s, Controls& c, int step, bool accept) {
                 s.mute = !s.mute;
             break;
         case kTabControls:
-            if (menu.row == kRowButtons)
-                c.mode = turned(c.mode, step, kControlModes);
-            else if (menu.row == kRowRun)
+            if (menu.row == kRowRun)
                 c.fast = !c.fast;
             else if (menu.row == kRowTwoPads)
                 c.two_pads = !c.two_pads;
@@ -289,8 +301,11 @@ MenuAction change(Menu& menu, Settings& s, Controls& c, int step, bool accept) {
                 if (menu.row == 0) {
                     s.see_through = !s.see_through;
                 } else if (!accept) {  // along the row
-                    const int last = parameters_of(s, menu.row - 1) > 0 ? kColumnOptions : kColumnUp;
-                    menu.column = std::clamp(filter_column(menu, s, menu.row) + step, 0, last);
+                    for (int to = filter_column(menu, s, menu.row) + step; to >= kColumnCheck && to <= kColumnOptions; to += step)
+                        if (has_column(s, menu.row, to)) {
+                            menu.column = to;
+                            break;
+                        }
                 } else {
                     switch (filter_column(menu, s, menu.row)) {
                         case kColumnCheck: s.shaders.toggle(menu.row - 1); break;
@@ -322,13 +337,12 @@ MenuAction change(Menu& menu, Settings& s, Controls& c, int step, bool accept) {
     return MenuAction::kNone;
 }
 
-// Shows a tab with the cursor on its first row; it stays on the tabs if it was there or the tab has no rows.
+// Shows a tab with the cursor on the tabs.
 void show_tab(Menu& menu, int tab) {
-    const bool on_tabs = menu.row == kRowTabs;
     menu.tab = turned(tab, 0, kMenuTabs);
     menu.filter = menu.binding = -1;
     menu.top = 0;
-    menu.row = on_tabs || rows_of(menu, Settings{}) == 0 ? kRowTabs : 0;
+    menu.row = kRowTabs;
 }
 
 // On the game tab only the slot and the autosave have values; its commands answer to accept alone.
@@ -387,8 +401,12 @@ int menu_rows(const Menu& menu) { return rows_of(menu, Settings{}); }
 
 void menu_open(Menu& menu) {
     menu.open = true;
-    menu.row = 0;
     show_tab(menu, kTabGame);
+}
+
+void menu_show_slot(Menu& menu) {
+    show_tab(menu, kTabGame);
+    menu.row = kGameSlot;
 }
 
 MenuAction menu_key(Menu& menu, Settings& settings, Controls& controls, MenuKey key) {
@@ -501,7 +519,9 @@ MenuAction menu_click(Menu& menu, Settings& settings, Controls& controls, int x,
 
 void render_menu(Framebuffer& fb, Framebuffer& small, const Menu& menu, const Settings& settings, const Controls& controls,
                  const MenuView& view) {
-    const bool glass = settings.see_through && menu.tab == kTabShaders;
+    // the game shows through on the shaders tab if asked, and while the picture's tone is being set
+    const bool glass = (settings.see_through && menu.tab == kTabShaders) ||
+                       (menu.tab == kTabVideo && (menu.row == 5 || menu.row == 6));
     const uint8_t body = glass ? kGlass : kPanel, lit_body = glass ? kGlassLight : kPanelLight;
     fb.clear(glass ? kClear : kShade);
     small.clear(kClear);
@@ -540,9 +560,16 @@ void render_menu(Framebuffer& fb, Framebuffer& small, const Menu& menu, const Se
             fb.fill_rect(kCheckLeft + 2, middle - 5, 10, 10, kShadow);
             if (settings.shaders.items()[static_cast<size_t>(place_in_chain)].enabled)
                 fb.fill_rect(kCheckLeft + 4, middle - 3, 6, 6, kMiddle);
+            if (place_in_chain < kSmoothers) {  // the bracket, a piece on each of the rows it joins
+                const int x = kRowLeft + 9;
+                const int from = place_in_chain == 0 ? middle - 1 : y;
+                const int to = place_in_chain == kSmoothers - 1 ? middle + 1 : y + kRowHeight;
+                fb.fill_rect(x, from, 2, to - from, kBright);
+                fb.fill_rect(x, middle - 1, kCheckLeft - 2 - x, 2, kBright);
+            }
             draw_menu_text(small, fine_x(kNameLeft), fine_y(y + 8), line.label.c_str(), ink);
-            arrow(fb, kDownCentre, middle - 4, true, settings.shaders.movable(place_in_chain, 1) ? kEdge : kEdgeDark);
-            arrow(fb, kUpCentre, middle - 4, false, settings.shaders.movable(place_in_chain, -1) ? kEdge : kEdgeDark);
+            if (has_column(settings, row, kColumnDown)) arrow(fb, kDownCentre, middle - 4, true, kEdge);
+            if (has_column(settings, row, kColumnUp)) arrow(fb, kUpCentre, middle - 4, false, kEdge);
             if (parameters_of(settings, place_in_chain) > 0)
                 centred_at(small, kOptionsCentre, y + 8, "OPTIONS", column == kColumnOptions ? kHead : ink);
             continue;
@@ -557,11 +584,12 @@ void render_menu(Framebuffer& fb, Framebuffer& small, const Menu& menu, const Se
             }
             continue;
         }
-        if (line.value.empty()) {
+        if (line.value.empty() && menu.tab != kTabGame) {  // on the game tab commands line up with the settings
             centred_at(small, kRowLeft + width / 2, y + 8, line.label.c_str(), ink);
             continue;
         }
         draw_menu_text(small, fine_x(kRowLeft + 14), fine_y(y + 8), line.label.c_str(), ink);
+        if (line.value.empty()) continue;
         const std::string value = chosen ? "< " + line.value + " >" : line.value;
         const int right = kRowLeft + width - 14 - (chosen ? 0 : 24);
         draw_menu_text(small, fine_x(right) - menu_text_width(value.c_str()), fine_y(y + 8), value.c_str(), ink);
@@ -596,6 +624,26 @@ void render_menu(Framebuffer& fb, Framebuffer& small, const Menu& menu, const Se
     centred(small, kHintTop + 4, hint_of(menu), kFaint);
 }
 
+void render_menu_signature(Framebuffer& sign) {
+    const auto across = [](int x) { return x * kMenuSignWidth / kMenuWidth; };
+    const auto down = [](int y) { return y * kMenuSignHeight / kMenuHeight; };
+    sign.clear(kClear);
+    draw_menu_text(sign, across(kBoxLeft), down(kBoxTop - 12), "(c) 2026 SeventySixx", kPlain);
+    const char* version = "v" WS_VERSION;
+    draw_menu_text(sign, across(kBoxLeft + kBoxWidth - 8) - menu_text_width(version), down(kBoxTop + kBoxHeight - 16),
+                   version, kPlain);
+}
+
+void render_slot_warning(Framebuffer& small) {
+    constexpr const char* kLines[2] = {"AUTO SLOT IS WRITTEN", "BY THE GAME"};
+    const int x = fine_x(kPreviewLeft + kPreviewWidth / 2), y = fine_y(kPreviewTop + kPreviewHeight / 2);
+    const int width = menu_text_width(kLines[0]) + 32;
+    small.clear(kClear);
+    panel(small, x - width / 2, y - 30, width, 60, kPanel, kBright);
+    for (int i = 0; i < 2; ++i)
+        draw_menu_text(small, x - menu_text_width(kLines[i]) / 2, y - 19 + 24 * i, kLines[i], kLit);
+}
+
 void render_notice(Framebuffer& small, const char* text) {
     const int width = menu_text_width(text) + 32, left = (small.width() - width) / 2, top = small.height() - 60;
     panel(small, left, top, width, 32, kPanel, kEdge);
@@ -610,11 +658,22 @@ MenuColour menu_colour(uint8_t index) {
     return kColours[index < std::size(kColours) ? index : 0];
 }
 
+void adjust_picture(std::vector<uint8_t>& rgba, int brightness, int contrast) {
+    if (brightness == 0 && contrast == 0) return;
+    std::array<uint8_t, 256> table{};
+    for (int v = 0; v < 256; ++v)
+        table[static_cast<size_t>(v)] = static_cast<uint8_t>(
+            std::clamp((v - 128) * std::max(1000 + 25 * contrast, 0) / 1000 + 128 + 3 * brightness, 0, 255));
+    for (size_t i = 0; i + 3 < rgba.size(); i += 4)
+        for (size_t c = 0; c < 3; ++c) rgba[i + c] = table[rgba[i + c]];
+}
+
 std::string write_settings(const Settings& s, const Controls& c) {
     std::ostringstream out;
     out << "fullscreen " << s.fullscreen << "\nscale " << s.scale << "\ninteger_scale " << s.integer_scale
-        << "\nwide_pixels " << s.wide_pixels << "\nsmooth " << s.smooth << "\nvsync " << s.vsync << "\nvolume " << s.volume
-        << "\nmute " << s.mute << "\nbuttons " << c.mode << "\nalways_run " << c.fast
+        << "\nwide_pixels " << s.wide_pixels << "\nsmooth " << s.smooth << "\nvsync " << s.vsync << "\nbrightness_trim " << s.brightness
+        << "\ncontrast_trim " << s.contrast << "\nvolume " << s.volume
+        << "\nmute " << s.mute << "\nalways_run " << c.fast
         << "\ntwo_pads " << c.two_pads << "\nslot " << s.slot << "\nautosave " << s.autosave
         << "\nvibration " << s.vibration << "\ndead_zone " << s.dead_zone << "\nsee_through " << s.see_through
         << "\nshaders " << s.shaders.write() << "\n";
@@ -643,9 +702,10 @@ void read_settings(const std::string& text, Settings& s, Controls& c) {
         else if (name == "wide_pixels") s.wide_pixels = v != 0;
         else if (name == "smooth") s.smooth = v != 0;
         else if (name == "vsync") s.vsync = v != 0;
+        else if (name == "brightness_trim") s.brightness = std::clamp(v, -kMaxTone, kMaxTone);
+        else if (name == "contrast_trim") s.contrast = std::clamp(v, -kMaxTone, kMaxTone);
         else if (name == "volume") s.volume = std::clamp(v, 0, kMaxVolume);
         else if (name == "mute") s.mute = v != 0;
-        else if (name == "buttons") c.mode = std::clamp(v, 0, kControlModes - 1);
         else if (name == "always_run") c.fast = v != 0;
         else if (name == "two_pads") c.two_pads = v != 0;
         else if (name == "slot") s.slot = std::clamp(v, 0, kSlots - 1);
