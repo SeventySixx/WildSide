@@ -5,10 +5,7 @@
 #   sh tools/linux/setup_env.sh [TREE]
 set -eu
 tree=${1:-/opt/wildside-jammy}
-packages="ca-certificates curl file xz-utils g++-12 gcc-12 cmake ninja-build pkg-config libasound2-dev libpulse-dev
-    libpipewire-0.3-dev libx11-dev libxext-dev libxrandr-dev libxcursor-dev libxfixes-dev libxi-dev libxss-dev
-    libxtst-dev libxkbcommon-dev libwayland-dev wayland-protocols libdecor-0-dev libdrm-dev libgbm-dev libgl1-mesa-dev
-    libegl1-mesa-dev libdbus-1-dev libibus-1.0-dev libudev-dev"
+packages=$(cat "$(dirname "$0")/packages.txt")
 
 if [ ! -x "$tree/usr/bin/apt-get" ]; then
     command -v debootstrap >/dev/null || { apt-get update; apt-get install -y debootstrap ubuntu-keyring; }

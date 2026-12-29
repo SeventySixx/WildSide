@@ -8,7 +8,8 @@ param(
 $ErrorActionPreference = 'Stop'
 $repo = (Resolve-Path "$PSScriptRoot\..").Path
 Set-Location $repo
-if (Test-Path "$repo\tools\toolchain.ps1") { . "$repo\tools\toolchain.ps1" }
+# This machine builds with the copies in ..\toolchain only; the CI brings its own CMake and Ninja.
+if (Test-Path "$repo\..\toolchain\cmake") { . "$repo\tools\toolchain.ps1" }
 if (-not (Test-Path "$Python\python.exe")) { throw "No embeddable Python in $Python (see docs/public/TOOLS.md)" }
 
 $build = "$repo\build\release"

@@ -338,6 +338,12 @@ runs the tests and writes `dist\WildSide-<version>-win64` and its zip. It needs 
 saves a picture of the window at the end (`SDL_VIDEODRIVER=dummy` works, but then every frame takes about a second
 when started with `Start-Process`).
 
+## CI (2026-12-30)
+
+`.github/workflows/ci.yml` builds, tests and packages both systems, by hand (Actions page) or on a `v*` tag; the tag
+also drafts the release, with `RELEASE_NOTES.md` as its text. Raise `VERSION` in `CMakeLists.txt` and the notes before
+tagging. Versions and checksums of what it downloads are in the workflow and in `tools/linux/in_tree.sh`.
+
 ## Linux release (2026-12-30)
 
 Built on a Windows machine through WSL (any Debian or Ubuntu system does), inside an Ubuntu 22.04 tree of its own so

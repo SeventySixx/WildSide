@@ -1,23 +1,92 @@
-name: ci
-# Disabled while the repository is private: it runs only when started by hand from the Actions page.
-# To enable it again: on: [push, pull_request]
-on: workflow_dispatch
+# Builds, tests and packages the Windows and Linux releases; a version tag also drafts the GitHub release.
+# The ROM is never uploaded: the tests do not need it, and the packages carry no game data.
+name: release
+# Not on every push while the repository is private (the minutes are paid): by hand, or on a version tag.
+on:
+  push:
+    tags: ["v*"]
+  workflow_dispatch:
+
+permissions:
+  contents: read
 
 jobs:
-  tests:
-    # Builds and runs the headless regression tests on all three platforms.
-    # The SDL3 game target is NOT built here yet (not verified yet).
-    strategy:
-      matrix:
-        os: [ubuntu-latest, macos-latest, windows-latest]
-    runs-on: ${{ matrix.os }}
+  windows:
+    runs-on: windows-2025
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
       - name: No ROM-derived files
         run: python tools/check_no_rom.py
-      - name: Configure
-        run: cmake -S . -B build -DWILDSIDE_BUILD_GAME=OFF -DCMAKE_BUILD_TYPE=Release
-      - name: Build
-        run: cmake --build build --config Release
-      - name: Test
-        run: ctest --test-dir build -C Release --output-on-failure
+      # tools/make_release.ps1 takes SDL, the licence texts and the embeddable Python from ..\toolchain
+      - name: Toolchain
+        shell: bash
+        run: |
+          mkdir -p ../toolchain/downloads && cd ../toolchain/downloads
+          curl -sSfLO https://github.com/mstorsjo/llvm-mingw/releases/download/20261117/llvm-mingw-20261117-ucrt-x86_64.zip
+          curl -sSfLO https://github.com/libsdl-org/SDL/releases/download/release-3.4.22/SDL3-devel-3.4.22-mingw.zip
+          curl -sSfLO https://www.python.org/ftp/python/3.13.17/python-3.13.17-embed-amd64.zip
+          sha256sum -c <<EOF
+          4d002e330a0f703625aa5ccbc37e96f8f824413e163bfc7336774aabd2c3a412  llvm-mingw-20261117-ucrt-x86_64.zip
+          18ae5d4d6fd5ee3d2f1b1333d317f849a3e0ac4dc1c607e2d8adc20a652ad24f  SDL3-devel-3.4.22-mingw.zip
+          9e35319bffedab8b36ad44d8f377cb4f1733bcec257a0b6d04d94f01486ddb38  python-3.13.17-embed-amd64.zip
+          EOF
+          7z x -bso0 llvm-mingw-20261117-ucrt-x86_64.zip && mv llvm-mingw-20261117-ucrt-x86_64 ../llvm-mingw
+          7z x -bso0 SDL3-devel-3.4.22-mingw.zip && mv SDL3-3.4.22/x86_64-w64-mingw32 ../SDL3
+          cp SDL3-3.4.22/LICENSE.txt ../SDL3/
+          7z x -bso0 -o../python-embed python-3.13.17-embed-amd64.zip
+      - name: Build, test and package
+        shell: pwsh
+        run: |
+          $toolchain = (Resolve-Path ..\toolchain).Path
+          $env:PATH = "$toolchain\llvm-mingw\bin;$env:PATH"
+          $env:CC = 'x86_64-w64-mingw32-clang'
+          $env:CXX = 'x86_64-w64-mingw32-clang++'
+          $env:CMAKE_PREFIX_PATH = "$toolchain\SDL3"
+          .\tools\make_release.ps1 -Preset default
+      - uses: actions/upload-artifact@v7
+        with:
+          name: windows
+          path: dist/WildSide-*-win64.zip
+          if-no-files-found: error
+
+  linux:
+    # The oldest supported runner, so that the packages run on as many distributions as possible.
+    runs-on: ubuntu-22.04
+    steps:
+      - uses: actions/checkout@v7
+      - name: No ROM-derived files
+        run: python3 tools/check_no_rom.py
+      - name: Compiler and libraries
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y $(cat tools/linux/packages.txt)
+      - name: Build, test and package
+        run: SRC="$GITHUB_WORKSPACE" WORK="$RUNNER_TEMP/wildside" sh tools/linux/in_tree.sh
+      - uses: actions/upload-artifact@v7
+        with:
+          name: linux
+          path: |
+            dist/WildSide-*-linux-x86_64.tar.gz
+            dist/WildSide-*-linux-x86_64.AppImage
+          if-no-files-found: error
+
+  draft-release:
+    # A draft: a person reads it, tries the packages and publishes it.
+    if: startsWith(github.ref, 'refs/tags/v')
+    needs: [windows, linux]
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@v7
+      - name: The tag is the version of the programs
+        run: |
+          version=$(sed -n 's/^project(WildSide VERSION \([0-9.]*\).*/\1/p' CMakeLists.txt)
+          [ "$GITHUB_REF_NAME" = "v$version" ] || { echo "tag $GITHUB_REF_NAME, version $version"; exit 1; }
+      - uses: actions/download-artifact@v8
+        with:
+          path: packages
+          merge-multiple: true
+      - run: gh release create "$GITHUB_REF_NAME" packages/* --draft --verify-tag --title "WildSide $GITHUB_REF_NAME" --notes-file docs/public/RELEASE_NOTES.md
+        env:
+          GH_TOKEN: ${{ github.token }}
