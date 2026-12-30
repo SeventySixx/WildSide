@@ -33,7 +33,7 @@ inline constexpr int kSlots = kSaveSlots + 1;
 struct Settings {
     bool fullscreen = false;
     int scale = 3;              // of the window, kMinScale..kMaxScale
-    bool integer_scale = true;  // otherwise the picture fills the window
+    bool integer_scale = false;  // false: the picture fills the window as far as its shape allows
     bool wide_pixels = false;   // shown at 4:3, as on a television
     bool smooth = false;
     bool vsync = true;

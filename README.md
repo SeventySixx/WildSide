@@ -55,6 +55,13 @@ for modern systems:
 - Customizable screen filters and shaders.
 - Controller vibration and adjustable analog stick dead zones.
 
+## Coming soon
+
+Not in the current release:
+
+- **Co-op mode:** two players in the same level at the same time.
+- **Widescreen mode:** a wider view of the levels, offered as a mode openly different from the original.
+
 ## Installation
 
 WildSide is available for:
