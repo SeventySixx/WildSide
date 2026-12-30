@@ -46,7 +46,7 @@ jobs:
       - uses: actions/upload-artifact@v7
         with:
           name: windows
-          path: dist/WildSide-*-win64.zip
+          path: dist/WildSide-*-Windows-x64.zip
           if-no-files-found: error
 
   linux:
@@ -66,8 +66,8 @@ jobs:
         with:
           name: linux
           path: |
-            dist/WildSide-*-linux-x86_64.tar.gz
-            dist/WildSide-*-linux-x86_64.AppImage
+            dist/WildSide-*-Linux-x64.tar.gz
+            dist/WildSide-*-Linux-x64.AppImage
           if-no-files-found: error
 
   draft-release:

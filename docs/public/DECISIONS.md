@@ -81,3 +81,10 @@ game, which `wildside` started without arguments plays. `tools/make_release.ps1`
 
 Chosen by the user, copyright SeventySixx: whoever distributes a changed version publishes its source. It covers the
 project's code and documents only, not anything read from a ROM. `libs/retrofx` and `third_party/` keep their licences.
+
+## D19 - RecompLauncher (2026-12-30)
+
+`packaging/recomplauncher.json` goes in every package (and at the root of the AppImage). The preparation step is
+`wildside-setup --prepare <rom>`: no window, `progress` lines, `wrong-input game` for a wrong file. When
+`RECOMPLAUNCHER_DATA` is set, everything written goes under it. Package names follow what the launcher reads:
+`WildSide-v<version>-Windows-x64.zip`, `-Linux-x64.AppImage` / `.tar.gz`. No launcher-side settings are declared.

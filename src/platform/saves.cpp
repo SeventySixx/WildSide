@@ -3,6 +3,8 @@
 #include <cstddef>
 #include <SDL3/SDL.h>
 
+#include "platform/folders.hpp"
+
 #include <cstdio>
 
 #include "render/menu.hpp"
@@ -18,10 +20,13 @@ std::string slot_path(const std::string& folder, int slot) {
 }  // namespace
 
 std::string user_folder(const std::string& fallback) {
-    char* given = SDL_GetPrefPath("SeventySixx", "WildSide");
-    if (given == nullptr) return fallback;
-    const std::string folder = given;
-    SDL_free(given);
+    std::string folder = launcher_folder();
+    if (folder.empty()) {
+        char* given = SDL_GetPrefPath("SeventySixx", "WildSide");
+        if (given == nullptr) return fallback;
+        folder = given;
+        SDL_free(given);
+    }
     const auto there = [](const std::string& path) { return SDL_GetPathInfo(path.c_str(), nullptr); };
     const std::string settings = "wildside.cfg";
     if (!there(folder + settings) && there(fallback + settings))

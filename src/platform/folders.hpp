@@ -22,9 +22,21 @@ inline std::string program_path(const char* name) {
 #endif
 }
 
-// The folder holding "data", the game converted from the player's ROM: the programs' own, except in an AppImage, whose
-// inside cannot be written (its AppRun says so); then the player's folder.
+// The folder RecompLauncher gives the game, with its separator; empty when it was not that which started the program.
+// Under it everything the game writes goes there (see packaging/recomplauncher.json).
+inline std::string launcher_folder() {
+    const char* given = SDL_getenv("RECOMPLAUNCHER_DATA");
+    if (given == nullptr || *given == '\0') return {};
+    std::string folder = given;
+    if (folder.back() != '/' && folder.back() != '\\') folder += '/';
+    SDL_CreateDirectory(folder.c_str());
+    return folder;
+}
+
+// The folder holding "data", the game converted from the player's ROM: the launcher's if there is one; else the
+// programs' own, except in an AppImage, whose inside cannot be written (its AppRun says so), where it is the player's.
 inline std::string install_folder() {
+    if (std::string given = launcher_folder(); !given.empty()) return given;
     if (SDL_getenv("WILDSIDE_APPIMAGE") != nullptr) {
         if (char* own = SDL_GetPrefPath("SeventySixx", "WildSide")) {
             const std::string folder = own;

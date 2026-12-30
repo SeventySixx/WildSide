@@ -15,6 +15,9 @@ Then drop your ROM on the installer (also inside zip, rar, 7z or tar.gz) and pre
 - A menu (F1, or both sticks): video, audio, controls and key bindings, screen filters.
 - Rewind (10 seconds), five save slots and an automatic one, controller vibration.
 
+## Launchers
+The packages include `recomplauncher.json` for RecompLauncher (not yet tried in the launcher).
+
 ## Known limits
 - It is not identical to the original: the known differences are listed in `docs/public/DIFFERENCES.md`.
 - On Linux it has only been tried under WSL: not yet on a real desktop, Steam Deck or with a controller.

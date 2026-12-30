@@ -1,0 +1,25 @@
+{
+  "$schema": "https://recomplauncher.com/schema/recomplauncher.json",
+  "format": 1,
+  "name": "WildSide",
+  "repo": "SeventySixx/WildSide",
+  "inputs": [
+    {
+      "id": "game",
+      "label": "Your Kid Chameleon ROM (USA / Europe), as it is or zipped",
+      "formats": [{ "type": "file", "extensions": ["md", "bin", "gen", "zip", "7z", "rar", "gz"] }],
+      "dumps": [{ "name": "Kid Chameleon (USA, Europe)", "size": 1048576, "crc32": "ce36e6cc" }]
+    }
+  ],
+  "prepare": {
+    "program": ["wildside-setup.exe", "WildSide.AppImage", "wildside-setup"],
+    "args": ["--prepare", "{input:game}"],
+    "label": "Converting your ROM",
+    "done": ["{data}/data/level_00.wsl"]
+  },
+  "start": {
+    "program": ["wildside.exe", "WildSide.AppImage", "wildside"],
+    "opens": "game"
+  },
+  "saves": ["{data}/saves", "{data}/wildside.cfg"]
+}

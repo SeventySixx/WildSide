@@ -147,6 +147,7 @@ struct Setup {
     Uint64 started = 0, phrase_since = 0;
     int shown = 1, first = 0;  // phrases shown so far, and which came first
     bool installed = false;    // there is a game to play
+    bool wrong_rom = false;    // the last file given was not the one needed
 };
 
 fs::path utf8_path(const std::string& text) { return fs::path(std::u8string(text.begin(), text.end())); }
@@ -169,6 +170,7 @@ void fail(Setup& s, const std::string& why) {
 void start(Setup& s, const std::string& file) {
     if (s.state == State::kWorking) return;
     const RomFile rom = read_rom(utf8_path(file));
+    s.wrong_rom = rom.data.empty();
     if (rom.data.empty()) return fail(s, rom.problem);
     std::error_code error;
     fs::remove_all(fresh_of(s), error);
@@ -202,8 +204,8 @@ float bar_share(const Setup& s) {
     return std::clamp(std::min(timed, s.real), 0.0F, 1.0F);
 }
 
-void follow(Setup& s) {
-    if (s.state != State::kWorking) return;
+// Takes what the converter has said, and its end when it has come.
+void read_converter(Setup& s) {
     if (s.process != nullptr) {
         SDL_IOStream* out = SDL_GetProcessOutput(s.process);
         std::array<char, 1024> block{};
@@ -222,12 +224,32 @@ void follow(Setup& s) {
         if (SDL_WaitProcess(s.process, false, &code)) {
             SDL_DestroyProcess(s.process);
             s.process = nullptr;
-            if (code == 3) return fail(s, "THIS IS NOT THE ROM THE GAME NEEDS (USA / EUROPE)");
+            if (code == 3) {
+                s.wrong_rom = true;
+                return fail(s, "THIS IS NOT THE ROM THE GAME NEEDS (USA / EUROPE)");
+            }
             if (code != 0) return fail(s, "THE CONVERSION FAILED");
             s.converted = true;
             s.real = 1;
         }
     }
+}
+
+void put_in_place(Setup& s) {
+    // the new files take the old ones' place in one go
+    std::error_code error;
+    fs::remove(fresh_of(s) / "cartridge.tmp", error);
+    fs::remove_all(data_of(s), error);
+    fs::rename(fresh_of(s), data_of(s), error);
+    if (error) return fail(s, "THE NEW FILES CANNOT BE PUT IN PLACE: IS THE GAME RUNNING?");
+    s.state = State::kDone;
+    s.installed = true;
+}
+
+void follow(Setup& s) {
+    if (s.state != State::kWorking) return;
+    read_converter(s);
+    if (s.state != State::kWorking) return;
     const Uint64 now = SDL_GetTicks();
     if (now - s.phrase_since < kPhraseMs) return;
     const float share = bar_share(s);
@@ -239,14 +261,7 @@ void follow(Setup& s) {
         }
         return;
     }
-    // the new files take the old ones' place in one go
-    std::error_code error;
-    fs::remove(fresh_of(s) / "cartridge.tmp", error);
-    fs::remove_all(data_of(s), error);
-    fs::rename(fresh_of(s), data_of(s), error);
-    if (error) return fail(s, "THE NEW FILES CANNOT BE PUT IN PLACE: IS THE GAME RUNNING?");
-    s.state = State::kDone;
-    s.installed = true;
+    put_in_place(s);
 }
 
 bool inside(float x, float y, int left, int top, int width, int height) {
@@ -320,13 +335,7 @@ bool play(const Setup& s, SDL_Window* window) {
     return start_program(args);
 }
 
-}  // namespace
-
-int run_setup(const SetupOptions& options) {
-    // A click on the window counts even when it was not the one in front (after the file dialog, or a drop).
-    SDL_SetHint(SDL_HINT_MOUSE_FOCUS_CLICKTHROUGH, "1");
-    SDL_SetHint(SDL_HINT_FORCE_RAISEWINDOW, "1");
-    if (!SDL_Init(SDL_INIT_VIDEO)) return 1;
+Setup setup_of(const SetupOptions& options) {
     const std::string own = program_folder();
     Setup setup;
     setup.home = utf8_path(options.folder.empty() ? install_folder() : options.folder);
@@ -339,6 +348,43 @@ int run_setup(const SetupOptions& options) {
                                                                          : std::string("python3"));
 #endif
     setup.converter = utf8_path(options.converter.empty() ? own + "converter/convert_levels.py" : options.converter);
+    return setup;
+}
+
+}  // namespace
+
+int run_prepare(const SetupOptions& options) {
+    const auto say = [](float share, const char* what) {
+        std::printf("progress %.2f %s\n", static_cast<double>(share), what);
+        std::fflush(stdout);
+    };
+    Setup setup = setup_of(options);
+    say(0.0F, "Reading your cartridge");
+    start(setup, options.rom);
+    float said = 0;
+    while (setup.state == State::kWorking && !setup.converted) {
+        read_converter(setup);
+        if (setup.real >= said + 0.01F && setup.real < 1.0F) say(said = setup.real, "Converting your ROM");
+        SDL_Delay(50);
+    }
+    if (setup.state == State::kWorking) put_in_place(setup);
+    if (setup.state == State::kDone) {
+        say(1.0F, "Ready");
+        return 0;
+    }
+    // the reason goes last: the launcher shows the end of what was printed
+    std::printf("%s%s\n", setup.wrong_rom ? "wrong-input game " : "", setup.problem.c_str());
+    std::fflush(stdout);
+    return 1;
+}
+
+int run_setup(const SetupOptions& options) {
+    // A click on the window counts even when it was not the one in front (after the file dialog, or a drop).
+    SDL_SetHint(SDL_HINT_MOUSE_FOCUS_CLICKTHROUGH, "1");
+    SDL_SetHint(SDL_HINT_FORCE_RAISEWINDOW, "1");
+    if (!SDL_Init(SDL_INIT_VIDEO)) return 1;
+    const std::string own = program_folder();
+    Setup setup = setup_of(options);
     std::error_code ignored;
     setup.installed = fs::exists(data_of(setup) / "level_00.wsl", ignored);
 

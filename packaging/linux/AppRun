@@ -3,4 +3,8 @@
 # the converted game goes to the player's folder.
 here=$(dirname "$(readlink -f "$0")")/usr/bin
 export WILDSIDE_APPIMAGE=1
-exec "$here/wildside" "$@"
+# RecompLauncher's preparation step asks for --prepare, which only the installer takes.
+case "$1" in
+    --prepare) exec "$here/wildside-setup" "$@" ;;
+    *) exec "$here/wildside" "$@" ;;
+esac

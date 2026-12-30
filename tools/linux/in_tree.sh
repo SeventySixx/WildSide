@@ -47,13 +47,14 @@ cmake --build $work/build --target wildside wildside-setup ws_tests
 ctest --test-dir $work/build --output-on-failure
 
 version=$(sed -n 's/^project(WildSide VERSION \([0-9.]*\).*/\1/p' $src/CMakeLists.txt)
-name=WildSide-$version-linux-x86_64
+name=WildSide-v$version-Linux-x64  # RecompLauncher picks by these words
 out=$work/stage/$name
 rm -rf $work/stage && mkdir -p "$out/converter" "$out/licenses" $src/dist
 cp $work/build/wildside $work/build/wildside-setup "$out/"
 strip "$out/wildside" "$out/wildside-setup"
 cp -L $work/sdl/lib/libSDL3.so.0 "$out/"
-cp $src/images/logo.png $src/images/icon.png $src/LICENSE $src/licenses.md $src/packaging/linux/README.txt "$out/"
+cp $src/images/logo.png $src/images/icon.png $src/LICENSE $src/licenses.md $src/packaging/linux/README.txt \
+    $src/packaging/recomplauncher.json "$out/"
 cp $src/tools/convert_levels.py $src/tools/extract_*.py $src/tools/md_*.py "$out/converter/"
 tar -xzf $cache/$python -C "$out"  # makes python/
 rm -rf "$out"/python/include "$out"/python/share "$out"/python/lib/python3.13/test \
@@ -88,6 +89,7 @@ mkdir -p "$app/usr/bin"
 cp -a "$out/." "$app/usr/bin/"
 cp $src/packaging/linux/AppRun $src/packaging/linux/wildside.desktop "$app/"
 chmod 755 "$app/AppRun"
+cp $src/packaging/recomplauncher.json "$app/"  # RecompLauncher reads it from the root of the image
 cp $src/images/icon.png "$app/wildside.png"
 ln -s wildside.png "$app/.DirIcon"
 chmod +x $cache/appimagetool

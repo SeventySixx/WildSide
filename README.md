@@ -91,9 +91,16 @@ The installer also supports ROMs contained in `.zip`, `.rar`, `.7z` and
 
 > **Note:** Linux release packages have currently only been tested under WSL.
 
+### RecompLauncher
+
+The packages carry a `recomplauncher.json`, so that [RecompLauncher](https://recomplauncher.com) can convert your ROM,
+start the game and back up its saves. When it starts WildSide, the converted game, settings and saves stay in the
+folder the launcher gives it. This has not yet been tried in the launcher itself.
+
 ## Controls
 
 ### Default bindings
+
 
 | Action | Keyboard | Gamepad |
 |---|---|---|

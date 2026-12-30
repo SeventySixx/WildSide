@@ -21,7 +21,7 @@ ctest --test-dir $build --output-on-failure
 if ($LASTEXITCODE -ne 0) { throw 'tests failed' }
 
 $version = [regex]::Match((Get-Content CMakeLists.txt -Raw), 'project\(WildSide VERSION ([0-9.]+)').Groups[1].Value
-$name = "WildSide-$version-win64"
+$name = "WildSide-v$version-Windows-x64"  # RecompLauncher picks by these words
 # The package is put together on a clean stage, which is what gets zipped: dist\<name> may hold an installed game,
 # whose converted data must never travel.
 $out = "$repo\dist\stage\$name"
@@ -31,7 +31,7 @@ New-Item -ItemType Directory -Force $out, "$out\converter", "$out\python", "$out
 Copy-Item "$build\wildside.exe", "$build\wildside-setup.exe", "$build\SDL3.dll", "$build\logo.png" $out
 Copy-Item "$repo\tools\convert_levels.py", "$repo\tools\extract_*.py", "$repo\tools\md_*.py" "$out\converter"
 Copy-Item "$Python\*" "$out\python" -Recurse
-Copy-Item "$repo\packaging\README.txt", "$repo\LICENSE", "$repo\licenses.md" $out
+Copy-Item "$repo\packaging\README.txt", "$repo\packaging\recomplauncher.json", "$repo\LICENSE", "$repo\licenses.md" $out
 $licenses = @{
     'zlib.txt'       = "$build\_deps\zlib-src\LICENSE"
     'bzip2.txt'      = "$build\_deps\bzip2-src\LICENSE"
