@@ -55,14 +55,16 @@ template <class A> void fields(A& a, World::Drilled& v) {
 template <class A> void fields(A& a, Rng& v) { a(v.state); }
 
 template <class A> void fields(A& a, World& v) {
-    auto& [peeks, frame, x, y, vx, vy, on_ground, crouching, facing_left, action, anim_phase, finished, exit_timer, to_level,
-           to_point, to_x, to_y, enemies, shots, health, hurt_timer, dead, dying, gone, latched, struck, touching,
-           touched_before, bounce, bounce_x, bounce_y, helmet, picked, change_from, change_age, change_length, last_input,
-           stale_input, walking, diamonds, prev_special, pose, pose_age, spinning, attacks, arriving, against_wall, riding,
-           landing_vy, wants_ledge, stalled, nudge, changing_stance, kicked_off, hovered, thrust, surface, charge, lift,
-           flipped, flipping, climbing, climb_accel, climb_phase, hoisting, lives, continues, time_left, was_hit, took_item,
-           play_ticks, game_over, score, items, events, place, emptied, motor, spin_phase, cues, changes, chips, drilled,
-           prev_jump, camera_x, camera_y, wall_x, wall_speed, look_down, rng] = v;
+    // Two bindings, so that a field added to either cannot be left out; the order below is that of saved games.
+    auto& [x, y, vx, vy, on_ground, crouching, facing_left, action, anim_phase, exit_timer, health, hurt_timer, dead,
+        dying, gone, latched, struck, touching, touched_before, bounce, bounce_x, bounce_y, helmet, picked, change_from,
+        change_age, change_length, last_input, stale_input, walking, prev_special, pose, pose_age, spinning, attacks,
+        against_wall, riding, landing_vy, wants_ledge, stalled, nudge, changing_stance, kicked_off, hovered, thrust,
+        surface, charge, lift, flipped, flipping, climbing, climb_accel, climb_phase, hoisting, spin_phase, prev_jump,
+        look_down] = static_cast<Player&>(v);
+    auto& [peeks, frame, finished, to_level, to_point, to_x, to_y, enemies, shots, diamonds, arriving, lives, continues,
+        time_left, was_hit, took_item, play_ticks, game_over, score, items, events, place, emptied, motor, cues, changes,
+        chips, drilled, camera_x, camera_y, wall_x, wall_speed, rng] = static_cast<Match&>(v);
     a(peeks, frame, x, y, vx, vy, on_ground, crouching, facing_left, action, anim_phase, finished, exit_timer, to_level,
       to_point, to_x, to_y, enemies, shots, health, hurt_timer, dead, dying, gone, latched, struck, touching, touched_before,
       bounce, bounce_x, bounce_y, helmet, picked, change_from, change_age, change_length, last_input, stale_input, walking,

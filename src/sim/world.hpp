@@ -148,9 +148,8 @@ struct Peek {
 inline constexpr uint16_t kPeekFrames = 300;
 inline constexpr uint8_t kCharged = 255;
 
-struct World {
-    std::vector<Peek> peeks;
-    uint32_t frame = 0;
+// One who plays: where they are, what they are doing and what they wear.
+struct Player {
     Fixed x = Fixed::from_int(32);  // horizontal centre of the player
     Fixed y = Fixed::from_int(0);   // feet position, set to ground on first step
     Fixed vx{};
@@ -160,13 +159,7 @@ struct World {
     bool facing_left = false;
     uint8_t action = 0;       // ws::Action
     uint16_t anim_phase = 0;  // 8.8 frame counter of the current walk/crawl cycle
-    bool finished = false;    // the level has been left: go to `to_level`
     uint8_t exit_timer = 0;   // frames spent standing on an exit
-    uint16_t to_level = 0;
-    bool to_point = false;    // arrive at (to_x, to_y) instead of the level's start
-    int16_t to_x = 0, to_y = 0;
-    std::vector<Enemy> enemies;
-    std::vector<Shot> shots;
     int health = 0;
     int hurt_timer = 0;  // frames of invulnerability left
     bool dead = false;
@@ -191,13 +184,11 @@ struct World {
     uint16_t last_input = 0;                     // held on the last frame outside a change
     bool stale_input = false;                    // a change has just ended: that input acts once more
     bool walking = false;                        // on the ground and under way: not the original's standing state
-    int diamonds = 0;  // kept when a level starts; helmet 4's wave costs two
     bool prev_special = false;
     uint8_t pose = 0;       // 0 none, else 1 + ws::PowerAction of the pose being shown
     uint16_t pose_age = 0;  // frames since the pose began (or since the spin began)
     bool spinning = false;  // helmet 2: a jump from the ground is a spin until the player lands
     std::vector<Attack> attacks;
-    bool arriving = true;  // until enemies are first created: then they may appear in view
     int8_t against_wall = 0;       // the side of a wall bumped into in the air, -1 or 1
     int32_t riding = 0;        // the platform underfoot, 1-based; 0 none
     int32_t landing_vy = 0;    // how fast the player came down on it
@@ -217,6 +208,25 @@ struct World {
     int32_t climb_accel = 0;  // 16.16, added to the vertical speed each frame
     uint8_t climb_phase = 0;  // 0..191, three poses of 64
     uint8_t hoisting = 0;     // frames left of hauling onto a ledge, during which nothing moves him
+    // Which picture of a helmet's own moving parts: helmet 2, the spin in 256ths; helmet 1, the flame behind the
+    // board; helmet 5, the gunner (0x100 = ducked, the low byte counts down while he moves).
+    uint16_t spin_phase = 0;
+    bool prev_jump = false;
+    uint16_t look_down = 0;  // frames crouching with down held: from 30 on the camera looks down (0xFB58)
+};
+
+// What those who play share: the level's creatures and things, the clock, the counters and the camera.
+struct Match {
+    std::vector<Peek> peeks;
+    uint32_t frame = 0;
+    bool finished = false;    // the level has been left: go to `to_level`
+    uint16_t to_level = 0;
+    bool to_point = false;    // arrive at (to_x, to_y) instead of the level's start
+    int16_t to_x = 0, to_y = 0;
+    std::vector<Enemy> enemies;
+    std::vector<Shot> shots;
+    int diamonds = 0;  // kept when a level starts; helmet 4's wave costs two
+    bool arriving = true;  // until enemies are first created: then they may appear in view
     // Counters and pick-ups; all of them stay when a level starts, a lost life clears the helmet.
     int lives = 3;
     int continues = 3;       // spent on the game over screen to carry on; a new game has three (0x06AA)
@@ -234,9 +244,6 @@ struct World {
     uint16_t place = 0;
     std::vector<uint32_t> emptied;
     bool motor = false;         // a flying machine is close enough to be heard
-    // Which picture of a helmet's own moving parts: helmet 2, the spin in 256ths; helmet 1, the flame behind the
-    // board; helmet 5, the gunner (0x100 = ducked, the low byte counts down while he moves).
-    uint16_t spin_phase = 0;
     std::vector<uint8_t> cues;  // sounds of the last level step, by the original's sequence numbers; not hashed
     uint32_t changes = 0;     // running hash of the blocks changed in the level
     std::vector<Chip> chips;
@@ -245,14 +252,16 @@ struct World {
         bool right;  // the way the drill goes
     };
     std::vector<Drilled> drilled;  // cells the enemies broke into this frame; the level applies them
-    bool prev_jump = false;
     Fixed camera_x{};
     Fixed camera_y{};  // only moves in level play
     Fixed wall_x{};      // the advancing wall (0xFAC4) and its speed, which grows from rest
     int32_t wall_speed = 0;
-    uint16_t look_down = 0;  // frames crouching with down held: from 30 on the camera looks down (0xFB58)
     Rng rng{};
+};
 
+// The state of play. The player it derives from is the one the rules are being run for; a second one, when there is
+// one, is exchanged with it (see docs/public/DECISIONS.md, D20).
+struct World : Player, Match {
     static constexpr int kGroundY = 160;  // pixel row of the ground surface
     static constexpr int kLevelWidth = 1024;  // pixels
 };

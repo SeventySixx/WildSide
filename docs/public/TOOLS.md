@@ -355,3 +355,14 @@ in the repository: `sh tools/linux/build_release.sh`, which leaves the `.tar.gz`
 - Without a display (inside the tree): `SDL_VIDEODRIVER=offscreen SDL_AUDIODRIVER=dummy SDL_RENDER_DRIVER=software`.
   `/proc` must be mounted, or the programs do not find the SDL beside them.
 - Stopping an AppImage run with `APPIMAGE_EXTRACT_AND_RUN` leaves the game running: check with `pgrep wildside`.
+
+## Checking that a change leaves the simulation as it was (2026-12-31)
+
+`tools/sim_hash.cpp` runs the simulation alone, with a fixed script, on every level and with every helmet, and prints a
+hash of the states and of their saved bytes (seconds for all). Build it against `libws_sim.a` and `libws_data.a`, run
+it on the converted levels before and after, and compare:
+
+```
+clang++ -std=c++20 -O2 -Isrc tools/sim_hash.cpp build/local-win/libws_sim.a build/local-win/libws_data.a -static -o scratch/simhash.exe
+scratch/simhash.exe <data>/level_*.wsl > scratch/before.txt
+```

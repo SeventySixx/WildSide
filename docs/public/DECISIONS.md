@@ -88,3 +88,13 @@ project's code and documents only, not anything read from a ROM. `libs/retrofx` 
 `wildside-setup --prepare <rom>`: no window, `progress` lines, `wrong-input game` for a wrong file. When
 `RECOMPLAUNCHER_DATA` is set, everything written goes under it. Package names follow what the launcher reads:
 `WildSide-v<version>-Windows-x64.zip`, `-Linux-x64.AppImage` / `.tar.gz`. No launcher-side settings are declared.
+
+## D20 - Co-op: two players in one level (approved 2026-12-31, being built)
+
+Chosen on the title screen, beside the game of two taking turns. Shared: diamonds, time, score, lives, one camera
+(a player left behind returns in a bubble). Each has their own helmet and health. A helmet box gives two helmets, to the
+sides, each in its player's colour and taken only by them. Either player reaching an exit or flag takes both. The second
+player is told apart by colour; with one controller they play on the keyboard.
+
+In the code `World` is a `Player` (who is being run) plus a `Match` (what both share): the second player is kept aside
+and exchanged with the first to be run, so the rules written for one player serve both, and a game of one is untouched.
