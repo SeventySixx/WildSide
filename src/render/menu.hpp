@@ -63,7 +63,7 @@ void adjust_picture(std::vector<uint8_t>& rgba, int brightness, int contrast);
 
 inline constexpr int kMinDeadZone = 5, kMaxDeadZone = 90, kDeadZoneStep = 5;
 
-enum MenuTab { kTabGame, kTabVideo, kTabAudio, kTabControls, kTabShaders, kTabMods, kMenuTabs };
+enum MenuTab { kTabGame, kTabVideo, kTabAudio, kTabControls, kTabShaders, kMenuTabs };
 
 // The row above the first: the tabs themselves, where left and right change tab.
 inline constexpr int kRowTabs = -1;

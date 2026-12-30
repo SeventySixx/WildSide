@@ -858,9 +858,8 @@ void test_menu() {
     CHECK(s.scale == ws::kMaxScale);
     ws::menu_key(menu, s, c, ws::MenuKey::kPreviousTab);
     ws::menu_key(menu, s, c, ws::MenuKey::kPreviousTab);
-    CHECK(menu.tab == ws::kTabMods && ws::menu_rows(menu) == 0);
-    CHECK(ws::menu_key(menu, s, c, ws::MenuKey::kAccept) == ws::MenuAction::kNone);
-    ws::menu_key(menu, s, c, ws::MenuKey::kRight);  // nothing to change there: on to the next tab
+    CHECK(menu.tab == ws::kTabShaders);  // the last tab: round the end
+    ws::menu_key(menu, s, c, ws::MenuKey::kNextTab);
     CHECK(menu.tab == ws::kTabGame);
 
     ws::menu_show_slot(menu);  // row 3: the slot

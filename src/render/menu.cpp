@@ -30,7 +30,7 @@ constexpr int kGameRowWidth = kPreviewLeft - 16 - kRowLeft;  // the game tab lea
 constexpr int kHintTop = kBoxTop + kBoxHeight - 24;
 constexpr int kVisibleRows = 7;  // room is left below for a line or two
 
-constexpr const char* kTabNames[kMenuTabs] = {"GAME", "VIDEO", "AUDIO", "CONTROLS", "SHADERS", "MODS"};
+constexpr const char* kTabNames[kMenuTabs] = {"GAME", "VIDEO", "AUDIO", "CONTROLS", "SHADERS"};
 
 // In the settings file.
 constexpr const char* kBindNames[kBinds] = {"up",    "down",  "left",   "right", "run",  "jump", "jump2",
@@ -618,9 +618,6 @@ void render_menu(Framebuffer& fb, Framebuffer& small, const Menu& menu, const Se
         centred(small, below + 26, "F1 AND L3+R3 ALWAYS OPEN THE MENU", kFaint);
     } else if (menu.tab == kTabShaders) {
         if (menu.filter < 0) centred(small, kHintTop - 20, "DRAWN IN THIS ORDER, FROM THE TOP", kFaint);
-    } else if (menu.tab == kTabMods) {
-        centred(small, kRowsTop + 70, "NO MODS INSTALLED", kLit);
-        centred(small, kRowsTop + 96, "MOD SUPPORT IS NOT THERE YET", kFaint);
     }
     centred(small, kHintTop + 4, hint_of(menu), kFaint);
 }

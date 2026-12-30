@@ -18,7 +18,6 @@ Then drop your ROM on the installer (also inside zip, rar, 7z or tar.gz) and pre
 ## Known limits
 - It is not identical to the original: the known differences are listed in `docs/public/DIFFERENCES.md`.
 - On Linux it has only been tried under WSL: not yet on a real desktop, Steam Deck or with a controller.
-- The Mods tab is empty.
 
 ## Licence
 GPL-3.0-or-later, without warranty. Other people's software keeps its own licence (`licenses.md`).

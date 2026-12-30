@@ -24,16 +24,25 @@ frame by frame, every way out of every level, the boss fights and the ending. It
 still drift apart sooner or later, and a few details are simplified or missing. All of them are listed in
 [`docs/public/DIFFERENCES.md`](docs/public/DIFFERENCES.md).
 
-## Requirements
+## Install and play
 
-- CMake >= 3.21, a C++20 compiler (clang/gcc/MSVC), Ninja (recommended)
-- SDL 3.4 or later (only for the game executable; tests do not need it)
+For Windows 10/11 (64-bit) and Linux (x86-64, glibc 2.35 or later, e.g. Ubuntu 22.04). A release package brings all it
+needs; you only add your ROM dump (*Kid Chameleon*, USA / Europe).
+
+- **Windows:** unpack the zip and start `wildside-setup.exe`.
+- **Linux:** make the AppImage executable and start it, or unpack the `.tar.gz` and start `./wildside`.
+
+Drop your ROM on the installer, or click it to browse; it may be inside a zip, rar, 7z or tar.gz. When the conversion
+is done, press PLAY. From then on start `wildside` (or the AppImage).
+
+On Linux the packages have only been tried under WSL so far.
+
+## Build from source
+
+- CMake 3.25 or later, a C++20 compiler (Clang or GCC), Ninja (recommended)
+- SDL 3.4 or later (not needed for the tests alone)
 - Python 3, to convert your ROM
-- ymfm (FM synthesis, BSD 3-Clause) is included in `third_party/ymfm`
-
-Developed and tested on Windows with llvm-mingw; other platforms have not been tried recently.
-
-## Build
+- the installer's archive libraries are downloaded by CMake; ymfm (FM synthesis) is in `third_party/ymfm`
 
 ```
 cmake --preset default            # or: tests-only (no SDL needed)
@@ -44,22 +53,20 @@ ctest --preset default
 If SDL3 is not found, pass `-DCMAKE_PREFIX_PATH=<path to SDL3>` or create a
 `CMakeUserPresets.json` (git-ignored) with your local paths.
 
-## Release package
-
-Unpack it, start `wildside-setup.exe` and drop your ROM on it: see `packaging/README.txt`. To build the package:
-`tools/make_release.ps1`.
-
-On Linux (`.tar.gz` and AppImage, see `packaging/linux/README.txt`): `tools/linux/setup_env.sh` once, then
-`tools/linux/build_release.sh` (Debian, Ubuntu or WSL, as root).
-
-## Play
-
-Convert your ROM once (again after updating the tools), then start from the first level:
+To run a build of your own, convert your ROM once (again after updating the tools), then start from the first level:
 
 ```
 python -I -B tools/convert_levels.py "<your rom>"
 wildside --level assets_generated/wsl/level_00.wsl
 ```
+
+### Release packages
+
+- **Windows:** `tools/make_release.ps1` (it takes SDL, the licence texts and an embeddable Python from `../toolchain`).
+- **Linux:** `tools/linux/setup_env.sh` once, then `tools/linux/build_release.sh` (Debian, Ubuntu or WSL, as root).
+- **CI:** `.github/workflows/ci.yml` builds both, by hand or on a `v*` tag, which also drafts the release.
+
+## Controls and menu
 
 A windowed game starts with the logo, the story and the title screen.
 
@@ -78,7 +85,7 @@ These are the defaults: every one but Esc and Alt+Enter can be changed in the me
 | Full screen | Alt+Enter | |
 | Quit | Esc | |
 
-The WildSide menu stops the game and has six tabs: game, video, audio, controls, shaders and mods (empty for now). It is
+The WildSide menu stops the game and has five tabs: game, video, audio, controls and shaders. It is
 used with the mouse, or with arrows, Enter and Esc, or with the D-pad or left stick, A and B. The tabs are the row above
 the first one: with the cursor there, left and right change tab. Q/E and LB/RB change tab from anywhere. The cursor is on the tabs when the
 menu opens and after a change of tab.
@@ -88,6 +95,7 @@ Settings (`wildside.cfg`) and saves (`saves/`) are kept in the user's folder, on
 - **Game**: resume, save, load, the slot (five of the player's and one automatic) with a picture, date and time of what
   is in it, autosave at the start of each level (on unless turned off), back to the title, quit. A quick save with the automatic slot chosen says so and
   then opens the menu on the slot, to pick another. Saves are in `saves/` in that folder.
+- **Video** and **audio**: picture size and shape, smoothing, brightness, contrast, volume.
 - **Controls**: always run, two controllers, dead zone of the left stick, vibration, and the
   key and the button of every action, with a way back to the defaults. F1 and L3+R3 always open the menu.
 - **Shaders**: screen filters, all off at first. Each line has a check box, the name, arrows (only where it can go that way) that
