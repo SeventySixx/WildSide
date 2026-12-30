@@ -53,7 +53,7 @@ for modern systems:
 - Optional autosave at the beginning of each level.
 - Configurable video and audio settings.
 - Customizable screen filters and shaders.
-- controller vibration and adjustable analog stick dead zones.
+- Controller vibration and adjustable analog stick dead zones.
 
 ## Installation
 
