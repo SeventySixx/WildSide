@@ -11,6 +11,7 @@ struct AppOptions {
     bool use_test_replay = false;  // feed the built-in replay instead of live input
     std::string dump_ppm;        // if set, write the last framebuffer to this PPM file on exit
     bool fullscreen = false;
+    bool widescreen = false;  // the wide picture, whatever the settings say
     bool select = false;  // start on the screen where two at once choose their controls (for testing)
     bool coop = false;  // start the level given with two playing together (for trying and testing)
     int boxes = 0;      // 1..9: every prize box holds that helmet (for trying the pictures)

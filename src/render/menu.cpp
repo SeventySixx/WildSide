@@ -90,7 +90,7 @@ enum PageRow { kPageEnabled, kPagePlace, kPageParameters };
 int rows_of(const Menu& menu, const Settings& s) {
     switch (menu.tab) {
         case kTabGame: return kGameRows;
-        case kTabVideo: return 8;
+        case kTabVideo: return 9;
         case kTabAudio: return 2;
         case kTabControls: return kControlsRows;
         case kTabShaders: return menu.filter < 0 ? 1 + filter_count() : kPageParameters + parameters_of(s, menu.filter) + 2;
@@ -161,9 +161,10 @@ Row row_of(const Menu& menu, int row, const Settings& s, const Controls& c) {
                 case 1: return {"WINDOW SIZE", "X" + std::to_string(s.scale)};
                 case 2: return {"SCALING", s.integer_scale ? "INTEGER" : "FIT"};
                 case 3: return {"ASPECT", s.wide_pixels ? "4:3" : "SQUARE PIXELS"};
-                case 4: return {"PICTURE", s.smooth ? "SMOOTH" : "SHARP"};
-                case 5: return {"BRIGHTNESS", signed_text(s.brightness)};
-                case 6: return {"CONTRAST", signed_text(s.contrast)};
+                case 4: return {"WIDESCREEN", on_off(s.widescreen)};
+                case 5: return {"PICTURE", s.smooth ? "SMOOTH" : "SHARP"};
+                case 6: return {"BRIGHTNESS", signed_text(s.brightness)};
+                case 7: return {"CONTRAST", signed_text(s.contrast)};
                 default: return {"VSYNC", yes_no(s.vsync)};
             }
         case kTabAudio:
@@ -270,9 +271,10 @@ MenuAction change(Menu& menu, Settings& s, Controls& c, int step, bool accept) {
                 case 1: s.scale = std::clamp(s.scale + step, kMinScale, kMaxScale); break;
                 case 2: s.integer_scale = !s.integer_scale; break;
                 case 3: s.wide_pixels = !s.wide_pixels; break;
-                case 4: s.smooth = !s.smooth; break;
-                case 5: s.brightness = std::clamp(s.brightness + step, -kMaxTone, kMaxTone); break;
-                case 6: s.contrast = std::clamp(s.contrast + step, -kMaxTone, kMaxTone); break;
+                case 4: s.widescreen = !s.widescreen; break;
+                case 5: s.smooth = !s.smooth; break;
+                case 6: s.brightness = std::clamp(s.brightness + step, -kMaxTone, kMaxTone); break;
+                case 7: s.contrast = std::clamp(s.contrast + step, -kMaxTone, kMaxTone); break;
                 default: s.vsync = !s.vsync; break;
             }
             break;
@@ -675,7 +677,7 @@ void adjust_picture(std::vector<uint8_t>& rgba, int brightness, int contrast) {
 std::string write_settings(const Settings& s, const Controls& c) {
     std::ostringstream out;
     out << "fullscreen " << s.fullscreen << "\nscale " << s.scale << "\ninteger_scale " << s.integer_scale
-        << "\nwide_pixels " << s.wide_pixels << "\nsmooth " << s.smooth << "\nvsync " << s.vsync << "\nbrightness_trim " << s.brightness
+        << "\nwide_pixels " << s.wide_pixels << "\nwidescreen " << s.widescreen << "\nsmooth " << s.smooth << "\nvsync " << s.vsync << "\nbrightness_trim " << s.brightness
         << "\ncontrast_trim " << s.contrast << "\nvolume " << s.volume
         << "\nmute " << s.mute << "\nalways_run " << c.fast
         << "\ntwo_pads " << c.two_pads << "\nslot " << s.slot << "\nautosave " << s.autosave
@@ -704,6 +706,7 @@ void read_settings(const std::string& text, Settings& s, Controls& c) {
         else if (name == "scale") s.scale = std::clamp(v, kMinScale, kMaxScale);
         else if (name == "integer_scale") s.integer_scale = v != 0;
         else if (name == "wide_pixels") s.wide_pixels = v != 0;
+        else if (name == "widescreen") s.widescreen = v != 0;
         else if (name == "smooth") s.smooth = v != 0;
         else if (name == "vsync") s.vsync = v != 0;
         else if (name == "brightness_trim") s.brightness = std::clamp(v, -kMaxTone, kMaxTone);

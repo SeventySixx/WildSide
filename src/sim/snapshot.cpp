@@ -84,7 +84,7 @@ template <class A> void fields(A& a, World& v) {
         surface, charge, lift, flipped, flipping, climbing, climb_accel, climb_phase, hoisting, spin_phase, prev_jump,
         look_down] = static_cast<Player&>(v);
     auto& [peeks, frame, finished, to_level, to_point, to_x, to_y, enemies, shots, diamonds, arriving, lives, continues,
-        time_left, was_hit, took_item, play_ticks, game_over, score, items, events, place, emptied, hard_two, motor, cues, changes,
+        time_left, was_hit, took_item, play_ticks, game_over, score, items, events, place, emptied, hard_two, view_width, motor, cues, changes,
         chips, drilled, camera_x, camera_y, wall_x, wall_speed, rng] = static_cast<Match&>(v);
     a(peeks, frame, x, y, vx, vy, on_ground, crouching, facing_left, action, anim_phase, finished, exit_timer, to_level,
       to_point, to_x, to_y, enemies, shots, health, hurt_timer, dead, dying, gone, latched, struck, touching, touched_before,

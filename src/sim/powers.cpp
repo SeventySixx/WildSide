@@ -10,7 +10,6 @@ namespace ws {
 
 namespace {
 
-constexpr int kViewWidth = 320;
 constexpr int kViewHeight = 224;
 
 // Helmet 8: the player stops in a pose of 17 frames; after 6 of them a bolt flies off at 5 pixels per frame (plus the
@@ -164,7 +163,7 @@ void fire(World& w, const Power& p) {
 // Is the bolt out of the window (with a margin)?
 bool outside_view(const World& w, int x, int y) {
     const int cx = w.camera_x.to_int(), cy = w.camera_y.to_int();
-    return x < cx - 16 || x > cx - 16 + kViewWidth + 32 || y < cy - 16 || y > cy - 16 + kViewHeight + 32;
+    return x < cx - 16 || x > cx - 16 + w.view_width + 32 || y < cy - 16 || y > cy - 16 + kViewHeight + 32;
 }
 
 // Shows the hidden blocks in one column of cells, between two heights.
@@ -212,7 +211,7 @@ bool step_beam(World& w, Level& level, Attack& a) {
     a.box_h = static_cast<int16_t>(bottom - top);
     if (s >= 4) {  // its picture has left the screen (0xE672)
         const int near = w.x.to_int() - w.camera_x.to_int() + (a.mirrored ? -18 - 12 * k - 32 : 18 + 12 * k);
-        if (a.mirrored ? near <= -32 : near >= 320) return false;
+        if (a.mirrored ? near <= -32 : near >= w.view_width) return false;
     }
     // It shows hidden blocks: at its tip and, from the third frame, one column behind.
     const int column = floor_block(a.x.to_int());
@@ -233,7 +232,7 @@ bool step_wave(World& w, Level& level, Attack& a) {
     a.box_h = static_cast<int16_t>(std::min(kWaveMaxH, kWaveMinH + 4 * (s & ~1)));
     if (s >= 2) {  // the window test of the original, from the second frame on
         const int along = (w.x.to_int() - w.camera_x.to_int()) + (a.mirrored ? -kWaveSpeed * s : kWaveSpeed * s);
-        if (a.mirrored ? along <= 2 : along >= 318) return false;
+        if (a.mirrored ? along <= 2 : along >= w.view_width - 2) return false;
     }
     enemies_strike(w, level, a.x.to_int() + a.box_x, a.y.to_int() + a.box_y, a.box_w, a.box_h);
     return true;

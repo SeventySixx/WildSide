@@ -26,6 +26,10 @@ inline bool goal_open(const World& w, const Level& level) {
 void level_player_died(World& w);
 
 void level_world_init(World& w, const Level& level);
+
+// Plays on in a picture `width` wide (kViewWidthClassic or kViewWidthWide): the camera moves over at once. To be called
+// before a step whenever the world's width is not the one wanted; a level starting keeps it.
+void set_view_width(World& w, const Level& level, int width);
 // Hitting blocks changes `level`: play on a copy if the original is needed again.
 void level_world_step(World& w, Input in, Level& level);
 // The same frame with two playing together: `second` is what the partner holds (ignored without one).

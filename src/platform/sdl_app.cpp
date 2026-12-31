@@ -209,7 +209,7 @@ void draw_pause(std::vector<uint8_t>& rgba, int width, int height, const Title& 
                 rgba[at + 2] = colour.b;
             }
     };
-    const int left = 96 - ((world.camera_x.to_int() + 96) & 7);
+    const int left = (width - kViewWidthClassic) / 2 + 96 - ((world.camera_x.to_int() + 96) & 7);
     const int top = 64 - ((world.camera_y.to_int() + 64) & 7);
     put(menu.pictures[world.lives > 1 ? kPauseRestart : kPauseGiveUp], left, top);
     put(menu.pictures[kPauseCursor], left + 8, top + 8 + 16 * item);
@@ -839,6 +839,9 @@ int run_app(const AppOptions& given) {
     }
     if (opts.scale > 0) settings.scale = std::min(opts.scale, kMaxScale);
     if (opts.fullscreen) settings.fullscreen = true;
+    if (opts.widescreen) settings.widescreen = true;
+    // The width of the picture as it is shown. What is drawn for the original's, narrower, sits in the middle.
+    const auto shown_width = [&]() { return settings.widescreen ? kViewWidthWide : kViewWidthClassic; };
 
     const auto save_settings = [&]() {
         if (!interactive) return;
@@ -850,7 +853,7 @@ int run_app(const AppOptions& given) {
     SDL_Window* window = nullptr;
     SDL_Renderer* renderer = nullptr;
     const SDL_WindowFlags flags = SDL_WINDOW_RESIZABLE | (settings.fullscreen ? SDL_WINDOW_FULLSCREEN : 0);
-    window = SDL_CreateWindow("WildSide", fb.width() * settings.scale, fb.height() * settings.scale, flags);
+    window = SDL_CreateWindow("WildSide", shown_width() * settings.scale, fb.height() * settings.scale, flags);
     // The screen filters and the rewind's picture need the "gpu" renderer; without it the game runs, plain.
     if (window != nullptr) renderer = SDL_CreateRenderer(window, "gpu");
     if (window != nullptr && renderer == nullptr) renderer = SDL_CreateRenderer(window, nullptr);
@@ -860,26 +863,35 @@ int run_app(const AppOptions& given) {
         SDL_Quit();
         return 1;
     }
-    SDL_Texture* tex = SDL_CreateTexture(renderer, SDL_PIXELFORMAT_RGBA32, SDL_TEXTUREACCESS_STREAMING,
-                                         fb.width(), fb.height());
+    const auto picture_texture = [&]() {
+        return SDL_CreateTexture(renderer, SDL_PIXELFORMAT_RGBA32, SDL_TEXTUREACCESS_STREAMING, shown_width(), fb.height());
+    };
+    SDL_Texture* tex = picture_texture();
 
     // Integer scaling with letterboxing keeps pixels square and crisp; the menu can ask for something else. At 4:3 the
-    // picture's 224 lines are stretched over 240.
-    const auto logical_height = [&]() { return settings.wide_pixels ? fb.width() * 3 / 4 : fb.height(); };
+    // picture's 224 lines are stretched over 240 (the widescreen picture keeps the same shape of pixel).
+    const auto logical_height = [&]() { return settings.wide_pixels ? kViewWidthClassic * 3 / 4 : fb.height(); };
+    // Where the original's 320 begin in the picture shown.
+    const auto margin = [&]() { return (shown_width() - kViewWidthClassic) / 2; };
     const auto presentation = [&]() {
-        SDL_SetRenderLogicalPresentation(renderer, fb.width(), logical_height(),
+        SDL_SetRenderLogicalPresentation(renderer, shown_width(), logical_height(),
                                          settings.integer_scale ? SDL_LOGICAL_PRESENTATION_INTEGER_SCALE
                                                                 : SDL_LOGICAL_PRESENTATION_LETTERBOX);
     };
     const auto apply_settings = [&](const Settings& before, bool all) {
         if (all || settings.vsync != before.vsync) SDL_SetRenderVSync(renderer, scripted || !settings.vsync ? 0 : 1);
-        if (all || settings.wide_pixels != before.wide_pixels || settings.integer_scale != before.integer_scale)
+        const bool widened = !all && settings.widescreen != before.widescreen;
+        if (widened) {
+            SDL_DestroyTexture(tex);
+            tex = picture_texture();
+        }
+        if (all || widened || settings.wide_pixels != before.wide_pixels || settings.integer_scale != before.integer_scale)
             presentation();
-        if (all || settings.smooth != before.smooth)
+        if (all || widened || settings.smooth != before.smooth)
             SDL_SetTextureScaleMode(tex, settings.smooth ? SDL_SCALEMODE_LINEAR : SDL_SCALEMODE_NEAREST);
         if (!all && settings.fullscreen != before.fullscreen) SDL_SetWindowFullscreen(window, settings.fullscreen);
         if (!all && settings.scale != before.scale && !settings.fullscreen)
-            SDL_SetWindowSize(window, fb.width() * settings.scale, fb.height() * settings.scale);
+            SDL_SetWindowSize(window, shown_width() * settings.scale, fb.height() * settings.scale);
         sound.set_volume(settings.mute ? 0 : settings.volume);
     };
     apply_settings(settings, true);
@@ -914,7 +926,18 @@ int run_app(const AppOptions& given) {
             menu_rgba[i * 4 + 3] = c.a;
         }
         SDL_UpdateTexture(layer, nullptr, menu_rgba.data(), picture.width() * 4);
-        SDL_RenderTexture(renderer, layer, nullptr, nullptr);
+        const SDL_FRect middle{static_cast<float>(margin()), 0, kViewWidthClassic, static_cast<float>(logical_height())};
+        SDL_RenderTexture(renderer, layer, nullptr, &middle);
+        // what a layer lays over the whole of its 320 (the shade behind the menu) goes on to the sides
+        const MenuColour edge = menu_colour(picture.pixels()[0]);
+        if (margin() > 0 && edge.a != 0) {
+            const float aside = static_cast<float>(margin()), tall = static_cast<float>(logical_height());
+            const SDL_FRect sides[2]{{0, 0, aside, tall}, {aside + kViewWidthClassic, 0, aside, tall}};
+            SDL_SetRenderDrawBlendMode(renderer, SDL_BLENDMODE_BLEND);
+            SDL_SetRenderDrawColor(renderer, edge.r, edge.g, edge.b, edge.a);
+            SDL_RenderFillRects(renderer, sides, 2);
+            SDL_SetRenderDrawBlendMode(renderer, SDL_BLENDMODE_NONE);
+        }
     };
     {
         std::vector<uint8_t> pixels(rgba_size(menu_warning));
@@ -984,7 +1007,21 @@ int run_app(const AppOptions& given) {
         view.two_slots = two_slots();
         for (int slot = 0; slot < kSlots; ++slot) refresh_slot(slot);
     };
-    Framebuffer moment(fb.width(), fb.height());
+    // The same moment as the original would frame it, for what is laid out on its picture.
+    const auto classic = [](World w) {
+        if (w.beyond() != 0) {
+            w.camera_x += Fixed::from_int(w.beyond() / 2);
+            w.view_width = kViewWidthClassic;
+        }
+        return w;
+    };
+    // The level played takes the width of the picture; the recorded demo plays in the original's.
+    const auto fit_view = [&]() {
+        if (!playing_level) return;
+        world.place = static_cast<uint16_t>(std::max(level_number(level_path), 0));
+        set_view_width(world, level, screen == Screen::kDemo ? kViewWidthClassic : shown_width());
+    };
+    Framebuffer moment;
     const auto store = [&](int slot) {
         const int number = level_number(level_path);
         if (!can_store || number < 0) return false;
@@ -999,7 +1036,7 @@ int run_app(const AppOptions& given) {
             game.minute = static_cast<uint8_t>(date.minute);
         }
         // the picture is drawn for the purpose: what is on the screen may be fading or paused
-        render_level(moment, level, world, sprites, enemy_art, item_art, 0, hud, traps, true, 0, nullptr, partner_sprites());
+        render_level(moment, level, classic(world), sprites, enemy_art, item_art, 0, hud, traps, true, 0, nullptr, partner_sprites());
         std::vector<uint8_t> colours(rgba_size(moment));
         Palette shades = turned_colours(palette, level, scenery_frames);
         if (world.partner) add_partner_colours(shades, partner_sprites(), world, level, item_art);
@@ -1136,7 +1173,7 @@ int run_app(const AppOptions& given) {
             SDL_ConvertEventToRenderCoordinates(renderer, &e);
             const float ex = e.type == SDL_EVENT_MOUSE_MOTION ? e.motion.x : e.button.x;
             const float ey = e.type == SDL_EVENT_MOUSE_MOTION ? e.motion.y : e.button.y;
-            x = static_cast<int>(ex * static_cast<float>(kMenuWidth) / static_cast<float>(fb.width()));
+            x = static_cast<int>((ex - static_cast<float>(margin())) * static_cast<float>(kMenuWidth) / kViewWidthClassic);
             y = static_cast<int>(ey * static_cast<float>(kMenuHeight) / static_cast<float>(logical_height()));
         };
         while (SDL_PollEvent(&ev)) {
@@ -1556,7 +1593,7 @@ int run_app(const AppOptions& given) {
                 pause_item = 0;
             } else if (playing_level) {
                 if (fade_in > 0) --fade_in;
-                world.place = static_cast<uint16_t>(std::max(level_number(level_path), 0));
+                fit_view();
                 Input pressed_now = in;
                 if (opts.max_frames == 0) pressed_now.held = apply_controls(controls, in.held);
                 if (opts.max_frames == 0) second.held = apply_controls(controls, second.held);
@@ -1567,7 +1604,7 @@ int run_app(const AppOptions& given) {
                             box.content = static_cast<uint8_t>(kContentFirstHelmet + opts.boxes - 1);
                 world.hard_two = settings.coop_hard;
                 level_world_step(world, pressed_now, second, level);
-                if (settings.vibration && opts.max_frames == 0) {
+                if (settings.vibration && opts.max_frames == 0 && !scripted) {  // nobody holds the pad of a scripted run
                     const bool two = world.partner.has_value();
                     rumble.follow(playing_pad, world, two ? world.felt[0] : world.events, two ? world.bubble[0] : 0);
                     // the second of two on their own controller, when there is one
@@ -1629,6 +1666,16 @@ int run_app(const AppOptions& given) {
         if (!menu_box.open) sound.pump();
         if (playing_level) animate_scenery(level, scenery_frames);
         const bool titled = screen == Screen::kTitle && !title.pictures.empty();
+        fit_view();
+        // Levels fill the wide picture. What was drawn for the original's 320 (the screens before and between them, the
+        // demo, the tally) is drawn at that width and put in the middle.
+        const bool of_320 = !playing_level || titled || screen == Screen::kIntro || screen == Screen::kOptions ||
+                            screen == Screen::kSelect || screen == Screen::kCard || screen == Screen::kCardOut ||
+                            screen == Screen::kDemo || screen == Screen::kTally || (screen == Screen::kFade && tallied) ||
+                            (screen == Screen::kEnding && !ending.scenes.empty());
+        if (const int width = of_320 ? kViewWidthClassic : shown_width(); width != fb.width())
+            fb = Framebuffer(width, fb.height());
+        rgba.resize(rgba_size(fb));
         if (screen == Screen::kIntro) {
             render_intro(fb, intro, intro_at);
         } else if (screen == Screen::kSelect) {
@@ -1660,7 +1707,7 @@ int run_app(const AppOptions& given) {
                 palette = level_palette(level, sprites, enemy_art, item_art);
             }
             if (screen == Screen::kTally || (screen == Screen::kFade && tallied))
-                render_tally(fb, level, world, sprites, enemy_art, item_art, traps, tally, bonuses,
+                render_tally(fb, level, classic(world), sprites, enemy_art, item_art, traps, tally, bonuses,
                              static_cast<int>(tally_frames), hud,
                              life_at < 0 ? -1 : static_cast<int>(tally_frames) - life_at, partner_sprites());
             else
@@ -1710,6 +1757,15 @@ int run_app(const AppOptions& given) {
         } else {
             fb.to_rgba(moving, rgba.data());
         }
+        if (fb.width() < shown_width()) {  // black at either side
+            const size_t row = static_cast<size_t>(fb.width()) * 4, across = static_cast<size_t>(shown_width()) * 4;
+            std::vector<uint8_t> whole(across * static_cast<size_t>(fb.height()), 0);
+            for (size_t i = 3; i < whole.size(); i += 4) whole[i] = 255;
+            for (size_t y = 0; y < static_cast<size_t>(fb.height()); ++y)
+                std::copy_n(rgba.begin() + static_cast<std::ptrdiff_t>(y * row), row,
+                            whole.begin() + static_cast<std::ptrdiff_t>(y * across + static_cast<size_t>(margin()) * 4));
+            rgba.swap(whole);
+        }
         if (screen == Screen::kLoad)
             for (size_t i = 0; i + 3 < rgba.size(); i += 4) {
                 rgba[i] = fade_to.r;
@@ -1723,7 +1779,7 @@ int run_app(const AppOptions& given) {
         } else if (screen != Screen::kLoad) {
             left_picture.assign(rgba.begin(), rgba.end());
         }
-        if (screen == Screen::kPaused) draw_pause(rgba, fb.width(), fb.height(), pause, world, pause_item);
+        if (screen == Screen::kPaused) draw_pause(rgba, shown_width(), fb.height(), pause, world, pause_item);
         if (scripted) {
             if (shot_log != nullptr && step_at % std::max(opts.shots_every, 1u) == 0) {
                 static constexpr const char* kScreens[] = {"intro", "title",    "options", "demo",  "play",
@@ -1740,7 +1796,7 @@ int run_app(const AppOptions& given) {
                 char name[32];
                 std::snprintf(name, sizeof name, "/shot_%05u.ppm", static_cast<unsigned>(step_at));
                 if (std::FILE* out = std::fopen((opts.shots + name).c_str(), "wb")) {
-                    std::fprintf(out, "P6\n%d %d\n255\n", fb.width(), fb.height());
+                    std::fprintf(out, "P6\n%d %d\n255\n", shown_width(), fb.height());
                     for (size_t i = 0; i + 3 < rgba.size(); i += 4) std::fwrite(&rgba[i], 1, 3, out);
                     std::fclose(out);
                 }
@@ -1749,7 +1805,7 @@ int run_app(const AppOptions& given) {
         }
         // after the pause and the shots: the player's tone is for the screen only
         adjust_picture(rgba, kBaseBrightness + settings.brightness, kBaseContrast + settings.contrast);
-        SDL_UpdateTexture(tex, nullptr, rgba.data(), fb.width() * 4);
+        SDL_UpdateTexture(tex, nullptr, rgba.data(), shown_width() * 4);
         SDL_SetRenderDrawColor(renderer, 0, 0, 0, 255);
         SDL_RenderClear(renderer);
         // the player's filters, then the rewind's picture, at the size the game is shown
@@ -1782,27 +1838,27 @@ int run_app(const AppOptions& given) {
             const std::vector<uint8_t>& slot = slot_pictures[static_cast<size_t>(settings.slot)];
             if (menu_box.tab == kTabGame && !slot.empty()) {
                 SDL_UpdateTexture(preview, nullptr, slot.data(), kPictureWidth * 3);
-                const float across = static_cast<float>(fb.width()) / kMenuWidth,
+                const float across = static_cast<float>(kViewWidthClassic) / kMenuWidth,
                             down = static_cast<float>(logical_height()) / kMenuHeight;
-                const SDL_FRect at{kPreviewLeft * across, kPreviewTop * down, kPreviewWidth * across, kPreviewHeight * down};
+                const SDL_FRect at{static_cast<float>(margin()) + kPreviewLeft * across, kPreviewTop * down, kPreviewWidth * across, kPreviewHeight * down};
                 SDL_RenderTexture(renderer, preview, nullptr, &at);
             }
             if (menu_box.tab == kTabGame && asking_slot) {
                 // it pulses, growing and brightening about the middle of the picture, to be seen
                 const float phase = static_cast<float>(SDL_GetTicks() % 800) / 800.0F;
                 const float beat = phase < 0.5F ? 2.0F * phase : 2.0F - 2.0F * phase;
-                const float wide = static_cast<float>(fb.width()), tall = static_cast<float>(logical_height());
+                const float wide = kViewWidthClassic, tall = static_cast<float>(logical_height());
                 const float x = wide * (kPreviewLeft + kPreviewWidth / 2) / kMenuWidth;
                 const float y = tall * (kPreviewTop + kPreviewHeight / 2) / kMenuHeight;
                 const float grown = 1.0F + 0.07F * beat;
-                const SDL_FRect over{x - x * grown, y - y * grown, wide * grown, tall * grown};
+                const SDL_FRect over{static_cast<float>(margin()) + x - x * grown, y - y * grown, wide * grown, tall * grown};
                 SDL_SetTextureAlphaMod(menu_warning_tex, static_cast<Uint8>(150.0F + 105.0F * beat));
                 // drawn once: the layer is only laid again
                 SDL_RenderTexture(renderer, menu_warning_tex, nullptr, &over);
             }
             // drawn at the window's own resolution, so it stays sharp
             const float tall = static_cast<float>(logical_height()) / static_cast<float>(fb.height());
-            const SDL_FRect at{static_cast<float>(fb.width() - kMenuLogoWidth) / 2, static_cast<float>(kMenuLogoTop) * tall,
+            const SDL_FRect at{static_cast<float>(shown_width() - kMenuLogoWidth) / 2, static_cast<float>(kMenuLogoTop) * tall,
                                static_cast<float>(kMenuLogoWidth), static_cast<float>(kMenuLogoHeight) * tall};
             if (logo != nullptr) SDL_RenderTexture(renderer, logo, nullptr, &at);
         } else if (noticed) {

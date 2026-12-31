@@ -106,6 +106,41 @@ void draw_background(Framebuffer& fb, const Level& level, int cam_x, int cam_y) 
     }
 }
 
+// A level narrower than the picture (a tower, in the wide one) has at its sides one of the blocks its own walls are
+// made of, over and over: chosen by eye for each tower. In level 0x63 it is two by turns, down the posts of its houses.
+int side_block(int place, int row) {
+    switch (place) {
+        case 0x4E: return 49;
+        case 0x50: return 6;
+        case 0x51: return 0;
+        case 0x54: return 6;
+        case 0x58: return 6;
+        case 0x5A: return 36;
+        case 0x63: return row % 2 == 0 ? 30 : 28;
+        case 0x65: return 4;
+        case 0x67: return 1;
+        default: return -1;
+    }
+}
+
+void draw_sides(Framebuffer& fb, const Level& level, int place, int cam_x, int cam_y) {
+    const int wide = level.width * kBlockSize;
+    if (cam_x >= 0 && cam_x + fb.width() <= wide) return;
+    const int first_x = cam_x >= 0 ? 0 : -((-cam_x + kBlockSize - 1) / kBlockSize);
+    const int last_x = (cam_x + fb.width() - 1) / kBlockSize;
+    for (int by = std::max(0, cam_y / kBlockSize); by <= std::min(level.height - 1, (cam_y + fb.height() - 1) / kBlockSize); ++by) {
+        const int n = side_block(place, by);
+        if (n < 0 || static_cast<size_t>(n) >= level.blocks.size()) continue;
+        const auto& block = level.blocks[static_cast<size_t>(n)];
+        for (int bx = first_x; bx <= last_x; ++bx) {
+            if (bx >= 0 && bx < level.width) continue;
+            for (int q = 0; q < 4; ++q)
+                draw_cell(fb, level, block[static_cast<size_t>(q)], bx * kBlockSize + (q & 1) * 8 - cam_x,
+                          by * kBlockSize + (q >> 1) * 8 - cam_y);
+        }
+    }
+}
+
 // Draws the visible cells whose priority bit equals `front`.
 void draw_cells(Framebuffer& fb, const Level& level, int cam_x, int cam_y, bool front) {
     const int first_x = std::max(0, cam_x / kBlockSize);
@@ -624,7 +659,7 @@ void draw_burst(Framebuffer& fb, const Item& it, const SpriteSet& set, int cam_x
             if (score) {
                 x -= 6 * (t - 88);
             } else {
-                x += (294 - x) * (t - 87) / 32;
+                x += (294 + fb.width() - kDefaultWidth - x) * (t - 87) / 32;
                 y += (48 - y) * (t - 87) / 32;
             }
         }
@@ -637,7 +672,7 @@ void draw_burst(Framebuffer& fb, const Item& it, const SpriteSet& set, int cam_x
 void draw_wall(Framebuffer& fb, const Level& level, const World& world, int cam_x, int cam_y) {
     if (level.wall == 0) return;
     constexpr int size = Level::kWallSize;
-    const int left = world.wall_x.to_int() + (level.wall == 2 ? 0x110 : 0) - cam_x;
+    const int left = world.wall_x.to_int() + (level.wall == 2 ? 0x110 + fb.width() - kDefaultWidth : 0) - cam_x;
     if (left >= fb.width() || left + size <= 0) return;
     const uint8_t* picture = level.wall_pictures.data() +
                              static_cast<size_t>(world.frame / 5 % Level::kWallPictures) * size * size;
@@ -794,7 +829,7 @@ void draw_items(Framebuffer& fb, const World& world, const ItemArt& art, int cam
         const int x = it.x.to_int() - cam_x, y = it.y.to_int() - cam_y;
         if ((it.kind & kItemKind) >= kContentTaken) {  // over the screen, not the level: to its counter
             const bool life = it.kind == kContentTakenLife, clock = it.kind == kContentTakenTime;
-            const int tx = life ? 295 : clock ? 56 : 294, ty = life || clock ? 31 : 48;
+            const int tx = clock ? 56 : (life ? 295 : 294) + fb.width() - kDefaultWidth, ty = life || clock ? 31 : 48;
             const int t = std::min<int>(it.age, kTakenFlight - 1);
             const int sx = it.x.to_int() + (tx - it.x.to_int()) * t / (kTakenFlight - 1);
             const int sy = it.y.to_int() + (ty - it.y.to_int()) * t / (kTakenFlight - 1);
@@ -838,7 +873,7 @@ int draw_number(Framebuffer& fb, int x, int y, uint32_t value) {
 
 // A status bar picture at (x, y), in the level's first colour line. `slide` moves it towards its side of the picture.
 void draw_hud_picture(Framebuffer& fb, const SpriteSet& hud, size_t n, int x, int y, int slide) {
-    draw_sprite(fb, hud.frames[n], x < 160 ? x - slide : x + slide, y, false, 0);
+    draw_sprite(fb, hud.frames[n], x < fb.width() / 2 ? x - slide : x + slide, y, false, 0);
 }
 
 // The original's status bar (0x1427C, 0xBD0A-0xBFA4): the time top left, lives and diamonds top right, the hit points
@@ -895,12 +930,13 @@ void draw_status_bar(Framebuffer& fb, const Level& level, const World& world, co
         }
     }
 
-    // a single digit is followed by "x"
+    // a single digit is followed by "x"; these keep to the right side of the picture
+    const int right = fb.width() - kDefaultWidth;
     const auto count = [&](int value, int y) {
         const uint32_t n = static_cast<uint32_t>(std::clamp(value, 0, 99));
-        digit(n < 10 ? n : n / 10, 272, y);
-        if (n < 10) put(kHudTimes, 280, y);
-        else digit(n, 280, y);
+        digit(n < 10 ? n : n / 10, 272 + right, y);
+        if (n < 10) put(kHudTimes, 280 + right, y);
+        else digit(n, 280 + right, y);
     };
     count(world.lives, 16);
     count(world.diamonds, 36);
@@ -908,8 +944,8 @@ void draw_status_bar(Framebuffer& fb, const Level& level, const World& world, co
         const auto& ticks = hud.actions[action];
         put(ticks[level.scenery_frame % ticks.size()], x, y);
     };
-    icon(0, 289, 13);
-    icon(1, 288, 34);
+    icon(0, 289 + right, 13);
+    icon(1, 288 + right, 34);
 }
 
 // Without the original's pictures: diamonds, lives and the helmet number, top left under the hit points.
@@ -1125,6 +1161,7 @@ void render_level(Framebuffer& fb, const Level& level, const World& world, const
         for (int y = 0; y < std::min(fb.height(), 224); ++y)
             for (int x = 0; x < std::min(fb.width(), 320); ++x)
                 fb.set_pixel(x, y, leaving->room[static_cast<size_t>(y * 320 + x)]);
+    draw_sides(fb, level, world.place, cam_x, cam_y);
     draw_cells(fb, level, cam_x, cam_y, false);
     draw_bumps(fb, level, cam_x, cam_y);
     draw_block_shows(fb, level, items[0], cam_x, cam_y);

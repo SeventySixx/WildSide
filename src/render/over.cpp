@@ -31,8 +31,11 @@ void render_over(Framebuffer& fb, const SpriteSet& set, int frame, int continues
     if (frame < kOverLetters || set.frames.size() < kOverPictures) return;
     const int in = std::min(frame - kOverLetters, kSlide);
     const int out = continues > 0 ? std::max(0, frame - kOfferSlides) : 0;
+    // laid out on the original's picture, in the middle of a wider one
+    const int left = (fb.width() - kDefaultWidth) / 2;
     const auto put = [&](int picture, int x, int y) {
-        draw_sprite(fb, set.frames[static_cast<size_t>(picture)], x + out, y, false, kColourBase);
+        draw_sprite(fb, set.frames[static_cast<size_t>(picture)], x + left + (out > 0 ? out + left * std::min(out, 8) / 8 : 0),
+                    y, false, kColourBase);
     };
     // Seven places, leading zeros left empty.
     const auto number = [&](uint32_t value, int x, int y) {

@@ -23,6 +23,14 @@ story's art) are all the port's.
 The title's menu has four entries in a wider box: one player, two in turn, two at once, options. Its letters are the
 original's where it has them; L, Y, U, C, D, M, the 2 and the dash are the port's.
 
+The widescreen picture (F1, Video; off by default) is not in the original: 400 pixels in place of 320, with 40 more of
+the level on either side. With it on, everything that goes by the sides of the picture goes by the wider ones: creatures
+come to life, shoot and are left behind further out, so a level does not play quite as in the original; the two who
+play together can go further apart before one goes into the bubble; the advancing wall keeps to the side of the picture.
+The towers, as wide as the original's picture, have their sides filled with one of their own blocks, repeated (two by
+turns in one), which is only drawn. The screens drawn for 320 (titles, story, cards, bonus, ending, the demo) stay at
+320 with black sides. With the setting off nothing differs.
+
 ## Terrain, movement, levels
 
 | Kind | Difference |

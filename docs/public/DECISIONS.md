@@ -124,3 +124,13 @@ one on each side: a device on a side of its own is offered "press start when rea
 both OK the game starts (moving or the power button takes it back). Left plays first. With two controllers these are the devices, with one the other is the keyboard.
 Data version 3.
 
+
+## D23 - Widescreen (asked for by the user, 2026-12-30/31)
+
+A picture of 400x224 (about 16:9), off by default: 4:3 stays as the original. The width is a setting of the world
+(`World::view_width`, set with `set_view_width`), like the co-op difficulty: not saved with a game, so the simulation
+stays deterministic for a given width and nothing changes at 320. Chosen over showing more without telling the
+simulation: enemies are active over the whole wider view (the user's choice), openly unlike the original. Towers get
+one block of their own walls at the sides, chosen by eye per level (`side_block` in `render/level_view.cpp`), at full
+brightness. What is laid out for 320 is drawn at 320 and centred; the recorded demo also plays at 320, as its recording
+needs.

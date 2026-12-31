@@ -6,6 +6,7 @@
 #include <algorithm>
 #include <cinttypes>
 #include <cstdio>
+#include <cstdlib>
 #include <string>
 #include <vector>
 
@@ -3955,6 +3956,34 @@ static void test_two_together() {
     CHECK(w.partner.has_value());
 }
 
+// The wide picture: more to either side, the original's one untouched.
+void test_wide_view() {
+    // a tower, as wide as the original's picture: in the wide one it stands in the middle
+    ws::Level tower = make_level(std::vector<std::string>(14, "#..................#"), 40, 200);
+    ws::World w;
+    ws::level_world_init(w, tower);
+    CHECK(w.camera_x.to_int() == 0);
+    ws::set_view_width(w, tower, ws::kViewWidthWide);
+    CHECK(w.camera_x.to_int() == -40);
+    run(w, tower, 0, 10);
+    CHECK(w.camera_x.to_int() == -40);
+    ws::level_world_init(w, tower);  // a level starting keeps the width
+    CHECK(w.view_width == ws::kViewWidthWide && w.camera_x.to_int() == -40);
+    ws::set_view_width(w, tower, ws::kViewWidthClassic);
+    CHECK(w.camera_x.to_int() == 0);
+
+    // a long level: the player stays in the middle of either picture, up to its ends
+    ws::Level hall = make_level({std::string(60, '.'), std::string(60, '#')}, 500, 16);
+    ws::World narrow, wide;
+    wide.view_width = ws::kViewWidthWide;
+    ws::level_world_init(narrow, hall);
+    ws::level_world_init(wide, hall);
+    run(narrow, hall, 0, 120);
+    run(wide, hall, 0, 120);
+    CHECK(std::abs(narrow.camera_x.to_int() - wide.camera_x.to_int() - 40) <= 4);
+    CHECK(narrow.x == wide.x);
+}
+
 int main() {
     std::setvbuf(stdout, nullptr, _IONBF, 0);  // a crash must not swallow the failures before it
     test_fixed();
@@ -4038,6 +4067,7 @@ int main() {
     test_power_wave();
     test_intro();
     test_bumps();
+    test_wide_view();
     test_emptied_boxes();
     test_camera();
     test_wall();

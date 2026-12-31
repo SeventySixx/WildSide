@@ -43,6 +43,8 @@ int main(int argc, char** argv) {
             opts.use_test_replay = true;
         } else if (!std::strcmp(argv[i], "--fullscreen")) {
             opts.fullscreen = true;
+        } else if (!std::strcmp(argv[i], "--widescreen")) {
+            opts.widescreen = true;
         } else if (!std::strcmp(argv[i], "--select")) {
             opts.select = true;
         } else if (!std::strcmp(argv[i], "--coop")) {
@@ -53,7 +55,7 @@ int main(int argc, char** argv) {
             std::fprintf(stderr,
                          "Usage: wildside [--level file.wsl] [--scale N] [--fullscreen] [--frames N] [--intro] [--round N] [--ending] "
                          "[--replay] [--dump file.ppm] [--helmet N] [--diamonds N] [--lives N] [--auto-special N] "
-                         "[--script \"buttons count; ...\"] [--shots folder] [--every N] [--play] [--menu TAB]\n");
+                         "[--script \"buttons count; ...\"] [--shots folder] [--every N] [--play] [--menu TAB] [--coop] [--widescreen]\n");
             return 2;
         }
     }

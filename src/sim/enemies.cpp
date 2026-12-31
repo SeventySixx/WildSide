@@ -850,7 +850,7 @@ void patrol_and_throw(World& w, Enemy& e, const Level& level, const EnemyKind& k
         case kFleeing: {
             walk(e, level, k);
             const int seen_x = e.x.to_int() - w.camera_x.to_int(), seen_y = e.y.to_int() - w.camera_y.to_int();
-            if (seen_x < -128 || seen_x > 448 || seen_y < -128 || seen_y > 352) e.state = Enemy::State::kGone;
+            if (seen_x < -128 || seen_x > 448 + w.beyond() || seen_y < -128 || seen_y > 352) e.state = Enemy::State::kGone;
             break;
         }
         default: break;
@@ -1310,7 +1310,7 @@ void home_in(World& w, const Level& level, Shot& s) {
         steer(s.vy, s.y.to_int() - w.y.to_int() - k.param[kHurlAim]);
     }
     const int seen_x = s.x.to_int() - w.camera_x.to_int(), seen_y = s.y.to_int() - w.camera_y.to_int();
-    if (seen_x < -64 || seen_x > 384 || seen_y < -64 || seen_y > 288) {
+    if (seen_x < -64 || seen_x > 384 + w.beyond() || seen_y < -64 || seen_y > 288) {
         s.box_w = 0;
         return;
     }
@@ -1343,7 +1343,7 @@ void steer_arrow(World& w, const Level& level, Shot& s) {
     s.y += s.vy;
     const int x = s.x.to_int(), y = s.y.to_int();
     const int seen_x = x - w.camera_x.to_int(), seen_y = y - w.camera_y.to_int();
-    if (ground_at(level, x, y) || seen_x < -64 || seen_x > 384 || seen_y < -64 || seen_y > 288) {
+    if (ground_at(level, x, y) || seen_x < -64 || seen_x > 384 + w.beyond() || seen_y < -64 || seen_y > 288) {
         s.box_w = 0;
         return;
     }
@@ -1401,7 +1401,7 @@ void fly_shots(World& w, Level& level) {
             // A flame also goes as soon as it is out of the picture, and so do the leftovers of a fireball.
             const int seen_x = s.x.to_int() - w.camera_x.to_int(), seen_y = s.y.to_int() - w.camera_y.to_int();
             const EnemyKind& from = level.enemy_kinds[s.kind];
-            if ((from.kind == kStalker || from.style == EnemyStyle::kSpikeBall) && (seen_x < -16 || seen_x > 336 || seen_y < -16 || seen_y > 272))
+            if ((from.kind == kStalker || from.style == EnemyStyle::kSpikeBall) && (seen_x < -16 || seen_x > 336 + w.beyond() || seen_y < -16 || seen_y > 272))
                 s.box_w = 0;
             if (!w.dead && overlaps(w, level, s.x.to_int() + s.box_x, s.y.to_int() + s.box_y, s.box_w, s.box_h))
                 strike_player(w);
@@ -1450,7 +1450,7 @@ void fly_shots(World& w, Level& level) {
         const int left = s.x.to_int() + s.box_x, top = s.y.to_int() + s.box_y;
         const int cx = left + s.box_w / 2, cy = top + s.box_h / 2;
         const int seen_x = cx - w.camera_x.to_int(), seen_y = cy - w.camera_y.to_int();
-        bool gone = cx < 0 || cx >= level.width * kBlockSize || seen_x < -128 || seen_x > 448 || seen_y < -128 ||
+        bool gone = cx < 0 || cx >= level.width * kBlockSize || seen_x < -128 || seen_x > 448 + w.beyond() || seen_y < -128 ||
                     seen_y > 352 || ground_at(level, cx, cy);
         if (!gone && !w.dead && overlaps(w, level, left, top, s.box_w, s.box_h)) {
             strike_player(w);
@@ -1884,7 +1884,7 @@ void crawl(const World& w, Enemy& e, const Level& level, const EnemyKind& k) {
     }
     // Out of view they are gone.
     const int seen_x = e.x.to_int() - w.camera_x.to_int(), seen_y = e.y.to_int() - w.camera_y.to_int();
-    if (seen_x < -32 || seen_x > 352 || seen_y < -32 || seen_y > 256) e.state = Enemy::State::kGone;
+    if (seen_x < -32 || seen_x > 352 + w.beyond() || seen_y < -32 || seen_y > 256) e.state = Enemy::State::kGone;
 }
 
 // The contact box of a creature, turned with the surface it clings to.
@@ -2813,14 +2813,14 @@ void create_nearby(World& w, const Level& level) {
         }
         const Spawn& s = *at;
         const int x = s.x - w.camera_x.to_int(), y = s.y - w.camera_y.to_int();
-        if (x < -128 || x > 448 || y < -128 || y > 352) return false;
-        return w.arriving || x < -32 || x > 352 || y < -32 || y > 256;
+        if (x < -128 || x > 448 + w.beyond() || y < -128 || y > 352) return false;
+        return w.arriving || x < -32 || x > 352 + w.beyond() || y < -32 || y > 256;
     };
     // What is in the picture as a level starts is never a quick one: there would be no time to meet it.
     const auto made = [&](const Spawn& s, size_t spawn, size_t at) {
         if (!make_enemy(w, level, spawn, at, w.enemies[at])) return;
         const int x = s.x - w.camera_x.to_int(), y = s.y - w.camera_y.to_int();
-        if (w.arriving && x > -16 && x < 320 + 16 && y > 0 && y < 224 + 32) w.enemies[at].quick = false;
+        if (w.arriving && x > -16 && x < w.view_width + 16 && y > 0 && y < 224 + 32) w.enemies[at].quick = false;
     };
     size_t slot = 0;
     while (slot < w.enemies.size() && w.enemies[slot].home != Enemy::kNoHome) {
@@ -2856,8 +2856,8 @@ void remove_far(World& w, const Level& level) {
         if (e.state == Enemy::State::kGone || e.state == Enemy::State::kAbsent) continue;
         const int x = e.x.to_int(), y = e.y.to_int();
         const int seen_x = x - w.camera_x.to_int(), seen_y = y - w.camera_y.to_int();
-        const bool far = live > 20 ? seen_x < -260 || seen_x > 580 || seen_y < -260 || seen_y > 484
-                                   : seen_x < -420 || seen_x > 740 || seen_y < -420 || seen_y > 644;
+        const bool far = live > 20 ? seen_x < -260 || seen_x > 580 + w.beyond() || seen_y < -260 || seen_y > 484
+                                   : seen_x < -420 || seen_x > 740 + w.beyond() || seen_y < -420 || seen_y > 644;
         // The second walker engine keeps its enemies, wherever they are in the level, while few are about.
         const EnemyStyle style = level.enemy_kinds[e.kind].style;
         if (style == EnemyStyle::kHead || style == EnemyStyle::kPillar || style == EnemyStyle::kFace) continue;
@@ -2929,7 +2929,7 @@ void shed_wings(const World& w, const Level& level, const Enemy& e, std::vector<
 
 void voice(World& w, const EnemyKind& k, const Enemy& was, const Enemy& now, size_t shots_before) {
     const int seen_x = now.x.to_int() - w.camera_x.to_int(), seen_y = now.y.to_int() - w.camera_y.to_int();
-    if (seen_x < -16 || seen_x > 336 || seen_y < -16 || seen_y > 272) return;
+    if (seen_x < -16 || seen_x > 336 + w.beyond() || seen_y < -16 || seen_y > 272) return;
     const auto say = [&](EnemyCue cue) {
         if (k.cues[cue] != 0) w.cues.push_back(k.cues[cue]);
     };

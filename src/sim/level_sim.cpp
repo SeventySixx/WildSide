@@ -17,7 +17,6 @@ namespace ws {
 
 namespace {
 
-constexpr int kViewWidth = 320;
 constexpr int kViewHeight = 224;
 constexpr int kCameraFeet = 160, kLookAfter = 30;
 constexpr int kWallSize = 48, kWallFar = 0x110;  // a wall from the right stands 272 pixels into the screen
@@ -1849,32 +1848,45 @@ int camera_towards(int at, int target, int last) {
 // The advancing wall (0x7302): it speeds up to 2 pixels a frame (1.5 in level 8), drags the camera along and is
 // never left more than half a screen (most of one in level 8) behind it.
 void move_wall(World& w, const Level& level, int max_x) {
+    // The wall keeps to the side of the picture, and gets as far through the level as in the original's.
+    const int far_end = std::max(0, level.width * kBlockSize - kViewWidthClassic);
     const bool slow = w.place == 8;
     w.wall_speed = std::min(w.wall_speed + 0x100, slow ? 0x18000 : 0x20000);
     const int camera = w.camera_x.to_int();
     if (level.wall == 1) {
-        w.wall_x = std::min(w.wall_x + Fixed::from_raw(w.wall_speed), Fixed::from_int(max_x));
+        w.wall_x = std::min(w.wall_x + Fixed::from_raw(w.wall_speed), Fixed::from_int(far_end));
         const int lead = camera - w.wall_x.to_int(), most = slow ? 0x100 : 0x80;
         if (lead <= 0)
-            w.camera_x = Fixed::from_int(w.wall_x.to_int());
+            w.camera_x = Fixed::from_int(std::min(w.wall_x.to_int(), max_x));
         else if (lead >= most)
             w.wall_x = Fixed::from_int(camera - most);
     } else {
-        w.wall_x = std::max(w.wall_x - Fixed::from_raw(w.wall_speed), Fixed{});
+        w.wall_x = std::max(w.wall_x - Fixed::from_raw(w.wall_speed), Fixed::from_int(-w.beyond()));
         const int lead = camera - w.wall_x.to_int();
         if (lead >= 0)
-            w.camera_x = Fixed::from_int(w.wall_x.to_int());
+            w.camera_x = Fixed::from_int(std::max(w.wall_x.to_int(), 0));
         else if (lead <= -0x80)
             w.wall_x = Fixed::from_int(camera + 0x80);
     }
 }
 
+// The two ends of the camera's way across. A level narrower than the picture (a tower, in the wide one) stays in its
+// middle.
+std::pair<int, int> camera_span(const World& w, const Level& level) {
+    const int room = level.width * kBlockSize - w.view_width;
+    if (room < 0) {  // only what the wide picture adds is shared between the sides
+        const int at = -std::min(w.beyond(), -room) / 2;
+        return {at, at};
+    }
+    return {0, room};
+}
+
 // The camera keeps the player in the middle, feet 160 pixels down (0x71E4). Crouching with down held for half a
 // second makes it look further down.
 void follow_camera(World& w, const Level& level, bool down) {
-    const int max_x = std::max(0, level.width * kBlockSize - kViewWidth);
+    const auto [min_x, max_x] = camera_span(w, level);
     const int max_y = std::max(0, level.height * kBlockSize - kViewHeight);
-    const int target_x = std::clamp(w.x.to_int() - kViewWidth / 2, 0, max_x);
+    const int target_x = std::clamp(w.x.to_int() - w.view_width / 2, min_x, max_x);
     const int feet = w.y.to_int() - 1;  // the original counts the lowest pixel of the body
     int target_y = std::clamp(feet - kCameraFeet, 0, max_y);
     if (down && w.crouching)
@@ -1889,19 +1901,21 @@ void follow_camera(World& w, const Level& level, bool down) {
             --w.look_down;
         }
     }
-    w.camera_x = Fixed::from_int(camera_towards(w.camera_x.to_int(), target_x, max_x));
+    w.camera_x = Fixed::from_int(camera_towards(std::clamp(w.camera_x.to_int(), min_x, max_x), target_x, max_x));
     w.camera_y = Fixed::from_int(camera_towards(w.camera_y.to_int(), target_y, max_y));
     if (level.wall != 0) move_wall(w, level, max_x);
 }
 
 // A level starts, or starts again, with the camera on the screenful that holds the starting point (0x11F50).
 void place_camera(World& w, const Level& level) {
-    const int max_x = std::max(0, level.width * kBlockSize - kViewWidth);
+    const auto [min_x, max_x] = camera_span(w, level);
     const int max_y = std::max(0, level.height * kBlockSize - kViewHeight);
-    w.camera_x = Fixed::from_int(std::clamp(level.start_x / kViewWidth * kViewWidth, 0, max_x));
+    // the original's screenful, with as much more of the level to either side
+    const int screenful = level.start_x / kViewWidthClassic * kViewWidthClassic;
+    w.camera_x = Fixed::from_int(std::clamp(screenful - w.beyond() / 2, min_x, max_x));
     w.camera_y = Fixed::from_int(std::clamp(level.start_y / kViewHeight * kViewHeight, 0, max_y));
     w.look_down = 0;
-    w.wall_x = Fixed::from_int(w.camera_x.to_int() + (w.camera_x == Fixed{} ? -0x30 : 0x30));
+    w.wall_x = Fixed::from_int(w.camera_x.to_int() + (w.camera_x <= Fixed{} ? -0x30 : 0x30));
     w.wall_speed = 0;
 }
 
@@ -2172,11 +2186,12 @@ static void after_both(World& w, const Level& level, Input second) {
         // one who has dropped out of the side of the picture, while the other is far from them
         const auto outside = [&](const Player& p) {
             const int across = p.x.to_int() - w.camera_x.to_int();
-            return std::abs(dx) > kViewWidth / 2 && (across < -8 || across > kViewWidth + 8);
+            return std::abs(dx) > w.view_width / 2 && (across < -8 || across > w.view_width + 8);
         };
         if (outside(other)) return take_along(other, w.bubble[1]);
         if (outside(w)) return take_along(w, w.bubble[0]);
-        if (dx >= -kApartX && dx <= kApartX && dy >= -kApartY && dy <= kApartY) return;
+        const int apart = kApartX + w.beyond();
+        if (dx >= -apart && dx <= apart && dy >= -kApartY && dy <= kApartY) return;
         // the one going slower is the one left behind
         const auto speed = [](const Player& p) { return std::abs(p.vx.raw) + std::abs(p.vy.raw); };
         if (speed(other) > speed(w))
@@ -2186,12 +2201,23 @@ static void after_both(World& w, const Level& level, Input second) {
     }
 }
 
+// The picture grows or shrinks by as much on either side.
+void set_view_width(World& w, const Level& level, int width) {
+    if (width == w.view_width) return;
+    const Fixed aside = Fixed::from_int((width - w.view_width) / 2);
+    w.view_width = width;
+    const auto [min_x, max_x] = camera_span(w, level);
+    w.camera_x = Fixed::from_int(std::clamp((w.camera_x - aside).to_int(), min_x, max_x));
+    if (level.wall != 0) w.wall_x = w.wall_x - aside;
+}
+
 void level_world_init(World& w, const Level& level) {
     const uint8_t helmet = w.helmet;  // the helmet and the diamonds stay when a level starts
     const int diamonds = w.diamonds, lives = w.lives, continues = w.continues;
     const uint32_t time_left = w.time_left;
     const uint32_t score = w.score;
     const uint16_t place = w.place;
+    const int view_width = w.view_width;
     std::vector<uint32_t> emptied = std::move(w.emptied);
     const std::optional<Player> partner = std::move(w.partner);
     const bool fell = w.dead;  // a death takes both helmets
@@ -2199,6 +2225,7 @@ void level_world_init(World& w, const Level& level) {
     const int health = w.dead ? 0 : w.health;
     w = World{};
     w.place = place;
+    w.view_width = view_width;
     w.emptied = std::move(emptied);
     w.helmet = helmet;
     w.diamonds = diamonds;
@@ -2297,18 +2324,18 @@ struct Turn {
 
 // Where the camera looks, across, with two in play: half way between them, until one is past three quarters of the
 // picture and the other short of one quarter; then it goes with the one who is going away, keeping them at three quarters.
-static int between(const Player& a, const Player& b) {
+static int between(const Player& a, const Player& b, int view) {
     const Player &left = a.x < b.x ? a : b, &right = a.x < b.x ? b : a;
     int look = (left.x.to_int() + right.x.to_int()) / 2;
-    if (right.x.to_int() - left.x.to_int() <= kViewWidth / 2) return look;
+    if (right.x.to_int() - left.x.to_int() <= view / 2) return look;
     // going away: facing outwards; if both are, the faster of the two
     bool rightwards = !right.facing_left, leftwards = left.facing_left;
     if (rightwards && leftwards) {
         rightwards = std::abs(right.vx.raw) > std::abs(left.vx.raw);
         leftwards = std::abs(left.vx.raw) > std::abs(right.vx.raw);
     }
-    if (rightwards) look = std::max(look, right.x.to_int() - kViewWidth / 4);
-    if (leftwards) look = std::min(look, left.x.to_int() + kViewWidth / 4);
+    if (rightwards) look = std::max(look, right.x.to_int() - view / 4);
+    if (leftwards) look = std::min(look, left.x.to_int() + view / 4);
     return look;
 }
 
@@ -2447,7 +2474,7 @@ static void step_frame(World& w, Input first, Input second, Level& level) {
     if (together) {
         const Fixed x = w.x, y = w.y;
         const bool both = w.bubble[1] == 0;
-        w.x = Fixed::from_int(glide_to(w, 0, both ? between(w, *w.partner) : x.to_int()));
+        w.x = Fixed::from_int(glide_to(w, 0, both ? between(w, *w.partner, w.view_width) : x.to_int()));
         w.y = Fixed::from_int(glide_to(w, 1, both ? (y.to_int() + w.partner->y.to_int()) / 2 : y.to_int()));
         follow_camera(w, level, false);
         w.x = x;
@@ -2526,7 +2553,7 @@ static void step_frame(World& w, Input first, Input second, Level& level) {
         if (level.wall != 0 && !w.dead) {
             const int half = body_of(w, level.physics).half, x = w.x.to_int();
             const bool caught = level.wall == 1 ? w.wall_x.to_int() + kWallSize >= x - half
-                                                : w.wall_x.to_int() + kWallFar <= x + half;
+                                                : w.wall_x.to_int() + kWallFar + w.beyond() <= x + half;
             if (caught) {
                 w.dead = true;
             }

@@ -172,6 +172,8 @@ inline constexpr uint16_t kPeekFrames = 300;
 inline constexpr uint8_t kCharged = 255;
 
 // One who plays: where they are, what they are doing and what they wear.
+inline constexpr int kViewWidthClassic = 320, kViewWidthWide = 400;
+
 struct Player {
     Fixed x = Fixed::from_int(32);  // horizontal centre of the player
     Fixed y = Fixed::from_int(0);   // feet position, set to ground on first step
@@ -269,6 +271,10 @@ struct Match {
     // Two playing together: creatures are a pace faster and take a blow more. A setting, not part of a saved game: the
     // caller sets it before each step.
     bool hard_two = false;
+    // How wide the picture is: the original's, or the wide one, where all that goes by the picture's sides (the camera,
+    // what comes to life, what is left behind) goes by the wider ones. A setting like the one above: see set_view_width.
+    int view_width = kViewWidthClassic;
+    int beyond() const { return view_width - kViewWidthClassic; }  // what the wide picture has over the original's
     bool motor = false;         // a flying machine is close enough to be heard
     std::vector<uint8_t> cues;  // sounds of the last level step, by the original's sequence numbers; not hashed
     uint32_t changes = 0;     // running hash of the blocks changed in the level

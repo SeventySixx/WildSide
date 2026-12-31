@@ -378,3 +378,8 @@ with two playing together.
 `tools/emu.py`, SDL3 from the build folder for window, sound and controller), warped to the level. Arrows, Z/Space jump,
 X and C the other two buttons, Enter start; F2 starts the level again, Tab held runs at a quarter of the speed, Esc quits.
 For comparing a behaviour by eye with `wildside --level ... --play`.
+
+## Game runs without a window
+
+For automated checks with `--script`/`--shots`, set `SDL_VIDEO_DRIVER=dummy` and `SDL_AUDIODRIVER=dummy`: nothing is shown
+or heard and the pictures written are the same. `--widescreen` gives the wide picture whatever the settings say.

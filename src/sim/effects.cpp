@@ -70,7 +70,7 @@ bool step_chip(const World& w, const Level& level, Chip& c) {
         case Chip::Kind::kSplash: return c.age < kSplashFrames;
     }
     const int sx = c.x.to_int() - w.camera_x.to_int(), sy = c.y.to_int() - w.camera_y.to_int();
-    return sx >= -32 && sx < 352 && sy >= -96 && sy < 256;
+    return sx >= -32 && sx < 352 + w.beyond() && sy >= -96 && sy < 256;
 }
 
 }  // namespace
