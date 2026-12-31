@@ -282,6 +282,7 @@ struct World : Player, Match {
     // Two together: the point the camera looked at last (across, down; -1 before the first), and how far it still is from
     // where it should be, after that has jumped.
     std::array<int, 2> look{-1, -1}, glide{};
+    std::array<int, 2> partner_spike{-1, -1};  // the partner's block when spiked blocks were last looked for
     // With two: the SoundEvent bits each of them is to feel in their controller, the first and the partner. Not hashed.
     std::array<uint32_t, 2> felt{};
     std::array<uint32_t, 2> taken{};  // of this frame: what each picked up, told the same way

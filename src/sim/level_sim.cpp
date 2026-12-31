@@ -1,3 +1,4 @@
+#include "sim/stand_in.hpp"
 #include "sim/level_sim.hpp"
 
 #include "sim/effects.hpp"
@@ -936,10 +937,16 @@ void shards_step(World& w, Level& level) {
         p.x += 4 * dx;
         p.y += 4 * dy;
         // One that gets inside the player's box hurts him and is spent (0x219C).
-        const Body body = body_of(w, level.physics);
-        const int left = w.x.to_int() - body.half, feet = w.y.to_int();
-        if (p.x > left && p.x < left + 2 * body.half && p.y > feet - body.height && p.y < feet - 1) {
-            w.struck = true;
+        bool spent = false;
+        for_each_player(w, level, [&]() {
+            const Body body = body_of(w, level.physics);
+            const int left = w.x.to_int() - body.half, feet = w.y.to_int();
+            if (!spent && p.x > left && p.x < left + 2 * body.half && p.y > feet - body.height && p.y < feet - 1) {
+                w.struck = true;
+                spent = true;
+            }
+        });
+        if (spent) {
             level.shards.erase(level.shards.begin() + static_cast<std::ptrdiff_t>(i));
             continue;
         }
@@ -998,7 +1005,7 @@ constexpr int kTrapPause = 60;  // frames a trap stays away (0x14842, 0x14A4C)
 constexpr int kTrapBeats = 30;  // times a full column changes its length (0x147B0)
 
 // Hurts a player whose box meets this one, and says which of the two traps did it.
-void trap_touch(World& w, Level& level, int left, int right, int top, int bottom, uint32_t event) {
+void trap_touch_one(World& w, Level& level, int left, int right, int top, int bottom, uint32_t event) {
     const Body body = body_of(w, level.physics);
     const int x = w.x.to_int(), y = w.y.to_int();
     // The rectangles are the original's, whose y is the lowest pixel of the body: one above ours (0x1F52).
@@ -1008,6 +1015,10 @@ void trap_touch(World& w, Level& level, int left, int right, int top, int bottom
     hurt_player_from_terrain(w, level);
     if ((w.events & kEventHurt) != 0) w.events |= event;
     w.events |= before;
+}
+
+void trap_touch(World& w, Level& level, int left, int right, int top, int bottom, uint32_t event) {
+    for_each_player(w, level, [&]() { trap_touch_one(w, level, left, right, top, bottom, event); });
 }
 
 // The column that is standing (0x1485E): up to its full length a step every 3 frames, then two segments shorter and
@@ -1097,17 +1108,22 @@ void traps_step(World& w, Level& level) {
 }
 
 void spikers_step(World& w, Level& level) {
-    const int px = floor_block(w.x.to_int()), py = floor_block(w.y.to_int());
-    if (px != level.spike_px) {
-        const int column = px > level.spike_px ? std::min(px + 3, level.width - 1) : std::max(px - 3, 0);
-        for (int by = py - 5; by <= py + 2; ++by) wake_spiker(level, column, by);
-        level.spike_px = px;
-    }
-    if (py != level.spike_py) {
-        const int row = py > level.spike_py ? std::min(py + 2, level.height - 1) : std::max(py - 5, 0);
-        for (int bx = px - 3; bx <= px + 3; ++bx) wake_spiker(level, bx, row);
-        level.spike_py = py;
-    }
+    // Spiked blocks wake as a player comes to a new column or row near them: each of the two by their own way there.
+    const auto wake_about = [&](const Player& p, int& last_x, int& last_y) {
+        const int px = floor_block(p.x.to_int()), py = floor_block(p.y.to_int());
+        if (px != last_x) {
+            const int column = px > last_x ? std::min(px + 3, level.width - 1) : std::max(px - 3, 0);
+            for (int by = py - 5; by <= py + 2; ++by) wake_spiker(level, column, by);
+            last_x = px;
+        }
+        if (py != last_y) {
+            const int row = py > last_y ? std::min(py + 2, level.height - 1) : std::max(py - 5, 0);
+            for (int bx = px - 3; bx <= px + 3; ++bx) wake_spiker(level, bx, row);
+            last_y = py;
+        }
+    };
+    wake_about(w, level.spike_px, level.spike_py);
+    if (partner_in_play(w)) wake_about(*w.partner, w.partner_spike[0], w.partner_spike[1]);
     struct Box {
         int left, right, top, bottom;
     };
@@ -1115,15 +1131,16 @@ void spikers_step(World& w, Level& level) {
                                          {{16, 24, 1, 13}, {16, 28, 4, 10}},
                                          {{2, 14, 15, 23}, {5, 11, 15, 27}},
                                          {{-8, 0, 1, 13}, {-12, 0, 4, 10}}};
-    const Body body = body_of(w, level.physics);
-    const int x = w.x.to_int(), y = w.y.to_int();
-    bool hit = false;
     for (size_t i = 0; i < level.spikers.size();) {
         Spiker& s = level.spikers[i];
         const int bx = static_cast<int>(s.cell % static_cast<uint32_t>(level.width));
         const int by = static_cast<int>(s.cell / static_cast<uint32_t>(level.width));
         if (--s.timer == 0) {
-            const bool near = px - bx >= -4 && px - bx <= 4 && py - by >= -3 && py - by <= 6;
+            const auto close = [&](const Player& p) {
+                const int px = floor_block(p.x.to_int()), py = floor_block(p.y.to_int());
+                return px - bx >= -4 && px - bx <= 4 && py - by >= -3 && py - by <= 6;
+            };
+            const bool near = close(w) || (partner_in_play(w) && close(*w.partner));
             const int old = s.state++;
             s.timer = 3;
             if (old == 1) s.count = 10;
@@ -1137,7 +1154,16 @@ void spikers_step(World& w, Level& level) {
                 s.state = 1;
             }
         }
-        if (s.state >= 2 && s.state <= 5) {
+        ++i;
+    }
+    for_each_player(w, level, [&]() {
+        const Body body = body_of(w, level.physics);
+        const int x = w.x.to_int(), y = w.y.to_int();
+        bool hit = false;
+        for (const Spiker& s : level.spikers) {
+            if (s.state < 2 || s.state > 5) continue;
+            const int bx = static_cast<int>(s.cell % static_cast<uint32_t>(level.width));
+            const int by = static_cast<int>(s.cell / static_cast<uint32_t>(level.width));
             for (int side = 0; side < 4; ++side) {
                 if ((s.sides & (1 << side)) == 0) continue;
                 for (const Box& b : kBoxes[side])
@@ -1145,9 +1171,8 @@ void spikers_step(World& w, Level& level) {
                                   y - body.height <= by * kBlockSize + b.bottom && y - 1 >= by * kBlockSize + b.top);
             }
         }
-        ++i;
-    }
-    if (hit && !w.dead) hurt_player_from_terrain(w, level);
+        if (hit && !w.dead) hurt_player_from_terrain(w, level);
+    });
 }
 
 // What a breakable block or a prize box does when something runs into it.
@@ -1516,7 +1541,11 @@ void platforms_step(World& w, Level& level) {
     if (level.platform_cursor >= level.platforms.size()) level.platform_cursor = 0;
     do {
         Platform& p = level.platforms[level.platform_cursor];
-        const bool wanted = px >= p.left && px <= p.right && py >= p.top && py <= p.bottom;
+        bool wanted = px >= p.left && px <= p.right && py >= p.top && py <= p.bottom;
+        if (partner_in_play(w)) {
+            const int qx = w.partner->x.to_int(), qy = w.partner->y.to_int() - 1;
+            wanted = wanted || (qx >= p.left && qx <= p.right && qy >= p.top && qy <= p.bottom);
+        }
         if (wanted && !p.alive) {
             p.alive = true;
             p.phase = 0;
@@ -1535,7 +1564,12 @@ void platforms_step(World& w, Level& level) {
     for (size_t i = 0; i < level.platforms.size(); ++i) {
         Platform& p = level.platforms[i];
         if (!p.alive) continue;
-        const bool stood_on = w.riding == static_cast<int32_t>(i) + 1;
+        const int32_t mine = static_cast<int32_t>(i) + 1;
+        // who weighs on it: the first, else the second
+        const Player* rider = w.riding == mine ? static_cast<const Player*>(&w)
+                              : partner_in_play(w) && w.partner->riding == mine ? &*w.partner
+                                                                                : nullptr;
+        const bool stood_on = rider != nullptr;
         p.last_vy = p.vy;
         p.x += p.vx;
         p.y += p.vy;
@@ -1552,7 +1586,7 @@ void platforms_step(World& w, Level& level) {
             // helmet 9), and it springs back.
             if (p.phase == 0 && stood_on) {
                 p.phase = 1;
-                p.vy = Fixed::from_raw(w.landing_vy >> (w.helmet == 6 ? 0 : w.helmet == 9 ? 2 : 1));
+                p.vy = Fixed::from_raw(rider->landing_vy >> (rider->helmet == 6 ? 0 : rider->helmet == 9 ? 2 : 1));
             } else if (p.phase == 1) {
                 p.vy = Fixed::from_raw(std::max(p.vy.raw - 0x7000, -0x18000));
                 if (p.y.to_int() <= p.y0) {
@@ -1565,9 +1599,13 @@ void platforms_step(World& w, Level& level) {
             }
         } else if (p.phase == 0 && stood_on) {
             p.phase = 1;
-            p.vy = Fixed::from_raw(p.behaviour == Platform::kFalls ? w.landing_vy >> 2 : 0);
+            p.vy = Fixed::from_raw(p.behaviour == Platform::kFalls ? rider->landing_vy >> 2 : 0);
         } else if (p.phase == 1) {
-            const int away = p.y.to_int() - py;
+            int away = p.y.to_int() - py;
+            if (partner_in_play(w)) {  // it goes on until it is out of both players' sight
+                const int theirs = p.y.to_int() - (w.partner->y.to_int() - 1);
+                if (std::abs(theirs) < std::abs(away)) away = theirs;
+            }
             if (p.behaviour == Platform::kFalls) {
                 const int32_t v = p.vy.raw + 0x4000;
                 p.vy = Fixed::from_raw(v >= 0x40000 ? 0x20000 : v);
@@ -2377,7 +2415,10 @@ static void step_frame(World& w, Input first, Input second, Level& level) {
     } else {
         follow_camera(w, level, inputs[0].pressed(kBtnDown));  // enemies are created and removed by what the camera sees
     }
-    if (!turns[0].changing) enemies_step(w, level, turns[0].prev_x, turns[0].prev_y);  // they wait while a helmet goes on
+    if (!turns[0].changing && !turns[1].changing) {  // they wait while a helmet goes on
+        const std::pair<Fixed, Fixed> from{turns[1].prev_x, turns[1].prev_y};
+        enemies_step(w, level, turns[0].prev_x, turns[0].prev_y, together && w.bubble[1] == 0 ? &from : nullptr);
+    }
     for (const World::Drilled& drilled : w.drilled) {
         const uint32_t cell = drilled.cell;
         const int bx = static_cast<int>(cell % static_cast<uint32_t>(level.width));

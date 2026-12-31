@@ -1,3 +1,4 @@
+#include "sim/stand_in.hpp"
 #include "sim/effects.hpp"
 #include "sim/terrain.hpp"
 #include "sim/enemies.hpp"
@@ -1386,9 +1387,10 @@ void shoot_arrows(World& w, Enemy& e, const EnemyKind& k) {
 }
 
 // Projectiles fly straight until they meet a wall or the player, or are well out of view.
-void fly_shots(World& w, const Level& level) {
+void fly_shots(World& w, Level& level) {
     std::vector<Shot> fired;  // added afterwards: the list must not move while it is walked
     for (Shot& s : w.shots) {
+        const StandIn minded(w, level, nearer_partner(w, s.x, s.y));  // it flies at, and hits, the closer of the two
         if (s.life != 0) {  // an ember or a flame: stays put, hurts, and burns out
             ++s.age;
             // A flame also goes as soon as it is out of the picture, and so do the leftovers of a fireball.
@@ -2929,7 +2931,7 @@ void apply_contacts(World& w, const Level& level) {
     }
 }
 
-void enemies_step(World& w, const Level& level, Fixed prev_x, Fixed prev_y) {
+void enemies_step(World& w, Level& level, Fixed prev_x, Fixed prev_y, const std::pair<Fixed, Fixed>* partner) {
     w.motor = false;
     if (w.hurt_timer != 0) --w.hurt_timer;
     create_nearby(w, level);
@@ -2942,6 +2944,9 @@ void enemies_step(World& w, const Level& level, Fixed prev_x, Fixed prev_y) {
         const Enemy was = e;
         const size_t shots_before = w.shots.size();
         if (e.pose_age < 0xFFFF) ++e.pose_age;
+        {
+        // what it does, it does about the one of the two who is closer
+        const StandIn minded(w, level, nearer_partner(w, e.x, e.y));
         switch (e.state) {
             case Enemy::State::kAsleep: {
                 const int dx = w.x.to_int() - e.x.to_int(), dy = w.y.to_int() - e.y.to_int();
@@ -3116,30 +3121,43 @@ void enemies_step(World& w, const Level& level, Fixed prev_x, Fixed prev_y) {
             case Enemy::State::kGone:
             case Enemy::State::kAbsent: break;
         }
-        const bool alive = e.state == Enemy::State::kWalking || e.state == Enemy::State::kAttacking;
+        }
         const Fixed drop = floor_drop(k);
         e.y += drop;
-        bool on_side = false;
-        if (k.style == EnemyStyle::kWalker && k.param[kSideWidth] != 0 &&
-            (e.state == Enemy::State::kWalking || e.state == Enemy::State::kStunned))
-            on_side = side_parts(w, level, e, k, !w.dead && w.vy.raw >= 0, prev_x, prev_y);  // not while bouncing
-        if (k.kind == kScorpion && alive && e.stage != 1 && !w.dead && w.vy.raw >= 0)
-            on_side = tail_part(w, level, e, k, prev_x, prev_y);
-        if (k.style == EnemyStyle::kTurret) {
-            if (alive && !w.dead && out_of_hiding(e)) touch(w, level, e, mirrored_box(k, e.right), prev_x, prev_y);
-        } else if (k.style == EnemyStyle::kNest) {
-            // The nest itself cannot be touched.
-            if (alive && e.crawler && !w.dead) touch(w, level, e, turned(k, e.side), prev_x, prev_y);
-        } else if (alive && !w.dead && !on_side && !harmless(e, k) && !(k.style == EnemyStyle::kPouncer && e.stage == kLatched)) {
-            const bool tall = k.style == EnemyStyle::kPursuer && e.stage == 1;
-            if (k.style == EnemyStyle::kSplitter && e.stage == kOnFoot) {
-                touch(w, level, e, halved(k), prev_x, prev_y);
-            } else {
-                touch(w, level, e, tall ? mirrored_box(reared(e, k), e.right) : k, prev_x, prev_y);
+        // as it was before anyone touched it
+        const bool was_live = e.state == Enemy::State::kWalking || e.state == Enemy::State::kAttacking;
+        const auto contacts = [&](Fixed from_x, Fixed from_y) {
+            const bool alive = e.state == Enemy::State::kWalking || e.state == Enemy::State::kAttacking;
+            bool on_side = false;
+            if (k.style == EnemyStyle::kWalker && k.param[kSideWidth] != 0 &&
+                (e.state == Enemy::State::kWalking || e.state == Enemy::State::kStunned))
+                on_side = side_parts(w, level, e, k, !w.dead && w.vy.raw >= 0, from_x, from_y);  // not while bouncing
+            if (k.kind == kScorpion && alive && e.stage != 1 && !w.dead && w.vy.raw >= 0)
+                on_side = tail_part(w, level, e, k, from_x, from_y);
+            if (k.style == EnemyStyle::kTurret) {
+                if (alive && !w.dead && out_of_hiding(e)) touch(w, level, e, mirrored_box(k, e.right), from_x, from_y);
+            } else if (k.style == EnemyStyle::kNest) {
+                // The nest itself cannot be touched.
+                if (alive && e.crawler && !w.dead) touch(w, level, e, turned(k, e.side), from_x, from_y);
+            } else if (alive && !w.dead && !on_side && !harmless(e, k) && !(k.style == EnemyStyle::kPouncer && e.stage == kLatched)) {
+                const bool tall = k.style == EnemyStyle::kPursuer && e.stage == 1;
+                if (k.style == EnemyStyle::kSplitter && e.stage == kOnFoot) {
+                    touch(w, level, e, halved(k), from_x, from_y);
+                } else {
+                    touch(w, level, e, tall ? mirrored_box(reared(e, k), e.right) : k, from_x, from_y);
+                }
             }
+            // A stomp ends the attack with it.
+            if (e.state == Enemy::State::kAttacking && e.timer > kAfterFlame && !w.dead) touch_attack(w, level, e, k);
+        };
+        {
+            const StandIn first(w, level, false);
+            contacts(prev_x, prev_y);
         }
-        // A stomp ends the attack with it.
-        if (e.state == Enemy::State::kAttacking && e.timer > kAfterFlame && !w.dead) touch_attack(w, level, e, k);
+        if (partner != nullptr && partner_in_play(w)) {
+            const StandIn second(w, level, true);
+            contacts(partner->first, partner->second);
+        }
         e.y -= drop;
         voice(w, k, was, e, shots_before);
         drop_eyes(w, level, level.enemy_kinds[e.kind], was, e);
@@ -3147,9 +3165,12 @@ void enemies_step(World& w, const Level& level, Fixed prev_x, Fixed prev_y) {
         if (k.style == EnemyStyle::kBat && e.state == Enemy::State::kDying && e.timer + 2 == k.die_ticks)
             shed_wings(w, level, e, hatched);
         // The motor of a flying machine (0x34F18): heard from 160 px to the sides, 160 above to 80 below.
-        if (k.style == EnemyStyle::kPathFlyer && k.cues[kCueSpecial] != 0 && alive) {
-            const int dx = e.x.to_int() - w.x.to_int(), dy = e.y.to_int() - w.y.to_int();
-            if (dx >= -160 && dx <= 160 && dy >= -160 && dy <= 80) w.motor = true;
+        if (k.style == EnemyStyle::kPathFlyer && k.cues[kCueSpecial] != 0 && was_live) {
+            const auto hears = [&](const Player& p) {
+                const int dx = e.x.to_int() - p.x.to_int(), dy = e.y.to_int() - p.y.to_int();
+                return dx >= -160 && dx <= 160 && dy >= -160 && dy <= 80;
+            };
+            if (hears(w) || (partner_in_play(w) && hears(*w.partner))) w.motor = true;
         }
     }
     w.enemies.erase(std::remove_if(w.enemies.begin(), w.enemies.end(),

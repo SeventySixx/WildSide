@@ -1,6 +1,8 @@
 // Enemies walking a loaded level and their contact with the player. Numbers come from Level::enemy_kinds.
 #pragma once
 
+#include <utility>
+
 #include "data/level.hpp"
 #include "sim/world.hpp"
 
@@ -15,8 +17,9 @@ void apply_contacts(World& w, const Level& level);
 // One enemy per spawn point whose kind the level describes; they face the player.
 
 void enemies_init(World& w, const Level& level);
-// Moves the enemies, then resolves contact. `prev_x/y` is where the player was before this frame.
-void enemies_step(World& w, const Level& level, Fixed prev_x, Fixed prev_y);
+// Moves the enemies, then resolves contact. `prev_x/y` is where the player was before this frame; `partner` the same of
+// the second player, when there is one in play. Each creature minds whoever of the two is closer, and touches both.
+void enemies_step(World& w, Level& level, Fixed prev_x, Fixed prev_y, const std::pair<Fixed, Fixed>* partner = nullptr);
 
 // A helmet power touches the rectangle (pixels, top left corner): the first enemy it can hurt takes the hit.
 // Returns true if one did (the attack is then used up).
