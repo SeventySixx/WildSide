@@ -98,3 +98,9 @@ player is told apart by colour; with one controller they play on the keyboard.
 
 In the code `World` is a `Player` (who is being run) plus a `Match` (what both share): the second player is kept aside
 and exchanged with the first to be run, so the rules written for one player serve both, and a game of one is untouched.
+
+## D21 - Converted data carries a version (2026-12-31)
+
+`DATA_VERSION` in `tools/convert_levels.py` is written to `data/data.ver`; the build reads it from that line. A game
+started on older (or unnumbered) data opens the installer, which asks for the ROM again and still offers PLAY. Raise
+it whenever a change to the converter alters the files.

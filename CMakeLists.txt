@@ -2,6 +2,11 @@ cmake_minimum_required(VERSION 3.21)
 # The version is shown in the F1 menu: check it and raise it before every release.
 project(WildSide VERSION 0.6.0 LANGUAGES CXX)
 
+# The version of the converted files, which the converter states: the programs ask for at least that.
+file(STRINGS tools/convert_levels.py ws_data_line REGEX "^DATA_VERSION = [0-9]+")
+string(REGEX REPLACE "[^0-9]" "" WS_DATA_VERSION "${ws_data_line}")
+set_property(DIRECTORY APPEND PROPERTY CMAKE_CONFIGURE_DEPENDS tools/convert_levels.py)
+
 set(CMAKE_CXX_STANDARD 20)
 set(CMAKE_CXX_STANDARD_REQUIRED ON)
 set(CMAKE_CXX_EXTENSIONS OFF)
@@ -114,7 +119,8 @@ if(WILDSIDE_BUILD_GAME)
     wildside_warnings(ws_setup)
     add_executable(wildside-setup WIN32 apps/setup/main.cpp src/platform/setup_app.cpp)
     target_link_libraries(wildside-setup PRIVATE ws_setup ws_render SDL3::SDL3)
-    target_compile_definitions(wildside-setup PRIVATE WS_VERSION="${PROJECT_VERSION}")
+    target_compile_definitions(wildside-setup PRIVATE WS_VERSION="${PROJECT_VERSION}" WS_DATA_VERSION=${WS_DATA_VERSION})
+    target_compile_definitions(ws_platform PRIVATE WS_DATA_VERSION=${WS_DATA_VERSION})
     if(NOT WIN32)
         set_target_properties(wildside-setup PROPERTIES BUILD_WITH_INSTALL_RPATH TRUE INSTALL_RPATH "$ORIGIN")
     endif()

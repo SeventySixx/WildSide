@@ -47,6 +47,17 @@ inline std::string install_folder() {
     return program_folder();
 }
 
+// Whether the converted game in `data` (with its separator) is as this build needs it: an older one, or one from before the
+// files were numbered, has to be converted again. WS_DATA_VERSION is the converter's (see CMakeLists.txt).
+inline bool data_current(const std::string& data) {
+    size_t size = 0;
+    void* bytes = SDL_LoadFile((data + "data.ver").c_str(), &size);
+    if (bytes == nullptr) return false;
+    const int version = SDL_atoi(static_cast<const char*>(bytes));  // SDL ends what it loads with a zero
+    SDL_free(bytes);
+    return version >= WS_DATA_VERSION;
+}
+
 // Starts a program beside this one. Outside Windows this one stays until the other ends: an AppImage is unmounted when
 // its first program does.
 inline bool start_program(const char* const* arguments) {

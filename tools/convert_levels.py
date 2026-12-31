@@ -1681,9 +1681,9 @@ def item_sprites(rom):
             f = by_record[ptrs[frame_id // 4]]
             remap = {0: 0}
             for v in sorted(set(f["img"]) - {0}):
-                if own[v] not in palette:
+                if own[v] not in palette[1:]:  # entry 0 is see-through, even where black is a colour of the picture
                     palette.append(own[v])
-                remap[v] = palette.index(own[v])
+                remap[v] = palette.index(own[v], 1)
             frames.append((-f["x_off"], f["y_off"] - f["height"], f["w"], f["h"], [remap[v] for v in f["img"]]))
         if len(palette) > 16:
             raise ValueError("helmet colours do not fit a palette line")
@@ -2050,6 +2050,11 @@ def convert(rom, level):
     return data, sum((w >> 12) & 7 in (1, 3) for w in words)
 
 
+# Of the converted files, written to data.ver: raise it when a change here alters them, and the game asks the player to
+# convert their ROM again (the build reads it from this line).
+DATA_VERSION = 2
+
+
 def main():
     ap = argparse.ArgumentParser()
     ap.add_argument("rom")
@@ -2065,7 +2070,7 @@ def main():
         return 3
     os.makedirs(a.out, exist_ok=True)
 
-    total = 1 + len(HELMETS) + 22 + 3 * (len(ENEMIES) + 1) + len(a.level or range(LEVEL_COUNT))
+    total = 2 + len(HELMETS) + 22 + 3 * (len(ENEMIES) + 1) + len(a.level or range(LEVEL_COUNT))
     written = 0
 
     def save(name, data):
@@ -2111,6 +2116,8 @@ def main():
         save(f"level_{level:02x}.wsl", data)
         done += 1
         unknown += odd
+    if not failed:
+        save("data.ver", b"%d\n" % DATA_VERSION)
     print(f"converted: {done}, failed: {failed}, cells with a collision class not understood: {unknown}")
     return 1 if failed else 0
 

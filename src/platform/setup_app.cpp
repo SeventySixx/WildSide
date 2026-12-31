@@ -147,6 +147,7 @@ struct Setup {
     Uint64 started = 0, phrase_since = 0;
     int shown = 1, first = 0;  // phrases shown so far, and which came first
     bool installed = false;    // there is a game to play
+    bool outdated = false;     // it was converted by an older version
     bool wrong_rom = false;    // the last file given was not the one needed
 };
 
@@ -244,6 +245,7 @@ void put_in_place(Setup& s) {
     if (error) return fail(s, "THE NEW FILES CANNOT BE PUT IN PLACE: IS THE GAME RUNNING?");
     s.state = State::kDone;
     s.installed = true;
+    s.outdated = false;
 }
 
 void follow(Setup& s) {
@@ -296,6 +298,8 @@ void draw(Framebuffer& fb, const Setup& s, bool hover_box, bool hover_play) {
         text_at(fb, middle, 388, "OR CLICK TO BROWSE FOR THE FILE", kPlain);
         if (s.state == State::kFailed)
             text_at(fb, middle, 414, s.problem.c_str(), kBad);
+        else if (s.outdated)
+            text_at(fb, middle, 414, "THE GAME WAS UPDATED: DROP YOUR ROM AGAIN", kBad);
         else if (s.installed)
             text_at(fb, middle, 414, "ALREADY INSTALLED: PRESS PLAY, OR DROP A ROM AGAIN", kFaint);
         text_at(fb, middle, 438, "KID CHAMELEON, USA / EUROPE", kFaint);
@@ -387,6 +391,7 @@ int run_setup(const SetupOptions& options) {
     Setup setup = setup_of(options);
     std::error_code ignored;
     setup.installed = fs::exists(data_of(setup) / "level_00.wsl", ignored);
+    setup.outdated = setup.installed && !data_current(utf8(data_of(setup)) + "/");
 
     SDL_Window* window = SDL_CreateWindow("WildSide - Setup", 960, 768, SDL_WINDOW_RESIZABLE);
     SDL_Renderer* renderer = window != nullptr ? SDL_CreateRenderer(window, nullptr) : nullptr;

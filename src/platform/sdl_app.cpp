@@ -461,15 +461,16 @@ constexpr unsigned kIntroMenuFrame = 0xB9 + 14;  // as late as the title slides 
 
 int run_app(const AppOptions& given) {
     AppOptions opts = given;
-    // Started with nothing to say what to play: the levels the installer converted, or else the installer.
+    // Started with nothing to say what to play: the levels the installer converted, or else the installer, which also
+    // comes up when they were converted by an older version (from it they can still be played as they are).
     if (opts.level_path.empty() && !opts.use_test_replay && opts.max_frames == 0) {
         const std::string level = install_folder() + "data/level_00.wsl", setup = program_path("wildside-setup");
-        if (SDL_GetPathInfo(level.c_str(), nullptr)) {
-            opts.level_path = level;
-        } else if (SDL_GetPathInfo(setup.c_str(), nullptr)) {
+        const bool there = SDL_GetPathInfo(level.c_str(), nullptr);
+        if ((!there || !data_current(install_folder() + "data/")) && SDL_GetPathInfo(setup.c_str(), nullptr)) {
             const char* args[] = {setup.c_str(), nullptr};
             if (start_program(args)) return 0;
         }
+        if (there) opts.level_path = level;
     }
     if (!SDL_Init(SDL_INIT_VIDEO | SDL_INIT_GAMEPAD)) {
         std::fprintf(stderr, "SDL_Init failed: %s\n", SDL_GetError());
