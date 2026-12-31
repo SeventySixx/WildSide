@@ -39,6 +39,7 @@ void ember(World& w, const Level& level, const EnemyKind& k, uint8_t kind, int x
 
 enum ChargeStage : uint8_t { kProwling, kRushing, kCrouching, kLeapingUp, kLanded, kFallingDead };
 enum SplitStage : uint8_t { kWhole, kThrownOut, kOnFoot, kBurst };
+constexpr uint16_t kPairBallTicks = 48;  // how long the ball the pair goes up in stays (seen in the running game)
 enum DropStage : uint8_t { kAwaiting, kAppearing, kPlunging, kLying, kFading };
 enum BoundStage : uint8_t { kBounding, kResting, kRecoiling };
 void hop_off(Enemy& e, const EnemyKind& k);
@@ -484,10 +485,12 @@ void burst(Enemy& e, const EnemyKind& k, std::vector<Enemy>& out) {
         half.x += Fixed::from_int(right ? k.param[kSplitOut] : -k.param[kSplitOut]);
         half.vx = Fixed::from_raw(right ? k.param[kSplitVx] : -k.param[kSplitVx]);
         half.vy = Fixed::from_raw(-k.param[kSplitVy]);
+        set_pose(half, EnemyAction::kWalkFast);
         half.pose_age = 0;
         out.push_back(half);
     }
-    e.state = Enemy::State::kGone;
+    die(e, k);  // the pair goes up in a ball between them
+    e.timer = kPairBallTicks;
 }
 
 void hit_hopper(Enemy& e, const EnemyKind& k) {
@@ -2893,7 +2896,7 @@ void shed(World& w, const EnemyKind& k, const Enemy& was, const Enemy& now) {
             add_chip(w, Chip::Kind::kCover, art, x, now.y - Fixed::from_int(24), v[0] * 0x8000 + now.vx.raw / 2,
                      v[1] * 0x8000);
     }
-    if (k.style == EnemyStyle::kSplitter && now.state == Enemy::State::kGone && was.state != Enemy::State::kGone)
+    if (k.style == EnemyStyle::kSplitter && now.stage == kBurst && dies)  // the pair only, not those that came out
         add_chip(w, Chip::Kind::kLeaf, art, was.x - Fixed::from_int(19), was.y - Fixed::from_int(64), 0, 0);
 }
 

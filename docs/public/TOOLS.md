@@ -371,3 +371,10 @@ scratch/simhash.exe <data>/level_*.wsl > scratch/before.txt
 
 `wildside --level <data>/level_00.wsl --boxes N` puts helmet N (1..9) in every prize box; `--coop` starts the level given
 with two playing together.
+
+## tools/play_original.py: play the original from any level (added 2026-12-31)
+
+`pythonw -I -B tools/play_original.py "<rom>" <level hex>` opens a window on the headless emulator (same core as
+`tools/emu.py`, SDL3 from the build folder for window, sound and controller), warped to the level. Arrows, Z/Space jump,
+X and C the other two buttons, Enter start; F2 starts the level again, Tab held runs at a quarter of the speed, Esc quits.
+For comparing a behaviour by eye with `wildside --level ... --play`.

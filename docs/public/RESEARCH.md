@@ -666,7 +666,7 @@ harmless, until it is down to 0.5 px/frame and walks again (`0x3B180`). VERIFIED
 - any stomp or attack makes two walkers appear 32 px to each side, thrown with vx 3.5 (slowing by `0x1200` a frame) and
   vy -1 (gravity `0x2800`); at a wall or below vx `0x3000` they walk (walker `0x3C026`) at 1.5 px/frame, with spawn word
   + 1 hit points.
-At the split the circling piece sways down (see "Effects"). The pace of the circling piece is a
+At the split the pair goes up in a ball between the two (frame `0x99C` of its own art, about 45 frames; VERIFIED in the emulator, level `63`) and the circling piece sways down (see "Effects"). The pace of the circling piece is a
 choice of the port (6 frames a step, as the body animates).
 
 **Enemy type 18** (code `0x3DF56`, per-frame `0x3E318`/`0x3E03C`, walker `0x3E392`; orb `0x3E12A`), read from

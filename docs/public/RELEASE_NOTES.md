@@ -17,6 +17,8 @@ settings are kept.
 - Games of two at once have their own save slots.
 - The analog stick now crouches, crawls, slides and looks up, as the D-pad does.
 - Black is no longer see-through in the helmets waiting to be picked up.
+- The pair of creatures that comes apart at a blow does so as in the original: it goes up in a ball between the two, and
+  only the hat falls (a third creature was drawn in its place, again each time one of the two died).
 
 ## Downloads
 

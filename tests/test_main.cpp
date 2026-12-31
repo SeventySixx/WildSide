@@ -2285,11 +2285,21 @@ void test_enemy_splitter() {
     run(w, level, 0, 1);  // it is created by the first step
     CHECK(ws::enemies_strike(w, level, 150, 35, 20, 10));
     run(w, level, 0, 1);
-    CHECK(w.enemies.size() == 3 && w.enemies[0].state == ws::Enemy::State::kGone);
+    // the pair goes up in a puff, what circled above it is thrown off once
+    CHECK(w.enemies.size() == 3 && w.enemies[0].state == ws::Enemy::State::kDying && w.chips.size() == 1);
     run(w, level, 0, 40);
+    CHECK(w.enemies[0].state == ws::Enemy::State::kDying);  // the ball stays 48 frames
     CHECK(w.enemies[1].stage == 2 && w.enemies[2].stage == 2);  // both on foot
     CHECK(!w.enemies[1].right && w.enemies[2].right);
     CHECK(w.enemies[1].y.to_int() == 47 && w.enemies[2].y.to_int() == 47);
+    // beating one of the two throws nothing off
+    w.chips.clear();
+    const ws::Enemy one = w.enemies[1];
+    CHECK(ws::enemies_strike(w, level, one.x.to_int() - 2, one.y.to_int() - 12, 4, 4));
+    run(w, level, 0, 2);
+    CHECK(w.chips.empty());
+    run(w, level, 0, 10);
+    CHECK(w.enemies[0].state == ws::Enemy::State::kGone);
 }
 
 // A walker that throws an orb which finds the player; the orb can be struck down.

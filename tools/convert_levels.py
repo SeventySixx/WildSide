@@ -290,9 +290,10 @@ def animations(rom, kind):
     if kind == SHY:  # walk, walk, die, curled, -, -, -, hurt
         walk, hurt, die = (animation(rom, at) for at in (0x3AF62, 0x3AF7C, 0x3AF82))
         return [walk, walk, die, [0x944], walk, walk, walk, hurt]
-    if kind == SPLITTER:  # walk = the pair, walk fast = one of them, die, attack = the piece above, -, -, -, hurt
+    if kind == SPLITTER:  # walk = the pair, walk fast = one of them, die, attack = the piece above, effect = the ball
+        # the pair goes up in, -, -, hurt
         pair, one, hurt, die = (animation(rom, at) for at in (0x3B7F0, 0x3B81C, 0x3B836, 0x3B83C))
-        return [pair, one, die, [0x9C8], pair, pair, pair, hurt]
+        return [pair, one, die, [0x9C8], [0x99C], pair, pair, hurt]
     if kind == HURLER:  # walk, walk fast, die, throw, orb, -, -, hurt
         walk, quick, throw, orb, hurt, die = (animation(rom, at) for at in
                                               (0x3DEDA, 0x3DEF4, 0x3DF0E, 0x3DF34, 0x3DF42, 0x3DF48))
@@ -1044,7 +1045,8 @@ def enemy_sprites(rom, kind, variant):
     thrown = {STALKER: 0x668, GEM: 0xC60, 4: 0x610, 8: 0x5C4, 13: 0x544, 16: 0x954, 17: 0xA00, 19: 0xA38, 20: 0x9A4,
               28: 0xBAC}
     if kind in thrown:
-        chips = [thrown[kind]]
+        # a splitter has both: the one thrown away first, what circled above the pair last
+        chips = [thrown[kind]] + (chips if kind == SPLITTER else [])
     actions = actions + [chips]
     ids = sorted({fid for a in actions for fid in a})
     data = b"WSLS" + struct.pack("<HH", 1, 0)
@@ -2053,7 +2055,7 @@ def convert(rom, level):
 
 # Of the converted files, written to data.ver: raise it when a change here alters them, and the game asks the player to
 # convert their ROM again (the build reads it from this line).
-DATA_VERSION = 3
+DATA_VERSION = 4
 
 
 def main():

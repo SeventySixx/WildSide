@@ -290,6 +290,11 @@ void draw_enemies(Framebuffer& fb, const Level& level, const World& world, const
             fb.fill_rect(x + k.box_x, y + k.box_y, k.box_w, k.box_h, kSpawnMarker);
             continue;
         }
+        if (k.style == EnemyStyle::kSplitter && e.stage == 3 && e.state == Enemy::State::kDying) {  // the pair, burst
+            const auto& ball = set->actions[static_cast<size_t>(EnemyAction::kEffect)];
+            draw_sprite(fb, set->frames[ball[0]], x, y, false, kEnemyBase + 16 * e.kind);
+            continue;
+        }
         if (k.style == EnemyStyle::kFace) {
             draw_face(fb, level, world, art, e, k, x, y);
             continue;
@@ -508,7 +513,10 @@ void draw_chips(Framebuffer& fb, const World& world, const EnemyArt& art, int ca
         if (set == nullptr) continue;
         const auto& list = set->actions[static_cast<size_t>(EnemyAction::kChips)];
         // A shell changes its picture at its first bounce; the splash of an egg is two pictures of 3 frames.
-        const size_t at = c.kind == Chip::Kind::kShell ? (c.hits != 0 ? 1 : 0) : c.kind == Chip::Kind::kSplash ? c.age : 0;
+        const size_t at = c.kind == Chip::Kind::kShell ? (c.hits != 0 ? 1 : 0)
+                          : c.kind == Chip::Kind::kSplash ? c.age
+                          : c.kind == Chip::Kind::kLeaf   ? list.size() - 1
+                                                          : 0;
         draw_sprite(fb, set->frames[list[std::min(at, list.size() - 1)]], c.x.to_int() - cam_x, c.y.to_int() - cam_y,
                     c.mirrored, kEnemyBase + 16 * c.art);
     }
