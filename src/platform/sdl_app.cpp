@@ -1042,7 +1042,7 @@ int run_app(const AppOptions& given) {
         return true;
     };
 
-    Rumble rumble;
+    Rumble rumble, partner_rumble;
     bool triggers[2] = {false, false};  // held, on any controller
     int waited_for = -1;                // the binding the menu is waiting for, and since when
     Uint64 waited_since = 0;
@@ -1085,6 +1085,7 @@ int run_app(const AppOptions& given) {
                 menu_open(menu_box);
                 rumble.stop(pad);
                 rumble.stop(second_pad);
+                partner_rumble.stop(second_pad);
             }
         };
         bool want_save = false, want_load = false;
@@ -1307,6 +1308,7 @@ int run_app(const AppOptions& given) {
                         rewound_from_death = false;
                         rewind_steps = 0;
                         rumble.stop(playing_pad);
+                        partner_rumble.stop(second_pad);
                     }
                     rewound_from_death = rewound_from_death || was_dead;
                     ++rewind_steps;
@@ -1501,7 +1503,12 @@ int run_app(const AppOptions& given) {
                 if (opts.max_frames == 0) second.held = apply_controls(controls, second.held);
                 if (opts.max_frames == 0) history.record(take_snapshot(world, level));
                 level_world_step(world, pressed_now, second, level);
-                if (settings.vibration && opts.max_frames == 0) rumble.follow(playing_pad, world);
+                if (settings.vibration && opts.max_frames == 0) {
+                    const bool two = world.partner.has_value();
+                    rumble.follow(playing_pad, world, two ? world.felt[0] : world.events, two ? world.bubble[0] : 0);
+                    // the second of two on their own controller, when there is one
+                    if (two) partner_rumble.follow(second_pad, *world.partner, world.felt[1], world.bubble[1]);
+                }
                 // the automatic save: once a level, as soon as its picture has come in
                 const int number_now = level_number(level_path);
                 if (settings.autosave && fade_in == 0 && !world.dead && !world.finished && !world.gone &&
@@ -1769,6 +1776,7 @@ int run_app(const AppOptions& given) {
     if (second_pad) SDL_CloseGamepad(second_pad);
     rumble.stop(pad);
     rumble.stop(second_pad);
+    partner_rumble.stop(second_pad);
     filters.reset();  // before its renderer
     SDL_DestroyTexture(preview);
     SDL_DestroyTexture(tex);

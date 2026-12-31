@@ -2258,6 +2258,8 @@ static void step_frame(World& w, Input first, Input second, Level& level) {
     const std::vector<uint32_t> boxes = step_bumps(level);
     step_chips(w, level);
     w.events = 0;
+    w.felt = {};
+    w.taken = {};
     for (const uint32_t cell : boxes) open_box(w, level, cell);
     w.cues.clear();
     if (w.dead) {
@@ -2269,13 +2271,21 @@ static void step_frame(World& w, Input first, Input second, Level& level) {
     Input inputs[2] = {first, second};
     // A part of the frame that is each player's own: for the first, then for the second, who takes the first one's place
     // while it is run.
+    std::array<uint32_t, 2> raised{};  // the events each one's own parts of the frame have set
+    const auto noted = [&](size_t who, auto&& part) {
+        const uint32_t before = w.events;
+        w.events = 0;
+        part(inputs[who], turns[who], who == 0);
+        raised[who] |= w.events;
+        w.events |= before;
+    };
     const auto each = [&](auto&& part) {
-        part(inputs[0], turns[0], true);
+        noted(0, part);
         if (!together || w.bubble[1] != 0) return;  // nothing happens to one in a bubble
         const auto half = level.physics.half_width;
         std::swap(static_cast<Player&>(w), *w.partner);
         wear();
-        part(inputs[1], turns[1], false);
+        noted(1, part);
         std::swap(static_cast<Player&>(w), *w.partner);
         level.physics.half_width = half;
     };
@@ -2451,6 +2461,12 @@ static void step_frame(World& w, Input first, Input second, Level& level) {
         if (!w.climbing) animate(w, in);
         move_parts(w, level, in);
     });
+    // Each feels what they did and took, and both what the level does; what hurts outside their own parts of the frame
+    // is so far only the first one's.
+    constexpr uint32_t kDamage = kEventHurt | kEventTrapColumn | kEventTrapBall;
+    const uint32_t levels = w.events & ~(raised[0] | raised[1] | w.taken[0] | w.taken[1]);
+    w.felt = {raised[0] | w.taken[0] | levels,
+              together && w.bubble[1] == 0 ? raised[1] | w.taken[1] | (levels & ~kDamage) : 0};
     if (together) after_both(w, level, inputs[1]);
     if (w.dead) start_dying(w, level);
     w.rng.next();
@@ -2469,6 +2485,7 @@ void level_world_step(World& w, Input first, Input second, Level& level) {
     const auto change = [&]() {
         std::swap(static_cast<Player&>(w), *w.partner);
         std::swap(w.bubble[0], w.bubble[1]);
+        std::swap(w.felt[0], w.felt[1]);
         w.swapped = !w.swapped;
     };
     change();

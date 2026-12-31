@@ -304,7 +304,10 @@ void items_step(World& w, const Level& level, Fixed x, Fixed y, const std::pair<
             if (!flies) collect(w, *toucher, kind);
             w.took_item = true;
             // a new helmet has its own sound, played while it is put on
-            if (kind >= 11 && kind <= 13) w.events |= kEventBonus;
+            if (kind >= 11 && kind <= 13) {
+                w.events |= kEventBonus;
+                w.taken[toucher == static_cast<Player*>(&w) ? 0 : 1] |= kEventBonus;  // felt by who took it
+            }
             else if (!is_helmet(kind)) w.events |= kEventItem;
         }
         // The item of a continue sounds as it goes, however it goes (0x10838).

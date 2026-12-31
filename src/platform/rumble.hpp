@@ -11,12 +11,23 @@ namespace ws {
 
 class Rumble {
 public:
-    // Once for every step the world has taken; `pad` may be null.
-    void follow(SDL_Gamepad* pad, const World& w) {
+    // Once for every step the world has taken, for the one who plays with `pad` (which may be null): `events` are those
+    // they are to feel, `bubble` the frames they have left in one (two playing together).
+    void follow(SDL_Gamepad* pad, const Player& w, uint32_t e, uint16_t bubble = 0) {
         const bool changing = w.change_age < w.change_length, dying = w.dying != 0, bounced = w.bounce != 0;
         if (left_ > 0) --left_;
-        const uint32_t e = w.events;
         if (dying && !was_dying_) pulse(pad, 0xFFFF, 0xC000, 450, 5);
+        // Going into a bubble (as hard as a death when it is one, softer for being left behind) and its bursting:
+        // both over anything else going on.
+        if (bubble != 0 && bubble_ == 0) {
+            const bool fell = bubble > kBubbleShort;
+            pulse(pad, fell ? 0xFFFF : 0x8000, fell ? 0xC000 : 0x6000, fell ? 450 : 200, 6);
+        }
+        if (bubble == 0 && bubble_ != 0) {
+            left_ = 0;
+            pulse(pad, 0x6000, 0xC000, 160, 6);
+        }
+        bubble_ = bubble;
         if ((e & (kEventHurt | kEventTrapColumn | kEventTrapBall)) != 0) pulse(pad, 0xC000, 0x8000, 220, 4);
         // A helmet going on or off is felt to its end. Short pulses, renewed every step, so that it stops by itself when
         // the game does, and comes back after a stronger one.
@@ -48,6 +59,7 @@ private:
 
     int left_ = 0, rank_ = 0;  // steps of the pulse still to run
     bool was_dying_ = false, was_bounced_ = false;
+    uint16_t bubble_ = 0;
 };
 
 }  // namespace ws
