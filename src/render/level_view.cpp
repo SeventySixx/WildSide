@@ -41,7 +41,8 @@ constexpr uint8_t kWhite = 15;  // the last colour of the first line, the white 
 constexpr int kSpriteBase = 80;  // palette entries of the player sprite
 constexpr int kEnemyBase = 96;   // then 16 per enemy kind
 constexpr int kHelmetItemBase = 32;  // palette lines 2 and 3, which no level art uses: the two helmet files
-constexpr size_t kEnemyPalettes = 6;  // the levels have four kinds at most
+constexpr size_t kEnemyPalettes = 4;  // the levels have four kinds at most
+constexpr int kPartnerKnightItem = 160;  // the second player's knight helmet as it lies on the ground
 // The second player's colours, above the enemies': their helmet items (two files), their sprite, the status mark.
 constexpr int kPartnerItemBase = 192, kPartnerBase = 224;
 constexpr uint8_t kPartnerMark = 255;
@@ -766,7 +767,7 @@ void draw_items(Framebuffer& fb, const World& world, const ItemArt& art, int cam
         // nothing of a burst shows before its box has finished bouncing
         if (item_blinks(it) || (it.wait > 0 && (it.kind == kContentScore || it.kind == kContentDiamonds))) continue;
         const int x = it.x.to_int() - cam_x, y = it.y.to_int() - cam_y;
-        if (it.kind >= kContentTaken) {  // over the screen, not the level: to its counter
+        if ((it.kind & kItemKind) >= kContentTaken) {  // over the screen, not the level: to its counter
             const bool life = it.kind == kContentTakenLife, clock = it.kind == kContentTakenTime;
             const int tx = life ? 295 : clock ? 56 : 294, ty = life || clock ? 31 : 48;
             const int t = std::min<int>(it.age, kTakenFlight - 1);
@@ -778,13 +779,16 @@ void draw_items(Framebuffer& fb, const World& world, const ItemArt& art, int cam
                 fb.fill_rect(sx - 6, sy - 13, 12, 12, kItemDiamond);
             continue;
         }
-        const bool helmet = it.kind >= kContentFirstHelmet && it.kind <= kContentLastHelmet;
+        const uint8_t kind = it.kind & kItemKind;
+        const bool helmet = kind >= kContentFirstHelmet && kind <= kContentLastHelmet;
         if (helmet) {
-            const int n = it.kind - kContentFirstHelmet;  // 0..8
+            const int n = kind - kContentFirstHelmet;  // 0..8
             const size_t file = n < 4 ? 1 : 2;
             if (art[file] != nullptr) {
                 draw_item(fb, *art[file], static_cast<size_t>(n < 4 ? n : n - 4), 0, x, y,
-                          kHelmetItemBase + 16 * static_cast<int>(file - 1));
+                          (it.kind & kItemForPartner) == 0 ? kHelmetItemBase + 16 * static_cast<int>(file - 1)
+                          : n == 5                         ? kPartnerKnightItem
+                                                           : kPartnerItemBase + 16 * static_cast<int>(file - 1));
                 continue;
             }
         } else if (art[0] != nullptr) {
@@ -1103,7 +1107,7 @@ void render_level(Framebuffer& fb, const Level& level, const World& world, const
     } else {
         draw_player(fb, level, world, sprites, items);
     }
-    if (world.partner) {
+    if (world.partner && !(world.dead && world.partner->dead)) {
         // Drawn as the first is, apart, then moved onto their own colours.
         World other = world;
         static_cast<Player&>(other) = *world.partner;
@@ -1112,15 +1116,31 @@ void render_level(Framebuffer& fb, const Level& level, const World& world, const
         shape.erased_rows = fb.erased_rows;
         draw_player(shape, level, other, partner, items);
         const bool hit = other.hurt_timer != 0 && other.hurt_timer % 6 < 2;
+        int changing = 0;
+        const bool knight = change_step(other, level, changing) != nullptr && changing == 6;
         for (int y = 0; y < fb.height(); ++y)
             for (int x = 0; x < fb.width(); ++x) {
                 int c = shape.pixels()[static_cast<size_t>(y * fb.width() + x)];
                 if (c == 0) continue;
                 if (c >= kSpriteBase && c < kSpriteBase + 32)
                     c += kPartnerBase - kSpriteBase;
+                else if (knight && c >= kHelmetItemBase + 16 && c < kHelmetItemBase + 32)
+                    c += kPartnerKnightItem - (kHelmetItemBase + 16);
                 else if (c >= kHelmetItemBase && c < kHelmetItemBase + 32)
                     c += kPartnerItemBase - kHelmetItemBase;
                 fb.set_pixel(x, y, hit ? kWhite : static_cast<uint8_t>(c));
+            }
+    }
+    for (int who = 0; who < 2 && world.partner; ++who) {  // the bubbles round those waiting in one
+        if (world.bubble[static_cast<size_t>(who)] == 0) continue;
+        const Player& p = who == 0 ? static_cast<const Player&>(world) : *world.partner;
+        const int cx = p.x.to_int() - cam_x, cy = p.y.to_int() - cam_y - 16;
+        constexpr int kRadius = 21;
+        for (int y = -kRadius; y <= kRadius; ++y)
+            for (int x = -kRadius; x <= kRadius; ++x) {
+                const int d = x * x + y * y;
+                if ((d <= kRadius * kRadius && d > (kRadius - 2) * (kRadius - 2)) || (x >= -12 && x <= -9 && y >= -12 && y <= -9))
+                    fb.set_pixel(cx + x, cy + y, kWhite);
             }
     }
     fb.erased_rows = 0;
@@ -1140,7 +1160,7 @@ void render_level(Framebuffer& fb, const Level& level, const World& world, const
     draw_debris(fb, level, items[0], cam_x, cam_y);
     draw_wall(fb, level, world, cam_x, cam_y);
     if (!status) return;
-    if (world.partner)  // their hit points, in their colour, under the first player's
+    if (world.partner && world.bubble[1] == 0)  // their hit points, in their colour, under the first player's
         for (int i = 0; i < world.partner->health; ++i) fb.fill_rect(9 + 9 * i - status_slide, 52, 6, 6, kPartnerMark);
     if (hud != nullptr) {
         draw_status_bar(fb, level, world, *hud, status_slide);
@@ -1245,7 +1265,32 @@ SpriteSet partner_outfit(const SpriteSet& kid) {
     return other;
 }
 
-void add_partner_colours(Palette& pal, const SpriteSet* partner, bool bare, const ItemArt& items) {
+SpriteSet partner_knight(const SpriteSet& knight) {
+    SpriteSet other = knight;
+    const auto steel = [](uint8_t v) { return v >= 2 && v <= 7; };
+    const auto gilt = [](uint8_t v) { return v >= 8 && v <= 10; };
+    for (Frame& f : other.frames) {
+        // The helmet is the grey that begins above the armour; the grey further down is bare arms and legs.
+        int armour_top = f.height;
+        for (int at = static_cast<int>(f.pixels.size()) - 1; at >= 0; --at)
+            if (gilt(f.pixels[static_cast<size_t>(at)])) armour_top = at / f.width;
+        for (const auto& area : areas(f, steel)) {
+            if (*std::min_element(area.begin(), area.end()) / f.width >= armour_top) continue;
+            for (const int at : area) {
+                uint8_t& v = f.pixels[static_cast<size_t>(at)];
+                v = static_cast<uint8_t>(16 + (v - 2));
+            }
+        }
+    }
+    other.palette[8] = LevelColour{109, 0, 0};  // red armour
+    other.palette[9] = LevelColour{182, 18, 18};
+    other.palette[10] = LevelColour{230, 54, 54};
+    other.palette[11] = LevelColour{0, 36, 145};  // blue plume
+    other.palette[12] = LevelColour{72, 109, 255};
+    return other;
+}
+
+void add_partner_colours(Palette& pal, const SpriteSet* partner, PartnerLook look, const ItemArt& items) {
     // With a helmet on: told apart at a glance, whites and greys turn red, blues turn green; skin and black stay.
     const auto other = [](Rgb c) {
         const int low = std::min({c.r, c.g, c.b}), high = std::max({c.r, c.g, c.b});
@@ -1262,12 +1307,25 @@ void add_partner_colours(Palette& pal, const SpriteSet* partner, bool bare, cons
     if (partner != nullptr) set_colours(theirs, kPartnerBase, *partner);
     for (int i = kPartnerItemBase; i < kPartnerBase + 16; ++i) {
         const Rgb c = theirs.colors[static_cast<size_t>(i)];
-        pal.colors[static_cast<size_t>(i)] = bare && i >= kPartnerBase ? c : other(c);
+        pal.colors[static_cast<size_t>(i)] = look != PartnerLook::kTinted && i >= kPartnerBase ? c : other(c);
     }
-    // the magenta lenses, the blue shoes and the lighter hair
-    static constexpr Rgb kExtra[] = {{255, 72, 255}, {182, 0, 182}, {36, 36, 145}, {36, 72, 182}, {72, 109, 255}, {145, 182, 255},
-                                     {159, 100, 36}, {109, 63, 18}};
-    for (int i = 0; i < 8; ++i) pal.colors[static_cast<size_t>(kPartnerBase + kLens + i)] = kExtra[i];
+    if (look == PartnerLook::kKid) {  // the magenta lenses, the blue shoes and the lighter hair
+        static constexpr Rgb kExtra[] = {{255, 72, 255}, {182, 0, 182}, {36, 36, 145}, {36, 72, 182}, {72, 109, 255},
+                                         {145, 182, 255}, {159, 100, 36}, {109, 63, 18}};
+        for (int i = 0; i < 8; ++i) pal.colors[static_cast<size_t>(kPartnerBase + kLens + i)] = kExtra[i];
+    } else if (look == PartnerLook::kKnight) {  // the gold helmet, for the greys 2 to 7
+        static constexpr Rgb kGold[] = {{145, 72, 0}, {182, 109, 0}, {255, 182, 36}, {255, 218, 109}, {218, 145, 0}, {91, 45, 0}};
+        for (int i = 0; i < 6; ++i) pal.colors[static_cast<size_t>(kPartnerBase + 16 + i)] = kGold[i];
+    }
+    if (items[2] != nullptr) {  // and lying on the ground: that file numbers its colours its own way
+        static constexpr struct {
+            int at;
+            Rgb colour;
+        } kLying[] = {{1, {145, 72, 0}},  {2, {182, 109, 0}}, {3, {255, 182, 36}},  {7, {91, 45, 0}},
+                      {8, {0, 36, 145}},  {9, {72, 109, 255}}, {10, {218, 145, 0}}, {11, {255, 218, 109}}};
+        set_colours(pal, kPartnerKnightItem, *items[2]);
+        for (const auto& l : kLying) pal.colors[static_cast<size_t>(kPartnerKnightItem + l.at)] = l.colour;
+    }
     pal.colors[kPartnerMark] = Rgb{218, 36, 36};
 }
 

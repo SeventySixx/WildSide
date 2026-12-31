@@ -50,8 +50,15 @@ void render_level(Framebuffer& fb, const Level& level, const World& world, const
                   const Leaving* leaving = nullptr,  // pixels the bar's parts have moved out to the sides (game over, 0xC428)
                   const SpriteSet* partner = nullptr);  // the second player's sprites, when two play together
 // The colours render_level draws the second player in, made from their sprites' and the helmet items' own.
-// `bare`: without a helmet, and `partner` then comes from partner_outfit.
-void add_partner_colours(Palette& palette, const SpriteSet* partner, bool bare, const ItemArt& items = {});
+// How the second player is told apart: the kid and the knight (helmet 6) in colours of their own, from partner_outfit and
+// partner_knight; the other helmets by a tint of theirs.
+enum class PartnerLook { kKid, kKnight, kTinted };
+inline PartnerLook partner_look(int helmet) {
+    return helmet == 0 ? PartnerLook::kKid : helmet == 6 ? PartnerLook::kKnight : PartnerLook::kTinted;
+}
+void add_partner_colours(Palette& palette, const SpriteSet* partner, PartnerLook look, const ItemArt& items = {});
+// The knight as the second player wears it: red armour, gold helmet, blue plume, the bare arms and legs grey.
+SpriteSet partner_knight(const SpriteSet& knight);
 // The kid's picture as the second player wears it: lighter hair, white shirt, red trousers, magenta lenses, blue shoes.
 SpriteSet partner_outfit(const SpriteSet& kid);
 // The animations and the 8x8 pictures of the status bar's file (hud.wss).

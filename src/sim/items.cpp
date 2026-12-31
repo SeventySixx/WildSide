@@ -32,9 +32,9 @@ int floor_block(int px) { return px >= 0 ? px / kBlockSize : -((-px + kBlockSize
 bool is_helmet(uint8_t kind) { return kind >= kContentFirstHelmet && kind <= kContentLastHelmet; }
 
 // Kind 0 and 15 are diamonds, 11 an extra life, 12 a clock, 13 a continue. Kinds 1 and 14 are never picked up.
-void collect(World& w, uint8_t kind) {
+void collect(World& w, Player& who, uint8_t kind) {
     if (is_helmet(kind)) {
-        w.picked = static_cast<uint8_t>(kind - kContentFirstHelmet + 1);  // put on on the next frame
+        who.picked = static_cast<uint8_t>(kind - kContentFirstHelmet + 1);  // put on on the next frame
     } else if (kind == 11) {
         w.lives = std::min(kLifeCap, w.lives + 1);
         w.cues.push_back(0x29);
@@ -155,13 +155,37 @@ const ChangeStep* change_step(const World& w, const Level& level, int& helmet) {
     return at < on.size() ? &on[at] : nullptr;
 }
 
-void items_spawn(World& w, uint8_t content, int bx, int by) {
+void items_spawn(World& w, uint8_t content, int bx, int by, const Level* level) {
     if (is_helmet(content)) {
-        // Only one helmet lies around at a time.
-        w.items.erase(std::remove_if(w.items.begin(), w.items.end(), [](const Item& i) { return is_helmet(i.kind); }),
+        // Only one helmet lies around at a time (two, one each, when two play together).
+        w.items.erase(std::remove_if(w.items.begin(), w.items.end(),
+                                     [](const Item& i) { return is_helmet(i.kind & kItemKind); }),
                       w.items.end());
     }
     content &= 15;
+    if (is_helmet(content) && w.partner) {
+        // to a side if the two cells that way are open; else it drops under the box
+        const auto open = [&](int step) {
+            if (level == nullptr) return true;
+            for (const int x : {bx + step, bx + 2 * step}) {
+                const Shape s = level->shape_at(x, by);
+                if (x < 0 || x >= level->width || (s != Shape::kEmpty && s != Shape::kHidden)) return false;
+            }
+            return true;
+        };
+        const bool left = open(-1), right = open(1);
+        for (const int who : {0, 1}) {
+            const bool aside = who == 0 ? left : right;
+            Item helmet;
+            helmet.kind = static_cast<uint8_t>(content | (who != 0 ? kItemForPartner : 0) | (aside ? kItemSideways : 0));
+            const int apart = !left && !right ? (who != 0 ? 8 : -8) : 0;  // side by side under the box
+            helmet.x = Fixed::from_int(bx * kBlockSize + kBlockSize / 2 + apart);
+            helmet.y = Fixed::from_int(by * kBlockSize + 1);
+            helmet.wait = kBoxFrames;
+            if (w.items.size() < kMaxItems) w.items.push_back(helmet);
+        }
+        return;
+    }
     if (content >= 11 && content <= 13) {
         const uint32_t key = static_cast<uint32_t>(w.place) << 24 | static_cast<uint32_t>(content) << 20 |
                              static_cast<uint32_t>(by) << 10 | static_cast<uint32_t>(bx);
@@ -188,13 +212,25 @@ void items_spawn(World& w, uint8_t content, int bx, int by) {
     w.items.push_back(it);
 }
 
-void items_step(World& w, const Level& level, Fixed x, Fixed y) {
+void items_step(World& w, const Level& level, Fixed x, Fixed y, const std::pair<Fixed, Fixed>* partner) {
     if (w.items.empty()) return;
-    // a crouching player is lower and narrower
-    const int half = w.crouching ? level.physics.crouch_half_width : level.physics.half_width;
-    const int height = w.crouching ? level.physics.crouch_height : standing_height(level.physics, w.helmet);
+    // Who can reach: the player, and the second one if in play. A crouching player is lower and narrower.
+    struct Reach {
+        Player* who;
+        bool second;  // whose helmets they take
+        int px, py, half, height;
+    };
     // The original tests contact before it moves the player, so against where the frame started (measured).
-    const int px = x.to_int(), py = y.to_int();
+    const auto reach_of = [&](Player& p, bool second, Fixed from_x, Fixed from_y) {
+        const int32_t worn = level.physics.helmet_half[p.helmet % 10];
+        const int standing = &p == static_cast<Player*>(&w) || worn == 0 ? static_cast<int>(level.physics.half_width)
+                                                                        : static_cast<int>(worn);
+        return Reach{&p, second, from_x.to_int(), from_y.to_int(),
+                     p.crouching ? static_cast<int>(level.physics.crouch_half_width) : standing,
+                     p.crouching ? static_cast<int>(level.physics.crouch_height) : standing_height(level.physics, p.helmet)};
+    };
+    std::vector<Reach> reaches{reach_of(w, w.swapped, x, y)};
+    if (w.partner && partner != nullptr) reaches.push_back(reach_of(*w.partner, !w.swapped, partner->first, partner->second));
     for (size_t i = 0; i < w.items.size();) {
         Item& it = w.items[i];
         if (it.wait > 0) {
@@ -204,10 +240,13 @@ void items_step(World& w, const Level& level, Fixed x, Fixed y) {
             continue;
         }
         if (it.age < 0xFFFF) ++it.age;  // a helmet can lie there longer than the count goes
-        if (it.kind >= kContentTaken) {
+        const uint8_t kind = it.kind & kItemKind;
+        const bool for_second = (it.kind & kItemForPartner) != 0;
+        if ((it.kind & kItemSideways) != 0 && it.age <= 16) it.x += Fixed::from_int(for_second ? 2 : -2);  // thrown out
+        if (kind >= kContentTaken) {
             if (it.age >= kTakenFlight) {
                 if (it.kind == kContentTaken) w.diamonds = std::min(kDiamondCap, w.diamonds + 1);
-                else collect(w, it.kind == kContentTakenLife ? 11 : 12);
+                else collect(w, w, it.kind == kContentTakenLife ? 11 : 12);
                 w.items.erase(w.items.begin() + static_cast<std::ptrdiff_t>(i));
             } else {
                 ++i;
@@ -243,21 +282,30 @@ void items_step(World& w, const Level& level, Fixed x, Fixed y) {
                 it.vy = Fixed{};
             }
         }
-        const bool gone = (!is_helmet(it.kind) && it.age >= item_life(it.kind)) || it.y.to_int() > level.height * kBlockSize + kBlockSize;
+        const bool gone = (!is_helmet(kind) && it.age >= item_life(kind)) || it.y.to_int() > level.height * kBlockSize + kBlockSize;
         // Contact is narrower than the picture: measured in the original, 7 pixels to each side and 12 above its
         // origin. An item at rest has that origin 2 pixels lower there than here; a falling one does not.
         const int iy = it.y.to_int() + (it.vy.raw == 0 ? 2 : 0);
         // A helmet goes on a frame after the touch, so its touch is tried where he is now: the same moment as above.
-        const int qx = is_helmet(it.kind) ? w.x.to_int() : px, qy = is_helmet(it.kind) ? w.y.to_int() : py;
-        const bool touched = !w.dead && std::abs(it.x.to_int() - qx) < half + kContactHalf &&
-                             qy >= iy - kContactTop && qy - height < iy;
-        const bool flies = it.kind == 0 || it.kind == 15 || it.kind == 11 || it.kind == 12;
+        Player* toucher = nullptr;
+        for (const Reach& r : reaches) {
+            if (is_helmet(kind) && w.partner && r.second != for_second) continue;  // each takes their own
+            if ((it.kind & kItemSideways) != 0 && it.age <= 16) continue;  // still in the air, on its way out
+            const int qx = is_helmet(kind) ? r.who->x.to_int() : r.px, qy = is_helmet(kind) ? r.who->y.to_int() : r.py;
+            if (!r.who->dead && std::abs(it.x.to_int() - qx) < r.half + kContactHalf && qy >= iy - kContactTop &&
+                qy - r.height < iy) {
+                toucher = r.who;
+                break;
+            }
+        }
+        const bool touched = toucher != nullptr;
+        const bool flies = kind == 0 || kind == 15 || kind == 11 || kind == 12;
         if (touched) {
-            if (!flies) collect(w, it.kind);
+            if (!flies) collect(w, *toucher, kind);
             w.took_item = true;
             // a new helmet has its own sound, played while it is put on
-            if (it.kind >= 11 && it.kind <= 13) w.events |= kEventBonus;
-            else if (!is_helmet(it.kind)) w.events |= kEventItem;
+            if (kind >= 11 && kind <= 13) w.events |= kEventBonus;
+            else if (!is_helmet(kind)) w.events |= kEventItem;
         }
         // The item of a continue sounds as it goes, however it goes (0x10838).
         if (it.kind == 13 && (touched || gone)) w.cues.push_back(0x6A);

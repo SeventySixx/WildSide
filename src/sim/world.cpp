@@ -95,6 +95,7 @@ uint64_t world_hash(const World& w) {
     if (const auto& p = w.partner) {
         for (const Fixed v : {p->x, p->y, p->vx, p->vy}) h.add_u32(static_cast<uint32_t>(v.raw));
         h.add_u32(static_cast<uint32_t>(p->helmet) << 8 | static_cast<uint32_t>(p->health));
+        h.add_u32(static_cast<uint32_t>(w.bubble[0]) << 16 | w.bubble[1]);
     }
     for (const Peek& p : w.peeks) {
         h.add_u32(p.cell);

@@ -2,6 +2,7 @@
 // It exists to exercise the fixed timestep, fixed-point maths, RNG and replay machinery.
 #pragma once
 
+#include <array>
 #include <cstddef>
 #include <cstdint>
 #include <optional>
@@ -118,6 +119,10 @@ struct Item {
     Fixed vy{};
 };
 inline constexpr size_t kMaxItems = 16;
+// Marks on a helmet's kind when two play together: whose it is, and that it is still on its way out to one side.
+inline constexpr uint8_t kItemForPartner = 0x40, kItemSideways = 0x80, kItemKind = 0x3F;
+// A player who has fallen waits in a bubble: for so many frames, or (no life to spare) until the level is over.
+inline constexpr uint16_t kBubbleFrames = 180, kBubbleStays = 0xFFFF;
 
 // Things that happened during the last step, for the sound (not part of the state hash).
 enum SoundEvent : uint32_t {
@@ -264,6 +269,8 @@ struct Match {
 // one, is exchanged with it (see docs/public/DECISIONS.md, D20).
 struct World : Player, Match {
     std::optional<Player> partner;  // the second of a game played together
+    std::array<uint16_t, 2> bubble{};  // frames each is still in their bubble, 0 in play: the first, the partner
+    bool swapped = false;  // the second player is standing in as the first, who is in a bubble
     static constexpr int kGroundY = 160;  // pixel row of the ground surface
     static constexpr int kLevelWidth = 1024;  // pixels
 };

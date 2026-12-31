@@ -3593,6 +3593,39 @@ void test_intro() {
     CHECK(!ws::step_intro(intro, at));
 }
 
+// Two together: a helmet box gives each their own, and one who falls comes back in a bubble for the price of a life.
+static void test_two_helmets_and_bubble() {
+    std::vector<std::string> rows(10, std::string(40, '.'));
+    rows.push_back(std::string(40, '#'));
+    ws::Level level = make_level(rows, 160, 160);
+    ws::World w;
+    ws::level_world_init(w, level);
+    ws::join_partner(w, level);
+    for (int i = 0; i < 30; ++i) ws::level_world_step(w, ws::Input{}, ws::Input{}, level);
+    ws::items_spawn(w, 3, 10, 8, &level);
+    CHECK(w.items.size() == 2);
+    for (int i = 0; i < 200; ++i) ws::level_world_step(w, ws::Input{}, ws::Input{}, level);
+    // thrown apart: neither player stands under the other's
+    CHECK(w.items.size() == 2 && (w.items[1].x.to_int() - w.items[0].x.to_int()) == 64);
+    for (int i = 0; i < 200 && w.helmet == 0; ++i) ws::level_world_step(w, ws::Input{ws::kBtnLeft}, ws::Input{}, level);
+    CHECK(w.helmet == 2 && w.partner->helmet == 0 && w.items.size() == 1);
+
+    const int lives = w.lives;
+    w.partner->dead = true;
+    ws::level_world_step(w, ws::Input{}, ws::Input{}, level);
+    CHECK(w.bubble[1] != 0 && w.lives == lives - 1 && !w.dead);
+    for (int i = 0; i < 600 && w.bubble[1] != 0; ++i) ws::level_world_step(w, ws::Input{}, ws::Input{}, level);
+    CHECK(w.bubble[1] == 0 && !w.partner->dead);
+
+    for (int i = 0; i < 100; ++i) ws::level_world_step(w, ws::Input{}, ws::Input{}, level);
+    w.y = ws::Fixed::from_int(400);  // the first one falls out of the level: the second goes on
+    ws::level_world_step(w, ws::Input{}, ws::Input{}, level);
+    CHECK(w.bubble[0] != 0 && !w.dead);
+    const int second = w.partner->x.to_int();
+    for (int i = 0; i < 20; ++i) ws::level_world_step(w, ws::Input{}, ws::Input{ws::kBtnRight}, level);
+    CHECK(w.partner->x.to_int() > second && !w.swapped);
+}
+
 // Two playing together: each moves by their own buttons, and one left too far behind is brought back.
 static void test_two_together() {
     std::vector<std::string> rows(10, std::string(80, '.'));
@@ -3713,6 +3746,7 @@ int main() {
     test_controls();
     test_demos();
     test_two_together();
+    test_two_helmets_and_bubble();
     if (g_failures) {
         std::printf("%d check(s) FAILED\n", g_failures);
         return 1;

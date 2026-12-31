@@ -2,6 +2,8 @@
 // where the notes say UNVERIFIED the engine's rule is a best reading.
 #pragma once
 
+#include <utility>
+
 #include "data/level.hpp"
 #include "sim/world.hpp"
 
@@ -21,10 +23,12 @@ inline constexpr int kPuffLife = 24;  // frames the flash over an opened box las
 inline constexpr int kTakenFlight = 33;  // frames until it is counted (measured)
 
 // Puts the content of the prize at cell (bx, by) on top of it.
-void items_spawn(World& w, uint8_t content, int bx, int by);
+// With two playing together a helmet comes out twice, one for each, thrown to the sides where `level` shows room.
+void items_spawn(World& w, uint8_t content, int bx, int by, const Level* level = nullptr);
 
 // One frame: items fall, wait, are picked up by the player or expire.
-void items_step(World& w, const Level& level, Fixed x, Fixed y);  // x, y: where the player started the frame
+// x, y: where the player started the frame; `partner`: the same of the second player, when they are in play.
+void items_step(World& w, const Level& level, Fixed x, Fixed y, const std::pair<Fixed, Fixed>* partner = nullptr);
 
 // How many frames an item waits (a helmet: no limit, this is not used), and whether its picture is hidden this frame (the last frames flicker).
 uint16_t item_life(uint8_t kind);

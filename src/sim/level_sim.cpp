@@ -1181,7 +1181,7 @@ void open_box(World& w, Level& level, uint32_t cell) {
         t->kind = Block::kBreakable;
         start_show(level, *t, BlockShow::Kind::kPuff);  // 0x102B8, started with what comes out
         items_spawn(w, t->content, static_cast<int>(cell % static_cast<uint32_t>(level.width)),
-                    static_cast<int>(cell / static_cast<uint32_t>(level.width)));
+                    static_cast<int>(cell / static_cast<uint32_t>(level.width)), &level);
     }
     note_change(w, *t);
 }
@@ -1970,22 +1970,71 @@ void join_partner(World& w, const Level& level) {
     w.partner = std::move(p);
 }
 
-// The second player, fallen or left too far behind, comes back beside the first. (The bubble that is to carry them there,
-// and the life it costs, are still to be built.)
+// The second player, left too far behind, comes back beside the first.
 static void regroup(World& w, const Level& level) {
     Player& p = *w.partner;
     const int dx = p.x.to_int() - w.x.to_int(), dy = p.y.to_int() - w.y.to_int();
-    const bool lost = p.dead || p.y.to_int() > level.height * kBlockSize;
-    if (!lost && dx >= -kApartX && dx <= kApartX && dy >= -kApartY && dy <= kApartY) return;
+    if (dx >= -kApartX && dx <= kApartX && dy >= -kApartY && dy <= kApartY) return;
     Player back;
     back.x = w.x;
     back.y = w.y;
     back.facing_left = w.facing_left;
-    back.helmet = lost ? 0 : p.helmet;
-    back.health = lost ? max_health(0, level) : p.health;
+    back.helmet = p.helmet;
+    back.health = p.health;
     back.hurt_timer = level.invulnerable_ticks;
     back.prev_jump = true;  // a jump being held is not a new one
     p = std::move(back);
+}
+
+// One who has fallen goes into a bubble, at the price of a life and of the helmet.
+static void put_in_bubble(World& w, Player& p, uint16_t& bubble, const Level& level) {
+    bubble = w.lives > 1 ? kBubbleFrames : kBubbleStays;
+    if (w.lives > 1) --w.lives;
+    Player inside;
+    inside.x = p.x;
+    inside.y = std::min(p.y, Fixed::from_int(level.height * kBlockSize - kBlockSize));
+    inside.facing_left = p.facing_left;
+    inside.health = max_health(0, level);
+    p = std::move(inside);
+    w.cues.push_back(0x60);
+}
+
+// The bubble floats to the other player, over their head, and lets its own out once it has waited and is there.
+static void carry(World& w, const Level& level) {
+    Player& p = *w.partner;
+    const Fixed pace = Fixed::from_int(3);
+    p.x += fx_clamp(w.x - p.x, -pace, pace);
+    p.y += fx_clamp(w.y - Fixed::from_int(40) - p.y, -pace, pace);
+    uint16_t& left = w.bubble[1];
+    if (left == kBubbleStays) return;
+    if (left > 1) {
+        --left;
+    } else if (std::abs(p.x.to_int() - w.x.to_int()) <= 24 && std::abs(p.y.to_int() - w.y.to_int()) <= 48) {
+        left = 0;
+        p.x = w.x;
+        p.y = w.y;
+        p.hurt_timer = level.invulnerable_ticks;
+        p.prev_jump = true;
+    }
+}
+
+// What becomes of two once their frame is done. With the time gone, or nobody left in play, the first one's death goes
+// on as in a game of one.
+static void after_both(World& w, const Level& level) {
+    if (w.bubble[1] != 0) {
+        if (!w.dead) carry(w, level);
+        return;
+    }
+    Player& other = *w.partner;
+    const bool other_fell = other.dead || other.y.to_int() > level.height * kBlockSize;
+    if (w.time_left == 0) return;
+    if (other_fell && !w.dead) {
+        put_in_bubble(w, other, w.bubble[1], level);
+    } else if (w.dead && !other_fell) {
+        put_in_bubble(w, w, w.bubble[0], level);
+    } else if (!w.dead) {
+        regroup(w, level);
+    }
 }
 
 void level_world_init(World& w, const Level& level) {
@@ -1996,6 +2045,7 @@ void level_world_init(World& w, const Level& level) {
     const uint16_t place = w.place;
     std::vector<uint32_t> emptied = std::move(w.emptied);
     const std::optional<Player> partner = std::move(w.partner);
+    const bool fell = w.dead;  // a death takes both helmets
     // Hit points are written by a new game, a death, a hit and a new helmet, never by a level starting.
     const int health = w.dead ? 0 : w.health;
     w = World{};
@@ -2012,9 +2062,9 @@ void level_world_init(World& w, const Level& level) {
     if (health > 0) w.health = health;
     if (partner) {  // the second player keeps their helmet and hit points too
         join_partner(w, level);
-        w.partner->helmet = partner->helmet;
-        if (!partner->dead && partner->health > 0) w.partner->health = partner->health;
-        else w.partner->health = max_health(partner->helmet, level);
+        w.partner->helmet = fell ? 0 : partner->helmet;
+        if (!fell && !partner->dead && partner->health > 0) w.partner->health = partner->health;
+        else w.partner->health = max_health(w.partner->helmet, level);
     }
 }
 
@@ -2098,7 +2148,7 @@ struct Turn {
 
 void level_world_step(World& w, Input in, Level& level) { level_world_step(w, in, Input{}, level); }
 
-void level_world_step(World& w, Input first, Input second, Level& level) {
+static void step_frame(World& w, Input first, Input second, Level& level) {
     // The body is as wide as the helmet makes it.
     const auto wear = [&]() {
         if (const int32_t half = level.physics.helmet_half[w.helmet % 10]; half != 0) level.physics.half_width = half;
@@ -2120,7 +2170,7 @@ void level_world_step(World& w, Input first, Input second, Level& level) {
     // while it is run.
     const auto each = [&](auto&& part) {
         part(inputs[0], turns[0], true);
-        if (!together) return;
+        if (!together || w.bubble[1] != 0) return;  // nothing happens to one in a bubble
         const auto half = level.physics.half_width;
         std::swap(static_cast<Player&>(w), *w.partner);
         wear();
@@ -2204,8 +2254,8 @@ void level_world_step(World& w, Input first, Input second, Level& level) {
         if (!w.dead) meet_platforms(w, level);
         if (w.y.to_int() > level.height * kBlockSize) w.dead = true;  // out of the bottom of the level (0x9142)
     });
-    // The camera looks between the two who play; with one, at them.
-    if (together) {
+    // The camera looks between the two who play; with one in play, at them.
+    if (together && w.bubble[1] == 0) {
         const Fixed x = w.x, y = w.y;
         w.x = Fixed::from_int((x.to_int() + w.partner->x.to_int()) / 2);
         w.y = Fixed::from_int((y.to_int() + w.partner->y.to_int()) / 2);
@@ -2242,7 +2292,8 @@ void level_world_step(World& w, Input first, Input second, Level& level) {
         const bool donned_late = t.due != 0 && !t.donned;
         if (donned_late) set_helmet(w, level, t.due);
     });
-    items_step(w, level, turns[0].prev_x, turns[0].prev_y);  // the second player cannot pick anything up yet
+    const std::pair<Fixed, Fixed> from{turns[1].prev_x, turns[1].prev_y};
+    items_step(w, level, turns[0].prev_x, turns[0].prev_y, together && w.bubble[1] == 0 ? &from : nullptr);
     each([&](Input&, Turn& t, bool) {
         const bool donned = t.donned, donned_late = t.due != 0 && !t.donned;
         const Fixed prev_x = t.prev_x;
@@ -2273,8 +2324,10 @@ void level_world_step(World& w, Input first, Input second, Level& level) {
     each([&](Input&, Turn&, bool) { check_hurting(w, level); });
     spikers_step(w, level);
     traps_step(w, level);
-    check_goal(w, level);
-    check_exit(w, level);
+    each([&](Input&, Turn&, bool) {  // either of two reaching the way out takes both
+        if (!w.finished) check_goal(w, level);
+        if (!w.finished) check_exit(w, level);
+    });
     each([&](Input&, Turn&, bool) {
         // The wall kills whoever it reaches (0x5E02).
         if (level.wall != 0 && !w.dead) {
@@ -2292,14 +2345,35 @@ void level_world_step(World& w, Input first, Input second, Level& level) {
         w.dead = true;
         w.cues.push_back(0x51);
     }
-    each([&](Input& in, Turn&, bool leading) {
+    each([&](Input& in, Turn&, bool) {
         if (!w.climbing) animate(w, in);
         move_parts(w, level, in);
-        if (w.dead && leading) start_dying(w, level);
     });
-    if (together && !w.dead) regroup(w, level);
+    if (together) after_both(w, level);
+    if (w.dead) start_dying(w, level);
     w.rng.next();
     ++w.frame;
+}
+
+void level_world_step(World& w, Input first, Input second, Level& level) {
+    // While the first of two is in a bubble the second stands in as the player the rules are run for.
+    const bool stand_in = w.partner && w.bubble[0] != 0 && w.bubble[1] == 0 && !w.dead;
+    if (!stand_in) {
+        step_frame(w, first, second, level);
+        return;
+    }
+    const auto change = [&]() {
+        std::swap(static_cast<Player&>(w), *w.partner);
+        std::swap(w.bubble[0], w.bubble[1]);
+        w.swapped = !w.swapped;
+    };
+    change();
+    step_frame(w, second, first, level);
+    change();
+    if (w.partner->dead) {  // the last one in play has fallen: the death is shown where they are, as the first's
+        static_cast<Player&>(w) = *w.partner;
+        w.bubble[0] = 0;
+    }
 }
 
 }  // namespace ws
