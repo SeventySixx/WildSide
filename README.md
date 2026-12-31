@@ -45,7 +45,7 @@ for modern systems:
 - Keyboard and gamepad support.
 - Customizable controls.
 - Windowed and fullscreen modes.
-- Two players, taking turns as in the original or both in the level at once.
+- Two players taking turns, as in the original.
 - Rewind functionality with up to 10 seconds of gameplay history.
 - Quick save and quick load.
 - Five manual save slots and a dedicated autosave slot.
@@ -129,24 +129,6 @@ always provide access to the WildSide menu.
 
 The original game's six-button control modes are replaced by individually
 configurable keyboard and gamepad bindings.
-
-## Two at once
-
-Chosen on the title screen; it needs at least one controller. A screen then asks who holds what: move each controller
-(or the arrow keys) to the left or the right with left and right, one on each side, and press start (Enter), Space or a face button (A, X): each side shows OK, and with both the game begins.
-The one on the left is the first player.
-
-- Lives, diamonds, the clock, the score and the camera are shared; helmet and hit points are each player's own.
-- A helmet box gives two helmets, one in each player's colour.
-- A player who falls is seen to die and, four seconds later, comes back in a bubble from the top of the screen, at the
-  price of a life and of the helmet. One left too far behind is brought back the same way, at no cost. Press a button to
-  burst the bubble.
-- **Co-op difficulty** (F1, Game tab; hard at first, can be changed while playing): on hard every creature takes one
-  blow more and one in four of those that have faster paces moves one pace faster; it blinks when it takes that blow.
-- The bosses take longer: half as many blows again for the heads, a fourth blow on each eye of the last one.
-- Either player reaching an exit or a flag takes both.
-- Games played this way have save slots of their own, the autosave slot included. To load one from the title screen,
-  keep the cursor on the two-at-once entry.
 
 ## WildSide menu
 
