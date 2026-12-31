@@ -4,6 +4,7 @@
 #include <algorithm>
 
 #include "data/sprites.hpp"
+#include "sim/diamond_power.hpp"
 #include "sim/enemies.hpp"
 
 namespace ws {
@@ -366,6 +367,7 @@ bool power_holds_player(const World& w) {
 
 void powers_reset(World& w) {
     w.spinning = false;
+    w.diamond_power = DiamondPower{};
     w.pose = 0;
     w.pose_age = 0;
     w.attacks.clear();
@@ -392,6 +394,7 @@ void powers_step(World& w, Input in, Level& level) {
             ++w.pose_age;
         }
     }
+    diamond_step(w, in, level);
     if (w.dead) return;
 
     // Helmet 4: A and C held together (not a fresh press), two diamonds to pay, one wave at a time.

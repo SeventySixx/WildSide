@@ -345,9 +345,9 @@ def animations(rom, kind):
                                                  (0x3A6E2, 0x3A6FC, 0x3A716, 0x3A730, 0x3A74A, 0x3A754))
         turning = [f for f in (u16(rom, 0x3C59E), u16(rom, 0x3C5F8), u16(rom, 0x3C5FA)) for _ in range(9)]
         return [body, run, spin, turning + [u16(rom, 0x3AA3A)], shot, head, run_head, [0xD4C]]
-    if kind == FLYER:  # attack = winding up; its bolts have no sprite of their own
+    if kind == FLYER:  # attack = winding up; head = its bolt, by the way it goes: sideways, down, diagonally (0x35DF0)
         flap, die, charge = (animation(rom, at) for at in (0x35EA0, 0x35EBA, 0x35EC8))
-        return [flap, flap, die, charge, flap, flap, flap, flap]
+        return [flap, flap, die, charge, flap, [0x720, 0x724, 0x728], flap, flap]
     if kind == HOPPER:  # walk = drop, fast walk = rising, attack = sitting, effect = crouching, head = falling
         drop, die = animation(rom, 0x3E98E), animation(rom, 0x3E9AC)
         return [drop, [0xBCC], die, [0xBC4], [0xBC8], [0xBD0], [0xBD0], animation(rom, 0x3E9C2)[:1]]
@@ -816,7 +816,10 @@ def airship_kind(rom, variant):
     sets = animations(rom, AIRSHIP)
     p = [60] * 3 + [0, 1, 1] + [0, 0, 1] + [0, 1, 1]  # period; doubled accelerations; doubled targets; chases
     p += [3, 5, 50, 3 << 16, *frame_box(rom, 0xDA4), 4, 10, 0, 0x30, 2 << 16, 0x1000, 2, 4 << 16, 4, -11, 3 << 16]
-    return path_kind(rom, AIRSHIP, variant, 0xDE0, len(sets[2]), 30, p, headings(rom, 0x35344))
+    # from word 128 of the path (ws::kPfPilotBox): the box of the pilot on their own
+    path = headings(rom, 0x35344)
+    path += [0] * (128 - len(path)) + list(frame_box(rom, 0xD8C))
+    return path_kind(rom, AIRSHIP, variant, 0xDE0, len(sets[2]), 30, p, path)
 
 
 def drifter_kind(rom, variant):
@@ -1040,7 +1043,8 @@ def enemy_sprites(rom, kind, variant):
     tiles, pal = enemy_graphics(rom, art_of(kind), variant)
     actions = animations(rom, kind)
     # 8: what is thrown off (turret and nest shells, a flying machine's cover, a splitter's leaf, an egg's splash)
-    chips = {TURRET: [0x6EC, 0x6F0], NEST: [0x900], AIRSHIP: [0xDD8], SPLITTER: [0x9C8],
+    chips = {TURRET: [0x6EC, 0x6F0], NEST: [0x900], AIRSHIP: [0xDD8] + animation(rom, 0x34CD0) + animation(rom, 0x34CAE),
+             SPLITTER: [0x9C8],
              BAT: [0x584] * 3 + [0x588] * 3}.get(kind, actions[0][:1])
     # the picture of one thrown away by a charging player (the tests of 0xFA6E)
     thrown = {STALKER: 0x668, GEM: 0xC60, 4: 0x610, 8: 0x5C4, 13: 0x544, 16: 0x954, 17: 0xA00, 19: 0xA38, 20: 0x9A4,
@@ -1718,6 +1722,34 @@ def item_sprites(rom):
     cloth = [picture(record, rom, 0x4C92 + 0x280 * i) for i in range(6)]
     actions.append([n for n in cloth for _ in range(6)])
     actions.append([picture(ptrs[0x112C // 4], rom, 0x12BA4)])
+    # The diamond power's gems (0x4020E): seven sizes of the animated tiles 0x6EA.., centred on size pixels from their
+    # top left, four pictures of each; then the hit point and the life its gifts circle.
+    GEM_TILES = ((0x6EA, 8), (0x6EB, 8), (0x6EC, 8), (0x6ED, 8), (0x6EE, 16), (0x6F2, 16), (0x6F6, 16))
+    gems = []
+    for step in range(4):
+        for size, (tile, side) in enumerate(GEM_TILES):
+            at = u32(rom, 0x7B0AC + 4 * step) + 2 + tile * 32 - 0xDD40
+            rows = side // 8
+            pixels = [rom[at + 32 * (x // 8 * rows + y // 8) + 4 * (y % 8) + x % 8 // 2] >> (0 if x % 2 else 4) & 15
+                      for y in range(side) for x in range(side)]
+            frames.append((-size, -size, side, side, pixels))
+            gems.append(len(frames) - 1)
+    actions.append(gems)
+    # Their tiles are the status bar's, rewritten as the game runs: a hit point from 0x12C3C, then the turning life
+    # tick by tick (the pairs at 0x4570).
+    def icon(at, side, size):
+        rows = side // 8
+        frames.append((-size, -size, side, side,
+                       [rom[at + 32 * (x // 8 * rows + y // 8) + 4 * (y % 8) + x % 8 // 2] >> (0 if x % 2 else 4) & 15
+                        for y in range(side) for x in range(side)]))
+        return len(frames) - 1
+
+    lives = [icon(u32(rom, 0x457A + 4 * i), 16, 7) for i in range(3)]
+    gifts, at = [icon(0x12C3C, 8, 8)], 0x4570
+    while rom[at] != 0xFF:
+        gifts += [lives[rom[at + 1] // 4]] * rom[at]
+        at += 2
+    actions.append(gifts)
     grey = [(i * 17, i * 17, i * 17) for i in range(16)]
     files = {"items": pictures_file(grey, frames, actions)}
 
@@ -2110,7 +2142,7 @@ def convert(rom, level):
 
 # Of the converted files, written to data.ver: raise it when a change here alters them, and the game asks the player to
 # convert their ROM again (the build reads it from this line).
-DATA_VERSION = 7
+DATA_VERSION = 10
 
 
 def main():

@@ -19,6 +19,14 @@ constexpr size_t kEmptiedKept = 40;  // the original's list is this long, the ol
 constexpr uint32_t kScoreCap = 9999999;
 constexpr uint32_t kLifeEvery = 50000;
 constexpr uint32_t kScoreItem = 10000;
+constexpr uint16_t kWarpLevel = 4;
+constexpr uint32_t kWarpScore = 100000;
+
+// The score of a burst; on level 4 it can open the secret way.
+void take_score_item(World& w) {
+    add_score(w, kScoreItem);
+    if (w.place == kWarpLevel && w.score >= kWarpScore && w.warp == 0) w.warp = kWarpFrames;
+}
 // A diamond burst is ten (0x108CA): four leave on its first four frames and six more from the 24th (table 0x108AC).
 constexpr int kBurstDiamonds = 10, kBurstFirst = 4, kBurstSecondAt = 24;
 // Each is counted when it reaches the counter, 120 frames after it left.
@@ -54,6 +62,8 @@ int max_health(uint8_t helmet, const Level& level) {
     return level.health + kHelmetHealth[helmet % 10] - kHelmetHealth[0];
 }
 
+int max_health(const Player& p, const Level& level) { return max_health(p.helmet, level) + p.health_bonus; }
+
 void set_helmet(World& w, const Level& level, uint8_t helmet) {
     if (helmet != w.helmet) {
         w.change_from = w.helmet;
@@ -63,7 +73,7 @@ void set_helmet(World& w, const Level& level, uint8_t helmet) {
         w.vx = Fixed{};  // the same helmet again is put on anew: he starts over from standing still
     }
     w.helmet = helmet;
-    w.health = max_health(helmet, level);
+    w.health = max_health(helmet, level) + w.health_bonus;
     w.pose = 0;
     w.spinning = false;
 }
@@ -207,7 +217,7 @@ void items_spawn(World& w, uint8_t content, int bx, int by, const Level* level) 
     // Both bursts need no touch.
     if (is_burst(content)) w.events |= kEventItem;
     if (w.items.size() >= kMaxItems) {
-        if (content == kContentScore) add_score(w, kScoreItem);
+        if (content == kContentScore) take_score_item(w);
         if (content == kContentDiamonds) w.diamonds = std::min(kDiamondCap, w.diamonds + kBurstDiamonds);
         return;
     }
@@ -243,7 +253,7 @@ void items_step(World& w, const Level& level, Fixed x, Fixed y, const std::pair<
         Item& it = w.items[i];
         if (it.wait > 0) {
             // the score of its burst counts as soon as the box has finished (0x10A90)
-            if (--it.wait == 0 && it.kind == kContentScore) add_score(w, kScoreItem);
+            if (--it.wait == 0 && it.kind == kContentScore) take_score_item(w);
             ++i;
             continue;
         }

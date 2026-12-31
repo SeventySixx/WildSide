@@ -59,8 +59,13 @@ def apply_blocks(rom, h, layout, words, revealed=None, contents=None):
                     put(cx, cy, 0xE60E if under else 0xE60C, hidden)
                 elif kind in (10, 12):
                     put(cx, cy, (0xEA1C if kind == 10 else 0xEC2D) + f[2 + i], hidden)
-                else:  # 16: collision shape override. The 2x2 expansion of value 2 (0x12752) is not reproduced.
-                    put(cx, cy, ((rom[SHAPE_CLASSES_AT + (f[2 + i] & 3)] << 4 | 1) << 8) | under)
+                else:  # 16: collision shape override
+                    shape = rom[SHAPE_CLASSES_AT + (f[2 + i] & 3)]
+                    if shape in (4, 5):  # a slope puts the blocks beyond its foot and under it in front (0x12752)
+                        for nx, ny in ((cx + (1 if shape == 4 else -1), cy), (cx, cy + 1)):
+                            if 0 <= nx < width and 0 <= ny < height and not words[ny * width + nx] & 0x8000:
+                                words[ny * width + nx] |= 0x100
+                    put(cx, cy, ((shape << 4 | 1) << 8) | under)
         elif kind == 3:  # fields: count, vertical, ?, mode, ?, ?; cells are written only when mode is 0
             if f[3] == 0:
                 for i in range(f[0]):

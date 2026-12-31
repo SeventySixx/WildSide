@@ -35,7 +35,7 @@ target_link_libraries(ws_data PUBLIC ws_core)
 wildside_warnings(ws_data)
 
 # sim: deterministic simulation. Must never depend on render/platform/SDL.
-add_library(ws_sim STATIC src/sim/world.cpp src/sim/replay.cpp src/sim/level_sim.cpp src/sim/enemies.cpp src/sim/powers.cpp src/sim/items.cpp src/sim/effects.cpp
+add_library(ws_sim STATIC src/sim/world.cpp src/sim/replay.cpp src/sim/level_sim.cpp src/sim/enemies.cpp src/sim/powers.cpp src/sim/diamond_power.cpp src/sim/items.cpp src/sim/effects.cpp
                           src/sim/snapshot.cpp src/sim/weather.cpp)
 target_link_libraries(ws_sim PUBLIC ws_core ws_data)
 wildside_warnings(ws_sim)

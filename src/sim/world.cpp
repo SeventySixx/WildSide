@@ -92,6 +92,20 @@ uint64_t world_hash(const World& w) {
     if (w.picked != 0) h.add_u32(w.picked);
     if (w.exit_timer != 0) h.add_u32(w.exit_timer);
     if (w.changes != 0) h.add_u32(w.changes);
+    if (w.warp != 0) h.add_u32(w.warp);
+    const auto power = [&](const Player& of) {
+        if (of.diamond_power.index == 0 && of.health_bonus == 0) return;
+        h.add_u32(static_cast<uint32_t>(of.diamond_power.index) | (static_cast<uint32_t>(of.health_bonus) << 8) |
+                  (static_cast<uint32_t>(static_cast<uint16_t>(of.diamond_power.timer)) << 16));
+        for (const Gem& g : of.diamond_power.gems) {
+            h.add_u32(static_cast<uint32_t>(g.x.raw));
+            h.add_u32(static_cast<uint32_t>(g.y.raw));
+            h.add_u32(static_cast<uint32_t>(g.angle) | (static_cast<uint32_t>(static_cast<uint8_t>(g.size)) << 8) |
+                      (static_cast<uint32_t>(g.state) << 16));
+        }
+    };
+    power(w);
+    if (w.partner) power(*w.partner);
     if (const auto& p = w.partner) {
         for (const Fixed v : {p->x, p->y, p->vx, p->vy}) h.add_u32(static_cast<uint32_t>(v.raw));
         h.add_u32(static_cast<uint32_t>(p->helmet) << 8 | static_cast<uint32_t>(p->health));

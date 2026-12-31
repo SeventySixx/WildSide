@@ -1,6 +1,7 @@
 #include "render/level_view.hpp"
 #include "render/bubble.hpp"
 #include "render/text.hpp"
+#include "sim/diamond_power.hpp"
 #include "sim/level_sim.hpp"
 #include "sim/items.hpp"
 #include "sim/powers.hpp"
@@ -331,7 +332,8 @@ void draw_eyes(Framebuffer& fb, const Level& level, const World& world, const En
             int dx = k.param[static_cast<size_t>(kHeadEyes + eye + at)];
             if (e.right) dx = -dx;
             const int ex = e.x.to_int() + dx, ey = e.y.to_int() + k.param[kHeadEyeY];
-            const int look = eye_look(world, ex, ey);
+            // While a diamond power is about they roll up and down, every eight frames (flag 0xF5B8, 0x37A22).
+            const int look = diamond_active(world) ? ((world.frame & 8u) != 0 ? 0 : 4) : eye_look(world, ex, ey);
             draw_sprite(fb, art[i]->frames[looks[static_cast<size_t>(look)]], x + dx, y + k.param[kHeadEyeY], false,
                         kEnemyBase + 16 * static_cast<int>(i));
         }
@@ -400,6 +402,14 @@ void draw_enemies(Framebuffer& fb, const Level& level, const World& world, const
         }
         if (k.style == EnemyStyle::kPathFlyer || k.style == EnemyStyle::kBat) {
             const int palette = kEnemyBase + 16 * e.kind;
+            if (k.style == EnemyStyle::kPathFlyer && e.stage >= 2) {
+                // The pilot on their own: after the cover's piece, their pictures aloft and afoot, then dying.
+                const auto& list = set->actions[static_cast<size_t>(EnemyAction::kChips)];
+                constexpr size_t kGoing = 72;
+                const size_t at = e.state == Enemy::State::kDying ? 1 + kGoing + e.pose_age : 1 + e.age % kGoing;
+                draw_sprite(fb, set->frames[list[std::min(at, list.size() - 1)]], x, y, e.right, palette);
+                continue;
+            }
             const auto& list = set->actions[e.pose % set->actions.size()];
             size_t step = e.age % list.size();
             if (e.pose == static_cast<uint8_t>(EnemyAction::kDie)) step = std::min<size_t>(e.pose_age, list.size() - 1);
@@ -589,7 +599,8 @@ void draw_shots(Framebuffer& fb, const World& world, const EnemyArt& art, int ca
             continue;
         }
         const auto& list = set->actions[s.look % set->actions.size()];
-        size_t step = s.guide == Shot::kArrow || s.guide == Shot::kEyeball ? s.frame : s.age;
+        const bool aimed = s.guide == 0 && s.look == static_cast<uint8_t>(EnemyAction::kHead);  // a flyer's bolt
+        size_t step = s.guide == Shot::kArrow || s.guide == Shot::kEyeball || aimed ? s.frame : s.age;
         if (s.guide == Shot::kSpit || s.guide == Shot::kPeek) step = std::min(step, list.size() - 1);
         draw_sprite(fb, set->frames[list[step % list.size()]], x, y, s.mirrored, kEnemyBase + 16 * s.kind);
     }
@@ -661,6 +672,26 @@ bool draw_thrown(Framebuffer& fb, const World& world, const Attack& a, const Spr
     }
     put(21, 2, near, at, kSpriteBase);
     return true;
+}
+
+// The gems of the diamond power of both players; `behind` draws the small ones of the rings, which pass behind.
+void draw_gems(Framebuffer& fb, const World& world, const SpriteSet* items, int cam_x, int cam_y, bool behind) {
+    if (items == nullptr || items->actions.size() <= 28) return;
+    const auto& gems = items->actions[27];    // seven sizes, four pictures in turn
+    const auto& gifts = items->actions[28];  // a hit point, then the life turning, tick by tick
+    const auto draw = [&](const Player& p) {
+        const GemEffect effect = gem_effect(p.diamond_power);
+        const bool rings = effect == GemEffect::kShield || effect == GemEffect::kSlow;
+        for (const Gem& g : p.diamond_power.gems) {
+            if (g.size < 0 || (rings && g.size < 3) != behind) continue;
+            const size_t id = g.size == kGemHealth ? gifts[0]
+                              : g.size == kGemLife ? gifts[1 + world.frame % (gifts.size() - 1)]
+                                                   : gems[(world.frame / 6 % 4) * 7 + static_cast<size_t>(g.size)];
+            draw_sprite(fb, items->frames[id], g.x.to_int() - cam_x, g.y.to_int() - cam_y, false, 0);
+        }
+    };
+    draw(world);
+    if (world.partner && world.bubble[1] == 0) draw(*world.partner);
 }
 
 void draw_attacks(Framebuffer& fb, const World& world, const SpriteSet* sprites, const SpriteSet* items, int cam_x,
@@ -955,12 +986,12 @@ void draw_status_bar(Framebuffer& fb, const Level& level, const World& world, co
         draw_text(fb, 17 - slide, y + 2, who, kPlayerOutline);  // its shadow
         draw_text(fb, 16 - slide, y + 1, who, kWhite);
     };
-    const int full = std::clamp(world.health, 0, max_health(world.helmet, level));
-    for (int i = 0; i < max_health(world.helmet, level); ++i)
+    const int full = std::clamp(world.health, 0, max_health(world, level));
+    for (int i = 0; i < max_health(world, level); ++i)
         put(i < full ? kHudPoint : kHudPointLost, left + 8 * i, row);
     if (two) {
         const Player& other = *world.partner;
-        const int most = max_health(other.helmet, level);
+        const int most = max_health(other, level);
         label("P1", row);
         label("P2", row + 10);
         for (int i = 0; i < most; ++i) {
@@ -1222,6 +1253,7 @@ void render_level(Framebuffer& fb, const Level& level, const World& world, const
     const int cam_y = world.camera_y.to_int();
     fb.clear(0);
     draw_background(fb, level, cam_x, cam_y);
+    dissolve = std::max(dissolve, warp_dissolve(world.warp));
     if (dissolve > 0) {
         // The scenery goes a sixteenth at a time, in the order of the table at 0xC418.
         static constexpr uint8_t kOrder[4][4] = {{0, 8, 2, 10}, {12, 4, 14, 6}, {3, 11, 1, 9}, {15, 7, 13, 5}};
@@ -1277,6 +1309,7 @@ void render_level(Framebuffer& fb, const Level& level, const World& world, const
     const World& drawn = bubbles ? shown : world;
 
     fb.erased_rows = leaving != nullptr ? leaving->player_rows : 0;
+    if (!gone) draw_gems(fb, world, items[0], cam_x, cam_y, true);
     // A hit player turns plain white for 2 frames out of every 6 while nothing can hurt him again (seen in the original).
     const bool white = world.hurt_timer != 0 && world.change_age >= world.change_length &&
                        (level.invulnerable_ticks - world.hurt_timer - 1) % 6 < 2;
@@ -1335,6 +1368,7 @@ void render_level(Framebuffer& fb, const Level& level, const World& world, const
         if (traps != nullptr) draw_traps(fb, level, *traps, cam_x, cam_y);
         draw_hail(fb, level, cam_x, cam_y);
         draw_attacks(fb, world, sprites, items[0], cam_x, cam_y);
+        draw_gems(fb, world, items[0], cam_x, cam_y, false);
         if (world.partner && world.bubble[1] == 0 && !world.partner->attacks.empty()) {
             // The second player's, drawn apart and moved onto their colours.
             World other = world;

@@ -310,6 +310,32 @@ int level_number(const std::string& path) {
     return std::sscanf(name.c_str(), "level_%x.wsl", &number) == 1 ? static_cast<int>(number) : -1;
 }
 
+// The colours of the secret way out of level 4, `age` frames into it. The original runs its palette blend far past its
+// end (0x14C0): each of the console's 3-bit levels keeps moving towards a shade 0x888 below its own, and on past it,
+// wrapping round, while what spills out of one channel runs into the next.
+Palette warp_colours(const Palette& palette, int age) {
+    const int x = 17 * std::clamp(age - 1, 0, 299);
+    Palette out = palette;
+    for (Rgb& c : out.colors) {
+        const auto level = [](int v) { return ((v * 7 + 127) / 255) << 1; };
+        const unsigned source = static_cast<unsigned>(level(c.r) | level(c.g) << 4 | level(c.b) << 8);
+        const unsigned target = (source - 0x888u) & 0xEEEu;
+        unsigned channel[3];
+        for (int i = 0; i < 3; ++i) {
+            const int a = static_cast<int>(source >> (4 * i) & 15u);
+            const int d = (static_cast<int>(target >> (4 * i) & 15u) - a) >> 1;
+            channel[i] = static_cast<unsigned>(a - (((-d * x + 64) >> 7) & 0xFF)) & 0xFFu;
+        }
+        const auto ror = [](unsigned v, int n) { return (v >> n | v << (16 - n)) & 0xFFFFu; };
+        unsigned v = ror(channel[0], 4) | channel[1];
+        v = ror(v, 4) | channel[2];
+        v = ror(v, 8);
+        const auto shade = [v](int shift) { return static_cast<uint8_t>((v >> shift & 7u) * 255u / 7u); };
+        c = Rgb{shade(1), shade(5), shade(9)};
+    }
+    return out;
+}
+
 // `palette` part way (0..kFadeFrames) towards one colour.
 constexpr int kFadeFrames = 16;
 // Frames the screen stays of the fade's colour while the original loads what comes next (measured): a level, then a
@@ -525,7 +551,7 @@ int run_app(const AppOptions& given) {
     ItemArt item_art{};
     if (playing_level) {
         static constexpr const char* kNames[3] = {"items.wss", "items_a.wss", "items_b.wss"};
-        static constexpr int kActionsOf[3] = {27, 4, 5};
+        static constexpr int kActionsOf[3] = {29, 4, 5};
         for (size_t i = 0; i < 3; ++i)
             if (read_sprites(opts.level_path, kNames[i], item_sets[i], kActionsOf[i])) item_art[i] = &item_sets[i];
     }
@@ -820,8 +846,10 @@ int run_app(const AppOptions& given) {
         left_world.enemies.clear();
         left_world.shots.clear();
         left_world.attacks.clear();
+        left_world.diamond_power = {};
         left_world.items.clear();
         if (left_world.partner) left_world.partner->attacks.clear();
+        if (left_world.partner) left_world.partner->diamond_power = {};
         left_world.lives = 0;  // the last one is taken before the screen comes (0xB838)
         change_level();
     };
@@ -1769,6 +1797,7 @@ int run_app(const AppOptions& given) {
             render_scene(fb, assets, world);
         }
         Palette moving = playing_level ? turned_colours(palette, level, scenery_frames) : palette;
+        if (playing_level && world.warp != 0 && world.warp < kWarpShow) moving = warp_colours(moving, kWarpShow - world.warp - warp_dissolve(world.warp));
         if (world.partner) add_partner_colours(moving, partner_sprites(), world, level, item_art);
         if (screen == Screen::kSelect) {
             render_selection(select_art, selection, second_pad != nullptr, rgba.data());

@@ -115,6 +115,7 @@ folder the launcher gives it. This has not yet been tried in the launcher itself
 | Jump | Z / Space | A |
 | Run | X | X |
 | Helmet ability | C | B |
+| Diamond power | hold Run, press Pause | hold X, press Start |
 | Pause | Enter | Start |
 | Rewind (hold) | Backspace | L1 |
 | Quick save | F5 | Unassigned |

@@ -420,6 +420,10 @@ run of `count` cells, horizontal (dir 0) or vertical (1).
 | 16 | count, dir, one value per cell | collision-shape override: high byte = class from `0x1274E` << 4 + 1, low = layout |
 
 The group flag bit means **hidden**: the word becomes `0x20` << 8 | layout byte (class 2, looks like scenery).
+**Type 16 and priority. VERIFIED (code `0x12752`; the word maps of levels `02 0a 0f 18 2e 44` compared with the game's):**
+the value picks the class from `00 05 04 06`. A slope written this way also sets bit 8 (drawn in front) of the block
+beyond its foot (right of a class 4, left of a class 5) and of the one under it, unless that word has bit 15.
+
 **Drawing:** words with bit 15 use the special table `[0x7B024]` (8 bytes per id; its tiles come from the block `0x7B034` at
 `0x4400`); words with bit 8 set and bit 15 clear use the normal table with priority.
 
@@ -547,8 +551,9 @@ Terrain codes written by the object movement routine (`0x16F0`): 4/8 right/left 
   up, then shoots one bolt sideways, down or diagonally (6 px/frame, 3+3 when diagonal) until it hits something.
 The diagonal shot needs the player below and ahead with `dx - 16 <= dy <= dx` in the original's own `y` values
 (the player's is the lowest pixel of the body). VERIFIED (compared on level `18`).
-UNVERIFIED: where the bolt tiles (frames `0x720/0x724/0x728`, tile base `0x409`) are loaded from. The port draws a
-plain rectangle of the original hit box instead.
+VERIFIED (emulator: the 6816 bytes at tile `0x409` of level `18` are the block `0xCDAB8`; pictures cut from it): the
+bolt frames `0x720` (sideways), `0x724` (down) and `0x728` (diagonal) are the first tiles of the type's own graphics
+(`0x35DF0` picks one by the speeds). The flag of the bolt is the inverse of the flyer's.
 
 **Enemy type 3** (code `0x3A770`, walker `0x3C026`, attack check `0x3C538`), a two-piece walker, read from disassembly:
 - walks at 0.5 px/frame (1 when the spawn word is not 0), turning at walls and ledges; hit points = word + 2;
@@ -2267,3 +2272,63 @@ effect: 1 the geysers and columns of lava, **2** night and rain (levels `29`, `4
   (tiles `[0x7B0CC]`, line 1). A stone inside the height of the player's box and across it gives contact code `0x28`
   (a hit like any other; it goes on: compared). On ground or a slope it breaks into a splinter of two pictures that moves
   4 up and left.
+
+## Inverse review (2026-12-31)
+
+Lists made from the original (object routines started through `0x23C`, level data fields, block tables, pad reads,
+counter writes, animation streams) and set against the port.
+
+- VERIFIED (run in the emulator, level `02`): **the diamond power**. With A held, Start (`0x3F656`) takes 20 diamonds,
+  and 30 more when there are that many left (the stronger form), and runs the helmet's effect from the table
+  `0x3F6CE` (10 + 10 entries). Helmet 4 pays 2 (its wave) and helmet 5 pays 5. Seen with 20: gems circling (no
+  helmet and most helmets), gems flying out (helmets 2 and 5); with 50: other patterns, `+1` hit point for helmet 6
+  (word `0xFC4A`, `0x3FC44`), a life for helmet 8. See "Diamond power" below.
+- VERIFIED (code `0x10A90`-`0x10ADA`, `0xD980`, not run): **a secret warp**. Taking a 10000 item on level number 4 with
+  a score of 100000 or more starts 60 frames, after which the game goes to level `0x1F` with score 1000001 and no
+  helmet.
+- VERIFIED (code `0x35180`, `0x355E2`-`0x35875`; path, walk, stomp and death run in the emulator, level `20`): a flying
+  machine brought down after its cover sends its pilot off as a creature of its own, 11 px above it, with the whole
+  pixels of the machine's sideways speed and 1 px/frame upwards, gravity `0x2000`. It lands and walks at half a pixel a
+  frame; at a ledge it turns round, or (roll of 0..10 in 0..47, by reading) hops on. One blow or power ends it: in the
+  air it falls out of the picture, on foot it lies for 297 frames. Box of frame `0xD8C`. That touching its side hurts is
+  by reading only.
+
+## Diamond power
+
+VERIFIED (code `0x3F580`-`0x40300`; the start and the look of every effect also run in the emulator on level `02`).
+
+- **Start.** With no effect running, A and Start both held (`0x3F656`) take 20 diamonds, and 30 more when there are as
+  many left: the effect is `0x3F6CE[helmet]`, ten further on for the stronger form. Helmet 4 gets nothing here. Helmet 5
+  pays 5 (flag `0xFA29`, `0x7428`). While any gem remains no other effect starts.
+- **Effects.** 20 / 50 diamonds, by helmet: 0 orbit / train; 1 shield / train; 2 rain / seeking rain; 3 slow / train;
+  5 bouncing gems; 6 orbit / a hit point; 7 shield / sweeping rows; 8 orbit / a life; 9 short train / wide train.
+- **Creatures.** The gems are a second attacker list of the contact routine (`0xF5A0`): each creature gets the code of
+  the table at `0x1EBE` for its type, `0x1C` (a blow), `0x2C` (landed on) or nothing (type 2).
+- **Shield** (flag `0xFA2B`, `0x1D02`): contacts no longer hurt the player; the creature still gets its code.
+- **Slow** (flag `0xFA2A`, `0xE24`, `0x1444`): the level's creatures (object byte `+0x10`, set by the spawner at
+  `0x36934`) and moving objects of classes 2 and 3 run one frame in four.
+- **Hit point** (helmet 6): word `0xFC4A`, at most 4, added to the helmet's maximum; cleared by a death or a new game.
+
+## The secret way out of level 4
+
+VERIFIED (code `0x10AC2`, `0x7456`, `0xD980`-`0xDA6C`; the sequence also run in the emulator by setting `0xFB4C`; the
+condition itself only read). A 10000 taken with a score of 100000 or more on level number 4 starts 60 frames; the colours
+then run wild for some 300 frames and level `0x1F` starts at (`0x20`, `0x48F`) with no helmet and 1000001 points.
+
+The sequence, after the 60 frames (VERIFIED by reading; times and video memory watched in the emulator): tiles
+`0x2FB`..`0x624`, which nothing on screen showed, are cleared a row every 4 frames (`0xC2F2`); at 36 frames every object
+but the player is removed; from about frame 43 the colours run. From frame 44 the background's tiles (`0x780`..`0x7FF`)
+are cleared a sixteenth of their pixels every 3 frames, in the 4x4 order of the table at `0xC418` (`0xC378`), and each of
+the 16 steps holds the colour run up for a frame.
+Over it no sound command is sent but the arrival's (VERIFIED, sound queue watched), so the music goes on.
+
+The colours (vblank routine `0x14C0`, VERIFIED by computing them against the emulator's palette) are the game's palette
+blend run past its end. For each of the 64 entries, `source = colour & 0xEEE`, `target = (colour - 0x888) & 0xEEE`,
+`x = 17 * frame`; for each nibble `d = (target - source) >> 1` and `channel = (source - (((-d * x + 64) >> 7) & 0xFF)) &
+0xFF`; the three bytes are then packed with 4-bit rotations, so what overflows one channel runs into the next.
+
+VERIFIED in the emulator (four boss and ordinary levels): under the slow effect the bosses' objects, too, move at a
+quarter of their pace.
+
+While a diamond power is about (flag `0xF5B8`), the eyes of the boss heads stop following the player and roll between
+up and down every 8 frames (`0x37A22`, `0x37AF0`; read only).

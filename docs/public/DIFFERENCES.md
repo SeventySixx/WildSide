@@ -127,3 +127,12 @@ See RESEARCH.md, "Sound review" and "Weather".
   bits of the two map words). The random waits of lightning and hail come from the port's generator.
 - **Unverified:** snow and rain in levels `56`, `29` and `4E` were not put side by side with the original (`0C`, `0F`
   were), nor the colours of the bonus count after a level that has turned to night.
+
+## Found by the inverse review (2026-12-31)
+
+- **Simplified:** the diamond power's gems are not the original's objects. On the last boss a gem is used up by its one
+  blow; in the original emulator runs never showed two blows in a row from a gem either, but what becomes of it there was
+  not read.
+- **Simplified:** the flying machine's pilot finds walls, floors and ledges with probes of the port's own.
+- **Added:** with two playing, each has their own diamond effect; the diamonds they spend are the shared ones, and the
+  slow one of either slows the creatures for both.

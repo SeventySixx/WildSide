@@ -61,6 +61,7 @@ BonusCount level_bonuses(const World& w, int path, int speed);
 // Hit points of a helmet: the level's base value plus what the helmet adds (table at 0xBDB6 of the original: 2 without a
 // helmet, 3 with most, 5 with helmet 7).
 int max_health(uint8_t helmet, const Level& level);
+int max_health(const Player& p, const Level& level);  // with what the diamond power has added
 
 // The player puts a helmet on (0 = none): the hit points are full again.
 void set_helmet(World& w, const Level& level, uint8_t helmet);

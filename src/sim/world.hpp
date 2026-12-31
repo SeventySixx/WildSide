@@ -97,6 +97,24 @@ struct Attack {
 };
 inline constexpr size_t kMaxAttacks = 16;
 
+// One gem of the diamond power (src/sim/diamond_power.hpp). Which fields it uses depends on the effect.
+struct Gem {
+    Fixed x{}, y{}, vx{}, vy{};
+    int32_t radius = 0;           // circling: pixels, 16.16
+    int16_t sx = 0, sy = 0;       // in the picture (bouncing and sweeping); sy also the height of a ring
+    std::array<int16_t, 6> trail{};  // a train: where the one ahead was, three frames of it
+    uint8_t angle = 0;            // 256ths of a turn
+    int8_t size = 0;              // 0..6; kGemLife and kGemHealth are pictures of their own; -1 not shown
+    uint8_t state = 0;
+};
+inline constexpr int8_t kGemLife = 7, kGemHealth = 8;
+struct DiamondPower {
+    uint8_t index = 0;  // 0 none, else 1 + the place in the original's table of effects
+    int16_t timer = 0;
+    uint8_t count = 0;  // gems falling
+    std::vector<Gem> gems;
+};
+
 // Harmless bits thrown off by what breaks (src/sim/effects.hpp); for the eye only.
 struct Chip {
     enum class Kind : uint8_t {
@@ -214,6 +232,8 @@ struct Player {
     uint16_t pose_age = 0;  // frames since the pose began (or since the spin began)
     bool spinning = false;  // helmet 2: a jump from the ground is a spin until the player lands
     std::vector<Attack> attacks;
+    DiamondPower diamond_power;  // each player's own; the diamonds are shared
+    uint8_t health_bonus = 0;    // hit points the diamond power has added (0xFC4A), kept until a death
     int8_t against_wall = 0;       // the side of a wall bumped into in the air, -1 or 1
     int32_t riding = 0;        // the platform underfoot, 1-based; 0 none
     int32_t landing_vy = 0;    // how fast the player came down on it
@@ -245,6 +265,7 @@ struct Match {
     std::vector<Peek> peeks;
     uint32_t frame = 0;
     bool finished = false;    // the level has been left: go to `to_level`
+    uint16_t warp = 0;        // the secret way out of level 4: frames until it takes him, 0 none
     uint16_t to_level = 0;
     bool to_point = false;    // arrive at (to_x, to_y) instead of the level's start
     int16_t to_x = 0, to_y = 0;
@@ -291,6 +312,20 @@ struct Match {
     int32_t wall_speed = 0;
     Rng rng{};
 };
+
+// The secret way (0x10AC2, 0xD980): a 10000 taken on level 4 with 100000 points or more. A second later everything but
+// the players is cleared away and stands still; the colours start to run wild shortly after, and about five seconds
+// later level 1F starts with no helmet and 1000001 points. Frames counted down in Match::warp.
+inline constexpr uint16_t kWarpShow = 314;                    // left when the colours start (measured)
+inline constexpr uint16_t kWarpFrames = 60 + 43 + kWarpShow;  // from the pickup
+inline constexpr uint16_t kWarpClear = kWarpFrames - 60 - 36;  // left when the picture is cleared
+
+// While the colours run the scenery behind the blocks goes too, a sixteenth every three frames (0xC378); each of those
+// steps holds the colours up for a frame. How many sixteenths are gone with `warp` frames left.
+inline int warp_dissolve(uint16_t warp) {
+    const int age = warp != 0 ? kWarpShow - warp : 0;
+    return age < 2 ? 0 : age >= 47 ? 16 : (age - 2) / 3 + 1;
+}
 
 // World::loops.
 constexpr uint8_t kLoopDriller = 1, kLoopBiter = 2, kLoopClock = 4;

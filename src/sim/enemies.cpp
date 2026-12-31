@@ -2,6 +2,8 @@
 #include "sim/effects.hpp"
 #include "sim/terrain.hpp"
 #include "sim/enemies.hpp"
+
+#include "sim/diamond_power.hpp"
 #include "sim/items.hpp"
 
 #include <cstddef>
@@ -623,6 +625,12 @@ void sneak(const World& w, Enemy& e, const Level& level, const EnemyKind& k) {
     set_pose(e, EnemyAction::kWalk);
 }
 
+// Enemy::stage of a flying machine's pilot, on their own after jumping out (0x355E2); the machine itself is 0 or 1.
+enum PilotStage : uint8_t { kPilotAloft = 2, kPilotAfoot };
+constexpr uint16_t kPilotDieTicks = 297;  // the one-shot animation at 0x34CAE
+
+bool pilot(const Enemy& e, const EnemyKind& k) { return k.style == EnemyStyle::kPathFlyer && e.stage >= kPilotAloft; }
+
 void hit(Enemy& e, const EnemyKind& k) {
     if ((k.flags & kStompImmune) != 0) return;
     if (k.style == EnemyStyle::kHead) {  // it flinches without stopping
@@ -738,6 +746,13 @@ void hit(Enemy& e, const EnemyKind& k) {
     } else if (k.style == EnemyStyle::kBat) {
         die(e, k);
     } else if (k.style == EnemyStyle::kPathFlyer) {
+        if (pilot(e, k)) {  // one blow: in the air they drop out of the picture, on foot they lie where they are
+            die(e, k);
+            e.timer = kPilotDieTicks;
+            e.vx = Fixed{};
+            e.vy = Fixed{};
+            return;
+        }
         if (--e.hits == 0) {
             die(e, k);
         } else {  // the first hit breaks its cover and knocks it down
@@ -760,7 +775,9 @@ void hit(Enemy& e, const EnemyKind& k) {
 }
 
 // An enemy or a shot has touched the player: the hit is taken on the next frame.
-void strike_player(World& w) { w.struck = true; }
+void strike_player(World& w) {
+    if (!diamond_shields(w)) w.struck = true;
+}
 
 void hurt_player(World& w, const Level& level) {
     if (w.hurt_timer != 0 || w.change_age < w.change_length) return;
@@ -1428,6 +1445,11 @@ void fly_shots(World& w, Level& level) {
             if (s.age >= s.life) s.box_w = 0;
             continue;
         }
+        if (diamond_slows(w) && (w.frame & 3u) != 0) {
+            if (!w.dead && overlaps(w, level, s.x.to_int() + s.box_x, s.y.to_int() + s.box_y, s.box_w, s.box_h))
+                strike_player(w);
+            continue;
+        }
         if (s.guide == Shot::kOrb) {
             home_in(w, level, s);
             continue;
@@ -1509,9 +1531,11 @@ void release(World& w, const Enemy& e, const EnemyKind& k) {
     const size_t box = down ? kFlyDownBox : diagonal ? kFlyDiagonalBox : kFlySideBox;
     const int32_t speed = k.param[diagonal ? kFlyDiagonalSpeed : kFlyShotSpeed];
     const int shift = diagonal ? (e.right ? k.param[kFlyDiagonalShift] : -k.param[kFlyDiagonalShift]) : 0;
-    shoot(w, e.kind, Shot::kPlain, !e.right, e.right, e.x.to_int() + shift, e.y.to_int() - k.param[kFlyMuzzle],
-          down ? 0 : speed, down || diagonal ? speed : 0, k.param[box], k.param[box + 1], k.param[box + 2],
-          k.param[box + 3]);
+    const size_t before = w.shots.size();
+    shoot(w, e.kind, static_cast<uint8_t>(EnemyAction::kHead), !e.right, e.right, e.x.to_int() + shift,
+          e.y.to_int() - k.param[kFlyMuzzle], down ? 0 : speed, down || diagonal ? speed : 0, k.param[box],
+          k.param[box + 1], k.param[box + 2], k.param[box + 3]);
+    if (w.shots.size() > before) w.shots.back().frame = down ? 1 : diagonal ? 2 : 0;  // which picture of the bolt
 }
 
 void cruise(World& w, Enemy& e, const Level& level, const EnemyKind& k) {
@@ -1969,6 +1993,60 @@ void take_heading(Enemy& e, const EnemyKind& k, size_t index) {
     e.acc_x = ax;
     e.acc_y = ay;
     e.right = tx >= 0;
+}
+
+EnemyKind pilot_shape(const EnemyKind& k, bool right) {
+    EnemyKind shaped = k;
+    shaped.box_x = static_cast<int16_t>(k.path[kPfPilotBox]);
+    shaped.box_y = static_cast<int16_t>(k.path[kPfPilotBox + 1]);
+    shaped.box_w = static_cast<int16_t>(k.path[kPfPilotBox + 2]);
+    shaped.box_h = static_cast<int16_t>(k.path[kPfPilotBox + 3]);
+    return mirrored_box(shaped, right);
+}
+
+// They jump out, fall, and then walk; at an edge they mostly turn round and now and then hop on (0x3564C-0x35762).
+void pilot_step(World& w, Enemy& e, const Level& level) {
+    constexpr int kWall = 10, kHead = 27, kReach = 15;
+    ++e.age;
+    const auto turn = [&] {
+        e.vx = -e.vx;
+        e.x += Fixed::from_raw(e.vx.raw * 4);
+        e.right = !e.right;
+    };
+    if (e.stage == kPilotAloft) {
+        e.vy += Fixed::from_raw(0x2000);
+        e.x += e.vx;
+        e.y += e.vy;
+        const int x = e.x.to_int(), y = e.y.to_int();
+        if (e.vx != Fixed{}) {
+            const int side = x + (e.vx > Fixed{} ? kWall : -kWall);
+            if (ground_at(level, side, y - 2) || ground_at(level, side, y - kHead + 2)) turn();
+        }
+        if (e.vy < Fixed{} && ground_at(level, e.x.to_int(), y - kHead)) {
+            e.vy = Fixed::from_raw(-e.vy.raw / 2);
+        } else if (e.vy > Fixed{} && ground_at(level, e.x.to_int(), y)) {
+            e.y = Fixed::from_int(block_of(y) * kBlockSize);
+            e.vy = Fixed{};
+            e.vx = Fixed::from_raw(e.right ? 0x8000 : -0x8000);
+            e.stage = kPilotAfoot;
+        }
+        return;
+    }
+    e.x += e.vx;
+    const int x = e.x.to_int(), y = e.y.to_int();
+    const int ahead = x + (e.right ? kReach : -kReach);
+    if (ground_at(level, x + (e.right ? kWall : -kWall), y - 2)) {
+        turn();
+    } else if (level.shape_at(block_of(ahead), block_of(y + 8)) != Shape::kSolid) {
+        const uint32_t roll = w.rng.next() & 0x2F;
+        if (roll > 10) {
+            turn();
+        } else {
+            e.vy = Fixed::from_int(-1 - static_cast<int>((w.rng.next() & 6) / 2));
+            e.vx = Fixed::from_raw(e.vx.raw * 2);
+            e.stage = kPilotAloft;
+        }
+    }
 }
 
 // Only one flyer at a time is dropping bombs.
@@ -2902,7 +2980,7 @@ void retire(World& w, const Level& level) {
 
 // Turns what has just changed about an enemy into its sounds, if it is in view.
 // What an enemy throws off as this frame's blow lands.
-void shed(World& w, const EnemyKind& k, const Enemy& was, const Enemy& now) {
+void shed(World& w, const EnemyKind& k, const Enemy& was, const Enemy& now, std::vector<Enemy>& young) {
     const bool dies = now.state == Enemy::State::kDying && was.state != Enemy::State::kDying;
     const uint8_t art = now.kind;
     if (k.style == EnemyStyle::kTurret && dies) add_turret_shells(w, art, now.x, now.y - Fixed::from_int(16));
@@ -2915,6 +2993,20 @@ void shed(World& w, const EnemyKind& k, const Enemy& was, const Enemy& now) {
         for (const auto& v : kPieces)
             add_chip(w, Chip::Kind::kCover, art, x, now.y - Fixed::from_int(24), v[0] * 0x8000 + now.vx.raw / 2,
                      v[1] * 0x8000);
+    }
+    if (k.style == EnemyStyle::kPathFlyer && now.stage == 1 && dies) {  // the pilot was showing: they jump out
+        Enemy rider;
+        rider.kind = art;
+        rider.born = true;
+        rider.stage = kPilotAloft;
+        rider.pace = now.pace;
+        rider.spared = now.spared;  // the one creature
+        rider.right = now.right;
+        rider.x = now.x;
+        rider.y = now.y - Fixed::from_int(11);
+        rider.vx = Fixed::from_int(now.vx.raw >> 16);  // only the whole pixels of the machine's speed (0x35196)
+        rider.vy = Fixed::from_int(-1);
+        young.push_back(rider);
     }
     if (k.style == EnemyStyle::kSplitter && now.stage == kBurst && dies)  // the pair only, not those that came out
         add_chip(w, Chip::Kind::kLeaf, art, was.x - Fixed::from_int(19), was.y - Fixed::from_int(64), 0, 0);
@@ -2951,6 +3043,7 @@ void voice(World& w, const EnemyKind& k, const Enemy& was, const Enemy& now, siz
     const int seen_x = now.x.to_int() - w.camera_x.to_int(), seen_y = now.y.to_int() - w.camera_y.to_int();
     // Creatures are heard while the original counts them as in the picture, a margin round it (byte 0x19: 0x11F0-0x1218).
     if (seen_x < -64 || seen_x > 352 + w.beyond() || seen_y < -128 || seen_y > 352) return;
+    if (pilot(now, k)) return;
     const auto say = [&](EnemyCue cue) {
         if (k.cues[cue] != 0) w.cues.push_back(k.cues[cue]);
     };
@@ -3003,7 +3096,7 @@ void voice(World& w, const EnemyKind& k, const Enemy& was, const Enemy& now, siz
 }  // namespace
 
 void enemies_init(World& w, const Level& level) {
-    w.health = max_health(w.helmet, level);
+    w.health = max_health(w, level);
     w.enemies.clear();
     w.shots.clear();
     w.chips.clear();
@@ -3054,13 +3147,15 @@ void enemies_step(World& w, Level& level, Fixed prev_x, Fixed prev_y, const std:
         const EnemyKind& k = level.enemy_kinds[e.kind];
         const Enemy was = e;
         const size_t shots_before = w.shots.size();
-        if (e.pose_age < 0xFFFF) ++e.pose_age;
+        // Slowed by the diamond power, a creature runs on one frame in four (0xE24); it can still be touched.
+        const bool frozen = diamond_slows(w) && (w.frame & 3u) != 0;
+        if (e.pose_age < 0xFFFF && !frozen) ++e.pose_age;
         if (e.spared_wait != 0) --e.spared_wait;
         const Hurried hurried(w, e, k);
         {
         // what it does, it does about the one of the two who is closer
         const StandIn minded(w, level, nearer_partner(w, e.x, e.y));
-        switch (e.state) {
+        switch (frozen ? Enemy::State::kGone : e.state) {  // kGone: nothing is done
             case Enemy::State::kAsleep: {
                 const int dx = w.x.to_int() - e.x.to_int(), dy = w.y.to_int() - e.y.to_int();
                 if (dx < -k.param[kHopWakeX] || dx > k.param[kHopWakeX] || dy < 0 || dy > k.param[kHopWakeY]) break;
@@ -3175,7 +3270,10 @@ void enemies_step(World& w, Level& level, Fixed prev_x, Fixed prev_y, const std:
                     break;
                 }
                 if (k.style == EnemyStyle::kPathFlyer) {
-                    path_fly(w, e, level, k);
+                    if (pilot(e, k))
+                        pilot_step(w, e, level);
+                    else
+                        path_fly(w, e, level, k);
                     break;
                 }
                 if (k.style == EnemyStyle::kBat) {
@@ -3227,7 +3325,13 @@ void enemies_step(World& w, Level& level, Fixed prev_x, Fixed prev_y, const std:
                     if (e.vy == Fixed{} && nothing_under(level, e)) e.vy = Fixed::from_int(2);
                     e.y += e.vy;
                 }
-                if (k.style == EnemyStyle::kPathFlyer && k.param[kPfDeathFall] != 0 &&
+                if (pilot(e, k)) {
+                    if (e.stage == kPilotAloft) {
+                        e.vy += Fixed::from_raw(0x4000);
+                        e.y += e.vy;
+                        if (e.y.to_int() - w.camera_y.to_int() > 224 + 128) e.state = Enemy::State::kGone;
+                    }
+                } else if (k.style == EnemyStyle::kPathFlyer && k.param[kPfDeathFall] != 0 &&
                     !edge_blocked(level, k, e.x.to_int(), e.y.to_int() + 1, kBottomEdge))
                     e.y += Fixed::from_raw(k.param[kPfDeathFall]);
                 if (--e.timer == 0) e.state = Enemy::State::kGone;
@@ -3255,7 +3359,9 @@ void enemies_step(World& w, Level& level, Fixed prev_x, Fixed prev_y, const std:
                 if (alive && e.crawler && !w.dead) touch(w, level, e, turned(k, e.side), from_x, from_y);
             } else if (alive && !w.dead && !on_side && !harmless(e, k) && !(k.style == EnemyStyle::kPouncer && (e.stage == kLatched || e.stage == kShakenOff))) {
                 const bool tall = k.style == EnemyStyle::kPursuer && e.stage == 1;
-                if (k.style == EnemyStyle::kSplitter && e.stage == kOnFoot) {
+                if (pilot(e, k)) {
+                    touch(w, level, e, pilot_shape(k, e.right), from_x, from_y);
+                } else if (k.style == EnemyStyle::kSplitter && e.stage == kOnFoot) {
                     touch(w, level, e, halved(k), from_x, from_y);
                 } else {
                     touch(w, level, e, tall ? mirrored_box(reared(e, k), e.right) : k, from_x, from_y);
@@ -3279,11 +3385,11 @@ void enemies_step(World& w, Level& level, Fixed prev_x, Fixed prev_y, const std:
         e.pace = hurried.own;
         voice(w, k, was, e, shots_before);
         drop_eyes(w, level, level.enemy_kinds[e.kind], was, e);
-        shed(w, level.enemy_kinds[e.kind], was, e);
+        shed(w, level.enemy_kinds[e.kind], was, e, hatched);
         if (k.style == EnemyStyle::kBat && e.state == Enemy::State::kDying && e.timer + 2 == k.die_ticks)
             shed_wings(w, level, e, hatched);
         // The motor of a flying machine (0x34F18): heard from 160 px to the sides, 160 above to 80 below.
-        if (k.style == EnemyStyle::kPathFlyer && k.cues[kCueSpecial] != 0 && was_live) {
+        if (k.style == EnemyStyle::kPathFlyer && k.cues[kCueSpecial] != 0 && was_live && !pilot(e, k)) {
             const auto hears = [&](const Player& p) {
                 const int dx = e.x.to_int() - p.x.to_int(), dy = e.y.to_int() - p.y.to_int();
                 return dx >= -160 && dx <= 160 && dy >= -160 && dy <= 80;
@@ -3301,14 +3407,21 @@ void enemies_step(World& w, Level& level, Fixed prev_x, Fixed prev_y, const std:
     fly_shots(w, level);  // projectiles outlive whoever fired them
 }
 
-bool enemies_strike(World& w, const Level& level, int left, int top, int width, int height) {
+namespace {
+
+// A blow on whatever is in the box: of a helmet's power, or of a gem. Returns what was met.
+GemHit blow(World& w, const Level& level, int left, int top, int width, int height, bool gem) {
+    // The kinds a gem counts as a landing on (0x2C in the table at 0x1EBE), and the one that only swallows it.
+    constexpr uint32_t kLandedOn = 1u << 3 | 1u << 8 | 1u << 9 | 1u << 10 | 1u << 11 | 1u << 13 | 1u << 16 | 1u << 17 |
+                                   1u << 18 | 1u << 19 | 1u << 20 | 1u << 26 | 1u << 28;
+    constexpr uint8_t kSwallows = 2;
     for (Shot& s : w.shots) {  // an orb or an arrow can be struck down
         const int sx = s.x.to_int() + s.box_x, sy = s.y.to_int() + s.box_y;
         if (s.guide == 0 || s.guide == Shot::kPeek || s.guide == Shot::kEyeball || s.guide == Shot::kPopping || s.box_w == 0 || sx >= left + width || sx + s.box_w <= left || sy >= top + height ||
             sy + s.box_h <= top)
             continue;
         pop(s);  // without a popping animation it is removed with the next flight of the shots
-        return true;
+        return GemHit::kHit;
     }
     for (Enemy& e : w.enemies) {
         const EnemyKind& base = level.enemy_kinds[e.kind];
@@ -3320,6 +3433,9 @@ bool enemies_strike(World& w, const Level& level, int left, int top, int width, 
         if (base.style == EnemyStyle::kTurret) {
             if (!out_of_hiding(e)) continue;
             shaped = mirrored_box(base, e.right);
+            k = &shaped;
+        } else if (pilot(e, base)) {
+            shaped = pilot_shape(base, e.right);
             k = &shaped;
         } else if (base.style == EnemyStyle::kSplitter && e.stage == kOnFoot) {
             shaped = halved(base);
@@ -3335,19 +3451,27 @@ bool enemies_strike(World& w, const Level& level, int left, int top, int width, 
         const int sag = e.stopped && k->head_lift != 0 ? 2 : 0;
         const int bx = e.x.to_int() + k->box_x, by = (e.y + floor_drop(base)).to_int() + k->box_y + sag;
         if (bx >= left + width || bx + k->box_w <= left || by >= top + height || by + k->box_h <= top) continue;
-        if ((base.flags & kStrikeImmune) != 0) continue;
+        if (gem && base.kind == kSwallows) return GemHit::kSpent;
+        const bool landed = gem && base.kind < 32 && (kLandedOn >> base.kind & 1u) != 0;
+        // A gem that stays would count again on every frame against the heads' own count: it is used up there.
+        const GemHit met = base.style == EnemyStyle::kFace ? GemHit::kSpent : GemHit::kHit;
+        if (!landed && (base.flags & kStrikeImmune) != 0) continue;
         // a blow that would do nothing does not count: from the front of a shy one, or at a leaping guard
         const bool counts = !(base.style == EnemyStyle::kShy && (e.stage == 1 || e.right != (w.x > e.x))) &&
                             !(base.style == EnemyStyle::kGuard && (e.stage == kVaulting || e.stage == kKnockedDown));
-        if (counts && spare(w, e, base)) return true;
+        if ((counts || landed) && spare(w, e, base)) return met;
         const Enemy was = e;
-        if (base.style == EnemyStyle::kShy) {
+        if (landed) {
+            hit(e, base);
+        } else if (base.style == EnemyStyle::kShy) {
             if (!hit_shy(w, e, base)) continue;
             voice(w, base, was, e, w.shots.size());
             drop_eyes(w, level, level.enemy_kinds[e.kind], was, e);
-            shed(w, level.enemy_kinds[e.kind], was, e);
-            return true;
-        }
+            std::vector<Enemy> young;
+            shed(w, level.enemy_kinds[e.kind], was, e, young);
+            w.enemies.insert(w.enemies.end(), young.begin(), young.end());
+            return met;
+        } else
         // Unlike a stomp, a power also hurts the kinds that cannot be stomped: one hit point each (0x3A5A0).
         if ((base.flags & kStompImmune) == 0) {
             // A leaping guard takes no notice of powers (0x3D878 looks only for touches and stomps).
@@ -3362,10 +3486,22 @@ bool enemies_strike(World& w, const Level& level, int left, int top, int width, 
         }
         voice(w, base, was, e, w.shots.size());
         drop_eyes(w, level, level.enemy_kinds[e.kind], was, e);
-        shed(w, level.enemy_kinds[e.kind], was, e);
-        return true;
+        std::vector<Enemy> young;
+        shed(w, level.enemy_kinds[e.kind], was, e, young);
+        w.enemies.insert(w.enemies.end(), young.begin(), young.end());  // `e` is not used past here
+        return met;
     }
-    return false;
+    return GemHit::kNone;
+}
+
+}  // namespace
+
+bool enemies_strike(World& w, const Level& level, int left, int top, int width, int height) {
+    return blow(w, level, left, top, width, height, false) != GemHit::kNone;
+}
+
+GemHit enemies_gem(World& w, const Level& level, int left, int top, int width, int height) {
+    return blow(w, level, left, top, width, height, true);
 }
 
 }  // namespace ws

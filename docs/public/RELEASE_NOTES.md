@@ -10,6 +10,14 @@ settings are kept.
 
 ## What is new
 
+- **The diamond power** of the original, which was missing: with run held, press Start to spend 20 diamonds (50 for a
+  stronger form) on an effect that depends on the helmet: gems that circle, hunt or rain down, a shield, slowed
+  creatures, an extra hit point or a life.
+- **The secret way out of level 4** of the original.
+- Lightning bolts of a flying creature are drawn (they were yellow boxes); a flying machine's pilot jumps out as it is
+  brought down, then walks about and can be stomped; the eyes of the boss heads roll while a diamond power runs; a few
+  blocks beside slopes are drawn in front of the player; a drill breaks prize boxes and ice; a pound on a sliding block
+  throws the player up.
 - **Two at once**, chosen on the title screen: both players in the level, each with their own helmet and hit points,
   sharing lives (six to begin with), diamonds, clock and score. One who falls (after the death is seen and four seconds pass) or is left behind comes back in a bubble. The bosses take more blows, and a setting in the F1 menu (co-op difficulty,
   hard at first) makes creatures a blow tougher and some of them faster. It needs at least one

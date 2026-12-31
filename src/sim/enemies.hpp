@@ -24,5 +24,9 @@ void enemies_step(World& w, Level& level, Fixed prev_x, Fixed prev_y, const std:
 // A helmet power touches the rectangle (pixels, top left corner): the first enemy it can hurt takes the hit.
 // Returns true if one did (the attack is then used up).
 bool enemies_strike(World& w, const Level& level, int left, int top, int width, int height);
+// The same for a gem of the diamond power, which each kind of creature takes its own way: as a helmet's blow, as a
+// landing on its head, or not at all (the table at 0x1EBE). kSpent: the gem is used up whatever its effect.
+enum class GemHit : uint8_t { kNone, kHit, kSpent };
+GemHit enemies_gem(World& w, const Level& level, int left, int top, int width, int height);
 
 }  // namespace ws

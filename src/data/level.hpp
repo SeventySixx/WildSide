@@ -447,6 +447,9 @@ enum PathFlyerParam {
     kPfRiderDy,
     kPfDeathFall,        // how fast it falls while it dies
 };
+// The pilot who jumps out of a flying machine brought down (0x355E2): its contact box facing left (x, y, width,
+// height) is in EnemyKind::path from this word.
+inline constexpr int kPfPilotBox = 128;
 
 // Meaning of EnemyKind::param for a bat. EnemyKind::path holds, from word 0, three scripts of eight words
 // each: (frames, command) pairs ending with command 255; from word 48 the swoop, as entries of four

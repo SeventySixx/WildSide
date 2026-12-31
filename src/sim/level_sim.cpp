@@ -1410,6 +1410,8 @@ bool break_under(World& w, Level& level, int x, int row, int32_t bounce) {
         burst(w, level, *level.trigger_at(bx, row), 2);
     else if (kind == Block::kBreakable || kind == Block::kPrize)
         strike(w, level, bx, bx, row, 2);
+    else if (kind == Block::kSlider)  // it only bumps, and still throws him up (tables 0xAFD8, 0xB058)
+        head_hit(w, level, *level.trigger_at(bx, row), 2);
     else
         return false;
     w.vy = Fixed::from_raw(bounce);
@@ -2238,7 +2240,9 @@ void level_world_init(World& w, const Level& level) {
     const bool fell = w.dead;  // a death takes both helmets
     // Hit points are written by a new game, a death, a hit and a new helmet, never by a level starting.
     const int health = w.dead ? 0 : w.health;
+    const uint8_t health_bonus = fell ? 0 : w.health_bonus;
     w = World{};
+    w.health_bonus = health_bonus;
     w.place = place;
     w.view_width = view_width;
     w.emptied = std::move(emptied);
@@ -2254,8 +2258,9 @@ void level_world_init(World& w, const Level& level) {
     if (partner) {  // the second player keeps their helmet and hit points too
         join_partner(w, level);
         w.partner->helmet = fell ? 0 : partner->helmet;
+        w.partner->health_bonus = fell || partner->dead ? 0 : partner->health_bonus;
         if (!fell && !partner->dead && partner->health > 0) w.partner->health = partner->health;
-        else w.partner->health = max_health(w.partner->helmet, level);
+        else w.partner->health = max_health(*w.partner, level);
     }
 }
 
@@ -2371,6 +2376,18 @@ static int glide_to(World& w, int axis, int wanted) {
 
 void level_world_step(World& w, Input in, Level& level) { level_world_step(w, in, Input{}, level); }
 
+// Where the secret way comes out: level 1F, at the foot of the block 2 across and 73 down.
+static void take_warp(World& w) {
+    w.finished = true;
+    w.to_level = 0x1F;
+    w.to_point = true;
+    w.to_x = 0x20;
+    w.to_y = 0x490;
+    w.score = 1000001;
+    w.helmet = 0;
+    if (w.partner) w.partner->helmet = 0;
+}
+
 static void step_frame(World& w, Input first, Input second, Level& level) {
     // The body is as wide as the helmet makes it.
     const auto wear = [&]() {
@@ -2386,6 +2403,15 @@ static void step_frame(World& w, Input first, Input second, Level& level) {
     w.cues.clear();
     if (w.dead) {
         step_around_the_dead(w, level);
+        return;
+    }
+    if (w.warp != 0 && --w.warp <= kWarpClear) {  // nothing moves any more
+        if (w.warp == kWarpClear) {
+            w.enemies.clear();
+            w.shots.clear();
+            w.chips.clear();
+        }
+        if (w.warp == 0) take_warp(w);
         return;
     }
     const bool together = w.partner.has_value();
@@ -2508,7 +2534,9 @@ static void step_frame(World& w, Input first, Input second, Level& level) {
         const int bx = static_cast<int>(cell % static_cast<uint32_t>(level.width));
         const int by = static_cast<int>(cell / static_cast<uint32_t>(level.width));
         const Block kind = block_kind(level, bx, by);
-        if (kind == Block::kBreakable || kind == Block::kPrize) react(w, level, *level.trigger_at(bx, by), drilled.right ? 1 : 3);
+        // Rock and prize boxes are broken, a box giving nothing; ice fires its shards (0x3BEC8).
+        if (kind == Block::kBreakable || kind == Block::kPrize || kind == Block::kIce)
+            burst(w, level, *level.trigger_at(bx, by), drilled.right ? 1 : 3);
     }
     w.drilled.clear();
     each([&](Input& in, Turn& t, bool) {

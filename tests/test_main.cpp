@@ -26,6 +26,7 @@
 #include "render/tally.hpp"
 #include "rewindfx/history.hpp"
 #include "rewindfx/tape.hpp"
+#include "sim/diamond_power.hpp"
 #include "sim/snapshot.hpp"
 #include "sim/enemies.hpp"
 #include "sim/effects.hpp"
@@ -3921,6 +3922,197 @@ static void test_quick_share() {
 }
 
 // Two playing together share their lives and get six after a continue, one three.
+static void test_diamond_power() {
+    std::vector<std::string> rows(12, std::string(40, '.'));
+    rows.push_back(std::string(40, '#'));
+    const ws::Input both{static_cast<uint16_t>(ws::kBtnAction | ws::kBtnStart)};
+    const auto start = [&](ws::World& w, ws::Level& level, uint8_t helmet, int diamonds) {
+        ws::level_world_init(w, level);
+        for (int i = 0; i < 30; ++i) ws::level_world_step(w, ws::Input{}, level);
+        w.helmet = helmet;
+        w.diamonds = diamonds;
+        ws::level_world_step(w, both, level);
+    };
+    struct Case {
+        uint8_t helmet;
+        int diamonds, left;
+        ws::GemEffect effect;
+    };
+    static constexpr Case kCases[] = {
+        {0, 19, 19, ws::GemEffect::kNone},      {0, 20, 0, ws::GemEffect::kOrbit},
+        {0, 49, 29, ws::GemEffect::kOrbit},     {0, 50, 0, ws::GemEffect::kChain},
+        {4, 60, 60, ws::GemEffect::kNone},      {5, 4, 4, ws::GemEffect::kNone},
+        {5, 60, 55, ws::GemEffect::kBounce},    {1, 25, 5, ws::GemEffect::kShield},
+        {2, 25, 5, ws::GemEffect::kRain},       {2, 55, 5, ws::GemEffect::kRainSeeking},
+        {3, 25, 5, ws::GemEffect::kSlow},       {6, 55, 5, ws::GemEffect::kHealth},
+        {7, 55, 5, ws::GemEffect::kSweep},      {8, 55, 5, ws::GemEffect::kLife},
+        {9, 25, 5, ws::GemEffect::kChainShort}, {9, 55, 5, ws::GemEffect::kChainWide},
+    };
+    for (const Case& c : kCases) {
+        ws::Level level = make_level(rows, 200, 190);
+        ws::World w;
+        start(w, level, c.helmet, c.diamonds);
+        CHECK(w.diamonds == c.left && ws::gem_effect(w.diamond_power) == c.effect);
+        // every effect ends by itself
+        for (int i = 0; i < 3000; ++i) ws::level_world_step(w, ws::Input{}, level);
+        CHECK(ws::gem_effect(w.diamond_power) == ws::GemEffect::kNone);
+    }
+    // The gifts, and a hit point that lasts past a change of level.
+    {
+        ws::Level level = make_level(rows, 200, 190);
+        ws::World w;
+        start(w, level, 6, 50);
+        const int before = w.health;
+        for (int i = 0; i < 200; ++i) ws::level_world_step(w, ws::Input{}, level);
+        CHECK(w.health_bonus == 1 && w.health == before + 1);
+        ws::level_world_init(w, level);
+        CHECK(w.health_bonus == 1);
+        w.dead = true;
+        ws::level_world_init(w, level);
+        CHECK(w.health_bonus == 0);
+    }
+    {
+        ws::Level level = make_level(rows, 200, 190);
+        ws::World w;
+        start(w, level, 8, 50);
+        const int lives = w.lives;
+        for (int i = 0; i < 200; ++i) ws::level_world_step(w, ws::Input{}, level);
+        CHECK(w.lives == lives + 1);
+    }
+    // A saved game keeps an effect that is running.
+    {
+        ws::Level level = make_level(rows, 200, 190);
+        ws::SaveGame save;
+        start(save.seat.state.world, level, 1, 30);
+        save.seat.state = ws::take_snapshot(save.seat.state.world, level);
+        const std::vector<uint8_t> bytes = ws::write_save(save);
+        ws::SaveGame read;
+        CHECK(ws::read_save(bytes.data(), bytes.size(), read));
+        CHECK(ws::gem_effect(read.seat.state.world.diamond_power) == ws::GemEffect::kShield &&
+              read.seat.state.world.diamond_power.gems.size() == 10);
+    }
+}
+
+// What the diamond power does to a creature: its gems meet it by its kind, the shield keeps it from hurting, and the
+// slow one holds it to a quarter of its pace.
+// The pilot who jumps out of a flying machine (0x355E2): up, down, afoot, and one blow finishes them.
+static void test_flying_machine_pilot() {
+    std::vector<std::string> rows(5, std::string(40, '.'));
+    rows.push_back(std::string(40, '#'));
+    ws::Level level = make_level(rows, 40, 79);
+    ws::EnemyKind k;
+    k.kind = 15;
+    k.style = ws::EnemyStyle::kPathFlyer;
+    k.die_ticks = 20;
+    k.path[ws::kPfPilotBox] = -15;
+    k.path[ws::kPfPilotBox + 1] = -27;
+    k.path[ws::kPfPilotBox + 2] = 19;
+    k.path[ws::kPfPilotBox + 3] = 13;
+    level.enemy_kinds = {k};
+    ws::World w;
+    ws::level_world_init(w, level);
+    ws::Enemy pilot;
+    pilot.born = true;
+    pilot.stage = 2;  // in the air
+    pilot.right = true;
+    pilot.x = ws::Fixed::from_int(200);
+    pilot.y = ws::Fixed::from_int(60);
+    pilot.vy = ws::Fixed::from_int(-1);
+    w.enemies = {pilot};
+    for (int i = 0; i < 80; ++i) ws::level_world_step(w, ws::Input{}, level);
+    CHECK(w.enemies.size() == 1 && w.enemies[0].stage == 3);
+    CHECK(w.enemies[0].y.to_int() == 80);  // on the floor's top
+    const int x = w.enemies[0].x.to_int();
+    for (int i = 0; i < 20; ++i) ws::level_world_step(w, ws::Input{}, level);
+    CHECK(w.enemies[0].x.to_int() == x + 10);  // half a pixel a frame
+    CHECK(ws::enemies_strike(w, level, x, 54, 20, 12));
+    CHECK(w.enemies[0].state == ws::Enemy::State::kDying);
+    for (int i = 0; i < 300; ++i) ws::level_world_step(w, ws::Input{}, level);
+    CHECK(w.enemies.empty());
+}
+
+static void test_diamond_on_creatures() {
+    std::vector<std::string> rows(5, std::string(40, '.'));
+    rows.push_back(std::string(40, '#'));
+    ws::Level level = make_level(rows, 40, 79);
+    ws::EnemyKind k;
+    k.speed = 1 << 14;
+    k.half = 8;
+    k.height = 16;
+    k.box_x = -8;
+    k.box_y = -16;
+    k.box_w = 16;
+    k.box_h = 16;
+    k.die_ticks = 20;
+    k.turn_first = 0;
+    ws::Spawn s;
+    s.x = 300;
+    s.y = 79;
+    for (const uint8_t kind : {uint8_t{2}, uint8_t{4}, uint8_t{8}}) {  // swallows, takes a blow, takes a landing
+        ws::Level with = level;
+        k.kind = kind;
+        with.enemy_kinds = {k};
+        s.kind = kind;
+        with.spawns = {s};
+        ws::World w;
+        ws::level_world_init(w, with);
+        for (int i = 0; i < 4; ++i) ws::level_world_step(w, ws::Input{}, with);
+        const ws::Enemy& e = w.enemies[0];
+        const ws::GemHit met = ws::enemies_gem(w, with, e.x.to_int() - 4, e.y.to_int() - 12, 8, 8);
+        CHECK(met == (kind == 2 ? ws::GemHit::kSpent : ws::GemHit::kHit));
+        CHECK((w.enemies[0].state == ws::Enemy::State::kDying) == (kind != 2));
+    }
+    k.kind = 4;
+    level.enemy_kinds = {k};
+    s.kind = 4;
+    level.spawns = {s};
+    const ws::Input both{static_cast<uint16_t>(ws::kBtnAction | ws::kBtnStart)};
+    {
+        ws::World w;
+        ws::level_world_init(w, level);
+        for (int i = 0; i < 4; ++i) ws::level_world_step(w, ws::Input{}, level);
+        w.helmet = 3;
+        w.diamonds = 20;
+        ws::level_world_step(w, both, level);
+        const int before = w.enemies[0].x.raw;
+        for (int i = 0; i < 40; ++i) ws::level_world_step(w, ws::Input{}, level);
+        CHECK(std::abs(w.enemies[0].x.raw - before) == 10 * k.speed);
+    }
+    for (const bool shielded : {false, true}) {
+        ws::World w;
+        ws::level_world_init(w, level);
+        for (int i = 0; i < 4; ++i) ws::level_world_step(w, ws::Input{}, level);
+        w.helmet = 1;
+        w.diamonds = shielded ? 20 : 0;
+        w.health = 3;
+        ws::level_world_step(w, both, level);
+        w.enemies[0].x = w.x;  // on top of him
+        w.enemies[0].y = w.y;
+        for (int i = 0; i < 5; ++i) ws::level_world_step(w, ws::Input{}, level);
+        CHECK((w.health == 3) == shielded);
+    }
+}
+
+// The secret way out of level 4.
+static void test_secret_warp() {
+    // the scenery: nothing before the colours, then a sixteenth every three frames
+    CHECK(ws::warp_dissolve(0) == 0 && ws::warp_dissolve(ws::kWarpFrames) == 0);
+    CHECK(ws::warp_dissolve(ws::kWarpShow - 2) == 1 && ws::warp_dissolve(ws::kWarpShow - 5) == 2);
+    CHECK(ws::warp_dissolve(ws::kWarpShow - 47) == 16 && ws::warp_dissolve(1) == 16);
+    ws::Level level = make_level({"........", "########"}, 40, 15);
+    for (const uint16_t place : {uint16_t{3}, uint16_t{4}}) {
+        ws::World w;
+        ws::level_world_init(w, level);
+        w.place = place;
+        w.score = 100000;
+        w.helmet = 3;
+        w.warp = place == 4 ? ws::kWarpFrames : 0;
+        for (int i = 0; i < ws::kWarpFrames; ++i) ws::level_world_step(w, ws::Input{}, level);
+        CHECK(w.finished == (place == 4));
+        if (place == 4) CHECK(w.to_level == 0x1F && w.to_point && w.score == 1000001 && w.helmet == 0);
+    }
+}
+
 static void test_coop_lives() {
     ws::Level level = make_level({"....", "####"}, 8, 0);
     for (const bool two : {false, true}) {
@@ -4122,6 +4314,10 @@ int main() {
     test_coop_difficulty();
     test_quick_share();
     test_coop_lives();
+    test_diamond_power();
+    test_diamond_on_creatures();
+    test_secret_warp();
+    test_flying_machine_pilot();
     test_bubble_burst();
     test_two_helmets_and_bubble();
     if (g_failures) {
