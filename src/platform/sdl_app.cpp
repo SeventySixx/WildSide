@@ -26,6 +26,7 @@
 #include "rewindfx/history.hpp"
 #include "sim/snapshot.hpp"
 #include "render/card.hpp"
+#include "render/select.hpp"
 #include "render/tally.hpp"
 #include "render/intro.hpp"
 #include "render/options.hpp"
@@ -554,7 +555,8 @@ int run_app(const AppOptions& given) {
     }
     // The title screen waits for start (windowed play only; runs with --frames go straight to the game); a game over
     // shows its screen for a while and then starts a new game from the first level.
-    enum class Screen { kIntro, kTitle, kOptions, kDemo, kPlay, kGameOver, kFade, kCard, kTally, kEnding, kPaused, kLoad, kCardOut };
+    enum class Screen { kIntro, kTitle, kOptions, kDemo, kPlay, kGameOver, kFade, kCard, kTally, kEnding, kPaused, kLoad, kCardOut,
+                        kSelect };
     // Runs with --frames are headless checks: no sound.
     const std::vector<uint16_t> script = read_script(opts.script);
     const bool scripted = !script.empty();
@@ -643,6 +645,11 @@ int run_app(const AppOptions& given) {
     Seat other;
     bool two_players = false;
     bool together = opts.coop;  // two players in the level at once (World::partner)
+    // Two at once: who holds what is chosen on a screen of its own. Swapped, the second device plays first.
+    const Intro select_art = playing_level ? read_scenes(opts.level_path, "select.wsi") : Intro{};
+    Selection selection;
+    bool seats_swapped = false;
+    if (opts.select && !select_art.scenes.empty()) screen = Screen::kSelect;
     int player = 0;
     constexpr unsigned kIdleBeforeDemo = 0x280;
     // The recording already runs while the level fades in: the world moves, the player cannot yet. The figure is how
@@ -932,6 +939,9 @@ int run_app(const AppOptions& given) {
     // Two playing together have slots of their own, the automatic one included. On the title screen it is the entry
     // under the cursor that says which are meant.
     const auto two_slots = [&]() { return screen == Screen::kTitle ? menu && menu_item == kItemCoop : together; };
+    // The controller of each of two at once; the keyboard's player has none.
+    const auto first_pad = [&]() { return seats_swapped ? second_pad : pad; };
+    const auto other_pad = [&]() { return seats_swapped ? pad : second_pad; };
     const auto slots_folder = [&]() { return two_slots() ? saves + "two/" : saves; };
     std::array<std::vector<uint8_t>, kSlots> slot_pictures;
     SDL_Texture* preview =
@@ -1101,6 +1111,7 @@ int run_app(const AppOptions& given) {
                 rumble.stop(pad);
                 rumble.stop(second_pad);
                 partner_rumble.stop(second_pad);
+                partner_rumble.stop(pad);
             }
         };
         bool want_save = false, want_load = false;
@@ -1283,18 +1294,20 @@ int run_app(const AppOptions& given) {
             Input second;
             if (together) {
                 if (second_pad != nullptr) {
-                    in.held = static_cast<uint16_t>(read_keyboard(settings) | read_gamepad(pad, settings));
-                    second.held = read_gamepad(second_pad, settings);
+                    in.held = static_cast<uint16_t>(read_keyboard(settings) | read_gamepad(first_pad(), settings));
+                    second.held = read_gamepad(other_pad(), settings);
                 } else {
                     in.held = read_gamepad(pad, settings);
                     second.held = read_keyboard(settings);
+                    if (seats_swapped) std::swap(in.held, second.held);
                 }
             }
             if (opts.max_frames != 0 && !opts.use_test_replay) in.held = second.held = 0;  // a headless check must repeat
             if (scripted) in.held = script[step_at];
             if (scripted && together) second.held = static_cast<uint16_t>(script[step_at < 30 ? 0 : step_at - 30] & 0xFF);
             in.held = static_cast<uint16_t>(in.held | (second.held & kBtnStart));  // either of the two can pause
-            SDL_Gamepad* const playing_pad = player == 1 && controls.two_pads && second_pad != nullptr ? second_pad : pad;
+            SDL_Gamepad* const playing_pad =
+                together ? first_pad() : player == 1 && controls.two_pads && second_pad != nullptr ? second_pad : pad;
             bool rewind_held = opts.max_frames == 0 && !scripted && bound_down(settings, kBindRewind, playing_pad);
             if (scripted) {
                 rewind_held = (in.held & kScriptRewind) != 0;
@@ -1323,7 +1336,7 @@ int run_app(const AppOptions& given) {
                         rewound_from_death = false;
                         rewind_steps = 0;
                         rumble.stop(playing_pad);
-                        partner_rumble.stop(second_pad);
+                        partner_rumble.stop(other_pad());
                     }
                     rewound_from_death = rewound_from_death || was_dead;
                     ++rewind_steps;
@@ -1378,12 +1391,34 @@ int run_app(const AppOptions& given) {
                 } else if (go && (menu_item == kItemOnePlayer || menu_item == kItemTurns)) {
                     start_game(menu_item == kItemTurns);
                 } else if (go && menu_item == kItemCoop) {
-                    if (pad != nullptr) start_game(false, true);  // the keyboard is one player's: a controller for the other
+                    if (pad != nullptr) {  // the keyboard is one player's: a controller for the other
+                        if (select_art.scenes.empty()) {
+                            start_game(false, true);
+                        } else {
+                            selection = Selection{};
+                            screen = Screen::kSelect;
+                        }
+                    }
                 } else if (go && menu_item == kItemOptions && !options.pictures.empty()) {
                     screen = Screen::kOptions;
                     options_cursor = 0;
                     options_frames = 0;
                     options_left = 0;
+                }
+            } else if (screen == Screen::kSelect) {
+                uint16_t one = read_gamepad(pad, settings);
+                uint16_t two = second_pad != nullptr ? read_gamepad(second_pad, settings) : read_keyboard(settings);
+                if (scripted) {
+                    one = static_cast<uint16_t>(script[step_at] & 0xFF);
+                    two = static_cast<uint16_t>(script[step_at < 30 ? 0 : step_at - 30] & 0xFF);
+                }
+                const SelectAction chosen = step_selection(selection, one, two);
+                if (chosen == SelectAction::kStart) {
+                    seats_swapped = selection.side[0] == kSelectRight;
+                    start_game(false, true);
+                } else if (chosen == SelectAction::kBack) {
+                    screen = Screen::kTitle;
+                    idle_frames = 0;
                 }
             } else if (screen == Screen::kOptions) {
                 ++options_frames;
@@ -1529,7 +1564,7 @@ int run_app(const AppOptions& given) {
                     const bool two = world.partner.has_value();
                     rumble.follow(playing_pad, world, two ? world.felt[0] : world.events, two ? world.bubble[0] : 0);
                     // the second of two on their own controller, when there is one
-                    if (two) partner_rumble.follow(second_pad, *world.partner, world.felt[1], world.bubble[1]);
+                    if (two) partner_rumble.follow(other_pad(), *world.partner, world.felt[1], world.bubble[1]);
                 }
                 // the automatic save: once a level, as soon as its picture has come in
                 const int number_now = level_number(level_path);
@@ -1573,7 +1608,7 @@ int run_app(const AppOptions& given) {
                                          : screen == Screen::kFade   ? SoundScene::kLeaving
                                          : screen == Screen::kTally  ? SoundScene::kTally
                                          : screen == Screen::kEnding ? SoundScene::kEnding
-                                         : screen == Screen::kTitle  ? SoundScene::kTitle
+                                         : screen == Screen::kTitle || screen == Screen::kSelect ? SoundScene::kTitle
                                          : screen == Screen::kOptions ? SoundScene::kOptions
                                          // the music starts with the story, after the silent logo
                                          : screen == Screen::kIntro && intro_at.scene > 0 ? SoundScene::kTitle
@@ -1589,6 +1624,8 @@ int run_app(const AppOptions& given) {
         const bool titled = screen == Screen::kTitle && !title.pictures.empty();
         if (screen == Screen::kIntro) {
             render_intro(fb, intro, intro_at);
+        } else if (screen == Screen::kSelect) {
+            fb.clear(0);  // it is drawn straight to colours, below
         } else if (screen == Screen::kEnding && !ending.scenes.empty()) {
             render_intro(fb, ending, ending_at);
         } else if (screen == Screen::kOptions && options_left == 0 && options_frames <= kOptionsBlackFrom &&
@@ -1637,7 +1674,9 @@ int run_app(const AppOptions& given) {
         }
         Palette moving = playing_level ? turned_colours(palette, level, scenery_frames) : palette;
         if (world.partner) add_partner_colours(moving, partner_sprites(), world, item_art);
-        if (screen == Screen::kIntro) {
+        if (screen == Screen::kSelect) {
+            render_selection(select_art, selection, second_pad != nullptr, rgba.data());
+        } else if (screen == Screen::kIntro) {
             fb.to_rgba(intro_palette(intro, intro_at), rgba.data());
         } else if (screen == Screen::kEnding && !ending.scenes.empty()) {
             fb.to_rgba(intro_palette(ending, ending_at), rgba.data());
@@ -1685,7 +1724,7 @@ int run_app(const AppOptions& given) {
             if (shot_log != nullptr && step_at % std::max(opts.shots_every, 1u) == 0) {
                 static constexpr const char* kScreens[] = {"intro", "title",    "options", "demo",  "play",
                                                            "gameover", "fade",  "card",    "tally", "ending",
-                                                           "pause", "load",     "cardout"};
+                                                           "pause", "load",     "cardout", "select"};
                 std::fprintf(shot_log, "%zu %s level %02x x %d y %d hp %d vx %d vy %d yraw %d", step_at,
                              kScreens[static_cast<int>(screen)], static_cast<unsigned>(std::max(level_number(level_path), 0)),
                              world.x.to_int(), world.y.to_int() - 1, world.health, static_cast<int>(world.vx.raw),

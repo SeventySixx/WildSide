@@ -20,6 +20,7 @@ from md_lz import decompress  # noqa: E402
 from md_entities import enemies, enemy_graphics, static_frame, variant_of  # noqa: E402
 from md_intro import FIGURE_TILES, VARIANTS, Screen, intros  # noqa: E402
 from md_ending import ending
+from md_select import select_screen  # noqa: E402
 from md_options import demos, options_screen  # noqa: E402
 
 # The dump of the USA / Europe cartridge (a checksum only, nothing of its contents).
@@ -2052,7 +2053,7 @@ def convert(rom, level):
 
 # Of the converted files, written to data.ver: raise it when a change here alters them, and the game asks the player to
 # convert their ROM again (the build reads it from this line).
-DATA_VERSION = 2
+DATA_VERSION = 3
 
 
 def main():
@@ -2070,7 +2071,7 @@ def main():
         return 3
     os.makedirs(a.out, exist_ok=True)
 
-    total = 2 + len(HELMETS) + 22 + 3 * (len(ENEMIES) + 1) + len(a.level or range(LEVEL_COUNT))
+    total = 3 + len(HELMETS) + 22 + 3 * (len(ENEMIES) + 1) + len(a.level or range(LEVEL_COUNT))
     written = 0
 
     def save(name, data):
@@ -2099,6 +2100,7 @@ def main():
         save(name, content)
     save("options.wsi", options_screen(rom))
     save("ending.wsi", ending(rom))
+    save("select.wsi", select_screen(rom))
     save("demo.wsd", demos(rom))
     save("sound.wsa", sound(rom))
     for kind in ENEMIES + (BOSS_PARTS,):

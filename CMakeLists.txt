@@ -60,7 +60,7 @@ add_subdirectory(libs/rewindfx)
 
 # render: software indexed-colour renderer. No SDL.
 add_library(ws_render STATIC src/render/framebuffer.cpp src/render/placeholder.cpp src/render/text.cpp
-                             src/render/scene.cpp src/render/level_view.cpp src/render/bubble.cpp
+                             src/render/scene.cpp src/render/level_view.cpp src/render/bubble.cpp src/render/select.cpp
                              src/render/card.cpp src/render/tally.cpp src/render/title.cpp
                              src/render/intro.cpp src/render/over.cpp src/render/options.cpp src/render/menu.cpp src/render/menu_font.cpp)
 target_link_libraries(ws_render PUBLIC ws_core ws_sim retrofx_chain)

@@ -108,3 +108,14 @@ followed by the second player's state); the others are still written as version 
 `DATA_VERSION` in `tools/convert_levels.py` is written to `data/data.ver`; the build reads it from that line. A game
 started on older (or unnumbered) data opens the installer, which asks for the ROM again and still offers PLAY. Raise
 it whenever a change to the converter alters the files.
+
+## D22 - Choosing the controls of two at once (asked for by the user, 2026-12-31)
+
+Between the title and the game. The picture is the story's scene of the kid leaning on the boxes, mirrored about them,
+the one on the right in the second player's colours; `tools/md_select.py` composes it from the user's ROM into
+`select.wsi` (the format of intro.wsi), with the story's letters. It fades in, after one second a veil that halves its light, a second
+later the words and the controllers. Each device has three places (left, middle, right) and the game starts only with
+one on each side: a device on a side of its own is offered "press start when ready", start, jump or run turns it into OK, and with
+both OK the game starts (moving or the power button takes it back). Left plays first. With two controllers these are the devices, with one the other is the keyboard.
+Data version 3.
+

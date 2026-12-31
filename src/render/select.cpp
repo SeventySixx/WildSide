@@ -1,0 +1,165 @@
+#include "render/select.hpp"
+
+#include <algorithm>
+#include <cstddef>
+#include <cstring>
+
+#include "render/framebuffer.hpp"
+#include "render/level_view.hpp"
+#include "sim/input.hpp"
+
+namespace ws {
+
+namespace {
+
+constexpr int kWidth = 320, kHeight = 224;
+constexpr int kDarkest = 100 - 50;  // per cent of its light the picture keeps under the veil
+// Colours of the controllers' drawings, above the 64 of the file.
+constexpr uint8_t kBody = 200, kLight = 201, kShade = 202, kInk = 203, kRed = 204;
+
+// Where a character of the story's set is among the pictures: 1 + its tile (A-Z, a dot, 1-9, 0, punctuation).
+int tile_of(char c) {
+    if (c >= 'A' && c <= 'Z') return c - 'A';
+    if (c >= '1' && c <= '9') return 27 + c - '1';
+    if (c == '0') return 36;
+    return -1;
+}
+
+void write(Framebuffer& fb, const Intro& art, int centre, int y, const char* text, int scale) {
+    int x = centre - static_cast<int>(std::strlen(text)) * 4 * scale;
+    for (const char* c = text; *c != 0; ++c, x += 8 * scale) {
+        const int tile = tile_of(*c);
+        if (tile < 0 || static_cast<size_t>(tile + 1) >= art.pictures.size()) continue;
+        const Frame& f = art.pictures[static_cast<size_t>(tile + 1)];
+        for (int r = 0; r < f.height; ++r)
+            for (int k = 0; k < f.width; ++k) {
+                const uint8_t v = f.pixels[static_cast<size_t>(r * f.width + k)];
+                if (v != 0) fb.fill_rect(x + (f.left + k) * scale, y + (f.top + r) * scale, scale, scale, v);
+            }
+    }
+}
+
+// A controller 36 x 20, its middle at `cx`.
+void draw_pad(Framebuffer& fb, int cx, int y) {
+    const int x = cx - 18;
+    fb.fill_rect(x + 3, y, 30, 15, kInk);
+    fb.fill_rect(x, y + 3, 36, 12, kInk);
+    fb.fill_rect(x, y + 14, 11, 6, kInk);
+    fb.fill_rect(x + 25, y + 14, 11, 6, kInk);
+    fb.fill_rect(x + 4, y + 1, 28, 13, kBody);
+    fb.fill_rect(x + 1, y + 4, 34, 10, kBody);
+    fb.fill_rect(x + 1, y + 13, 9, 6, kBody);
+    fb.fill_rect(x + 26, y + 13, 9, 6, kBody);
+    fb.fill_rect(x + 4, y + 1, 28, 2, kLight);
+    fb.fill_rect(x + 8, y + 4, 3, 9, kInk);  // the cross
+    fb.fill_rect(x + 5, y + 7, 9, 3, kInk);
+    fb.fill_rect(x + 27, y + 4, 4, 4, kRed);  // the buttons
+    fb.fill_rect(x + 23, y + 9, 4, 4, kRed);
+    fb.fill_rect(x + 16, y + 9, 4, 2, kShade);
+}
+
+// The four arrow keys, 35 x 22.
+void draw_keys(Framebuffer& fb, int cx, int y) {
+    const auto key = [&](int x, int top, int dx, int dy) {
+        fb.fill_rect(x, top, 11, 11, kInk);
+        fb.fill_rect(x + 1, top + 1, 9, 9, kBody);
+        fb.fill_rect(x + 1, top + 1, 9, 1, kLight);
+        for (int i = 0; i < 3; ++i) {  // an arrow head, pointing (dx, dy)
+            const int across = 2 * i + 1;
+            if (dy != 0)
+                fb.fill_rect(x + 5 - i, top + 5 + dy * (1 - i), across, 1, kInk);
+            else
+                fb.fill_rect(x + 5 + dx * (1 - i), top + 5 - i, 1, across, kInk);
+        }
+    };
+    key(cx - 5, y, 0, -1);
+    key(cx - 17, y + 11, -1, 0);
+    key(cx - 5, y + 11, 0, 1);
+    key(cx + 7, y + 11, 1, 0);
+}
+
+int ramp(unsigned frame, unsigned from) {
+    return frame <= from ? 0 : static_cast<int>(std::min(frame - from, kSelectFade) * 256 / kSelectFade);
+}
+
+}  // namespace
+
+SelectAction step_selection(Selection& s, uint16_t first, uint16_t second) {
+    const std::array<uint16_t, 2> held{first, second};
+    const bool listening = s.frame >= kSelectWords;
+    ++s.frame;
+    SelectAction action = SelectAction::kNone;
+    for (size_t d = 0; d < 2; ++d) {
+        const uint16_t fresh = static_cast<uint16_t>(held[d] & ~s.before[d]);
+        s.before[d] = held[d];
+        if (!listening) continue;
+        const int was = s.side[d];
+        if ((fresh & kBtnLeft) != 0 && s.side[d] > kSelectLeft) --s.side[d];
+        if ((fresh & kBtnRight) != 0 && s.side[d] < kSelectRight) ++s.side[d];
+        if (s.side[d] != was) s.ok[d] = false;  // moving takes the OK back
+        if ((fresh & kBtnSpecial) != 0) {
+            if (s.ok[d])
+                s.ok[d] = false;
+            else
+                action = SelectAction::kBack;
+        }
+        if ((fresh & (kBtnStart | kBtnJump | kBtnAction)) != 0 && s.allowed(d)) s.ok[d] = true;
+    }
+    s.agreed = s.ok[0] && s.ok[1] ? s.agreed + 1 : 0;
+    if (action == SelectAction::kNone && s.agreed >= kSelectAgreed) action = SelectAction::kStart;
+    return action;
+}
+
+void render_selection(const Intro& art, const Selection& s, bool two_pads, uint8_t* rgba) {
+    Framebuffer picture(kWidth, kHeight), over(kWidth, kHeight);
+    if (art.scenes.empty() || art.pictures.empty()) return;
+    draw_sprite(picture, art.pictures[0], 0, 0, false, 0);
+
+    write(over, art, kWidth / 2, 10, "CHOOSE YOUR CONTROLS", 1);
+    write(over, art, 26, 40, "P1", 2);
+    write(over, art, kWidth - 26, 40, "P2", 2);
+    static constexpr int kColumn[] = {52, kWidth / 2, kWidth - 52};
+    for (size_t d = 0; d < 2; ++d) {
+        const int x = kColumn[s.side[d]], y = d == 0 ? 88 : 124;
+        const bool keys = d == 1 && !two_pads;
+        if (keys)
+            draw_keys(over, x, y);
+        else
+            draw_pad(over, x, y + 1);
+        write(over, art, x, y + 24, keys ? "KEYBOARD" : two_pads && d == 1 ? "PAD 2" : "PAD 1", 1);
+    }
+    for (size_t d = 0; d < 2; ++d) {  // at the foot of the side each stands on
+        if (!s.allowed(d)) continue;
+        const int x = kColumn[s.side[d]];
+        if (s.ok[d]) {
+            write(over, art, x, 202, "OK", 2);
+        } else {
+            write(over, art, x, 200, "PRESS START", 1);
+            write(over, art, x, 212, "WHEN READY", 1);
+        }
+    }
+
+    Palette pal;
+    const auto& colours = art.scenes[0].palette;
+    for (size_t i = 0; i < colours.size(); ++i) pal.colors[i] = Rgb{colours[i].r, colours[i].g, colours[i].b};
+    pal.colors[kBody] = Rgb{182, 182, 200};
+    pal.colors[kLight] = Rgb{236, 236, 255};
+    pal.colors[kShade] = Rgb{110, 110, 130};
+    pal.colors[kInk] = Rgb{18, 12, 36};
+    pal.colors[kRed] = Rgb{218, 36, 72};
+
+    const int light = ramp(s.frame, 0), veil = ramp(s.frame, kSelectVeil), words = ramp(s.frame, kSelectWords);
+    const int kept = light * (100 - (100 - kDarkest) * veil / 256) / 100;
+    picture.to_rgba(pal, rgba);
+    for (size_t i = 0; i < static_cast<size_t>(kWidth * kHeight); ++i) {
+        const uint8_t v = over.pixels()[i];
+        for (size_t c = 0; c < 3; ++c) {
+            const Rgb top = pal.colors[v];
+            const int under = rgba[4 * i + c] * kept / 256;
+            const int on = c == 0 ? top.r : c == 1 ? top.g : top.b;
+            rgba[4 * i + c] = static_cast<uint8_t>(v == 0 ? under : under + (on - under) * words / 256);
+        }
+    }
+}
+
+}  // namespace ws

@@ -12,7 +12,7 @@ settings are kept.
 
 - **Two at once**, chosen on the title screen: both players in the level, each with their own helmet and hit points,
   sharing lives, diamonds, clock and score. One who falls or is left behind comes back in a bubble. It needs at least one
-  controller; with only one, the second player uses the keyboard.
+  controller; with only one, the other player uses the keyboard. A screen before the game chooses who holds what.
 - Games of two at once have their own save slots.
 - The analog stick now crouches, crawls, slides and looks up, as the D-pad does.
 - Black is no longer see-through in the helmets waiting to be picked up.

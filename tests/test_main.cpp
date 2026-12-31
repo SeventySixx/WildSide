@@ -17,6 +17,7 @@
 #include "data/level.hpp"
 #include "data/sprites.hpp"
 #include "render/menu.hpp"
+#include "render/select.hpp"
 #include "render/card.hpp"
 #include "render/intro.hpp"
 #include "render/options.hpp"
@@ -3682,6 +3683,39 @@ static void test_saved_together() {
           ws::write_save({.seat = {0, ws::take_snapshot(w, level)}}));
 }
 
+// Choosing the controls of two: nothing counts until the words are there; each says OK on their own side.
+static void test_selection() {
+    ws::Selection s;
+    for (unsigned i = 0; i < ws::kSelectWords; ++i) CHECK(ws::step_selection(s, ws::kBtnStart, 0) == ws::SelectAction::kNone);
+    CHECK(!s.ok[0]);  // too early, and held since before
+    const auto press = [&s](uint16_t a, uint16_t b) {
+        ws::step_selection(s, 0, 0);
+        return ws::step_selection(s, a, b);
+    };
+    press(ws::kBtnRight, 0);
+    press(ws::kBtnStart, 0);
+    CHECK(s.side[0] == ws::kSelectMiddle && !s.allowed(0) && !s.ok[0]);
+    press(ws::kBtnRight, 0);
+    press(ws::kBtnStart, ws::kBtnStart);
+    CHECK(!s.allowed(0) && !s.allowed(1) && !s.ok[0] && !s.ok[1]);  // both on the right
+    press(0, ws::kBtnLeft);
+    press(0, ws::kBtnLeft);
+    press(ws::kBtnAction, 0);
+    CHECK(s.ok[0] && !s.ok[1]);
+    press(0, ws::kBtnRight);
+    press(0, ws::kBtnRight);
+    CHECK(s.ok[0] && s.allowed(0) && !s.allowed(1));  // who said it keeps the side
+    press(0, ws::kBtnLeft);
+    press(0, ws::kBtnLeft);
+    CHECK(press(ws::kBtnSpecial, 0) == ws::SelectAction::kNone && !s.ok[0]);
+    press(ws::kBtnStart, ws::kBtnStart);
+    ws::SelectAction last = ws::SelectAction::kNone;
+    for (unsigned i = 0; i < ws::kSelectAgreed && last == ws::SelectAction::kNone; ++i) last = ws::step_selection(s, 0, 0);
+    CHECK(last == ws::SelectAction::kStart);
+    CHECK(press(0, ws::kBtnSpecial) == ws::SelectAction::kNone);
+    CHECK(press(0, ws::kBtnSpecial) == ws::SelectAction::kBack);
+}
+
 static void test_two_together() {
     std::vector<std::string> rows(10, std::string(80, '.'));
     rows.push_back(std::string(80, '#'));
@@ -3817,6 +3851,7 @@ int main() {
     test_demos();
     test_two_together();
     test_saved_together();
+    test_selection();
     test_bubble_burst();
     test_two_helmets_and_bubble();
     if (g_failures) {

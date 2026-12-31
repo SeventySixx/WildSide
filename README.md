@@ -131,8 +131,9 @@ configurable keyboard and gamepad bindings.
 
 ## Two at once
 
-Chosen on the title screen; it needs at least one controller. With two, each player has one; with one, the second
-player uses the keyboard.
+Chosen on the title screen; it needs at least one controller. A screen then asks who holds what: move each controller
+(or the arrow keys) to the left or the right with left and right, one on each side, and press start (Enter), Space or a face button (A, X): each side shows OK, and with both the game begins.
+The one on the left is the first player.
 
 - Lives, diamonds, the clock, the score and the camera are shared; helmet and hit points are each player's own.
 - A helmet box gives two helmets, one in each player's colour.

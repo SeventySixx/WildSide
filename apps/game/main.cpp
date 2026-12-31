@@ -43,6 +43,8 @@ int main(int argc, char** argv) {
             opts.use_test_replay = true;
         } else if (!std::strcmp(argv[i], "--fullscreen")) {
             opts.fullscreen = true;
+        } else if (!std::strcmp(argv[i], "--select")) {
+            opts.select = true;
         } else if (!std::strcmp(argv[i], "--coop")) {
             opts.coop = true;
         } else if (!std::strcmp(argv[i], "--boxes") && i + 1 < argc) {

@@ -17,7 +17,8 @@ The F1 / L3+R3 menu and its settings (scaling, 4:3, smoothing, volume, dead zone
 nor are the brightness and contrast settings, the screen filters, the rewind, saved games and autosave, and the controller's vibration.
 
 Two players at once in one level is not in the original: the shared camera, the bubble that brings a player back, the
-pair of helmets from a box, the second player's colours and the separate save slots are all the port's.
+pair of helmets from a box, the second player's colours, the separate save slots and the screen that chooses the controls (put together from the
+story's art) are all the port's.
 
 The title's menu has four entries in a wider box: one player, two in turn, two at once, options. Its letters are the
 original's where it has them; L, Y, U, C, D, M, the 2 and the dash are the port's.
