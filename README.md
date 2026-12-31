@@ -55,6 +55,11 @@ for modern systems:
 - Customizable screen filters and shaders.
 - Controller vibration and adjustable analog stick dead zones.
 
+## Known issues
+
+- **Version 0.6.0:** crouching, crawling and sliding (and pressing up) work only with the controller's D-pad, not with
+  the analog stick. This will be fixed in the next version.
+
 ## Coming soon
 
 Not in the current release:
