@@ -1146,8 +1146,14 @@ void render_level(Framebuffer& fb, const Level& level, const World& world, const
     const bool bubbles = world.partner && (world.bubble[0] != 0 || world.bubble[1] != 0);
     if (bubbles) {
         shown = world;
-        if (shown.bubble[0] != 0 && shown.dying == 0) shown.y += Fixed::from_int(bob);
-        if (shown.bubble[1] != 0 && shown.partner->dying == 0) shown.partner->y += Fixed::from_int(bob);
+        // inside it one is curled up, in the first picture of a jump
+        const auto inside = [&](Player& p) {
+            p.y += Fixed::from_int(bob);
+            p.action = static_cast<uint8_t>(Action::kJump);
+            p.anim_phase = 0;
+        };
+        if (shown.bubble[0] != 0 && shown.dying == 0) inside(shown);
+        if (shown.bubble[1] != 0 && shown.partner->dying == 0) inside(*shown.partner);
     }
     const World& drawn = bubbles ? shown : world;
 
