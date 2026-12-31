@@ -557,8 +557,8 @@ plain rectangle of the original hit box instead.
   throwing pose at 5 px/frame;
 - word 0 and 1 throw only when a random test passes; word 2 always;
 - a hit staggers it for 9 frames; the last hit turns it into a harmless runner (2.5 px/frame).
-Port choices: the random test (`0x228`) is replaced by "every third head cycle" (probability of the original
-UNVERIFIED); no random turns while running away; the runner is removed when it leaves the view.
+Port choices: the random test is one draw of the engine's own generator, even chances (see "Creature review",
+2026-12-31); no random turns while running away; the runner is removed when it leaves the view.
 
 **Enemy type 22** (code `0x3333E`, creature `0x335D8`), a nest, read from disassembly:
 - floats up to the ceiling and cannot be touched; after a wait (random, mixed with the player position) it drips; the
@@ -2190,3 +2190,21 @@ thresholds found by moving the player in the emulator one frame before the block
 feet inside the returning block is taken up onto it when the frame began with them at most 18 pixels below its top; at 19
 they fall on. The same happens to a player standing still (level `5d`, game 0: the feet 16 pixels below the top).
 The routine that does this has not been found (UNVERIFIED). Measured with no helmet.
+
+## Creature review against the running game (2026-12-31)
+
+Each type was put beside the original in the emulator, the player started near it and dropped on it.
+
+- **Chains of crumbling blocks** go a cell every three frames (VERIFIED: the frames of their sound on level `18`): a
+  block set off by a shard does not move its own shards until the next frame.
+- **The ball** (type 6) lands on a block that only one of its lower corners comes down on (VERIFIED, level `16`).
+- **The thrower** (type 3, `0x3C538`, VERIFIED by reading): spawn word 2 always throws when it may, words 0 and 1 about
+  every other time (random). It takes a palette of sixteen colours of its own (`0x36D7A`, pictures compared).
+- **Heard or not** (VERIFIED by reading, `0x11F0`..`0x1218`): a creature's byte `+0x19` is clear while x - camera is in
+  -64..352 and its sprite's y - camera in -128..352.
+- **Turret** (type 5): `0x5E` is its shot as well as its end; script command 5 starts the object that plays it
+  (VERIFIED, frames compared on level `0b`).
+- **Fireball** (type 25): `0x5D` at every surface it touches (`0x32C60`, VERIFIED, frames compared), not only when it
+  is destroyed.
+- The flames of the burning walker are not drawn by the original on level `06` (the objects exist and hurt is
+  presumably the same, UNVERIFIED); on levels `3c` and `40` they show.

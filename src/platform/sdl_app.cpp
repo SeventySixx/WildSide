@@ -85,7 +85,7 @@ uint16_t read_keyboard(const Settings& s) {
 }
 
 // What a --script may ask for besides the game's buttons; taken out before the game sees them.
-constexpr uint16_t kScriptRewind = 0x100, kScriptSave = 0x200, kScriptLoad = 0x400;
+constexpr uint16_t kScriptRewind = 0x100, kScriptSave = 0x200, kScriptLoad = 0x400, kScriptDrop = 0x800, kScriptSafe = 0x1000;
 
 // The left stick moves left and right whatever is bound.
 uint16_t read_gamepad(SDL_Gamepad* pad, const Settings& s) {
@@ -283,7 +283,7 @@ std::vector<uint16_t> read_script(const std::string& script) {
     static constexpr struct { const char* name; uint16_t bit; } kNames[] = {
         {"up", kBtnUp},       {"down", kBtnDown},      {"left", kBtnLeft},    {"right", kBtnRight},
         {"jump", kBtnJump},   {"run", kBtnAction},     {"special", kBtnSpecial}, {"start", kBtnStart},
-        {"rewind", kScriptRewind}, {"save", kScriptSave}, {"load", kScriptLoad}};
+        {"rewind", kScriptRewind}, {"save", kScriptSave}, {"load", kScriptLoad}, {"drop", kScriptDrop}, {"safe", kScriptSafe}};
     std::vector<uint16_t> steps;
     std::istringstream parts(script);
     std::string part;
@@ -485,6 +485,10 @@ int run_app(const AppOptions& given) {
     if (playing_level && !read_level(opts.level_path, level)) {
         SDL_Quit();
         return 1;
+    }
+    if (playing_level && opts.at_x >= 0) {  // for checks: the level starts there
+        level.start_x = static_cast<decltype(level.start_x)>(opts.at_x);
+        level.start_y = static_cast<decltype(level.start_y)>(opts.at_y);
     }
     // Every helmet has its own sprites and power poses (index 0: the helmet-less player). A missing file falls back to
     // the helmet-less sprites; the set in use follows the helmet the player wears.
@@ -1357,6 +1361,26 @@ int run_app(const AppOptions& given) {
                 const bool first = step_at == 0 || script[step_at - 1] != in.held;
                 if (first && (in.held & kScriptSave) != 0) save_game();
                 if (first && (in.held & kScriptLoad) != 0) load_game();
+                if ((in.held & kScriptSafe) != 0) world.health = std::max(world.health, 2);  // for checks
+                if (first && (in.held & kScriptDrop) != 0) {  // for checks: over the nearest creature, falling on it
+                    const Enemy* nearest = nullptr;
+                    const auto away = [&](const Enemy& e) {
+                        return std::abs((e.x - world.x).to_int()) + std::abs((e.y - world.y).to_int());
+                    };
+                    for (const Enemy& e : world.enemies)
+                        if (e.state != Enemy::State::kAbsent && e.state != Enemy::State::kGone &&
+                            e.state != Enemy::State::kAsleep && e.state != Enemy::State::kDying &&
+                            (nearest == nullptr || away(e) < away(*nearest)))
+                            nearest = &e;
+                    if (nearest != nullptr) {
+                        world.x = nearest->x;
+                        world.y = nearest->y - Fixed::from_int(40);
+                        world.vx = world.vy = Fixed{};
+                        world.on_ground = false;
+                        world.riding = 0;
+                        world.bounce = 0;
+                    }
+                }
                 in.held = static_cast<uint16_t>(in.held & 0xFF);
             }
             swallowed = static_cast<uint16_t>(swallowed & in.held);
@@ -1792,6 +1816,7 @@ int run_app(const AppOptions& given) {
                 // what the step asked to be heard: the events, then sequence numbers
                 std::fprintf(shot_log, " events %u cues", static_cast<unsigned>(world.events));
                 for (const uint8_t cue : world.cues) std::fprintf(shot_log, " %02x", cue);
+                std::fprintf(shot_log, " cam %d %d", world.camera_x.to_int(), world.camera_y.to_int());
                 std::fputc('\n', shot_log);
                 char name[32];
                 std::snprintf(name, sizeof name, "/shot_%05u.ppm", static_cast<unsigned>(step_at));

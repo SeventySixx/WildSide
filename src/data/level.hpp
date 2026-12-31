@@ -149,7 +149,7 @@ enum ThrowerParam {
     kThrowTurnStep,  // frames per step of turning the head towards the player
     kThrowRelease,   // frames from the throwing pose to the projectile
     kThrowPose,      // length of the throwing pose
-    kThrowEvery,     // below pace 2, only every n-th head cycle
+    kThrowEvery,     // unused: below pace 2 the throw is a matter of chance
     kThrowFleeSpeed,
 };
 

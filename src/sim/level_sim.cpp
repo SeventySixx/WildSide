@@ -904,7 +904,8 @@ void touch_blocks(World& w, Level& level) {
 // Shards fly 4 pixels a frame; the cell they test moves on every 4 (0xEDFA). A solid cell ends them, and a block
 // there takes the blow.
 void shards_step(World& w, Level& level) {
-    for (size_t i = 0; i < level.shards.size();) {
+    // Those that one of these sets off wait for the next frame: a chain goes a cell every three frames.
+    for (size_t i = 0, left = level.shards.size(); left > 0; --left) {
         Shard p = level.shards[i];
         const int dx = kDirX[p.dir], dy = kDirY[p.dir];
         bool ends = false;

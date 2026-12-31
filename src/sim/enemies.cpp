@@ -186,6 +186,25 @@ bool ball_meets_wall(const Level& level, const Enemy& e, int lead, int half) {
     return false;
 }
 
+// The floor a ball comes down on: under its middle, or a block that only one of its lower corners has come down on. The
+// object routine takes its whole box (0x16F0), so a ball lands on the edge of a pillar it is passing over.
+int ball_floor(const Level& level, const Enemy& e, int before, int after, int half) {
+    const int x = e.x.to_int();
+    const int middle = surface_between(level, x, before + half, after + half);
+    if (middle >= 0) return middle;
+    // (A corner may have come in sideways by as much as a frame's fall: see ball_meets_wall.)
+    const int from = before + half - (e.vy.raw >> 16) - 1;
+    for (const int corner : {x - half, x + half}) {
+        for (int by = block_of(from); by <= block_of(after + half); ++by) {
+            const int top = by * kBlockSize;
+            if (top >= from && top <= after + half && level.shape_at(block_of(corner), by) == Shape::kSolid &&
+                level.shape_at(block_of(corner), by - 1) != Shape::kSolid)
+                return top;
+        }
+    }
+    return -1;
+}
+
 // Flight under gravity, bouncing off walls and ceilings. Returns true on landing.
 bool glide(Enemy& e, const Level& level, const EnemyKind& k) {
     const Fixed next = e.x + e.vx;
@@ -819,8 +838,8 @@ void patrol_and_throw(World& w, Enemy& e, const Level& level, const EnemyKind& k
             if (e.pace == 0) e.head_right = e.right;
             const uint32_t age = ++e.age;
             if (k.shot_period == 0 || e.falling || age % k.shot_period != k.shot_delay) break;
-            const uint32_t every = static_cast<uint32_t>(std::max(k.param[kThrowEvery], 1));
-            if (e.pace < 2 && (age / k.shot_period) % every != 0) break;
+            // Below the fastest pace it takes its chance: one head cycle in two (0x3C55E).
+            if (e.pace < 2 && ((w.rng.next() >> 8) & 1) != 0) break;
             const bool player_right = w.x > e.x;
             if (e.pace == 0 || player_right == e.head_right) {
                 set_stage(e, kThrowing, static_cast<uint16_t>(k.param[kThrowPose]), EnemyAction::kAttack);
@@ -1657,7 +1676,7 @@ void bounce(Enemy& e, const Level& level, const EnemyKind& k) {
     } else if (e.vy > Fixed{}) {
         // The bottom of the level holds it up too.
         const int end = level.height * kBlockSize;
-        int top = surface_between(level, x, before + k.half, after + k.half);
+        int top = ball_floor(level, e, before, after, k.half);
         if (top < 0 && after + k.half >= end) top = end;
         if (top >= 0) {
             e.y = Fixed::from_int(top - 1 - k.half);
@@ -1829,7 +1848,7 @@ void spike_ball(World& w, Enemy& e, const Level& level, const EnemyKind& k) {
     if (slope != 0) {
         e.stage = slope > 0 ? kBallOnRise : kBallOnFall;
     } else if (e.vy > Fixed{}) {
-        const int top = buried ? -1 : surface_between(level, x, before + k.half, after + k.half);
+        const int top = buried ? -1 : ball_floor(level, e, before, after, k.half);
         if (top >= 0) {
             e.y = Fixed::from_int(top - 1 - k.half);
             e.stage = kBallOnFloor;
@@ -2929,7 +2948,8 @@ void shed_wings(const World& w, const Level& level, const Enemy& e, std::vector<
 
 void voice(World& w, const EnemyKind& k, const Enemy& was, const Enemy& now, size_t shots_before) {
     const int seen_x = now.x.to_int() - w.camera_x.to_int(), seen_y = now.y.to_int() - w.camera_y.to_int();
-    if (seen_x < -16 || seen_x > 336 + w.beyond() || seen_y < -16 || seen_y > 272) return;
+    // Creatures are heard while the original counts them as in the picture, a margin round it (byte 0x19: 0x11F0-0x1218).
+    if (seen_x < -64 || seen_x > 352 + w.beyond() || seen_y < -128 || seen_y > 352) return;
     const auto say = [&](EnemyCue cue) {
         if (k.cues[cue] != 0) w.cues.push_back(k.cues[cue]);
     };
@@ -2946,6 +2966,10 @@ void voice(World& w, const EnemyKind& k, const Enemy& was, const Enemy& now, siz
     // The headless walker's feet (0x3A890): once in the 54 frames of their animation.
     if (k.style == EnemyStyle::kThrower && now.stage == kPatrol && now.state == Enemy::State::kWalking && !now.falling &&
         now.age % 54 == 5)
+        say(kCueStep);
+    // The fireball is heard at every surface it touches (0x32C60), on the frame it turns round.
+    if (k.style == EnemyStyle::kSpikeBall && now.state == Enemy::State::kWalking &&
+        (was.stage != kBallFree || (was.vx != Fixed{} && now.vx.raw == -was.vx.raw)))
         say(kCueStep);
     if (now.stage != was.stage) {
         if (k.style == EnemyStyle::kTurret && (now.stage == kRise || now.stage == kRiseTurned)) say(kCueOut);

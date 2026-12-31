@@ -383,3 +383,6 @@ For comparing a behaviour by eye with `wildside --level ... --play`.
 
 For automated checks with `--script`/`--shots`, set `SDL_VIDEO_DRIVER=dummy` and `SDL_AUDIODRIVER=dummy`: nothing is shown
 or heard and the pictures written are the same. `--widescreen` gives the wide picture whatever the settings say.
+To set up a meeting: `--at X Y` starts the player there instead of at the level's start; the script words `drop`
+(put the player just above the nearest creature, falling on it) and `safe` (keep at least two hit points). The lines of
+`log.txt` end with the camera's position.

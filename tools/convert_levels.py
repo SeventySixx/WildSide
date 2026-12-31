@@ -228,7 +228,7 @@ ENEMIES = (FACE, PILLAR, PILLAR_HEADS, HEADS, ORB_HEADS, GUARD, DROPPER, BOUNDER
 PARAMS = 32  # style specific values per ENMY entry
 # The sounds of each type, the calls of 0xE1328 in its code (ws::EnemyCue).
 CUE_ORDER = ("attack", "shot", "hurt", "die", "out", "in", "step", "special")
-CUES = {TURRET: {"out": 0x54, "in": 0x53, "die": 0x5E}, SPIKE: {"die": 0x5D}, NEST: {"attack": 0x58},
+CUES = {TURRET: {"out": 0x54, "in": 0x53, "die": 0x5E, "shot": 0x5E}, SPIKE: {"die": 0x5D, "step": 0x5D}, NEST: {"attack": 0x58},
         ARCHER: {"shot": 0x59}, AIRSHIP: {"attack": 0x3A, "special": 0x19},
         THROWER: {"shot": 0x3A, "step": 0x5F}, HOPPER: {"out": 0x3F, "die": 0x3F}, DRILLER: {"out": 0x0B},
         GUARD: {"special": 0x52},
@@ -2055,7 +2055,7 @@ def convert(rom, level):
 
 # Of the converted files, written to data.ver: raise it when a change here alters them, and the game asks the player to
 # convert their ROM again (the build reads it from this line).
-DATA_VERSION = 4
+DATA_VERSION = 5
 
 
 def main():

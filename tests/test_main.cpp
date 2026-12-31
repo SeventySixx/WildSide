@@ -1862,7 +1862,6 @@ void test_enemy_thrower() {
     k.param[ws::kThrowTurnStep] = 3;
     k.param[ws::kThrowRelease] = 4;
     k.param[ws::kThrowPose] = 8;
-    k.param[ws::kThrowEvery] = 1;
     level.enemy_kinds.push_back(k);
     ws::Spawn s;
     s.kind = 5;
@@ -1874,7 +1873,8 @@ void test_enemy_thrower() {
     ws::level_world_init(w, level);
     run(w, level, 0, 12);
     CHECK(w.shots.empty());
-    run(w, level, 0, 5);
+    // then one head cycle in two, by chance
+    for (int i = 0; i < 400 && w.shots.empty(); ++i) run(w, level, 0, 1);
     CHECK(!w.shots.empty() && w.shots[0].vx < ws::Fixed{});
     run(w, level, 0, 60);
     CHECK(w.health < 9);

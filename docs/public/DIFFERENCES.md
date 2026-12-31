@@ -107,3 +107,12 @@ A diamond falling past a jumping player can be taken by the engine and missed by
 on level `39`, game 5 of `long_play`; the diamond counters then differ). The engine's contact box was measured on an item
 at rest. The cause is UNVERIFIED: the original's test is its general object collision (around `0x1C00`-`0x1D5A`), not yet
 reconstructed, and its boxes may differ with the player's pose.
+
+## Found by the creature review (2026-12-31)
+
+- **Unverified / to fix.** Level `04`, the slope at the left of the start (x 48, y 383): sliding off the foot of the
+  slope onto the corner of a block, the original goes on falling; the engine leaves the player standing on the corner.
+- **Unverified.** The whirlwind (type 24) above the picture kept one heading in the original for 270 frames; the engine
+  goes on changing it.
+- **Kept on purpose.** The flames of the burning walker show on level `06` too, where the original does not draw them.
+- **Not compared.** The last boss (type 32), and creatures beaten by the helmets' own weapons rather than stomped.

@@ -9,7 +9,7 @@ from md_objects import decode
 FRAME_TABLE = 0xA09FE
 ENEMY_TYPES = 0x36EC2  # 8 bytes per type: palette entry id, graphics entry id, behaviour code address
 ENEMY_TYPE_COUNT = 37
-WIDE_PALETTE_TYPES = (15, 18, 31, 32, 34, 35, 36)  # these copy 15 colours instead of 7 (0x36D68..0x36D96)
+WIDE_PALETTE_TYPES = (3, 15, 18, 31, 32, 34, 35, 36)  # 15 colours instead of 7 (0x36D68..0x36D96; type 3: 0x36D7A)
 
 # Map word written by each simple block type (handler 0x122B8 and friends)
 PLAIN_BLOCKS = {0: 0xE001, 2: 0xE203, 5: 0xE50B, 7: 0xE710, 9: 0xE919}

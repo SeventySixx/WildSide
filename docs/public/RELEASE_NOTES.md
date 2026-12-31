@@ -21,6 +21,9 @@ settings are kept.
 - Black is no longer see-through in the helmets waiting to be picked up.
 - The pair of creatures that comes apart at a blow does so as in the original: it goes up in a ball between the two, and
   only the hat falls (a third creature was drawn in its place, again each time one of the two died).
+- Creatures put beside the original one by one: the headless thrower throws as often as it should, in its own colours;
+  a bouncing ball lands on the edge of a pillar instead of turning back; chains of crumbling blocks run at the right
+  pace; the turret's shot and the fireball's bounces are heard.
 
 ## Downloads
 
