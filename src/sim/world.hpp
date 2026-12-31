@@ -15,6 +15,8 @@
 namespace ws {
 
 inline constexpr int kSimHz = 60;  // fixed timestep rate
+// Lives of a new game and after a continue; two playing together share them and begin with twice as many.
+inline constexpr int kStartLives = 3, kStartLivesTwo = 6;
 
 struct Enemy {
     // Two playing together, hard: the blow more it takes has been given, and nothing reaches it while this runs.
@@ -249,7 +251,7 @@ struct Match {
     int diamonds = 0;  // kept when a level starts; helmet 4's wave costs two
     bool arriving = true;  // until enemies are first created: then they may appear in view
     // Counters and pick-ups; all of them stay when a level starts, a lost life clears the helmet.
-    int lives = 3;
+    int lives = kStartLives;
     int continues = 3;       // spent on the game over screen to carry on; a new game has three (0x06AA)
     // Frames of play left; three minutes for each level number, and the player dies when they run out.
     uint32_t time_left = 3 * 60 * 60;

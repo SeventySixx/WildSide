@@ -16,7 +16,7 @@ player standing still (`tools/compare_enemies.py`); later also long games, the w
 The F1 / L3+R3 menu and its settings (scaling, 4:3, smoothing, volume, dead zone of the stick) are not in the original,
 nor are the brightness and contrast settings, the screen filters, the rewind, saved games and autosave, and the controller's vibration.
 
-Two players at once in one level is not in the original: the shared camera, the tougher bosses, the co-op difficulty setting (on hard, every creature takes a blow more and one in four moves a pace faster), the bubble that brings a player back, the
+Two players at once in one level is not in the original: the shared camera, six lives in place of three, the tougher bosses, the co-op difficulty setting (on hard, every creature takes a blow more and one in four moves a pace faster), the bubble that brings a player back, the
 pair of helmets from a box, the second player's colours, the separate save slots and the screen that chooses the controls (put together from the
 story's art) are all the port's.
 

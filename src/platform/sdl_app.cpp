@@ -547,7 +547,10 @@ int run_app(const AppOptions& given) {
     if (opts.lives > 0) world.lives = opts.lives;
     if (playing_level) {
         level_world_init(world, level);
-        if (opts.coop) join_partner(world, level);
+        if (opts.coop) {
+            join_partner(world, level);
+            if (opts.lives <= 0) world.lives = kStartLivesTwo;
+        }
         choose_sprites(world.helmet);
         palette = level_palette(level, sprites, enemy_art, item_art);
     } else {
@@ -738,7 +741,10 @@ int run_app(const AppOptions& given) {
         two_players = two;
         together = at_once;
         player = 0;
-        if (together) join_partner(world, level);
+        if (together) {
+            join_partner(world, level);
+            if (opts.lives <= 0) world.lives = kStartLivesTwo;
+        }
         if (two) other = Seat{world, level, level_path};
         if (!leave_for_card(level_path)) screen = Screen::kPlay;
     };

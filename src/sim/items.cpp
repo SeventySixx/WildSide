@@ -133,7 +133,7 @@ bool BonusCount::count(World& w) {
 bool use_continue(World& w) {
     if (w.continues <= 0) return false;
     --w.continues;
-    w.lives = 3;
+    w.lives = w.partner ? kStartLivesTwo : kStartLives;
     w.diamonds = 0;
     w.helmet = 0;
     w.score = 0;  // 0xD1DA

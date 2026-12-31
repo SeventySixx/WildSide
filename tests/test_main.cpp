@@ -3875,6 +3875,17 @@ static void test_quick_share() {
     }
 }
 
+// Two playing together share their lives and get six after a continue, one three.
+static void test_coop_lives() {
+    ws::Level level = make_level({"....", "####"}, 8, 0);
+    for (const bool two : {false, true}) {
+        ws::World w;
+        ws::level_world_init(w, level);
+        if (two) ws::join_partner(w, level);
+        CHECK(ws::use_continue(w) && w.lives == (two ? 6 : 3));
+    }
+}
+
 static void test_two_together() {
     std::vector<std::string> rows(10, std::string(80, '.'));
     rows.push_back(std::string(80, '#'));
@@ -4035,6 +4046,7 @@ int main() {
     test_drawn_helmet();
     test_coop_difficulty();
     test_quick_share();
+    test_coop_lives();
     test_bubble_burst();
     test_two_helmets_and_bubble();
     if (g_failures) {
