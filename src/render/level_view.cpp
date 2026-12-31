@@ -40,6 +40,7 @@ constexpr uint8_t kItemOther = 75;
 constexpr uint8_t kHudText = 76;
 constexpr uint8_t kWhite = 15;  // the last colour of the first line, the white of the counters
 constexpr int kSpriteBase = 80;  // palette entries of the player sprite
+constexpr int kFlashLine = 48;   // the fourth line, silver where a boss's heads are
 constexpr int kEnemyBase = 96;   // then 16 per enemy kind
 constexpr int kHelmetItemBase = 32;  // palette lines 2 and 3, which no level art uses: the two helmet files
 constexpr size_t kEnemyPalettes = 4;  // the levels have four kinds at most
@@ -204,6 +205,17 @@ void set_colours(Palette& pal, int base, const SpriteSet& sprites) {
         pal.colors[static_cast<size_t>(base) + i] = Rgb{sprites.palette[i].r, sprites.palette[i].g, sprites.palette[i].b};
 }
 
+// Like draw_sprite, the whole shape in one colour.
+void draw_solid(Framebuffer& fb, const Frame& f, int x, int y, bool mirrored, uint8_t colour) {
+    const int left = mirrored ? x - f.left - f.width : x + f.left;
+    for (int r = 0; r < f.height; ++r) {
+        if (r % 8 < fb.erased_rows) continue;
+        for (int c = 0; c < f.width; ++c)
+            if (f.pixels[static_cast<size_t>(r * f.width + (mirrored ? f.width - 1 - c : c))] != 0)
+                fb.set_pixel(left + c, y + f.top + r, colour);
+    }
+}
+
 // Like draw_sprite, turned by quarter turns around the anchor (1: clinging to a wall on the right).
 void draw_turned(Framebuffer& fb, const Frame& f, int x, int y, bool mirrored, int quarter, int palette_base) {
     for (int row = 0; row < f.height; ++row) {
@@ -310,10 +322,17 @@ void draw_eyes(Framebuffer& fb, const Level& level, const World& world, const En
 
 void draw_enemies(Framebuffer& fb, const Level& level, const World& world, const EnemyArt& art, const SpriteSet* items,
                   int cam_x, int cam_y) {
+    // A winged dragon bursts in its own colours, over the dragon on foot that comes out of it.
+    constexpr uint8_t kWingedDragon = 12;
+    std::vector<const Enemy*> bursts;
     for (const Enemy& e : world.enemies) {
         const EnemyKind& k = level.enemy_kinds[e.kind];
         if (e.state == Enemy::State::kGone || e.state == Enemy::State::kAbsent || e.state == Enemy::State::kAsleep) continue;
         const int x = e.x.to_int() - cam_x, y = e.y.to_int() - cam_y;
+        if (e.state == Enemy::State::kDying && k.kind == kWingedDragon && e.kind < kEnemyPalettes) {
+            bursts.push_back(&e);
+            continue;
+        }
         if (e.state == Enemy::State::kDying && (k.flags & kPuffDeath) != 0 && items != nullptr && items->actions.size() > 16) {
             const auto& puff = items->actions[16];
             const size_t at = std::min<size_t>(static_cast<size_t>(k.die_ticks - e.timer) / 2u, puff.size() - 1);
@@ -471,7 +490,6 @@ void draw_enemies(Framebuffer& fb, const Level& level, const World& world, const
             continue;
         }
         if (k.style == EnemyStyle::kDropper && e.state == Enemy::State::kWalking && e.stage == 0) continue;  // not there
-        if (k.style == EnemyStyle::kHead && (e.attack_timer & 2) != 0) continue;  // blinks after a hit
         if ((e.spared_wait & 4) != 0) continue;  // and so does one that has taken its blow more
         if (k.style != EnemyStyle::kWalker) {
             const auto& list = set->actions[e.pose % set->actions.size()];
@@ -483,6 +501,15 @@ void draw_enemies(Framebuffer& fb, const Level& level, const World& world, const
             if (k.style == EnemyStyle::kHead && e.state != Enemy::State::kDying)  // seen through the empty sockets
                 draw_eyes(fb, level, world, art, e, k, static_cast<int>(list[step]) -
                           static_cast<int>(set->actions[static_cast<size_t>(EnemyAction::kWalk)][0]), x, y);
+            if (k.style == EnemyStyle::kHead && e.state != Enemy::State::kDying && e.attack_timer != 0) {
+                // A head that has been hit flashes: silver, and white two frames out of six (measured).
+                const int since = k.param[kHeadFlash] - e.attack_timer;
+                if (since % 6 == 1 || since % 6 == 2)
+                    draw_solid(fb, set->frames[list[step]], x, y, e.right, kWhite);
+                else
+                    draw_sprite(fb, set->frames[list[step]], x, y, e.right, kFlashLine);
+                continue;
+            }
             draw_sprite(fb, set->frames[list[step]], x, y, e.right, kEnemyBase + 16 * e.kind);
             continue;
         }
@@ -523,6 +550,13 @@ void draw_enemies(Framebuffer& fb, const Level& level, const World& world, const
             draw_sprite(fb, set->frames[effect[step]], x + (e.right ? k.reach : -k.reach), y, e.right,
                         kEnemyBase + 16 * e.kind);
         }
+    }
+    if (items == nullptr || items->actions.size() <= 16) return;
+    for (const Enemy* e : bursts) {
+        const auto& puff = items->actions[16];
+        const size_t at = std::min<size_t>(static_cast<size_t>(level.enemy_kinds[e->kind].die_ticks - e->timer) / 2u, puff.size() - 1);
+        draw_sprite(fb, items->frames[puff[at]], e->x.to_int() - cam_x, e->y.to_int() - cam_y, false,
+                    kEnemyBase + 16 * e->kind);
     }
 }
 

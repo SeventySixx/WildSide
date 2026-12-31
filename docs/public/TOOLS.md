@@ -386,3 +386,6 @@ or heard and the pictures written are the same. `--widescreen` gives the wide pi
 To set up a meeting: `--at X Y` starts the player there instead of at the level's start; the script words `drop`
 (put the player just above the nearest creature, falling on it) and `safe` (keep at least two hit points). The lines of
 `log.txt` end with the camera's position.
+
+- `wildside --strike TYPE --script "wait 40; strike 1; ..."`: each `strike` gives one blow, as if landed on, to the
+  nearest creature of that type in play; the frame and its position are printed to stderr. For checking hurt and death.

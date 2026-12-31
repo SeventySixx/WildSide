@@ -2208,3 +2208,23 @@ Each type was put beside the original in the emulator, the player started near i
   is destroyed.
 - The flames of the burning walker are not drawn by the original on level `06` (the objects exist and hurt is
   presumably the same, UNVERIFIED); on levels `3c` and `40` they show.
+
+## The foot of a slope, and deaths in the air (2026-12-31)
+
+- VERIFIED (running game, level `04`, from x 56, y 340, no input): sliding off the low end of a slope with nothing
+  under the middle of the body, the player falls, although a side is over a block whose top is level with the slope's
+  foot.
+- VERIFIED (running game): the flying creatures were beaten in the original by writing the "landed on" code (`0x2C`) to
+  `+0x38` of their object, and compared with the port's stomp: flying rock (14), whirlwind (24), fireball (25), airship
+  (15), winged dragon (12). The winged dragon bursts in its own colours, over the dragon on foot that comes out of it.
+
+## Blows and deaths compared one by one (2026-12-31)
+
+- VERIFIED (running game, pictures and palette memory, level `10`): a boss's head that has been hit is drawn with the
+  fourth colour line, a silver one of its own (ROM `0xA1C70`, entries 1-15), and two frames in every six that line is
+  filled with white; the flash lasts ten frames. Seen on levels `1E` and `2A` too (white frames).
+- VERIFIED (running game, sequence of object frames against the ROM animation): the port's death pictures are the
+  original's, with the same lengths, for types 4, 6, 7, 10, 11, 13, 18, 19 and 27; types 8 and 16 too (object frames
+  read side by side).
+- Method: writing `0x2C` to `+0x38` of an object does not reach every creature (the thrower consumes it without
+  reacting); putting the player just above it, falling, does.

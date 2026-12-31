@@ -85,7 +85,8 @@ uint16_t read_keyboard(const Settings& s) {
 }
 
 // What a --script may ask for besides the game's buttons; taken out before the game sees them.
-constexpr uint16_t kScriptRewind = 0x100, kScriptSave = 0x200, kScriptLoad = 0x400, kScriptDrop = 0x800, kScriptSafe = 0x1000;
+constexpr uint16_t kScriptRewind = 0x100, kScriptSave = 0x200, kScriptLoad = 0x400, kScriptDrop = 0x800, kScriptSafe = 0x1000,
+                   kScriptStrike = 0x2000;
 
 // The left stick moves left and right whatever is bound.
 uint16_t read_gamepad(SDL_Gamepad* pad, const Settings& s) {
@@ -283,7 +284,8 @@ std::vector<uint16_t> read_script(const std::string& script) {
     static constexpr struct { const char* name; uint16_t bit; } kNames[] = {
         {"up", kBtnUp},       {"down", kBtnDown},      {"left", kBtnLeft},    {"right", kBtnRight},
         {"jump", kBtnJump},   {"run", kBtnAction},     {"special", kBtnSpecial}, {"start", kBtnStart},
-        {"rewind", kScriptRewind}, {"save", kScriptSave}, {"load", kScriptLoad}, {"drop", kScriptDrop}, {"safe", kScriptSafe}};
+        {"rewind", kScriptRewind}, {"save", kScriptSave}, {"load", kScriptLoad}, {"drop", kScriptDrop}, {"safe", kScriptSafe},
+        {"strike", kScriptStrike}};
     std::vector<uint16_t> steps;
     std::istringstream parts(script);
     std::string part;
@@ -1379,6 +1381,23 @@ int run_app(const AppOptions& given) {
                         world.on_ground = false;
                         world.riding = 0;
                         world.bounce = 0;
+                    }
+                }
+                if (first && (in.held & kScriptStrike) != 0) {  // for checks: a blow on the nearest creature of --strike
+                    int nearest = -1, least = 0;
+                    for (size_t i = 0; i < world.enemies.size(); ++i) {
+                        const Enemy& e = world.enemies[i];
+                        const int away = std::abs((e.x - world.x).to_int()) + std::abs((e.y - world.y).to_int());
+                        if ((e.state != Enemy::State::kWalking && e.state != Enemy::State::kAttacking) ||
+                            level.enemy_kinds[e.kind].kind != opts.strike || (nearest >= 0 && away >= least))
+                            continue;
+                        nearest = static_cast<int>(i);
+                        least = away;
+                    }
+                    world.strike = nearest;
+                    if (nearest >= 0) {
+                        const Enemy& e = world.enemies[static_cast<size_t>(nearest)];
+                        std::fprintf(stderr, "strike %u at %d %d\n", static_cast<unsigned>(world.frame), e.x.to_int(), e.y.to_int());
                     }
                 }
                 in.held = static_cast<uint16_t>(in.held & 0xFF);

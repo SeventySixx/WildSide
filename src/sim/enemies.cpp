@@ -3247,6 +3247,9 @@ void enemies_step(World& w, Level& level, Fixed prev_x, Fixed prev_y, const std:
             // A stomp ends the attack with it.
             if (e.state == Enemy::State::kAttacking && e.timer > kAfterFlame && !w.dead) touch_attack(w, level, e, k);
         };
+        if (w.strike >= 0 && &e == &w.enemies[static_cast<size_t>(w.strike)]) {  // for the checks
+            if (e.state == Enemy::State::kWalking || e.state == Enemy::State::kAttacking) hit(e, k);
+        }
         {
             const StandIn first(w, level, false);
             contacts(prev_x, prev_y);
@@ -3271,6 +3274,7 @@ void enemies_step(World& w, Level& level, Fixed prev_x, Fixed prev_y, const std:
             if (hears(w) || (partner_in_play(w) && hears(*w.partner))) w.motor = true;
         }
     }
+    w.strike = -1;
     w.enemies.erase(std::remove_if(w.enemies.begin(), w.enemies.end(),
                                    [](const Enemy& e) { return (e.crawler || e.born) && e.state == Enemy::State::kGone; }),
                     w.enemies.end());

@@ -1970,6 +1970,11 @@ def convert(rom, level):
 
     colours = palettes(rom, h)
     slots, spawns = enemies(rom, h)
+    if any(s["type"] in HEAD_BOSSES for s in spawns):
+        # the boss's own fourth line, the silver a head flashes in when it is hit (0xA1C70; index 0 is never drawn)
+        colours = list(colours)
+        for i in range(1, 16):
+            colours[48 + i] = md_color(u16(rom, 0xA1C70 + 2 * i))
     # One record stands for the three heads of a boss (0x37E34, 0x37CBC).
     for s in [s for s in spawns if s["type"] in HEAD_BOSSES]:
         at = spawns.index(s)
@@ -2055,7 +2060,7 @@ def convert(rom, level):
 
 # Of the converted files, written to data.ver: raise it when a change here alters them, and the game asks the player to
 # convert their ROM again (the build reads it from this line).
-DATA_VERSION = 5
+DATA_VERSION = 6
 
 
 def main():

@@ -305,6 +305,9 @@ struct World : Player, Match {
     // With two: the SoundEvent bits each of them is to feel in their controller, the first and the partner. Not hashed.
     std::array<uint32_t, 2> felt{};
     std::array<uint32_t, 2> taken{};  // of this frame: what each picked up, told the same way
+    // For the checks: the creature (its place in `enemies`) that takes a blow on this frame as if landed on, or -1.
+    // Set from outside and used up by the step; not saved.
+    int strike = -1;
     static constexpr int kGroundY = 160;  // pixel row of the ground surface
     static constexpr int kLevelWidth = 1024;  // pixels
 };

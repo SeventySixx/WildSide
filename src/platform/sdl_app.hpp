@@ -11,7 +11,8 @@ struct AppOptions {
     bool use_test_replay = false;  // feed the built-in replay instead of live input
     std::string dump_ppm;        // if set, write the last framebuffer to this PPM file on exit
     bool fullscreen = false;
-    int at_x = -1, at_y = 0;  // the level given starts there instead (for checks)
+    int at_x = -1, at_y = 0;
+    int strike = -1;  // the creature type the script word "strike" lands a blow on  // the level given starts there instead (for checks)
     bool widescreen = false;  // the wide picture, whatever the settings say
     bool select = false;  // start on the screen where two at once choose their controls (for testing)
     bool coop = false;  // start the level given with two playing together (for trying and testing)

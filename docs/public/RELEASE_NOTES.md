@@ -23,7 +23,9 @@ settings are kept.
   only the hat falls (a third creature was drawn in its place, again each time one of the two died).
 - Creatures put beside the original one by one: the headless thrower throws as often as it should, in its own colours;
   a bouncing ball lands on the edge of a pillar instead of turning back; chains of crumbling blocks run at the right
-  pace; the turret's shot and the fireball's bounces are heard.
+  pace; the turret's shot and the fireball's bounces are heard; the winged dragon bursts in its own colours; a boss's head that is hit flashes silver and white instead of vanishing
+  and coming back.
+- Sliding off the foot of a slope, you fall as in the original instead of catching on the corner of the next block.
 
 ## Downloads
 

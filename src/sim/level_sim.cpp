@@ -85,6 +85,14 @@ int follow_down(const Physics& p) { return std::min(step_up(p), kBlockSize - 1);
 
 int approach_zero(int v, int by) { return v > 0 ? std::max(0, v - by) : std::min(0, v + by); }
 
+// Was the middle on a slope before this frame's step, which went towards its low end?
+bool left_low_end(const World& w, const Level& level) {
+    if (w.vx == Fixed{}) return false;
+    const int before = floor_block((w.x - w.vx).to_int()), y = w.y.to_int() - 1;
+    const Shape low = w.vx < Fixed{} ? Shape::kSlopeUpRight : Shape::kSlopeUpLeft;
+    return before != floor_block(w.x.to_int()) && level.shape_at(before, floor_block(y)) == low;
+}
+
 // The way uphill (1 right, -1 left) on the slope under the player, 0 on anything else (0x93D4).
 int uphill(const World& w, const Level& level) {
     const int x = floor_block(w.x.to_int()), y = w.y.to_int() - 1;
@@ -1445,6 +1453,10 @@ int floor_under(const World& w, const Level& level) {
         const int top = surface_in(level, w.x.to_int(), y - step_up(level.physics), y + follow_down(level.physics));
         if (top != kNoSurface) return top;
     }
+    // Nor does a side hold the one who has just walked off the low end of a slope: with nothing under the middle they
+    // fall, even beside a block they could have stood on.
+    if (slopes && !w.crouching && left_low_end(w, level))
+        return surface_in(level, w.x.to_int(), y - step_up(level.physics), y + follow_down(level.physics));
     // The standing width also when crouching: a crawler goes over a ledge as soon as a walker would.
     return ground_in(level, w.x.to_int(), level.physics.half_width, y - step_up(level.physics),
                      y + follow_down(level.physics), y, slopes);
