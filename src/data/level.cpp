@@ -17,7 +17,7 @@ constexpr unsigned kMaxTiles = 2048;
 enum ChunkBit : unsigned {
     kInfo = 1, kPalt = 2, kTile = 4, kBlck = 8, kMapb = 16, kColl = 32, kSpwn = 64, kRequired = 127,
     kPhys = 128,  // optional, as are the four below
-    kTrig = 256, kNext = 512, kExit = 1024, kEnmy = 2048, kHurt = 4096, kHelm = 8192, kScpt = 16384, kBgnd = 32768, kTimd = 65536, kGrow = 131072, kSurf = 262144, kChng = 524288, kSpik = 1048576, kAnim = 2097152, kMusc = 4194304, kTrap = 8388608, kFxbk = 16777216, kWall = 33554432, kSlop = 67108864, kPlat = 134217728, kWobl = 268435456, kSlid = 536870912,
+    kTrig = 256, kNext = 512, kExit = 1024, kEnmy = 2048, kHurt = 4096, kHelm = 8192, kScpt = 16384, kBgnd = 32768, kTimd = 65536, kGrow = 131072, kSurf = 262144, kChng = 524288, kSpik = 1048576, kAnim = 2097152, kMusc = 4194304, kTrap = 8388608, kFxbk = 16777216, kWall = 33554432, kSlop = 67108864, kPlat = 134217728, kWobl = 268435456, kSlid = 536870912, kWthr = 1073741824,
 };
 
 // Parses one known chunk. INFO must precede MAPB and COLL.
@@ -385,6 +385,25 @@ bool parse_chunk(unsigned bit, Reader r, Level& out) {
                 if (picture >= static_cast<int>(out.blocks.size())) return false;
             return true;
         }
+        case kWthr: {
+            constexpr size_t kRain = WeatherArt::kRainSide * WeatherArt::kRainSide;
+            constexpr size_t kStoneArt = (WeatherArt::kStones + 1) * 256 + 24 * 24;
+            if (r.left != 2 + 2 * (1 + 7 + 15 + 1 + 7 + 8) + kRain + kStoneArt) return false;
+            WeatherArt& art = out.weather_art;
+            art.effect = r.u8();
+            art.storm = r.u8() != 0;
+            art.night_sky = r.u16();
+            for (uint16_t& word : art.night_far) word = r.u16();
+            for (uint16_t& word : art.night_near) word = r.u16();
+            art.bolt_sky = r.u16();
+            for (uint16_t& word : art.bolt_far) word = r.u16();
+            for (uint16_t& word : art.drops) word = r.u16();
+            art.rain.resize(kRain);
+            for (uint8_t& pixel : art.rain) pixel = r.u8();
+            art.stones.resize(kStoneArt);
+            for (uint8_t& pixel : art.stones) pixel = r.u8();
+            return art.effect == 2 || art.effect == 3;
+        }
         case kSlid: {
             if (r.left != 10) return false;
             for (int& picture : out.slider_pictures) picture = r.u16();
@@ -499,7 +518,7 @@ bool parse_chunk(unsigned bit, Reader r, Level& out) {
 }
 
 unsigned chunk_bit(const uint8_t* id) {
-    static constexpr const char* kIds[] = {"INFO", "PALT", "TILE", "BLCK", "MAPB", "COLL", "SPWN", "PHYS", "TRIG", "NEXT", "EXIT", "ENMY", "HURT", "HELM", "SCPT", "BGND", "TIMD", "GROW", "SURF", "CHNG", "SPIK", "ANIM", "MUSC", "TRAP", "FXBK", "WALL", "SLOP", "PLAT", "WOBL", "SLID"};
+    static constexpr const char* kIds[] = {"INFO", "PALT", "TILE", "BLCK", "MAPB", "COLL", "SPWN", "PHYS", "TRIG", "NEXT", "EXIT", "ENMY", "HURT", "HELM", "SCPT", "BGND", "TIMD", "GROW", "SURF", "CHNG", "SPIK", "ANIM", "MUSC", "TRAP", "FXBK", "WALL", "SLOP", "PLAT", "WOBL", "SLID", "WTHR"};
     for (unsigned i = 0; i < std::size(kIds); ++i)
         if (std::memcmp(id, kIds[i], 4) == 0) return 1u << i;
     return 0;

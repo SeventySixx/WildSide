@@ -1566,6 +1566,8 @@ int run_app(const AppOptions& given) {
                 const int lives_before = world.lives;
                 const bool counted = tally_frames >= static_cast<unsigned>(tally_at.count) && bonuses.count(world);
                 if (world.lives > lives_before && life_at < 0) life_at = static_cast<int>(tally_frames);
+                if (world.lives > lives_before) sound.cue(0x29);  // 0xD7B2
+                sound.counting(counted);                          // 0xD760
                 if (tally_frames >= static_cast<unsigned>(tally_at.count) && !counted && ++tally_rest >= 60) {
                     fade_to = Rgb{};
                     screen = Screen::kFade;

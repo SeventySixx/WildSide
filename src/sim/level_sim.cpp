@@ -1,5 +1,6 @@
 #include "sim/stand_in.hpp"
 #include "sim/level_sim.hpp"
+#include "sim/weather.hpp"
 
 #include "sim/effects.hpp"
 
@@ -964,9 +965,10 @@ void shards_step(World& w, Level& level) {
 }
 
 // Type 5 charged from the side (0x111F4): the far end of its row slides off until something solid stops it.
-void slide_off(Level& level, int bx, int by, int dir) {
+void slide_off(World& w, Level& level, int bx, int by, int dir) {
     while (block_kind(level, bx + dir, by) == Block::kSlider) bx += dir;
     if (bx + dir < 0 || bx + dir >= level.width || level.shape_at(bx + dir, by) == Shape::kSolid) return;
+    w.cues.push_back(0x10);  // 0x112DA
     const Trigger block = *level.trigger_at(bx, by);
     Slide s;
     s.block = block;
@@ -1295,7 +1297,7 @@ void charge_into(World& w, Level& level, int bx, int top, int bottom) {
     for (int by = floor_block(top); by <= floor_block(bottom); ++by) {
         const Block kind = block_kind(level, bx, by);
         const int dir = bx * kBlockSize > w.x.to_int() ? 1 : -1;
-        if (kind == Block::kSlider) slide_off(level, bx, by, dir);
+        if (kind == Block::kSlider) slide_off(w, level, bx, by, dir);
         if (kind == Block::kRubber) wobble(w, level, *level.trigger_at(bx, by));
         if (kind != Block::kBreakable && kind != Block::kPrize && kind != Block::kIce) continue;
         burst(w, level, *level.trigger_at(bx, by), dir > 0 ? 1 : 3);
@@ -2314,6 +2316,7 @@ static void step_around_the_dead(World& w, Level& level) {
     else if (!w.gone)
         dying_step(w);
     w.motor = false;
+    w.loops = 0;
     w.drilled.clear();
     items_step(w, level, w.x, w.y);
     timed_step(level);
@@ -2323,6 +2326,7 @@ static void step_around_the_dead(World& w, Level& level) {
     slides_step(level);
     spikers_step(w, level);
     traps_step(w, level);
+    weather_step(w, level);
     if (w.time_left > 0) --w.time_left;  // the clock runs on
     w.rng.next();
     ++w.frame;
@@ -2557,6 +2561,7 @@ static void step_frame(World& w, Input first, Input second, Level& level) {
     each([&](Input&, Turn&, bool) { check_hurting(w, level); });
     spikers_step(w, level);
     traps_step(w, level);
+    weather_step(w, level);
     each([&](Input&, Turn&, bool) {  // either of two reaching the way out takes both
         if (!w.finished) check_goal(w, level);
         if (!w.finished) check_exit(w, level);

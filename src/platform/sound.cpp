@@ -11,14 +11,16 @@ namespace ws {
 namespace {
 
 // The original's sequence numbers (docs/public/RESEARCH.md, "Which sound is which").
-constexpr uint8_t kSeqTitle = 0x03, kSeqOptions = 0x65, kSeqMenu = 0x2D, kSeqEnding = 0x05, kSeqPrize = 0x0D, kSeqBonus = 0x0E, kSeqBreak = 0x11, kSeqSlide = 0x12,
+constexpr uint8_t kSeqTitle = 0x03, kSeqOptions = 0x65, kSeqMenu = 0x2D, kSeqEnding = 0x05, kSeqPrize = 0x0D, kSeqBreak = 0x11, kSeqSlide = 0x12,
                   kSeqCrumble = 0x14, kSeqRise = 0x15, kSeqJump = 0x17, kSeqBolt = 0x20, kSeqStrike = 0x23,
                   kSeqHelmetOff = 0x2A, kSeqDiamond = 0x2D, kSeqDiamondMark = 0x28, kSeqBeam = 0x35, kSeqWave = 0x3B,
                   kSeqSweep = 0x3E, kSeqBounce = 0x56, kSeqHurt = 0x61, kSeqTally = 0x74,
                   kSeqExit = 0x76, kSeqGiveUp = 0x68, kSeqTrap = 0x1E, kSeqColumnHurt = 0x6C, kSeqBallHurt = 0x6B;
 // Putting on each helmet (table 0x7ED8).
 constexpr uint8_t kSeqHelmet[10] = {kSeqHelmetOff, 0x30, 0x32, 0x2E, 0x31, 0x34, 0x1A, 0x2F, 0x1B, 0x33};
-constexpr uint8_t kSeqMotor = 0x19;
+constexpr uint8_t kSeqMotor = 0x19, kSeqCount = 0x0C;
+// World::loops: each goes on until what makes it has gone.
+constexpr struct { uint8_t bit, sequence; } kSeqLoops[] = {{kLoopDriller, 0x0B}, {kLoopBiter, 0x1F}, {kLoopClock, 0x0E}};
 constexpr int kBeepRate = 22050;
 constexpr size_t kTapeFrame = Chips::kRate / kSimHz;  // samples
 
@@ -164,6 +166,11 @@ void GameSound::effects(const Level& level, const World& world) {
         else
             original_->driver.stop(kSeqMotor);
     }
+    for (const auto& loop : kSeqLoops) {
+        const bool wanted = (world.loops & loop.bit) != 0, heard = original_->driver.playing(loop.sequence);
+        if (wanted && !heard) play(loop.sequence);
+        if (!wanted && heard) original_->driver.stop(loop.sequence);
+    }
     const uint32_t e = world.events;
     const auto on = [&](uint32_t bit, uint8_t sequence) {
         if ((e & bit) != 0) play(sequence);
@@ -184,7 +191,6 @@ void GameSound::effects(const Level& level, const World& world) {
     on(kEventRise, kSeqRise);
     on(kEventCrumble, kSeqCrumble);
     on(kEventBounce, kSeqBounce);
-    on(kEventBonus, kSeqBonus);
     on(kEventBeam, kSeqBeam);
     on(kEventWave, kSeqWave);
     if ((e & kEventPower) != 0) {
@@ -199,6 +205,13 @@ void GameSound::effects(const Level& level, const World& world) {
     for (const int mark : {20, 50})
         if (diamonds_ < mark && world.diamonds >= mark) play(kSeqDiamondMark);
     diamonds_ = world.diamonds;
+}
+
+void GameSound::counting(bool on) {
+    if (!original_) return;
+    const bool heard = original_->driver.playing(kSeqCount);
+    if (on && !heard) play(kSeqCount);
+    if (!on && heard) original_->driver.stop(kSeqCount);
 }
 
 void GameSound::set_volume(int tenths) {

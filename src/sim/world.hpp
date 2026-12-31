@@ -276,6 +276,7 @@ struct Match {
     int view_width = kViewWidthClassic;
     int beyond() const { return view_width - kViewWidthClassic; }  // what the wide picture has over the original's
     bool motor = false;         // a flying machine is close enough to be heard
+    uint8_t loops = 0;          // kLoop*: the sounds that go round for as long as what makes them is there
     std::vector<uint8_t> cues;  // sounds of the last level step, by the original's sequence numbers; not hashed
     uint32_t changes = 0;     // running hash of the blocks changed in the level
     std::vector<Chip> chips;
@@ -290,6 +291,9 @@ struct Match {
     int32_t wall_speed = 0;
     Rng rng{};
 };
+
+// World::loops.
+constexpr uint8_t kLoopDriller = 1, kLoopBiter = 2, kLoopClock = 4;
 
 // The state of play. The player it derives from is the one the rules are being run for; a second one, when there is
 // one, is exchanged with it (see docs/public/DECISIONS.md, D20).

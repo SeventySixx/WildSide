@@ -84,7 +84,7 @@ template <class A> void fields(A& a, World& v) {
         surface, charge, lift, flipped, flipping, climbing, climb_accel, climb_phase, hoisting, spin_phase, prev_jump,
         look_down] = static_cast<Player&>(v);
     auto& [peeks, frame, finished, to_level, to_point, to_x, to_y, enemies, shots, diamonds, arriving, lives, continues,
-        time_left, was_hit, took_item, play_ticks, game_over, score, items, events, place, emptied, hard_two, view_width, motor, cues, changes,
+        time_left, was_hit, took_item, play_ticks, game_over, score, items, events, place, emptied, hard_two, view_width, motor, loops, cues, changes,
         chips, drilled, camera_x, camera_y, wall_x, wall_speed, rng] = static_cast<Match&>(v);
     a(peeks, frame, x, y, vx, vy, on_ground, crouching, facing_left, action, anim_phase, finished, exit_timer, to_level,
       to_point, to_x, to_y, enemies, shots, health, hurt_timer, dead, dying, gone, latched, struck, touching, touched_before,
@@ -168,9 +168,20 @@ template <class A> void fields(A& a, TimedBlocks& v) {
     a(timer, state, on, off, block, cells);
 }
 
+template <class A> void fields(A& a, HailPiece& v) {
+    auto& [x, y, timer, frame, live] = v;
+    a(x, y, timer, frame, live);
+}
+
+// Not among a level's fields below: it comes at the end of a saved game, and only for levels that have weather.
+template <class A> void fields(A& a, WeatherState& v) {
+    auto& [ticks, bolt, hail_wait, hail_on, spawn_wait, stones, splinters] = v;
+    a(ticks, bolt, hail_wait, hail_on, spawn_wait, stones, splinters);
+}
+
 template <class A> void fields(A& a, LevelState& v) {
     auto& [start_x, start_y, half_width, platform_cursor, spike_px, spike_py, map, shapes, triggers, shards, slides,
-           crumbling, bumps, debris, shows, lids, spikers, traps, platforms, timed] = v;
+           crumbling, bumps, debris, shows, lids, spikers, traps, weather, platforms, timed] = v;
     a(start_x, start_y, half_width, platform_cursor, spike_px, spike_py, map, shapes, triggers, shards, slides, crumbling,
       bumps, debris, shows, lids, spikers, traps, platforms, timed);
 }
@@ -250,6 +261,8 @@ constexpr uint32_t kMagic = 0x56535357;  // "WSSV"
 // 1: a game of one, or of two taking turns, as 0.6.0 writes and reads it. 2: the same followed by what two playing
 // together add. 3: as 2, each creature also with its spared blow (2 is still read).
 constexpr uint32_t kVersion = 1, kVersionTwo = 2, kVersionTogether = 3;
+// Added to a version when the weather of the seats follows.
+constexpr uint32_t kWithWeather = 0x100;
 
 template <class A> void seat(A& a, SavedSeat& s) { a(s.level_number, s.state.world, s.state.level); }
 
@@ -276,7 +289,7 @@ Snapshot take_snapshot(const World& world, const Level& level) {
             {level.start_x, level.start_y, level.physics.half_width, static_cast<uint32_t>(level.platform_cursor),
              level.spike_px, level.spike_py, level.map, level.shapes, level.triggers, level.shards, level.slides,
              level.crumbling, level.bumps, level.debris, level.shows, level.lids, level.spikers, level.traps,
-             level.platforms, level.timed}};
+             level.weather, level.platforms, level.timed}};
 }
 
 void restore_snapshot(const Snapshot& snapshot, World& world, Level& level) {
@@ -302,6 +315,7 @@ void restore_snapshot(const Snapshot& snapshot, World& world, Level& level) {
     level.lids = s.lids;
     level.spikers = s.spikers;
     level.traps = s.traps;
+    level.weather = s.weather;
     level.platforms = s.platforms;
     level.timed = s.timed;
 }
@@ -333,11 +347,16 @@ std::vector<uint8_t> write_save(const SaveGame& save) {
     Writer w;
     w.number(kMagic, 4);
     const bool two = save.seat.state.world.partner.has_value();
-    w.number(two ? kVersionTogether : kVersion, 4);
+    const bool weather = save.seat.state.level.weather.ticks != 0 || (save.two_players && save.other.state.level.weather.ticks != 0);
+    w.number((two ? kVersionTogether : kVersion) | (weather ? kWithWeather : 0), 4);
     w.extras = two;
     SaveGame copy = save;  // the field lists take what they can also read into
     body(w, copy);
     if (two) together(w, copy.seat.state.world);
+    if (weather) {
+        w(copy.seat.state.level.weather);
+        if (copy.two_players) w(copy.other.state.level.weather);
+    }
     w.number(checksum(w.out.data(), w.out.size()), 4);
     return std::move(w.out);
 }
@@ -348,7 +367,9 @@ bool read_save(const uint8_t* bytes, size_t size, SaveGame& out) {
     if (sum.number(4) != checksum(bytes, size - 4)) return false;
     Reader r{bytes, bytes + size - 4};
     if (r.number(4) != kMagic) return false;
-    const uint64_t version = r.number(4);
+    uint64_t version = r.number(4);
+    const bool weather = (version & kWithWeather) != 0;
+    version &= ~static_cast<uint64_t>(kWithWeather);
     if (version != kVersion && version != kVersionTwo && version != kVersionTogether) return false;
     r.extras = version == kVersionTogether;
     out = SaveGame{};
@@ -356,6 +377,10 @@ bool read_save(const uint8_t* bytes, size_t size, SaveGame& out) {
     if (version != kVersion) {
         out.seat.state.world.partner.emplace();
         together(r, out.seat.state.world);
+    }
+    if (weather) {
+        r(out.seat.state.level.weather);
+        if (out.two_players) r(out.other.state.level.weather);
     }
     return r.good && r.at == r.end &&
            out.picture.size() == static_cast<size_t>(out.picture_width) * out.picture_height * 3;

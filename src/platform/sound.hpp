@@ -34,6 +34,7 @@ public:
     void follow(SoundScene scene, int level_number, const Level& level, const World& world, bool stepped);
     void menu_move();  // the cursor of the title's menu
     void cue(uint8_t sequence);  // a sound a scene asks for
+    void counting(bool on);      // the bonus is being counted
     void set_volume(int tenths);  // of the full volume
     // Once a displayed frame: keeps the device fed.
     void pump();

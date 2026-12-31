@@ -1143,6 +1143,7 @@ void face_fly(World& w, const Level& level, Shot& s, std::vector<Shot>& fired) {
             accel = 0;
             if (s.age == grow) s.vy = Fixed{};
         } else if (s.age >= grow + chase) {
+            if (s.age == grow + chase && (w.frame & 1) == 0) w.cues.push_back(0x57);
             s.vx = s.vy = Fixed{};
             accel = 0;
             s.look = static_cast<uint8_t>(EnemyAction::kAttack);
@@ -2953,6 +2954,20 @@ void voice(World& w, const EnemyKind& k, const Enemy& was, const Enemy& now, siz
     const auto say = [&](EnemyCue cue) {
         if (k.cues[cue] != 0) w.cues.push_back(k.cues[cue]);
     };
+    // Types 26, 10 and 11 are heard all the while one of their sort is about (0x3C352, 0x3C474).
+    if (now.state == Enemy::State::kWalking || now.state == Enemy::State::kAttacking || now.state == Enemy::State::kStunned) {
+        if (k.kind == 26) w.loops |= kLoopDriller;
+        if (k.kind == 10 || k.kind == 11) w.loops |= kLoopBiter;
+    }
+    // Type 10's head, as it starts its turn of 80 frames and as it snaps (0x3B426).
+    if (k.kind == 10 && now.age != was.age && now.pose != static_cast<uint8_t>(EnemyAction::kDie) &&
+        now.pose != static_cast<uint8_t>(EnemyAction::kHurt) && now.pose != static_cast<uint8_t>(EnemyAction::kAttack) &&
+        now.pose != static_cast<uint8_t>(EnemyAction::kWalkFast)) {
+        if (now.age % 80 == 0) w.cues.push_back(0x42);
+        if (now.age % 80 == 55) w.cues.push_back(0x3C);
+    }
+    // A head of a boss, two seconds into its going (0x39F6A).
+    if (k.style == EnemyStyle::kHead && now.state == Enemy::State::kDying && now.pose_age == 120) w.cues.push_back(0x57);
     if ((now.state == Enemy::State::kDying && was.state != Enemy::State::kDying) ||
         (now.state == Enemy::State::kGone && now.hits < was.hits))
         say(kCueDie);
@@ -2975,6 +2990,8 @@ void voice(World& w, const EnemyKind& k, const Enemy& was, const Enemy& now, siz
         if (k.style == EnemyStyle::kTurret && (now.stage == kRise || now.stage == kRiseTurned)) say(kCueOut);
         if (k.style == EnemyStyle::kTurret && (now.stage == kSink || now.stage == kSinkAgain)) say(kCueIn);
         if (k.style == EnemyStyle::kDropper && now.stage == kAppearing) say(kCueOut);
+        if (k.style == EnemyStyle::kDropper && now.stage == kFading) say(kCueIn);  // as it starts to fade (0x36328)
+        if (k.style == EnemyStyle::kFace && now.stage == 2) w.cues.push_back(0x57);  // it comes apart (0x378F8)
         if (k.style == EnemyStyle::kNest && !now.crawler && now.stage == kSplashing) say(kCueAttack);
     }
     if ((now.state == Enemy::State::kAttacking && was.state != Enemy::State::kAttacking) ||

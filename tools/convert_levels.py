@@ -230,9 +230,9 @@ PARAMS = 32  # style specific values per ENMY entry
 CUE_ORDER = ("attack", "shot", "hurt", "die", "out", "in", "step", "special")
 CUES = {TURRET: {"out": 0x54, "in": 0x53, "die": 0x5E, "shot": 0x5E}, SPIKE: {"die": 0x5D, "step": 0x5D}, NEST: {"attack": 0x58},
         ARCHER: {"shot": 0x59}, AIRSHIP: {"attack": 0x3A, "special": 0x19},
-        THROWER: {"shot": 0x3A, "step": 0x5F}, HOPPER: {"out": 0x3F, "die": 0x3F}, DRILLER: {"out": 0x0B},
+        THROWER: {"shot": 0x3A, "step": 0x5F}, HOPPER: {"out": 0x3F, "die": 0x3F}, 
         GUARD: {"special": 0x52},
-        DROPPER: {"out": 0x60, "die": 0x11}, BOUNDER: {"hurt": 0x5C, "die": 0x26}, BITER: {"attack": 0x1F},
+        DROPPER: {"out": 0x60, "in": 0x25, "die": 0x11}, BOUNDER: {"hurt": 0x5C, "die": 0x26}, 
         SPITTER: {"shot": 0x41}, DRAGON: {"attack": 0x46}, FACE: {"shot": 0x60, "die": 0x48},
         **{k: {"shot": 0x60, "hurt": 0x5C, "die": 0x48} for k in (HEADS, ORB_HEADS, PILLAR_HEADS)}}
 PATH_WORDS = 192  # and style specific tables
@@ -319,7 +319,8 @@ def animations(rom, kind):
         return [eyes, eyes, animation(rom, 0x3A1E0), orb, animation(rom, 0x3A1D6), eyes, eyes, eyes]
     if kind in HEAD_BOSSES:  # walk = facing out, die = spinning, attack = turning to throw and back, effect = boomerang
         windup, back = animation(rom, 0x39FC6), animation(rom, 0x39FD8)
-        spin = sum((animation(rom, at) for at in (0x39FEE, 0x3A004, 0x3A016, 0x3A028, 0x3A03A, 0x3A050)), [])
+        spin = sum((animation(rom, at) for at in (0x39FEE, 0x3A004, 0x3A016, 0x3A028, 0x3A03A, 0x3A050, 0x3A062, 0x3A074)), [])
+        spin += 10 * sum((animation(rom, at) for at in (0x3A086, 0x3A09C, 0x3A0AE, 0x3A0C0)), [])
         return [[0xEE0], [0xEE0], spin, windup + back, animation(rom, 0x3A308), [0xEE0], [0xEE0], [0xEE0]]
     if kind == BOUNDER:  # walk = in the air, walk fast = resting, attack = getting ready, hurt = recoil
         land, rise, hop, hurt, die = (animation(rom, at) for at in (0x367AE, 0x367B4, 0x367BE, 0x367CC, 0x367FA))
@@ -1180,6 +1181,53 @@ def platform_chunk(records, vram, cell):
     return out
 
 
+def tile_pixels(tiles, n):
+    """Tile n of a block of 4-bit tiles, as 64 bytes."""
+    return [v for byte in tiles[32 * n:32 * n + 32] for v in (byte >> 4, byte & 15)]
+
+
+def weather_chunk(rom, h):
+    """The night, lightning, rain and hail of level effects 2 and 3 (0x6048..0x64B8, set up at 0x14CBA)."""
+    theme2 = h["theme"] == 2  # it has rain of its own
+    storm = h["theme"] == 7
+    night = [u16(rom, u32(rom, 0x7B0C4) + 2 * i) for i in range(8)]
+    bolt = [u16(rom, u32(rom, 0x7B0C8) + 2 * i) for i in range(8)]
+    near = [u16(rom, u32(rom, 0x7B0C0) + 2 * i) for i in range(15)] if storm else [0] * 15
+    # mountains take colour 0 from the first word and 25..31 from the next; elsewhere it is black and the first seven
+    sky, far = (night[0], night[1:8]) if storm else (0, night[0:7])
+    drops_at = u32(rom, 0x7B0E8 if theme2 else 0x7B0DC)
+    drops = [u16(rom, drops_at + 2 * i) for i in range(8)]
+    data = struct.pack("<BBH7H15HH7H8H", level_effect(rom, h), storm, sky, *far, *near, bolt[0], *bolt[1:8], *drops)
+
+    # the rain: a plane of 64x32 that repeats every 8 cells each way
+    tiles, _ = decompress(rom, u32(rom, 0x7B0E4 if theme2 else 0x7B0D8))
+    entries = u32(rom, 0x7B0E0 if theme2 else 0x7B0BC) + 4
+    rain = bytearray(64 * 64)
+    for row in range(8):
+        for column in range(8):
+            word = (u16(rom, entries + 16 * row + 2 * column) + 0x380) & 0xFFFF
+            pixels = tile_pixels(tiles, (word & 0x7FF) - 0x380)
+            line = 16 * ((word >> 13) & 3)
+            for y in range(8):
+                for x in range(8):
+                    v = pixels[(7 - y if word & 0x1000 else y) * 8 + (7 - x if word & 0x800 else x)]
+                    rain[(8 * row + y) * 64 + 8 * column + x] = line + v if v else 0
+
+    # hail: six stones of 2x2 tiles, then a splinter of 2x2 and one of 3x3; a sprite's tiles go down, then across
+    art, _ = decompress(rom, u32(rom, 0x7B0CC))
+    stones, first = bytearray(), 0
+    for side in [2] * 7 + [3]:
+        picture = bytearray(64 * side * side)
+        for t in range(side * side):
+            pixels = tile_pixels(art, first + t)
+            for y in range(8):
+                for x in range(8):
+                    picture[((t % side) * 8 + y) * 8 * side + (t // side) * 8 + x] = pixels[8 * y + x]
+        stones += picture
+        first += side * side
+    return data + bytes(rain) + bytes(stones)
+
+
 def trap_chunk(rom, h):
     """The timed traps of level effect 1 (0x14C36): which list by the level's header number, then what they show."""
     which = {0: 0, 2: 1, 4: 2}.get(h["index"], 3)
@@ -2004,6 +2052,8 @@ def convert(rom, level):
         for i in range(8):
             colours[16 + i] = md_color(u16(rom, u32(rom, 0x7B0D4) + 2 * i))
         data += chunk(b"TRAP", trap_chunk(rom, h))
+    if level_effect(rom, h) in (2, 3):
+        data += chunk(b"WTHR", weather_chunk(rom, h))
     if rom[h["header"] + 2] & 0x80:
         colours = list(colours)
         for i in range(1, 8):  # the wall's colours go over the start of line 1 (0x140E2)
@@ -2060,7 +2110,7 @@ def convert(rom, level):
 
 # Of the converted files, written to data.ver: raise it when a change here alters them, and the game asks the player to
 # convert their ROM again (the build reads it from this line).
-DATA_VERSION = 6
+DATA_VERSION = 7
 
 
 def main():

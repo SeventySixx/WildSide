@@ -26,6 +26,10 @@ settings are kept.
   pace; the turret's shot and the fireball's bounces are heard; the winged dragon bursts in its own colours; a boss's head that is hit flashes silver and white instead of vanishing
   and coming back.
 - Sliding off the foot of a slope, you fall as in the original instead of catching on the corner of the next block.
+- The weather of the original: in eight levels night falls as you play, with rain or snow, thunder and lightning in the
+  mountains, and hail that hurts.
+- Sounds that were missing are heard (the biting heads, the count after a level, the bosses among them), and three that
+  went on until the level was left now stop. A boss's head turns for as long as in the original as it goes.
 
 ## Downloads
 

@@ -332,6 +332,8 @@ void items_step(World& w, const Level& level, Fixed x, Fixed y, const std::pair<
             ++i;
         }
     }
+    for (const Item& it : w.items)
+        if (it.kind == 12) w.loops |= kLoopClock;  // 0x10780, 0x107E0
 }
 
 }  // namespace ws

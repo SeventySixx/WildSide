@@ -38,6 +38,7 @@
 #include "sim/items.hpp"
 #include "sim/powers.hpp"
 #include "sim/replay.hpp"
+#include "sim/weather.hpp"
 #include "sim/world.hpp"
 
 namespace {
@@ -3744,6 +3745,39 @@ static void test_saved_together() {
           ws::write_save({.seat = {0, ws::take_snapshot(w, level)}}));
 }
 
+// Weather: thunder from frame 1500 of a mountain level, hail from 2163, which hurts; a save keeps its clock.
+static void test_weather() {
+    std::vector<std::string> rows(12, std::string(40, '.'));
+    rows.push_back(std::string(40, '#'));
+    ws::Level level = make_level(rows, 160, 192);
+    level.weather_art.effect = 3;
+    level.weather_art.storm = true;
+    level.health = 50;
+    ws::World w;
+    ws::level_world_init(w, level);
+    const auto thunder = [&] { return std::count(w.cues.begin(), w.cues.end(), 0x77) != 0; };
+    run(w, level, 0, 1500);
+    CHECK(!thunder() && !ws::weather_bolt(level) && ws::weather_night_steps(level) == 63);
+    run(w, level, 0, 1);
+    CHECK(thunder() && ws::weather_bolt(level));
+    run(w, level, 0, 27);
+    CHECK(!ws::weather_bolt(level) && level.weather.bolt > 0);
+    run(w, level, 0, 2163 - 1528);
+    CHECK(!level.weather.hail_on);
+    const int health = w.health;
+    run(w, level, 0, 1200);
+    CHECK(level.weather.hail_on && w.health < health);  // in 1200 frames some stone finds him
+    run(w, level, 0, 1);
+    CHECK(!level.weather.hail_on);
+
+    ws::SaveGame save;
+    save.seat = {0, ws::take_snapshot(w, level)};
+    const std::vector<uint8_t> file = ws::write_save(save);
+    ws::SaveGame read;
+    CHECK(ws::read_save(file.data(), file.size(), read));
+    CHECK(read.seat.state.level.weather.ticks == level.weather.ticks);
+}
+
 // Choosing the controls of two: nothing counts until the words are there; each says OK on their own side.
 static void test_selection() {
     ws::Selection s;
@@ -4050,6 +4084,7 @@ int main() {
     test_power_beam();
     test_power_charge();
     test_power_flip();
+    test_weather();
     test_boss_head();
     test_boss_face();
     test_enemy_dropper();

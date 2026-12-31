@@ -29,6 +29,7 @@ struct LevelState {
     std::vector<Lid> lids;
     std::vector<Spiker> spikers;
     std::vector<Trap> traps;
+    WeatherState weather;
     std::vector<Platform> platforms;
     std::vector<TimedBlocks> timed;
 };

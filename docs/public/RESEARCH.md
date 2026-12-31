@@ -2228,3 +2228,42 @@ Each type was put beside the original in the emulator, the player started near i
   read side by side).
 - Method: writing `0x2C` to `+0x38` of an object does not reach every creature (the thrower consumes it without
   reacting); putting the player just above it, falling, does.
+
+## Sound review (2026-12-31)
+
+`0xE1328` starts sequence D0 (108 calls), `0xE132C` stops it (8 calls).
+
+- VERIFIED (code `0x3C352`, `0x3C474`, table `0x3C46C` = `0B 1F 42`): the walkers of types 26 and 10/11 have a looping
+  sound, started when the first of a type is in view and stopped when the last leaves: `0x0B` for type 26, `0x1F` for 10
+  and 11 (the third table byte is not reached).
+- VERIFIED (code `0x3B426`..`0x3B45E`; `0x3C`/`0x42` heard in the emulator, level `01`): type 10's head plays `0x42` at
+  the start of its 80-frame cycle and `0x3C` as it snaps.
+- VERIFIED (code `0x10780`, `0x107E0`): the falling clock starts `0x0E` (a loop) when it appears; the last one to go stops it.
+- VERIFIED (code `0xD760`): the count after a level runs with `0x0C` looping, stopped at its end; an extra life there plays `0x29`.
+- VERIFIED (code `0x112D6`): a row of sliders sending its end block off plays `0x10`.
+- VERIFIED (code `0x36320`, reached from `0x362BA`): the stone head (type 27) plays `0x25` as it starts to fade.
+- VERIFIED (code `0x39EE2`..`0x39FC0`): a dying head of a boss turns for 120 frames, mirrored for stretches, plays
+  `0x57`, turns ten times 17 frames more and is gone (290 frames in all).
+- VERIFIED (code `0x371E6`, `0x378F8`): the little head of the last boss, giving up the chase, plays `0x4E` (a sequence
+  with no channels) or `0x57` by a bit of the frame counter; the last boss coming apart plays `0x57`.
+
+## Weather (2026-12-31)
+
+VERIFIED by reading the code and, where said, against the running game. The high nibble of header byte 3 is the level's
+effect: 1 the geysers and columns of lava, **2** night and rain (levels `29`, `4E`, `56`), **3** those and hail (`0C`,
+`26`, `2B`, `5F`, `0F`). Set up at `0x14CBA`; run each frame at `0x6048`; `t` is the frame counter of the level `0xF808`.
+
+- **Night** (`t` > 1200): colour 0 and colours 25..31 fade to the words at `[0x7B0C4]`; in theme 7 colours 1..15 too, to
+  the words at `[0x7B0C0]`, and colour 0 and 25..31 take words 0 and 1..7. The fader (`0x14C0`) is run each frame on its
+  own output with 4 of 256 more (63 frames): per 3-bit channel `c = (2c - ((64 - k(t - c)) >> 7)) >> 1`, `k` = 4, 8, ...
+  (compared: 900 values of 900, with one frame of lag).
+- **Lightning** (theme 7, `t` > 1500): a counter from 1; at 0 sound `0x77` and the colours at `[0x7B0C8]`; 27 frames on,
+  the night's colours again and a new wait of `247 - (random & 0xF5)` (compared: the flash, the sound).
+- **Rain** (`t` > 2100): one frame in four the background's name table is one at `0x6000`, a 64x64 pattern of line 0
+  (map `[0x7B0BC]`, tiles `[0x7B0D8]`; theme 2 `[0x7B0E0]`, `[0x7B0E4]`, where it looks like snow), scrolled 8 pixels
+  further down and to the left each time (compared by eye).
+- **Hail** (effect 3, `t` > 2163): on for 1200 frames, off for 600. Up to five stones, a new one every 22..37 frames at
+  `x` = camera + 40 + (random & 0xFF) on the view's top; 4 down and 1 left a frame; six pictures, 6 frames each
+  (tiles `[0x7B0CC]`, line 1). A stone inside the height of the player's box and across it gives contact code `0x28`
+  (a hit like any other; it goes on: compared). On ground or a slope it breaks into a splinter of two pictures that moves
+  4 up and left.

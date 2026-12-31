@@ -68,7 +68,9 @@ queries so analysis data is not modified; close the GUI before running headless 
 
 ## Reusable Ghidra scripts (tools/ghidra_scripts, tools/ghidra_run.ps1)
 `Entry.java` (vectors, header, reset/H-int/V-int code), `Dis.java <hex addr> <n>` (linear disassembly),
-`Xref.java <hex addrs...>` (all references), `Words.java <hex addr> <n words>` (big-endian dump).
+`Xref.java <hex addrs...>` (all references), `Words.java <hex addr> <n words>` (big-endian dump),
+`Lin.java <from>,<to>[,...]` (linear listing of ranges, also where nothing was analysed; `Dis.java` jumps over such
+gaps).
 Run: `powershell -File tools/ghidra_run.ps1 -Script Dis.java -ScriptArgs "5aa 120"`. Several scripts in one run:
 `-Raw "-postScript Dis.java 5aa 20 -postScript Xref.java fffff80a"`. Output is also saved to `scratch/ghidra_last.txt`
 (git-ignored). Work-RAM addresses must be given sign-extended (`fffff80a`, not `ff80a`).

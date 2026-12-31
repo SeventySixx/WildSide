@@ -4,6 +4,7 @@
 #include "sim/level_sim.hpp"
 #include "sim/items.hpp"
 #include "sim/powers.hpp"
+#include "sim/weather.hpp"
 
 #include <cstddef>
 #include <algorithm>
@@ -40,7 +41,14 @@ constexpr uint8_t kItemOther = 75;
 constexpr uint8_t kHudText = 76;
 constexpr uint8_t kWhite = 15;  // the last colour of the first line, the white of the counters
 constexpr int kSpriteBase = 80;  // palette entries of the player sprite
-constexpr int kFlashLine = 48;   // the fourth line, silver where a boss's heads are
+constexpr int kFlashLine = 48;
+
+// A dying head's pictures are mirrored for stretches of its turning (the eori of byte 0x16, 0x39EF0..0x39FBA).
+bool spin_mirrored(int age) {
+    if (age < 120) return (age >= 30 && age < 70) || (age >= 96 && age < 112);
+    const int turn = (age - 120) % 17;
+    return turn >= 5 && turn < 13;
+}   // the fourth line, silver where a boss's heads are
 constexpr int kEnemyBase = 96;   // then 16 per enemy kind
 constexpr int kHelmetItemBase = 32;  // palette lines 2 and 3, which no level art uses: the two helmet files
 constexpr size_t kEnemyPalettes = 4;  // the levels have four kinds at most
@@ -80,6 +88,17 @@ void draw_cell(Framebuffer& fb, const Level& level, uint16_t cell, int x, int y)
 void draw_background(Framebuffer& fb, const Level& level, int cam_x, int cam_y) {
     const Background& b = level.background;
     if (b.width == 0) return;
+    // Rain: one frame in four the whole plane is another, which falls 8 pixels down and to the left each time (0x30110).
+    if (const int step = weather_rain_step(level); step >= 0) {
+        constexpr int kSide = WeatherArt::kRainSide;
+        for (int y = 0; y < fb.height(); ++y)
+            for (int x = 0; x < fb.width(); ++x) {
+                const int rx = (x + 8 * step) & (kSide - 1), ry = (y - 8 * step) & (kSide - 1);
+                const uint8_t pixel = level.weather_art.rain[static_cast<size_t>(ry * kSide + rx)];
+                if (pixel != 0) fb.set_pixel(x, y, pixel);
+            }
+        return;
+    }
     const int top = std::max(cam_y, 0) / 4;
     for (int row = top / 8; row < b.height && row * 8 - top < fb.height(); ++row) {
         const int speed = b.speed[static_cast<size_t>(row)];
@@ -510,7 +529,8 @@ void draw_enemies(Framebuffer& fb, const Level& level, const World& world, const
                     draw_sprite(fb, set->frames[list[step]], x, y, e.right, kFlashLine);
                 continue;
             }
-            draw_sprite(fb, set->frames[list[step]], x, y, e.right, kEnemyBase + 16 * e.kind);
+            const bool turned = k.style == EnemyStyle::kHead && e.state == Enemy::State::kDying && spin_mirrored(e.pose_age);
+            draw_sprite(fb, set->frames[list[step]], x, y, e.right != turned, kEnemyBase + 16 * e.kind);
             continue;
         }
         EnemyAction action = e.pace != 0 ? EnemyAction::kWalkFast : EnemyAction::kWalk;
@@ -1151,6 +1171,26 @@ void draw_player(Framebuffer& fb, const Level& level, const World& world, const 
     }
 }
 
+// Hail: the stones and what they break into, with the level's colour line 1.
+void draw_hail(Framebuffer& fb, const Level& level, int cam_x, int cam_y) {
+    const WeatherArt& art = level.weather_art;
+    if (art.stones.empty()) return;
+    const auto draw = [&](const HailPiece& p, size_t at, int side) {
+        if (!p.live) return;
+        for (int y = 0; y < side; ++y)
+            for (int x = 0; x < side; ++x) {
+                const uint8_t v = art.stones[at + static_cast<size_t>(y * side + x)];
+                const int sx = p.x - cam_x + x, sy = p.y - cam_y + y;
+                if (v != 0 && sx >= 0 && sy >= 0 && sx < fb.width() && sy < fb.height())
+                    fb.set_pixel(sx, sy, static_cast<uint8_t>(16 + v));
+            }
+    };
+    constexpr size_t kPicture = 256, kSplinter = WeatherArt::kStones * kPicture;
+    for (const HailPiece& p : level.weather.splinters)
+        draw(p, p.frame == 0 ? kSplinter : kSplinter + kPicture, p.frame == 0 ? 16 : 24);
+    for (const HailPiece& p : level.weather.stones) draw(p, p.frame * kPicture, 16);
+}
+
 // The timed traps, with the level's colour line 1 (their sprites' attribute).
 void draw_traps(Framebuffer& fb, const Level& level, const SpriteSet& set, int cam_x, int cam_y) {
     if (set.frames.size() < static_cast<size_t>(kTrapPictures)) return;
@@ -1293,6 +1333,7 @@ void render_level(Framebuffer& fb, const Level& level, const World& world, const
         draw_items(fb, world, items, cam_x, cam_y);
         draw_puffs(fb, level, items[0], cam_x, cam_y);
         if (traps != nullptr) draw_traps(fb, level, *traps, cam_x, cam_y);
+        draw_hail(fb, level, cam_x, cam_y);
         draw_attacks(fb, world, sprites, items[0], cam_x, cam_y);
         if (world.partner && world.bubble[1] == 0 && !world.partner->attacks.empty()) {
             // The second player's, drawn apart and moved onto their colours.
@@ -1624,8 +1665,45 @@ void animate_scenery(Level& level, uint32_t frame) {
     }
 }
 
-Palette turned_colours(const Palette& palette, const Level& level, uint32_t frame) {
+// A level's colours as its weather has them. The fade into night is the original's fader run on its own output, a
+// frame at a time, with its 4 of 256 more each frame (0x6064, 0x14C0); the channels have 3 bits.
+Palette weathered(const Palette& palette, const Level& level) {
+    const WeatherArt& art = level.weather_art;
     Palette out = palette;
+    if (art.effect < 2) return out;
+    const auto channels = [](uint16_t word) {
+        return std::array<int, 3>{(word >> 1) & 7, (word >> 5) & 7, (word >> 9) & 7};
+    };
+    const auto colour = [](const std::array<int, 3>& c) {
+        return Rgb{static_cast<uint8_t>(c[0] * 255 / 7), static_cast<uint8_t>(c[1] * 255 / 7),
+                   static_cast<uint8_t>(c[2] * 255 / 7)};
+    };
+    for (size_t i = 0; i < art.drops.size(); ++i) out.colors[16 + i] = colour(channels(art.drops[i]));
+    const int steps = weather_night_steps(level);
+    const auto fade = [&](size_t entry, uint16_t target) {
+        const Rgb& now = out.colors[entry];
+        std::array<int, 3> c{(now.r * 7 + 127) / 255, (now.g * 7 + 127) / 255, (now.b * 7 + 127) / 255};
+        const std::array<int, 3> to = channels(target);
+        for (size_t k = 0; k < 3; ++k)
+            for (int n = 1; n <= steps; ++n) c[k] = (2 * c[k] - ((64 - 4 * n * (to[k] - c[k])) >> 7)) >> 1;
+        out.colors[entry] = colour(c);
+    };
+    if (steps > 0) {
+        fade(0, art.night_sky);
+        for (size_t i = 0; i < art.night_far.size(); ++i) fade(25 + i, art.night_far[i]);
+        if (art.storm)
+            for (size_t i = 0; i < art.night_near.size(); ++i) fade(1 + i, art.night_near[i]);
+    }
+    if (weather_bolt(level)) {
+        out.colors[0] = colour(channels(art.bolt_sky));
+        for (size_t i = 0; i < art.bolt_far.size(); ++i) out.colors[25 + i] = colour(channels(art.bolt_far[i]));
+    }
+    return out;
+}
+
+Palette turned_colours(const Palette& palette, const Level& level, uint32_t frame) {
+    const Palette base = weathered(palette, level);
+    Palette out = base;
     for (size_t i = 0; i < level.enemy_kinds.size() && i < kEnemyPalettes; ++i) {
         const EnemyKind& k = level.enemy_kinds[i];
         const auto colour = [](int32_t word) {
@@ -1649,7 +1727,7 @@ Palette turned_colours(const Palette& palette, const Level& level, uint32_t fram
         for (uint32_t k = 0; k < 4; ++k) out.colors[20 + k] = palette.colors[20 + (k + 4 - frame / 5 % 4) % 4];
     if (level.colour_period == 0) return out;
     const uint32_t turn = frame / level.colour_period % 4;
-    for (uint32_t k = 0; k < 4; ++k) out.colors[7 + k] = palette.colors[7 + (k + 4 - turn) % 4];
+    for (uint32_t k = 0; k < 4; ++k) out.colors[7 + k] = base.colors[7 + (k + 4 - turn) % 4];
     return out;
 }
 

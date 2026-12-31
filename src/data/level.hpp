@@ -757,6 +757,38 @@ struct TrapArt {
     std::array<Box, kTrapPictures> boxes{};
 };
 
+// The weather of levels with effect 2 or 3 (chunk WTHR). Colours are the original's words.
+struct WeatherArt {
+    static constexpr int kRainSide = 64, kStones = 6;
+    uint8_t effect = 0;  // 0 none, 2 night and rain, 3 those and hail
+    bool storm = false;  // mountains: they darken too, and there is lightning
+    uint16_t night_sky = 0;                   // colour 0 at night
+    std::array<uint16_t, 7> night_far{};      // colours 25..31
+    std::array<uint16_t, 15> night_near{};    // colours 1..15, storm only
+    uint16_t bolt_sky = 0;                    // colour 0 and 25..31 while lightning shows
+    std::array<uint16_t, 7> bolt_far{};
+    std::array<uint16_t, 8> drops{};          // colours 16..23: rain and hail
+    std::vector<uint8_t> rain;                // kRainSide squared palette entries, 0 clear
+    // Palette entries 0..15, 0 clear: kStones pictures of 16x16, a splinter of 16x16 and one of 24x24.
+    std::vector<uint8_t> stones;
+};
+
+struct HailPiece {
+    int16_t x = 0, y = 0;  // top left
+    uint8_t timer = 0, frame = 0;
+    bool live = false;
+};
+
+struct WeatherState {
+    uint32_t ticks = 0;      // frames of the level
+    int16_t bolt = 1;        // counts down to lightning; 0 and below while it shows
+    uint16_t hail_wait = 1;  // until hail starts or stops
+    bool hail_on = false;
+    uint8_t spawn_wait = 1;
+    std::array<HailPiece, 5> stones{};
+    std::array<HailPiece, 10> splinters{};
+};
+
 struct Spiker {
     uint32_t cell = 0;
     uint8_t sides = 0;  // bit 0 up, 1 right, 2 down, 3 left
@@ -847,6 +879,8 @@ struct Level {
     int slider_pictures[5] = {-1, -1, -1, -1, -1};  // chunk SLID: four of a bumped slider turning, then its face
     std::vector<Spiker> spikers;
     std::vector<Trap> traps;
+    WeatherArt weather_art;
+    WeatherState weather;
     std::vector<Platform> platforms;
     size_t platform_cursor = 0;  // one record a frame is looked at
     TrapArt trap_art;

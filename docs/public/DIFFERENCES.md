@@ -116,3 +116,14 @@ reconstructed, and its boxes may differ with the player's pose.
 - **Not compared.** The last boss (type 32), and creatures beaten by the helmets' own weapons rather than stomped.
 - **Not compared.** Deaths of types 5, 26, 29 and of the boss heads (34, 35, 36): the bench could not reach or finish them in
   the original. Type 17 had no creature in reach, type 28 neither.
+
+## Sounds and weather (2026-12-31)
+
+See RESEARCH.md, "Sound review" and "Weather".
+
+- Not checked: whether every sound is played in all the situations the original plays it, and the music level by level.
+- Not compared: the new sounds were put in from the code; they were not heard side by side with the original.
+- **Simplified:** a hailstone appears where the two cells under its top edge are empty or hidden (the original tests
+  bits of the two map words). The random waits of lightning and hail come from the port's generator.
+- **Unverified:** snow and rain in levels `56`, `29` and `4E` were not put side by side with the original (`0C`, `0F`
+  were), nor the colours of the bonus count after a level that has turned to night.
