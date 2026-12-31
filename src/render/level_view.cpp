@@ -1093,6 +1093,18 @@ void render_level(Framebuffer& fb, const Level& level, const World& world, const
         draw_platforms(fb, level, cam_x, cam_y);
     }
 
+    // those in a bubble bob up and down with it
+    static constexpr int kBob[] = {0, -3, -5, -7, -8, -7, -5, -3, 0, 3, 5, 7, 8, 7, 5, 3};
+    const int bob = kBob[world.frame / 7 % (sizeof kBob / sizeof kBob[0])];
+    World shown;
+    const bool bubbles = world.partner && (world.bubble[0] != 0 || world.bubble[1] != 0);
+    if (bubbles) {
+        shown = world;
+        if (shown.bubble[0] != 0) shown.y += Fixed::from_int(bob);
+        if (shown.bubble[1] != 0) shown.partner->y += Fixed::from_int(bob);
+    }
+    const World& drawn = bubbles ? shown : world;
+
     fb.erased_rows = leaving != nullptr ? leaving->player_rows : 0;
     // A hit player turns plain white for 2 frames out of every 6 while nothing can hurt him again (seen in the original).
     const bool white = world.hurt_timer != 0 && world.change_age >= world.change_length &&
@@ -1100,17 +1112,17 @@ void render_level(Framebuffer& fb, const Level& level, const World& world, const
     if (white) {
         Framebuffer shape(fb.width(), fb.height());  // cleared to 0, which no picture writes
         shape.erased_rows = fb.erased_rows;
-        draw_player(shape, level, world, sprites, items);
+        draw_player(shape, level, drawn, sprites, items);
         for (int y = 0; y < fb.height(); ++y)
             for (int x = 0; x < fb.width(); ++x)
                 if (shape.pixels()[static_cast<size_t>(y * fb.width() + x)] != 0) fb.set_pixel(x, y, kWhite);
     } else {
-        draw_player(fb, level, world, sprites, items);
+        draw_player(fb, level, drawn, sprites, items);
     }
     if (world.partner && !(world.dead && world.partner->dead)) {
         // Drawn as the first is, apart, then moved onto their own colours.
-        World other = world;
-        static_cast<Player&>(other) = *world.partner;
+        World other = drawn;
+        static_cast<Player&>(other) = *drawn.partner;
         other.partner.reset();
         Framebuffer shape(fb.width(), fb.height());  // cleared to 0, which no picture writes
         shape.erased_rows = fb.erased_rows;
@@ -1133,7 +1145,7 @@ void render_level(Framebuffer& fb, const Level& level, const World& world, const
     }
     for (int who = 0; who < 2 && world.partner; ++who) {  // the bubbles round those waiting in one
         if (world.bubble[static_cast<size_t>(who)] == 0) continue;
-        const Player& p = who == 0 ? static_cast<const Player&>(world) : *world.partner;
+        const Player& p = who == 0 ? static_cast<const Player&>(drawn) : *drawn.partner;
         const int cx = p.x.to_int() - cam_x, cy = p.y.to_int() - cam_y - 16;
         constexpr int kRadius = 21;
         for (int y = -kRadius; y <= kRadius; ++y)
@@ -1142,6 +1154,18 @@ void render_level(Framebuffer& fb, const Level& level, const World& world, const
                 if ((d <= kRadius * kRadius && d > (kRadius - 2) * (kRadius - 2)) || (x >= -12 && x <= -9 && y >= -12 && y <= -9))
                     fb.set_pixel(cx + x, cy + y, kWhite);
             }
+    }
+    for (const Burst& drops : world.bursts) {  // the drops of a burst bubble fly out, fall and shrink
+        if (drops.age == 0) continue;
+        static constexpr int kWay[12][2] = {{64, 0},   {55, 32},  {32, 55},  {0, 64},  {-32, 55}, {-55, 32},
+                                            {-64, 0},  {-55, -32}, {-32, -55}, {0, -64}, {32, -55}, {55, -32}};
+        const int age = drops.age, cx = drops.x.to_int() - cam_x, cy = drops.y.to_int() - cam_y - 16;
+        for (int i = 0; i < 12; ++i) {
+            const int reach = 18 + age * (i % 2 == 0 ? 2 : 3) / 2;
+            const int x = cx + kWay[i][0] * reach / 64, y = cy + kWay[i][1] * reach / 64 + age * age / 24;
+            const int size = age < 10 ? 3 : age < 20 ? 2 : 1;
+            fb.fill_rect(x - size / 2, y - size / 2, size, size, kWhite);
+        }
     }
     fb.erased_rows = 0;
 
@@ -1317,14 +1341,18 @@ void add_partner_colours(Palette& pal, const SpriteSet* partner, PartnerLook loo
         static constexpr Rgb kGold[] = {{145, 72, 0}, {182, 109, 0}, {255, 182, 36}, {255, 218, 109}, {218, 145, 0}, {91, 45, 0}};
         for (int i = 0; i < 6; ++i) pal.colors[static_cast<size_t>(kPartnerBase + 16 + i)] = kGold[i];
     }
-    if (items[2] != nullptr) {  // and lying on the ground: that file numbers its colours its own way
-        static constexpr struct {
-            int at;
-            Rgb colour;
-        } kLying[] = {{1, {145, 72, 0}},  {2, {182, 109, 0}}, {3, {255, 182, 36}},  {7, {91, 45, 0}},
-                      {8, {0, 36, 145}},  {9, {72, 109, 255}}, {10, {218, 145, 0}}, {11, {255, 218, 109}}};
+    if (items[2] != nullptr) {  // and lying on the ground: told by colour, as that file numbers them its own way
         set_colours(pal, kPartnerKnightItem, *items[2]);
-        for (const auto& l : kLying) pal.colors[static_cast<size_t>(kPartnerKnightItem + l.at)] = l.colour;
+        for (int i = 1; i < kSpriteColours; ++i) {
+            Rgb& c = pal.colors[static_cast<size_t>(kPartnerKnightItem + i)];
+            if (c.r == c.g && c.g == c.b) {  // the helmet's greys, darkest to lightest, become gold
+                static constexpr Rgb kByLevel[] = {{91, 45, 0}, {145, 72, 0}, {182, 109, 0}, {218, 145, 0},
+                                                   {255, 182, 36}, {255, 218, 109}};
+                if (c.r >= 60) c = kByLevel[std::min((c.r - 60) / 36, 5)];
+            } else if (c.b > c.r && c.r > c.g / 2 && c.g < c.r + 1) {  // the purple of the plume
+                c = c.r < 90 ? Rgb{0, 36, 145} : Rgb{72, 109, 255};
+            }
+        }
     }
     pal.colors[kPartnerMark] = Rgb{218, 36, 36};
 }

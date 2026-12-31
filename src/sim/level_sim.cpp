@@ -1970,20 +1970,16 @@ void join_partner(World& w, const Level& level) {
     w.partner = std::move(p);
 }
 
-// The second player, left too far behind, comes back beside the first.
-static void regroup(World& w, const Level& level) {
-    Player& p = *w.partner;
-    const int dx = p.x.to_int() - w.x.to_int(), dy = p.y.to_int() - w.y.to_int();
-    if (dx >= -kApartX && dx <= kApartX && dy >= -kApartY && dy <= kApartY) return;
-    Player back;
-    back.x = w.x;
-    back.y = w.y;
-    back.facing_left = w.facing_left;
-    back.helmet = p.helmet;
-    back.health = p.health;
-    back.hurt_timer = level.invulnerable_ticks;
-    back.prev_jump = true;  // a jump being held is not a new one
-    p = std::move(back);
+// One left too far behind goes into a bubble to be brought back: no life lost, and the helmet stays.
+static void take_along(Player& p, uint16_t& bubble) {
+    bubble = kBubbleShort;
+    Player inside;
+    inside.x = p.x;
+    inside.y = p.y;
+    inside.facing_left = p.facing_left;
+    inside.helmet = p.helmet;
+    inside.health = p.health;
+    p = std::move(inside);
 }
 
 // One who has fallen goes into a bubble, at the price of a life and of the helmet.
@@ -1999,33 +1995,94 @@ static void put_in_bubble(World& w, Player& p, uint16_t& bubble, const Level& le
     w.cues.push_back(0x60);
 }
 
-// The bubble floats to the other player, over their head, and lets its own out once it has waited and is there.
-static void carry(World& w, const Level& level) {
+// A bubble drifts at most so fast, or a little faster than who it follows so as to gain on them, and changes its speed by
+// at most so much a frame (16.16).
+constexpr int32_t kBubbleTop = 3 << 16, kBubbleGain = 0x10000, kBubbleAccel = 0x1000;
+constexpr int kBeside = 28;  // where it makes for: this far to a side of the other player, clear of them
+constexpr int kBubbleHigh = kViewHeight / 2 + 16;  // and never lower than this in the picture: its middle half way up
+
+// Whether who is in the bubble could stand where it is.
+static bool room_for(const Level& level, const Player& p) {
+    const int32_t worn = level.physics.helmet_half[p.helmet % 10];
+    const int half = worn != 0 ? static_cast<int>(worn) : static_cast<int>(level.physics.half_width);
+    const int x = p.x.to_int(), y = p.y.to_int(), tall = level.physics.height;
+    if (x - half < 0 || x + half >= level.width * kBlockSize || y - tall < 0 || y > level.height * kBlockSize) return false;
+    return !wall_at(level, x - half, y, tall, 0) && !wall_at(level, x, y, tall, 0) && !wall_at(level, x + half, y, tall, 0);
+}
+
+// Whether there is anything to land on below.
+static bool ground_below(const Level& level, const Player& p) {
+    for (int y = p.y.to_int(); y < level.height * kBlockSize; y += kBlockSize)
+        if (level.shape_at(floor_block(p.x.to_int()), floor_block(y)) != Shape::kEmpty) return true;
+    return false;
+}
+
+// The bubble bursts: who was inside is there, falling.
+static void burst(World& w, const Level& level, Input in) {
     Player& p = *w.partner;
-    const Fixed pace = Fixed::from_int(3);
-    p.x += fx_clamp(w.x - p.x, -pace, pace);
-    p.y += fx_clamp(w.y - Fixed::from_int(40) - p.y, -pace, pace);
+    Burst& drops = w.bursts[w.bursts[0].age == 0 ? 0 : 1];
+    drops = Burst{p.x, p.y, 1};
+    Player out;
+    out.x = p.x;
+    out.y = p.y;
+    out.facing_left = p.facing_left;
+    out.helmet = p.helmet;
+    out.health = p.health;
+    out.hurt_timer = level.invulnerable_ticks;
+    out.prev_jump = true;  // the press that burst it is not a jump
+    out.last_input = in.held;
+    p = std::move(out);
+    w.bubble[1] = 0;
+    w.cues.push_back(0x56);
+}
+
+// The bubble floats after the other player, gathering speed and slowing as it arrives. A button bursts it, and it bursts
+// by itself once it has waited and is beside them.
+static void carry(World& w, const Level& level, Input in) {
+    Player& p = *w.partner;  // inside: its speed is the bubble's, pose_age counts its frames
+    if (p.pose_age < 0xFFFF) ++p.pose_age;
+    const bool pressed = (in.held & ~p.last_input & (kBtnJump | kBtnAction | kBtnSpecial)) != 0;
+    p.last_input = in.held;
+    const int side = p.x < w.x ? -1 : 1;
+    const Fixed to_x = w.x + Fixed::from_int(side * kBeside);
+    const Fixed to_y = std::min(w.y - Fixed::from_int(16), w.camera_y + Fixed::from_int(kBubbleHigh));
+    // the speed wanted is the other's own plus a share of the way still to go
+    const auto ease = [](Fixed& speed, Fixed theirs, Fixed away) {
+        const int32_t top = std::max(kBubbleTop, std::abs(theirs.raw) + kBubbleGain);
+        const int32_t wanted = std::clamp(theirs.raw + away.raw / 24, -top, top);
+        speed.raw += std::clamp(wanted - speed.raw, -kBubbleAccel, kBubbleAccel);
+    };
+    ease(p.vx, w.vx, to_x - p.x);
+    ease(p.vy, w.vy, to_y - p.y);
+    p.x += p.vx;
+    p.y += p.vy;
     uint16_t& left = w.bubble[1];
     if (left == kBubbleStays) return;
-    if (left > 1) {
-        --left;
-    } else if (std::abs(p.x.to_int() - w.x.to_int()) <= 24 && std::abs(p.y.to_int() - w.y.to_int()) <= 48) {
-        left = 0;
+    if (left > 1) --left;
+    if (pressed && p.pose_age >= kBubbleHold && room_for(level, p)) {
+        burst(w, level, in);
+        return;
+    }
+    const int dx = std::abs(p.x.to_int() - w.x.to_int()), dy = std::abs(p.y.to_int() - to_y.to_int());
+    if (left > 1 || dx > kBeside + 16 || dy > 20) return;  // beside them, and up where it should be
+    if (dx >= 16 && room_for(level, p) && ground_below(level, p)) {
+        burst(w, level, in);
+    } else if (p.pose_age > 600) {  // no room to either side: where the other stands
         p.x = w.x;
         p.y = w.y;
-        p.hurt_timer = level.invulnerable_ticks;
-        p.prev_jump = true;
+        burst(w, level, in);
     }
 }
 
 // What becomes of two once their frame is done. With the time gone, or nobody left in play, the first one's death goes
 // on as in a game of one.
-static void after_both(World& w, const Level& level) {
+static void after_both(World& w, const Level& level, Input second) {
     if (w.bubble[1] != 0) {
-        if (!w.dead) carry(w, level);
+        if (!w.dead) carry(w, level, second);
         return;
     }
     Player& other = *w.partner;
+    if (other.hurt_timer != 0) --other.hurt_timer;  // the enemies' step only counts down the first one's
     const bool other_fell = other.dead || other.y.to_int() > level.height * kBlockSize;
     if (w.time_left == 0) return;
     if (other_fell && !w.dead) {
@@ -2033,7 +2090,21 @@ static void after_both(World& w, const Level& level) {
     } else if (w.dead && !other_fell) {
         put_in_bubble(w, w, w.bubble[0], level);
     } else if (!w.dead) {
-        regroup(w, level);
+        const int dx = other.x.to_int() - w.x.to_int(), dy = other.y.to_int() - w.y.to_int();
+        // one who has dropped out of the side of the picture, while the other is far from them
+        const auto outside = [&](const Player& p) {
+            const int across = p.x.to_int() - w.camera_x.to_int();
+            return std::abs(dx) > kViewWidth / 2 && (across < -8 || across > kViewWidth + 8);
+        };
+        if (outside(other)) return take_along(other, w.bubble[1]);
+        if (outside(w)) return take_along(w, w.bubble[0]);
+        if (dx >= -kApartX && dx <= kApartX && dy >= -kApartY && dy <= kApartY) return;
+        // the one going slower is the one left behind
+        const auto speed = [](const Player& p) { return std::abs(p.vx.raw) + std::abs(p.vy.raw); };
+        if (speed(other) > speed(w))
+            take_along(w, w.bubble[0]);
+        else
+            take_along(other, w.bubble[1]);
     }
 }
 
@@ -2146,6 +2217,36 @@ struct Turn {
     Fixed prev_x{}, prev_y{};
 };
 
+// Where the camera looks, across, with two in play: half way between them, until one is past three quarters of the
+// picture and the other short of one quarter; then it goes with the one who is going away, keeping them at three quarters.
+static int between(const Player& a, const Player& b) {
+    const Player &left = a.x < b.x ? a : b, &right = a.x < b.x ? b : a;
+    int look = (left.x.to_int() + right.x.to_int()) / 2;
+    if (right.x.to_int() - left.x.to_int() <= kViewWidth / 2) return look;
+    // going away: facing outwards; if both are, the faster of the two
+    bool rightwards = !right.facing_left, leftwards = left.facing_left;
+    if (rightwards && leftwards) {
+        rightwards = std::abs(right.vx.raw) > std::abs(left.vx.raw);
+        leftwards = std::abs(left.vx.raw) > std::abs(right.vx.raw);
+    }
+    if (rightwards) look = std::max(look, right.x.to_int() - kViewWidth / 4);
+    if (leftwards) look = std::min(look, left.x.to_int() + kViewWidth / 4);
+    return look;
+}
+
+// Where to look on an axis, given where the camera should: when that jumps (one going into a bubble or coming out, the
+// one followed changing) the difference is made up bit by bit.
+static int glide_to(World& w, int axis, int wanted) {
+    int& last = w.look[static_cast<size_t>(axis)];
+    int& short_of = w.glide[static_cast<size_t>(axis)];
+    if (last >= 0 && std::abs(wanted - (last - short_of)) > 8) short_of = last - wanted;
+    if (short_of != 0) {
+        const int step = std::max(1, std::abs(short_of) / 32);
+        short_of -= short_of > 0 ? step : -step;
+    }
+    return last = std::max(0, wanted + short_of);
+}
+
 void level_world_step(World& w, Input in, Level& level) { level_world_step(w, in, Input{}, level); }
 
 static void step_frame(World& w, Input first, Input second, Level& level) {
@@ -2255,10 +2356,11 @@ static void step_frame(World& w, Input first, Input second, Level& level) {
         if (w.y.to_int() > level.height * kBlockSize) w.dead = true;  // out of the bottom of the level (0x9142)
     });
     // The camera looks between the two who play; with one in play, at them.
-    if (together && w.bubble[1] == 0) {
+    if (together) {
         const Fixed x = w.x, y = w.y;
-        w.x = Fixed::from_int((x.to_int() + w.partner->x.to_int()) / 2);
-        w.y = Fixed::from_int((y.to_int() + w.partner->y.to_int()) / 2);
+        const bool both = w.bubble[1] == 0;
+        w.x = Fixed::from_int(glide_to(w, 0, both ? between(w, *w.partner) : x.to_int()));
+        w.y = Fixed::from_int(glide_to(w, 1, both ? (y.to_int() + w.partner->y.to_int()) / 2 : y.to_int()));
         follow_camera(w, level, false);
         w.x = x;
         w.y = y;
@@ -2349,13 +2451,15 @@ static void step_frame(World& w, Input first, Input second, Level& level) {
         if (!w.climbing) animate(w, in);
         move_parts(w, level, in);
     });
-    if (together) after_both(w, level);
+    if (together) after_both(w, level, inputs[1]);
     if (w.dead) start_dying(w, level);
     w.rng.next();
     ++w.frame;
 }
 
 void level_world_step(World& w, Input first, Input second, Level& level) {
+    for (Burst& drops : w.bursts)
+        if (drops.age != 0 && ++drops.age > kBurstFrames) drops.age = 0;
     // While the first of two is in a bubble the second stands in as the player the rules are run for.
     const bool stand_in = w.partner && w.bubble[0] != 0 && w.bubble[1] == 0 && !w.dead;
     if (!stand_in) {

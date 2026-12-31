@@ -3627,6 +3627,27 @@ static void test_two_helmets_and_bubble() {
 }
 
 // Two playing together: each moves by their own buttons, and one left too far behind is brought back.
+static void test_bubble_burst() {
+    std::vector<std::string> rows(10, std::string(80, '.'));
+    rows.push_back(std::string(80, '#'));
+    ws::Level level = make_level(rows, 200, 160);
+    ws::World w;
+    ws::level_world_init(w, level);
+    ws::join_partner(w, level);
+    for (int i = 0; i < 30; ++i) ws::level_world_step(w, ws::Input{}, ws::Input{}, level);
+    w.partner->dead = true;
+    ws::level_world_step(w, ws::Input{}, ws::Input{}, level);
+    CHECK(w.bubble[1] != 0);
+    // a press at once does nothing; a later one bursts the bubble where it is, and its drops fly
+    ws::level_world_step(w, ws::Input{}, ws::Input{ws::kBtnJump}, level);
+    CHECK(w.bubble[1] != 0);
+    for (int i = 0; i < 30; ++i) ws::level_world_step(w, ws::Input{}, ws::Input{}, level);
+    ws::level_world_step(w, ws::Input{}, ws::Input{ws::kBtnJump}, level);
+    CHECK(w.bubble[1] == 0 && w.bursts[0].age != 0);
+    for (int i = 0; i < 100; ++i) ws::level_world_step(w, ws::Input{}, ws::Input{}, level);
+    CHECK(w.bursts[0].age == 0 && w.partner->on_ground);
+}
+
 static void test_two_together() {
     std::vector<std::string> rows(10, std::string(80, '.'));
     rows.push_back(std::string(80, '#'));
@@ -3639,13 +3660,28 @@ static void test_two_together() {
     CHECK(second < first && w.partner->on_ground);
     for (int i = 0; i < 30; ++i) ws::level_world_step(w, ws::Input{ws::kBtnRight}, ws::Input{}, level);
     CHECK(w.x.to_int() > first && w.partner->x.to_int() == second);
-    bool returned = false;
-    for (int i = 0; i < 600 && !returned; ++i) {
-        const int before = w.partner->x.to_int();
-        ws::level_world_step(w, ws::Input{ws::kBtnRight}, ws::Input{}, level);
-        returned = w.partner->x.to_int() > before + 100;
-    }
-    CHECK(returned && w.partner->x == w.x);
+    // one runs off: the one standing still is taken along in a bubble, comes out of it, and answers again
+    const int lives = w.lives;
+    for (int i = 0; i < 600 && w.bubble[1] == 0; ++i) ws::level_world_step(w, ws::Input{ws::kBtnRight}, ws::Input{}, level);
+    CHECK(w.bubble[1] != 0 && w.bubble[0] == 0);
+    int waited_first = 0;
+    for (int i = 0; i < 900 && w.bubble[1] != 0; ++i, ++waited_first) ws::level_world_step(w, ws::Input{ws::kBtnRight}, ws::Input{}, level);
+    CHECK(w.bubble[1] == 0 && w.lives == lives);
+    for (int i = 0; i < 200; ++i) ws::level_world_step(w, ws::Input{}, ws::Input{}, level);
+    CHECK(w.partner->hurt_timer == 0 && w.partner->on_ground);
+    const int here = w.partner->x.to_int();
+    for (int i = 0; i < 30; ++i) ws::level_world_step(w, ws::Input{}, ws::Input{ws::kBtnLeft}, level);
+    CHECK(w.partner->x.to_int() < here);
+    // and the same the other way round, the second running off and the first left behind
+    for (int i = 0; i < 900 && w.bubble[0] == 0; ++i) ws::level_world_step(w, ws::Input{}, ws::Input{ws::kBtnLeft}, level);
+    CHECK(w.bubble[0] != 0 && w.bubble[1] == 0);
+    int waited_second = 0;
+    for (int i = 0; i < 900 && w.bubble[0] != 0; ++i, ++waited_second) ws::level_world_step(w, ws::Input{}, ws::Input{ws::kBtnLeft}, level);
+    CHECK(w.bubble[0] == 0 && !w.swapped);
+    for (int i = 0; i < 200; ++i) ws::level_world_step(w, ws::Input{}, ws::Input{}, level);
+    const int first_at = w.x.to_int();
+    for (int i = 0; i < 30; ++i) ws::level_world_step(w, ws::Input{ws::kBtnRight}, ws::Input{}, level);
+    CHECK(w.x.to_int() > first_at && w.hurt_timer == 0);
     ws::level_world_init(w, level);  // a level starting over keeps the two of them
     CHECK(w.partner.has_value());
 }
@@ -3746,6 +3782,7 @@ int main() {
     test_controls();
     test_demos();
     test_two_together();
+    test_bubble_burst();
     test_two_helmets_and_bubble();
     if (g_failures) {
         std::printf("%d check(s) FAILED\n", g_failures);

@@ -123,6 +123,13 @@ inline constexpr size_t kMaxItems = 16;
 inline constexpr uint8_t kItemForPartner = 0x40, kItemSideways = 0x80, kItemKind = 0x3F;
 // A player who has fallen waits in a bubble: for so many frames, or (no life to spare) until the level is over.
 inline constexpr uint16_t kBubbleFrames = 180, kBubbleStays = 0xFFFF;
+inline constexpr uint16_t kBubbleShort = 15;  // for one only left behind
+inline constexpr uint16_t kBubbleHold = 20;   // frames before a button can burst it
+inline constexpr uint8_t kBurstFrames = 30;   // the drops of a burst bubble, on screen
+struct Burst {
+    Fixed x{}, y{};   // the feet of who was inside
+    uint8_t age = 0;  // 0: none
+};
 
 // Things that happened during the last step, for the sound (not part of the state hash).
 enum SoundEvent : uint32_t {
@@ -271,6 +278,10 @@ struct World : Player, Match {
     std::optional<Player> partner;  // the second of a game played together
     std::array<uint16_t, 2> bubble{};  // frames each is still in their bubble, 0 in play: the first, the partner
     bool swapped = false;  // the second player is standing in as the first, who is in a bubble
+    std::array<Burst, 2> bursts{};  // bubbles just burst, for the picture
+    // Two together: the point the camera looked at last (across, down; -1 before the first), and how far it still is from
+    // where it should be, after that has jumped.
+    std::array<int, 2> look{-1, -1}, glide{};
     static constexpr int kGroundY = 160;  // pixel row of the ground surface
     static constexpr int kLevelWidth = 1024;  // pixels
 };
