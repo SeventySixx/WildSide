@@ -33,7 +33,7 @@ enum class SelectAction { kNone, kStart, kBack };
 // OK back or, with none to take, goes back to the title. The game starts a moment after both are OK.
 SelectAction step_selection(Selection& s, uint16_t first, uint16_t second);
 
-// The whole screen, 320 x 224, four bytes a pixel.
-void render_selection(const Intro& art, const Selection& s, bool two_pads, uint8_t* rgba);
+// The whole screen, `width` (320 or more) x 224, four bytes a pixel. In a wider picture boxes are stacked at its sides.
+void render_selection(const Intro& art, const Selection& s, bool two_pads, uint8_t* rgba, int width = 320);
 
 }  // namespace ws

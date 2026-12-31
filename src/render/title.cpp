@@ -3,6 +3,7 @@
 #include <algorithm>
 #include <string_view>
 
+#include "render/intro.hpp"
 #include "render/level_view.hpp"
 
 namespace ws {
@@ -108,8 +109,20 @@ Frame menu_box(const Frame& original, bool coop) {
 
 }  // namespace
 
-void render_title(Framebuffer& fb, const Title& title, unsigned frames, bool menu, int item, bool coop) {
+void render_title(Framebuffer& fb, const Title& title, unsigned frames, bool menu, int item, bool coop,
+                  const Intro* letters) {
     constexpr unsigned kSparkleStart = 93;  // "KID" falls and rests first (0x1B5E4)
+    if (fb.width() > kDefaultWidth) {
+        // In a wider picture the screen stays in the middle, and its outermost columns of pixels run on to the edges.
+        Framebuffer middle(kDefaultWidth, fb.height());
+        render_title(middle, title, frames, menu, item, coop, letters);
+        const int margin = (fb.width() - kDefaultWidth) / 2;
+        for (int y = 0; y < fb.height(); ++y)
+            for (int x = 0; x < fb.width(); ++x)
+                fb.set_pixel(x, y, middle.pixels()[static_cast<size_t>(y * kDefaultWidth +
+                                                                       std::clamp(x - margin, 0, kDefaultWidth - 1))]);
+        return;
+    }
     fb.clear(0);
     if (title.pictures.size() < static_cast<size_t>(kTitlePictures)) return;
     const auto put = [&](int picture, int y) {
@@ -119,6 +132,13 @@ void render_title(Framebuffer& fb, const Title& title, unsigned frames, bool men
     put(kTitleLogo + static_cast<int>(frames / 4 % 4), 0);  // a picture every four frames (0x1B71A)
     put(kTitleName, 0);
     put(kTitleMark, 0);
+    if (letters != nullptr && title.palette.size() > 1) {
+        size_t best = 1;
+        const auto light = [&](size_t i) { return title.palette[i].r + title.palette[i].g + title.palette[i].b; };
+        for (size_t i = 2; i < title.palette.size(); ++i)
+            if (light(i) > light(best)) best = i;
+        draw_wide_tag(fb, *letters, 47, static_cast<uint8_t>(best));
+    }
     // Two sparkles over the lettering (0x1B68A): two drawings, a long gap, two more, again and again. The second is
     // ten frames behind and at another place.
     const auto sparkle = [&](unsigned late, int x, int y) {

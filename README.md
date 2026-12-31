@@ -154,7 +154,7 @@ opens and prompts the player to select a manual save slot.
 ### Video
 
 - Display size and aspect ratio.
-- Widescreen (16:9): more of the level on either side. Off by default; with it on, enemies are active over the whole wider view.
+- Widescreen (16:9): more of the level on either side. On by default (F1, Video turns it off); with it on, enemies are active over the whole wider view.
 - Image smoothing.
 - Brightness and contrast.
 

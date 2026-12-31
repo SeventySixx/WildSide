@@ -862,6 +862,7 @@ int run_app(const AppOptions& given) {
     const std::string user = interactive ? user_folder(home) : home;
     const std::string settings_path = user + "wildside.cfg";
     Settings settings;
+    if (!interactive) settings.widescreen = false;  // checks are held against the original: its width unless asked
     const bool checking = scripted && !opts.shots.empty();  // keeps its settings and saves beside its pictures
     if (interactive || checking) {
         size_t size = 0;
@@ -1049,11 +1050,12 @@ int run_app(const AppOptions& given) {
         }
         return w;
     };
-    // The level played takes the width of the picture; the recorded demo plays in the original's.
+    // The level played takes the width of the picture, the recorded demos included: both go the same way in the wide one
+    // (their paths were compared).
     const auto fit_view = [&]() {
         if (!playing_level) return;
         world.place = static_cast<uint16_t>(std::max(level_number(level_path), 0));
-        set_view_width(world, level, screen == Screen::kDemo ? kViewWidthClassic : shown_width());
+        set_view_width(world, level, shown_width());
     };
     Framebuffer moment;
     const auto store = [&](int slot) {
@@ -1741,30 +1743,34 @@ int run_app(const AppOptions& given) {
         const bool titled = screen == Screen::kTitle && !title.pictures.empty();
         fit_view();
         // Levels fill the wide picture. What was drawn for the original's 320 (the screens before and between them, the
-        // demo, the tally) is drawn at that width and put in the middle.
-        const bool of_320 = !playing_level || titled || screen == Screen::kIntro || screen == Screen::kOptions ||
-                            screen == Screen::kSelect || screen == Screen::kCard || screen == Screen::kCardOut ||
-                            screen == Screen::kDemo || screen == Screen::kTally || (screen == Screen::kFade && tallied) ||
-                            (screen == Screen::kEnding && !ending.scenes.empty());
+        // demo, the tally) is drawn at that width and put in the middle. The introduction, the title and the choice of controls fill the sides too.
+        const bool title_shown = titled || (screen == Screen::kOptions && options_left == 0 &&
+                                            options_frames <= kOptionsBlackFrom && !title.pictures.empty());
+        const bool of_320 = !title_shown && screen != Screen::kIntro && (!playing_level || screen == Screen::kOptions ||
+                            screen == Screen::kCard || screen == Screen::kCardOut ||
+                            screen == Screen::kTally || (screen == Screen::kFade && tallied) ||
+                            (screen == Screen::kEnding && ending.scenes.empty()));
         if (const int width = of_320 ? kViewWidthClassic : shown_width(); width != fb.width())
             fb = Framebuffer(width, fb.height());
         rgba.resize(rgba_size(fb));
         if (screen == Screen::kIntro) {
-            render_intro(fb, intro, intro_at);
+            render_intro(fb, intro, intro_at, fb.width() > kViewWidthClassic ? &select_art : nullptr);
         } else if (screen == Screen::kSelect) {
             fb.clear(0);  // it is drawn straight to colours, below
         } else if (screen == Screen::kEnding && !ending.scenes.empty()) {
             render_intro(fb, ending, ending_at);
         } else if (screen == Screen::kOptions && options_left == 0 && options_frames <= kOptionsBlackFrom &&
                    !title.pictures.empty()) {
-            render_title(fb, title, title_frames, menu, menu_item, pad != nullptr);  // fading out
+            render_title(fb, title, title_frames, menu, menu_item, pad != nullptr,
+                         fb.width() > kViewWidthClassic ? &select_art : nullptr);  // fading out
         } else if (screen == Screen::kOptions) {
             if (options_frames >= kOptionsSeenFrom)
                 render_options(fb, options, controls, options_cursor, options_frames);
             else
                 fb.clear(0);
         } else if (titled) {
-            render_title(fb, title, title_frames, menu, menu_item, pad != nullptr);
+            render_title(fb, title, title_frames, menu, menu_item, pad != nullptr,
+                         fb.width() > kViewWidthClassic ? &select_art : nullptr);
         } else if (screen == Screen::kGameOver && have_over) {
             render_level(fb, left_level, left_world, sprites, enemy_art, item_art, 0, hud, nullptr, hud != nullptr,
                          std::max(0, static_cast<int>(screen_frames) - kOverBarLeaves), nullptr, partner_sprites());
@@ -1800,7 +1806,7 @@ int run_app(const AppOptions& given) {
         if (playing_level && world.warp != 0 && world.warp < kWarpShow) moving = warp_colours(moving, kWarpShow - world.warp - warp_dissolve(world.warp));
         if (world.partner) add_partner_colours(moving, partner_sprites(), world, level, item_art);
         if (screen == Screen::kSelect) {
-            render_selection(select_art, selection, second_pad != nullptr, rgba.data());
+            render_selection(select_art, selection, second_pad != nullptr, rgba.data(), fb.width());
         } else if (screen == Screen::kIntro) {
             fb.to_rgba(intro_palette(intro, intro_at), rgba.data());
         } else if (screen == Screen::kEnding && !ending.scenes.empty()) {

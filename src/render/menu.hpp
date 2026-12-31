@@ -35,7 +35,7 @@ struct Settings {
     int scale = 3;              // of the window, kMinScale..kMaxScale
     bool integer_scale = false;  // false: the picture fills the window as far as its shape allows
     bool wide_pixels = false;   // shown at 4:3, as on a television
-    bool widescreen = false;    // a picture 400 wide, with more of the level to either side; not as the original
+    bool widescreen = true;     // a picture 400 wide, with more of the level to either side; not as the original
     bool smooth = false;
     bool vsync = true;
     int brightness = 0;  // of the game's picture, -kMaxTone..kMaxTone

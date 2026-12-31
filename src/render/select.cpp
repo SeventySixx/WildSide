@@ -110,7 +110,7 @@ SelectAction step_selection(Selection& s, uint16_t first, uint16_t second) {
     return action;
 }
 
-void render_selection(const Intro& art, const Selection& s, bool two_pads, uint8_t* rgba) {
+void render_selection(const Intro& art, const Selection& s, bool two_pads, uint8_t* rgba, int width) {
     Framebuffer picture(kWidth, kHeight), over(kWidth, kHeight);
     if (art.scenes.empty() || art.pictures.empty()) return;
     draw_sprite(picture, art.pictures[0], 0, 0, false, 0);
@@ -150,9 +150,29 @@ void render_selection(const Intro& art, const Selection& s, bool two_pads, uint8
 
     const int light = ramp(s.frame, 0), veil = ramp(s.frame, kSelectVeil), words = ramp(s.frame, kSelectWords);
     const int kept = light * (100 - (100 - kDarkest) * veil / 256) / 100;
-    picture.to_rgba(pal, rgba);
-    for (size_t i = 0; i < static_cast<size_t>(kWidth * kHeight); ++i) {
-        const uint8_t v = over.pixels()[i];
+    // In a wider picture the screen is in the middle, and the box at the foot of its pile (48 x 48, at (88, 176)) is
+    // stacked up both sides of it.
+    constexpr int kBox = 48, kBoxX = 88;
+    const int margin = std::max(0, (width - kWidth) / 2);
+    Framebuffer back(width, kHeight), front(width, kHeight);
+    for (int y = 0; y < kHeight; ++y)
+        for (int x = 0; x < width; ++x) {
+            const int in = x - margin;
+            const size_t row = static_cast<size_t>(y * kWidth);
+            if (in >= 0 && in < kWidth) {
+                back.set_pixel(x, y, picture.pixels()[row + static_cast<size_t>(in)]);
+                front.set_pixel(x, y, over.pixels()[row + static_cast<size_t>(in)]);
+                continue;
+            }
+            // each column of boxes touches the screen; the piles stand on its bottom line
+            const int across = in < 0 ? (in % kBox + kBox) % kBox : (in - kWidth) % kBox;
+            const int down = (y - kHeight % kBox + kBox) % kBox;
+            const size_t from = static_cast<size_t>((kHeight - kBox + down) * kWidth + kBoxX + across);
+            back.set_pixel(x, y, picture.pixels()[from]);
+        }
+    back.to_rgba(pal, rgba);
+    for (size_t i = 0; i < static_cast<size_t>(width) * kHeight; ++i) {
+        const uint8_t v = front.pixels()[i];
         for (size_t c = 0; c < 3; ++c) {
             const Rgb top = pal.colors[v];
             const int under = rgba[4 * i + c] * kept / 256;

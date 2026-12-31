@@ -23,8 +23,8 @@ settings are kept.
   hard at first) makes creatures a blow tougher and some of them faster. It needs at least one
   controller; with only one, the other player uses the keyboard. A screen before the game chooses who holds what.
 - Games of two at once have their own save slots.
-- A widescreen picture (16:9), in the F1 Video menu, off by default: more of the level on either side, with enemies
-  active over all of it. The screens drawn for 4:3 stay as they are, in the middle.
+- A widescreen picture (16:9), on by default (the F1 Video menu turns it off): more of the level on either side, with enemies
+  active over all of it. The demos play in it too. The introduction, the title screen, the choice of controls and the ending fill the sides too; the other screens drawn for 4:3 stay in the middle.
 - The analog stick now crouches, crawls, slides and looks up, as the D-pad does.
 - Black is no longer see-through in the helmets waiting to be picked up.
 - The pair of creatures that comes apart at a blow does so as in the original: it goes up in a ball between the two, and
