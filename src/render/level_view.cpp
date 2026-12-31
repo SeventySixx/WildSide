@@ -1,4 +1,5 @@
 #include "render/level_view.hpp"
+#include "render/bubble.hpp"
 #include "render/text.hpp"
 #include "sim/level_sim.hpp"
 #include "sim/items.hpp"
@@ -49,6 +50,17 @@ constexpr int kPartnerShot = 176, kPartnerWave = 192;
 // The second player's colours, above the enemies': their sprite and the status mark.
 constexpr int kPartnerBase = 224;
 constexpr uint8_t kPartnerMark = 255;
+// Their hit points in the status bar: the inside of the point in reds, by the colour it has for the first player (the
+// first fourteen of the level's first line, then the last two), and a ring of gold, lit from above.
+constexpr int kPointRed = 210, kPointRedRest = 248;
+constexpr uint8_t kPointGold = 250, kPointGoldShade = 251;
+constexpr int point_red(int colour) { return colour < 14 ? kPointRed + colour : kPointRedRest + colour - 14; }
+
+// How far up or down a bubble is, and who is inside it.
+int bubble_bob(uint32_t frame) {
+    static constexpr int kBob[] = {0, -3, -5, -7, -8, -7, -5, -3, 0, 3, 5, 7, 8, 7, 5, 3};
+    return kBob[frame / 7 % (sizeof kBob / sizeof kBob[0])];
+}
 
 void draw_cell(Framebuffer& fb, const Level& level, uint16_t cell, int x, int y) {
     const auto& tile = level.tiles[cell & 0x7FFu];
@@ -837,9 +849,41 @@ void draw_status_bar(Framebuffer& fb, const Level& level, const World& world, co
         digit(seconds, x + 1, y);
     }
 
+    // With two, each row says whose it is: the first player's a little higher, the second's under it.
+    const bool two = world.partner.has_value();
+    const int row = two ? 30 : 36, left = two ? 27 : 16;
+    const auto label = [&](const char* who, int y) {
+        draw_text(fb, 17 - slide, y + 2, who, kPlayerOutline);  // its shadow
+        draw_text(fb, 16 - slide, y + 1, who, kWhite);
+    };
     const int full = std::clamp(world.health, 0, max_health(world.helmet, level));
     for (int i = 0; i < max_health(world.helmet, level); ++i)
-        put(i < full ? kHudPoint : kHudPointLost, 16 + 8 * i, 36);
+        put(i < full ? kHudPoint : kHudPointLost, left + 8 * i, row);
+    if (two) {
+        const Player& other = *world.partner;
+        const int most = max_health(other.helmet, level);
+        label("P1", row);
+        label("P2", row + 10);
+        for (int i = 0; i < most; ++i) {
+            const bool there = i < std::clamp(other.health, 0, most);
+            const Frame& point = hud.frames[there ? kHudPoint : kHudPointLost];
+            const auto at = [&](int x, int y) {
+                return x < 0 || y < 0 || x >= point.width || y >= point.height
+                           ? 0
+                           : static_cast<int>(point.pixels[static_cast<size_t>(y * point.width + x)]);
+            };
+            for (int y = 0; y < point.height; ++y)
+                for (int x = 0; x < point.width; ++x) {
+                    int c = at(x, y);
+                    if (c == 0) continue;
+                    if (!at(x - 1, y) || !at(x + 1, y) || !at(x, y - 1) || !at(x, y + 1))
+                        c = y < point.height / 2 ? kPointGold : kPointGoldShade;
+                    else if (there)
+                        c = point_red(c % 16);
+                    fb.set_pixel(left + 8 * i + point.left + x - slide, row + 10 + point.top + y, static_cast<uint8_t>(c));
+                }
+        }
+    }
 
     // a single digit is followed by "x"
     const auto count = [&](int value, int y) {
@@ -1095,8 +1139,7 @@ void render_level(Framebuffer& fb, const Level& level, const World& world, const
     }
 
     // those in a bubble bob up and down with it
-    static constexpr int kBob[] = {0, -3, -5, -7, -8, -7, -5, -3, 0, 3, 5, 7, 8, 7, 5, 3};
-    const int bob = kBob[world.frame / 7 % (sizeof kBob / sizeof kBob[0])];
+    const int bob = bubble_bob(world.frame);
     World shown;
     const bool bubbles = world.partner && (world.bubble[0] != 0 || world.bubble[1] != 0);
     if (bubbles) {
@@ -1143,26 +1186,13 @@ void render_level(Framebuffer& fb, const Level& level, const World& world, const
     for (int who = 0; who < 2 && world.partner; ++who) {  // the bubbles round those waiting in one
         if (world.bubble[static_cast<size_t>(who)] == 0) continue;
         const Player& p = who == 0 ? static_cast<const Player&>(drawn) : *drawn.partner;
-        const int cx = p.x.to_int() - cam_x, cy = p.y.to_int() - cam_y - 16;
-        constexpr int kRadius = 21;
-        for (int y = -kRadius; y <= kRadius; ++y)
-            for (int x = -kRadius; x <= kRadius; ++x) {
-                const int d = x * x + y * y;
-                if ((d <= kRadius * kRadius && d > (kRadius - 2) * (kRadius - 2)) || (x >= -12 && x <= -9 && y >= -12 && y <= -9))
-                    fb.set_pixel(cx + x, cy + y, kWhite);
-            }
+        draw_bubble(fb, p.x.to_int() - cam_x, p.y.to_int() - cam_y - 16, world.frame + static_cast<uint32_t>(who * 40));
     }
-    for (const Burst& drops : world.bursts) {  // the drops of a burst bubble fly out, fall and shrink
+    for (const Burst& drops : world.bursts) {
         if (drops.age == 0) continue;
-        static constexpr int kWay[12][2] = {{64, 0},   {55, 32},  {32, 55},  {0, 64},  {-32, 55}, {-55, 32},
-                                            {-64, 0},  {-55, -32}, {-32, -55}, {0, -64}, {32, -55}, {55, -32}};
-        const int age = drops.age, cx = drops.x.to_int() - cam_x, cy = drops.y.to_int() - cam_y - 16;
-        for (int i = 0; i < 12; ++i) {
-            const int reach = 18 + age * (i % 2 == 0 ? 2 : 3) / 2;
-            const int x = cx + kWay[i][0] * reach / 64, y = cy + kWay[i][1] * reach / 64 + age * age / 24;
-            const int size = age < 10 ? 3 : age < 20 ? 2 : 1;
-            fb.fill_rect(x - size / 2, y - size / 2, size, size, kWhite);
-        }
+        // where the bubble was seen when it burst, its bobbing included
+        draw_bubble_burst(fb, drops.x.to_int() - cam_x,
+                          drops.y.to_int() - cam_y - 16 + bubble_bob(world.frame - drops.age), drops.age);
     }
     fb.erased_rows = 0;
 
@@ -1201,7 +1231,7 @@ void render_level(Framebuffer& fb, const Level& level, const World& world, const
     draw_debris(fb, level, items[0], cam_x, cam_y);
     draw_wall(fb, level, world, cam_x, cam_y);
     if (!status) return;
-    if (world.partner && world.bubble[1] == 0)  // their hit points, in their colour, under the first player's
+    if (hud == nullptr && world.partner && world.bubble[1] == 0)  // their hit points, in their colour, under the first's
         for (int i = 0; i < world.partner->health; ++i) fb.fill_rect(9 + 9 * i - status_slide, 52, 6, 6, kPartnerMark);
     if (hud != nullptr) {
         draw_status_bar(fb, level, world, *hud, status_slide);
@@ -1476,6 +1506,17 @@ void add_partner_colours(Palette& pal, const SpriteSet* partner, const World& wo
         }
     }
     pal.colors[kPartnerMark] = Rgb{218, 36, 36};
+    for (int i = 0; i < 16; ++i) {
+        const Rgb c = pal.colors[static_cast<size_t>(i)];
+        const int light = (c.r * 3 + c.g * 6 + c.b) / 10;
+        const auto part = [](int n) { return static_cast<uint8_t>(std::min(255, n)); };
+        pal.colors[static_cast<size_t>(point_red(i))] =
+            light > 230 ? Rgb{255, 182, 182} : Rgb{part(light + 80), part(light / 6), part(light / 8)};
+    }
+    pal.colors[kPointGold] = Rgb{255, 218, 72};
+    pal.colors[kPointGoldShade] = Rgb{182, 123, 0};
+    pal.colors[kBubbleLight] = Rgb{146, 255, 255};
+    pal.colors[kBubbleRim] = Rgb{255, 255, 255};
 }
 
 void animate_scenery(Level& level, uint32_t frame) {

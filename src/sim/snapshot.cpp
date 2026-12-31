@@ -54,6 +54,26 @@ template <class A> void fields(A& a, World::Drilled& v) {
 
 template <class A> void fields(A& a, Rng& v) { a(v.state); }
 
+// The second of two playing together (the first is written with the world, in the order below).
+template <class A> void fields(A& a, Player& v) {
+    auto& [x, y, vx, vy, on_ground, crouching, facing_left, action, anim_phase, exit_timer, health, hurt_timer, dead,
+        dying, gone, latched, struck, touching, touched_before, bounce, bounce_x, bounce_y, helmet, picked, change_from,
+        change_age, change_length, last_input, stale_input, walking, prev_special, pose, pose_age, spinning, attacks,
+        against_wall, riding, landing_vy, wants_ledge, stalled, nudge, changing_stance, kicked_off, hovered, thrust,
+        surface, charge, lift, flipped, flipping, climbing, climb_accel, climb_phase, hoisting, spin_phase, prev_jump,
+        look_down] = v;
+    a(x, y, vx, vy, on_ground, crouching, facing_left, action, anim_phase, exit_timer, health, hurt_timer, dead, dying,
+      gone, latched, struck, touching, touched_before, bounce, bounce_x, bounce_y, helmet, picked, change_from, change_age,
+      change_length, last_input, stale_input, walking, prev_special, pose, pose_age, spinning, attacks, against_wall, riding,
+      landing_vy, wants_ledge, stalled, nudge, changing_stance, kicked_off, hovered, thrust, surface, charge, lift, flipped,
+      flipping, climbing, climb_accel, climb_phase, hoisting, spin_phase, prev_jump, look_down);
+}
+
+template <class A> void fields(A& a, Burst& v) {
+    auto& [x, y, age] = v;
+    a(x, y, age);
+}
+
 template <class A> void fields(A& a, World& v) {
     // Two bindings, so that a field added to either cannot be left out; the order below is that of saved games.
     auto& [x, y, vx, vy, on_ground, crouching, facing_left, action, anim_phase, exit_timer, health, hurt_timer, dead,
@@ -224,9 +244,15 @@ struct Reader {
 };
 
 constexpr uint32_t kMagic = 0x56535357;  // "WSSV"
-constexpr uint32_t kVersion = 1;
+// 1: a game of one, or of two taking turns, as 0.6.0 writes and reads it. 2: the same followed by what two playing
+// together add.
+constexpr uint32_t kVersion = 1, kVersionTogether = 2;
 
 template <class A> void seat(A& a, SavedSeat& s) { a(s.level_number, s.state.world, s.state.level); }
+
+template <class A> void together(A& a, World& w) {
+    a(*w.partner, w.bubble, w.swapped, w.bursts, w.look, w.glide, w.partner_spike);
+}
 
 template <class A> void body(A& a, SaveGame& s) {
     a(s.year, s.month, s.day, s.hour, s.minute, s.picture_width, s.picture_height, s.picture, s.two_players, s.player);
@@ -294,15 +320,20 @@ bool snapshot_fits(const Snapshot& snapshot, const Level& level) {
         if (shot.kind >= level.enemy_kinds.size()) return false;
     for (const Peek& p : w.peeks)
         if (p.cell >= cells) return false;
-    return w.helmet < 10 && w.change_from < 10 && w.riding >= 0 && static_cast<size_t>(w.riding) <= level.platforms.size();
+    const auto fits = [&](const Player& p) {
+        return p.helmet < 10 && p.change_from < 10 && p.riding >= 0 && static_cast<size_t>(p.riding) <= level.platforms.size();
+    };
+    return fits(w) && (!w.partner || fits(*w.partner));
 }
 
 std::vector<uint8_t> write_save(const SaveGame& save) {
     Writer w;
     w.number(kMagic, 4);
-    w.number(kVersion, 4);
+    const bool two = save.seat.state.world.partner.has_value();
+    w.number(two ? kVersionTogether : kVersion, 4);
     SaveGame copy = save;  // the field lists take what they can also read into
     body(w, copy);
+    if (two) together(w, copy.seat.state.world);
     w.number(checksum(w.out.data(), w.out.size()), 4);
     return std::move(w.out);
 }
@@ -312,9 +343,15 @@ bool read_save(const uint8_t* bytes, size_t size, SaveGame& out) {
     Reader sum{bytes + size - 4, bytes + size};
     if (sum.number(4) != checksum(bytes, size - 4)) return false;
     Reader r{bytes, bytes + size - 4};
-    if (r.number(4) != kMagic || r.number(4) != kVersion) return false;
+    if (r.number(4) != kMagic) return false;
+    const uint64_t version = r.number(4);
+    if (version != kVersion && version != kVersionTogether) return false;
     out = SaveGame{};
     body(r, out);
+    if (version == kVersionTogether) {
+        out.seat.state.world.partner.emplace();
+        together(r, out.seat.state.world);
+    }
     return r.good && r.at == r.end &&
            out.picture.size() == static_cast<size_t>(out.picture_width) * out.picture_height * 3;
 }

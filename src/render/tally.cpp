@@ -118,7 +118,7 @@ void extra_life_place(int age, int& x, int& y) {
 
 void render_tally(Framebuffer& fb, const Level& level, const World& world, const SpriteSet* sprites,
                   const EnemyArt& enemies, const ItemArt& items, const SpriteSet* traps, const Tally& tally,
-                  const BonusCount& bonuses, int frame, const SpriteSet* hud, int life_age) {
+                  const BonusCount& bonuses, int frame, const SpriteSet* hud, int life_age, const SpriteSet* partner) {
     const TallyTimes times = tally_times(level, world, bonuses);
     std::vector<uint8_t> room(size_t{320} * 224, 0);  // entry 0 is the backdrop
     const bool in_room = frame >= times.room && tally.room.size() == room.size();
@@ -131,7 +131,7 @@ void render_tally(Framebuffer& fb, const Level& level, const World& world, const
     leaving.object_rows = rows_wiped(frame, kObjectsFirst, kObjectsRow);
     leaving.player_rows = rows_wiped(frame, kPlayerFirst, kPlayerRow);
     render_level(fb, level, world, sprites, enemies, items, std::clamp((frame - 4) * 16 / 50, 0, 16), hud, traps,
-                 false, 0, &leaving);
+                 false, 0, &leaving, partner);
     const int cam_x = world.camera_x.to_int(), cam_y = world.camera_y.to_int();
     // A cell of the plan takes the place of the level's, its empty parts showing the room.
     for_plan(level, world, frame - times.plan, [&](int bx, int by, PlanBlock block) {

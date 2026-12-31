@@ -99,6 +99,10 @@ player is told apart by colour; with one controller they play on the keyboard.
 In the code `World` is a `Player` (who is being run) plus a `Match` (what both share): the second player is kept aside
 and exchanged with the first to be run, so the rules written for one player serve both, and a game of one is untouched.
 
+Saves (asked for by the user, 2026-12-31): games of two at once have their own set of slots, `saves/two/`, the automatic
+one included; games of one and of two in turn keep the set of 0.6.0. A save with two is version 2 of the file (version 1
+followed by the second player's state); the others are still written as version 1.
+
 ## D21 - Converted data carries a version (2026-12-31)
 
 `DATA_VERSION` in `tools/convert_levels.py` is written to `data/data.ver`; the build reads it from that line. A game

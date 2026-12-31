@@ -3648,6 +3648,40 @@ static void test_bubble_burst() {
     CHECK(w.bursts[0].age == 0 && w.partner->on_ground);
 }
 
+// A game of two together is saved with both, and goes on the same from the file; one of one keeps the old format.
+static void test_saved_together() {
+    std::vector<std::string> rows(10, std::string(80, '.'));
+    rows.push_back(std::string(80, '#'));
+    ws::Level level = make_level(rows, 200, 160);
+    ws::World w;
+    ws::level_world_init(w, level);
+    ws::SaveGame save;
+    save.seat = {0, ws::take_snapshot(w, level)};
+    CHECK(ws::write_save(save)[4] == 1);
+    ws::join_partner(w, level);
+    for (int i = 0; i < 30; ++i) ws::level_world_step(w, ws::Input{}, ws::Input{}, level);
+    w.partner->dead = true;
+    for (int i = 0; i < 10; ++i) ws::level_world_step(w, ws::Input{ws::kBtnRight}, ws::Input{}, level);
+    CHECK(w.bubble[1] != 0);
+    save.seat = {0, ws::take_snapshot(w, level)};
+    const std::vector<uint8_t> file = ws::write_save(save);
+    CHECK(file[4] == 2);
+    ws::SaveGame read;
+    CHECK(ws::read_save(file.data(), file.size(), read));
+    ws::Level again = make_level(rows, 200, 160);
+    ws::World loaded;
+    CHECK(ws::snapshot_fits(read.seat.state, again));
+    ws::restore_snapshot(read.seat.state, loaded, again);
+    CHECK(loaded.partner.has_value() && loaded.bubble == w.bubble);
+    for (int i = 0; i < 300; ++i) {
+        const ws::Input a{ws::kBtnRight}, b{static_cast<uint16_t>(i % 40 == 0 ? ws::kBtnJump : 0)};
+        ws::level_world_step(w, a, b, level);
+        ws::level_world_step(loaded, a, b, again);
+    }
+    CHECK(ws::write_save({.seat = {0, ws::take_snapshot(loaded, again)}}) ==
+          ws::write_save({.seat = {0, ws::take_snapshot(w, level)}}));
+}
+
 static void test_two_together() {
     std::vector<std::string> rows(10, std::string(80, '.'));
     rows.push_back(std::string(80, '#'));
@@ -3782,6 +3816,7 @@ int main() {
     test_controls();
     test_demos();
     test_two_together();
+    test_saved_together();
     test_bubble_burst();
     test_two_helmets_and_bubble();
     if (g_failures) {

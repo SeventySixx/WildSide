@@ -91,6 +91,7 @@ struct SlotText {
 
 struct MenuView {
     std::array<SlotText, kSlots> slots;
+    bool two_slots = false;  // the slots shown are those of two playing together
     std::array<std::string, kBinds> keys, pads;  // the names of what is bound
 };
 

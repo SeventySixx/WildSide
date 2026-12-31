@@ -45,7 +45,7 @@ for modern systems:
 - Keyboard and gamepad support.
 - Customizable controls.
 - Windowed and fullscreen modes.
-- Two-player support.
+- Two players, taking turns as in the original or both in the level at once.
 - Rewind functionality with up to 10 seconds of gameplay history.
 - Quick save and quick load.
 - Five manual save slots and a dedicated autosave slot.
@@ -55,16 +55,10 @@ for modern systems:
 - Customizable screen filters and shaders.
 - Controller vibration and adjustable analog stick dead zones.
 
-## Known issues
-
-- **Version 0.6.0:** crouching, crawling and sliding (and pressing up) work only with the controller's D-pad, not with
-  the analog stick. This will be fixed in the next version.
-
 ## Coming soon
 
 Not in the current release:
 
-- **Co-op mode:** two players in the same level at the same time.
 - **Widescreen mode:** a wider view of the levels, offered as a mode openly different from the original.
 
 ## Installation
@@ -134,6 +128,19 @@ always provide access to the WildSide menu.
 
 The original game's six-button control modes are replaced by individually
 configurable keyboard and gamepad bindings.
+
+## Two at once
+
+Chosen on the title screen; it needs at least one controller. With two, each player has one; with one, the second
+player uses the keyboard.
+
+- Lives, diamonds, the clock, the score and the camera are shared; helmet and hit points are each player's own.
+- A helmet box gives two helmets, one in each player's colour.
+- A player who falls comes back in a bubble, at the price of a life and of the helmet. One left too far behind is
+  brought back the same way, at no cost. Press a button to burst the bubble.
+- Either player reaching an exit or a flag takes both.
+- Games played this way have save slots of their own, the autosave slot included. To load one from the title screen,
+  keep the cursor on the two-at-once entry.
 
 ## WildSide menu
 

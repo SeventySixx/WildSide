@@ -1,17 +1,29 @@
-# WildSide 0.6.0
+# WildSide 0.7.0
 
-The first release of WildSide, a native reimplementation in C++20 of a 16-bit Mega Drive platform game, *Kid
-Chameleon*, for modern Windows and Linux. It is neither an emulator nor a static recompilation.
+Two players in the same level at once. WildSide is a native reimplementation in C++20 of a 16-bit Mega Drive platform
+game, *Kid Chameleon*, for modern Windows and Linux. It is neither an emulator nor a static recompilation.
 
 **The packages contain no game data.** You need a dump of your own cartridge (USA / Europe).
+
+**Coming from 0.6.0:** you will be asked for your ROM once more, because the converted files have changed. Saves and
+settings are kept.
+
+## What is new
+
+- **Two at once**, chosen on the title screen: both players in the level, each with their own helmet and hit points,
+  sharing lives, diamonds, clock and score. One who falls or is left behind comes back in a bubble. It needs at least one
+  controller; with only one, the second player uses the keyboard.
+- Games of two at once have their own save slots.
+- The analog stick now crouches, crawls, slides and looks up, as the D-pad does.
+- Black is no longer see-through in the helmets waiting to be picked up.
 
 ## Downloads
 
 | System | File |
 |---|---|
-| Windows 10 / 11, 64-bit | `WildSide-v0.6.0-Windows-x64.zip` |
-| Linux x86-64, glibc 2.35 or later | `WildSide-v0.6.0-Linux-x64.AppImage` |
-| Linux, unpacked folder | `WildSide-v0.6.0-Linux-x64.tar.gz` |
+| Windows 10 / 11, 64-bit | `WildSide-v0.7.0-Windows-x64.zip` |
+| Linux x86-64, glibc 2.35 or later | `WildSide-v0.7.0-Linux-x64.AppImage` |
+| Linux, unpacked folder | `WildSide-v0.7.0-Linux-x64.tar.gz` |
 
 ## Getting started
 
@@ -25,7 +37,7 @@ In game, **F1** (or both sticks pressed) opens the WildSide menu.
 ## What is in it
 
 - The whole game, from the Sega logo to the ending: all levels, enemies and bosses, the nine helmets and their powers,
-  lives and continues, one or two players, level cards and bonus screens, music and sound effects.
+  lives and continues, one or two players (in turn or at once), level cards and bonus screens, music and sound effects.
 - Rewind: hold Backspace or L1 to go back up to 10 seconds.
 - Quick save and load, five save slots and an automatic one, each with a picture, date and time.
 - Rebindable keyboard and controller, always-run option, stick dead zone, vibration.
@@ -36,7 +48,7 @@ In game, **F1** (or both sticks pressed) opens the WildSide menu.
 
 - It is not identical to the original: long random games still drift apart, and some details are simplified or missing.
   The list is in
-  [DIFFERENCES.md](https://github.com/SeventySixx/WildSide/blob/v0.6.0/docs/public/DIFFERENCES.md).
+  [DIFFERENCES.md](https://github.com/SeventySixx/WildSide/blob/v0.7.0/docs/public/DIFFERENCES.md).
 - On Linux it has only been tried under WSL: not yet on a real desktop, on a Steam Deck or with a controller.
 - The RecompLauncher integration has not yet been tried in the launcher itself.
 

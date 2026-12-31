@@ -125,7 +125,7 @@ inline constexpr uint8_t kItemForPartner = 0x40, kItemSideways = 0x80, kItemKind
 inline constexpr uint16_t kBubbleFrames = 180, kBubbleStays = 0xFFFF;
 inline constexpr uint16_t kBubbleShort = 15;  // for one only left behind
 inline constexpr uint16_t kBubbleHold = 20;   // frames before a button can burst it
-inline constexpr uint8_t kBurstFrames = 30;   // the drops of a burst bubble, on screen
+inline constexpr uint8_t kBurstFrames = 42;   // what is left of a burst bubble, on screen
 struct Burst {
     Fixed x{}, y{};   // the feet of who was inside
     uint8_t age = 0;  // 0: none

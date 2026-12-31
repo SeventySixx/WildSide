@@ -25,7 +25,8 @@ Palette tally_palette(const Palette& level, const Tally& tally, const TallyTimes
 
 void render_tally(Framebuffer& fb, const Level& level, const World& world, const SpriteSet* sprites,
                   const EnemyArt& enemies, const ItemArt& items, const SpriteSet* traps, const Tally& tally,
-                  const BonusCount& bonuses, int frame, const SpriteSet* hud = nullptr, int life_age = -1);
+                  const BonusCount& bonuses, int frame, const SpriteSet* hud = nullptr, int life_age = -1,
+                  const SpriteSet* partner = nullptr);  // of two playing together
 
 // Where "EXTRA LIFE" is `age` frames after the count earned it: it bounces round the screen (0xC5DE).
 void extra_life_place(int age, int& x, int& y);

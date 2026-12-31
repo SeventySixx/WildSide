@@ -611,6 +611,7 @@ void render_menu(Framebuffer& fb, Framebuffer& small, const Menu& menu, const Se
         } else {
             centred_at(small, centre, kPreviewTop + kPreviewHeight / 2 - 6, "EMPTY", kFaint);
         }
+        if (view.two_slots) centred_at(small, kRowLeft + width / 2, kHintTop - 40, "SLOTS OF TWO AT ONCE", kHead);
         centred_at(small, kRowLeft + width / 2, kHintTop - 20,
                    (upper(view.keys[kBindSave]) + ": SAVE   " + upper(view.keys[kBindLoad]) + ": LOAD").c_str(), kFaint);
     } else if (menu.tab == kTabControls) {

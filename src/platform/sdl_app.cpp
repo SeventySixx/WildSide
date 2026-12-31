@@ -802,6 +802,7 @@ int run_app(const AppOptions& given) {
         left_world.shots.clear();
         left_world.attacks.clear();
         left_world.items.clear();
+        if (left_world.partner) left_world.partner->attacks.clear();
         left_world.lives = 0;  // the last one is taken before the screen comes (0xB838)
         change_level();
     };
@@ -926,6 +927,12 @@ int run_app(const AppOptions& given) {
     const std::string saves = (checking ? opts.shots + "/" : user) + "saves/";
     const bool can_store = playing_level && (interactive || checking);
     MenuView view;
+    SDL_Gamepad* pad = nullptr;
+    SDL_Gamepad* second_pad = nullptr;
+    // Two playing together have slots of their own, the automatic one included. On the title screen it is the entry
+    // under the cursor that says which are meant.
+    const auto two_slots = [&]() { return screen == Screen::kTitle ? menu && menu_item == kItemCoop : together; };
+    const auto slots_folder = [&]() { return two_slots() ? saves + "two/" : saves; };
     std::array<std::vector<uint8_t>, kSlots> slot_pictures;
     SDL_Texture* preview =
         SDL_CreateTexture(renderer, SDL_PIXELFORMAT_RGB24, SDL_TEXTUREACCESS_STREAMING, kPictureWidth, kPictureHeight);
@@ -945,7 +952,7 @@ int run_app(const AppOptions& given) {
         view.slots[i] = SlotText{};
         slot_pictures[i].clear();
         SaveGame game;
-        if (!can_store || !fetch_save(saves, slot, game)) return;
+        if (!can_store || !fetch_save(slots_folder(), slot, game)) return;
         char what[48], date[24], time[16];
         std::snprintf(what, sizeof what, "LEVEL %02X - LIVES %d", static_cast<unsigned>(game.seat.level_number),
                       game.seat.state.world.lives);
@@ -958,12 +965,13 @@ int run_app(const AppOptions& given) {
             slot_pictures[i] = doubled(game.picture);
     };
     const auto refresh_menu = [&]() {
+        view.two_slots = two_slots();
         for (int slot = 0; slot < kSlots; ++slot) refresh_slot(slot);
     };
     Framebuffer moment(fb.width(), fb.height());
     const auto store = [&](int slot) {
         const int number = level_number(level_path);
-        if (!can_store || number < 0 || together) return false;  // a game played together is not saved yet
+        if (!can_store || number < 0) return false;
         SaveGame game;
         SDL_Time now = 0;
         SDL_DateTime date{};
@@ -975,9 +983,11 @@ int run_app(const AppOptions& given) {
             game.minute = static_cast<uint8_t>(date.minute);
         }
         // the picture is drawn for the purpose: what is on the screen may be fading or paused
-        render_level(moment, level, world, sprites, enemy_art, item_art, 0, hud, traps);
+        render_level(moment, level, world, sprites, enemy_art, item_art, 0, hud, traps, true, 0, nullptr, partner_sprites());
         std::vector<uint8_t> colours(rgba_size(moment));
-        moment.to_rgba(turned_colours(palette, level, scenery_frames), colours.data());
+        Palette shades = turned_colours(palette, level, scenery_frames);
+        if (world.partner) add_partner_colours(shades, partner_sprites(), world, item_art);
+        moment.to_rgba(shades, colours.data());
         game.picture_width = kPictureWidth;
         game.picture_height = kPictureHeight;
         for (int y = 0; y < kPictureHeight; ++y)
@@ -990,26 +1000,25 @@ int run_app(const AppOptions& given) {
         game.player = static_cast<uint8_t>(player);
         if (two_players)
             game.other = {static_cast<uint8_t>(std::max(level_number(other.path), 0)), take_snapshot(other.world, other.level)};
-        if (!store_save(saves, slot, game)) return false;
+        if (!store_save(slots_folder(), slot, game)) return false;
         refresh_slot(slot);
         return true;
     };
+    const auto slot_words = [&](int slot) { return (two_slots() ? "2P SLOT " : "SLOT ") + slot_title(slot); };
     const auto save_game = [&]() {
         if (settings.slot == kAutoSlot) {
             say("THE AUTO SLOT IS WRITTEN BY THE GAME");
             slot_refused = true;
-        } else if (together) {
-            say("NO SAVING YET WITH TWO AT ONCE");
         } else if ((screen != Screen::kPlay && screen != Screen::kPaused) || world.dead || !store(settings.slot))
             say("CANNOT SAVE NOW");
         else
-            say("SAVED IN SLOT " + slot_title(settings.slot));
+            say("SAVED IN " + slot_words(settings.slot));
     };
     // Goes on from a saved game; nothing changes if the slot or its level cannot be read.
     const auto load_game = [&]() {
         SaveGame game;
-        if (!can_store || !fetch_save(saves, settings.slot, game)) {
-            say("SLOT " + slot_title(settings.slot) + " IS EMPTY");
+        if (!can_store || !fetch_save(slots_folder(), settings.slot, game)) {
+            say(slot_words(settings.slot) + " IS EMPTY");
             return false;
         }
         const auto bring = [&](const SavedSeat& seat, Seat& into) {
@@ -1018,6 +1027,11 @@ int run_app(const AppOptions& given) {
             restore_snapshot(seat.state, into.world, into.level);
             return true;
         };
+        // with no controller the second player would have nothing to play with
+        if (game.seat.state.world.partner && interactive && pad == nullptr) {
+            say("TWO AT ONCE NEEDS A CONTROLLER");
+            return false;
+        }
         Seat now, waiting;
         if (!bring(game.seat, now) || (game.two_players && !bring(game.other, waiting))) {
             say("THIS SAVE DOES NOT FIT THE GAME'S FILES");
@@ -1027,7 +1041,7 @@ int run_app(const AppOptions& given) {
         level = std::move(now.level);
         level_path = now.path;
         two_players = game.two_players;
-        together = false;  // what was saved was a game of one, or in turn
+        together = world.partner.has_value();
         player = game.two_players ? game.player & 1 : 0;
         if (two_players) other = std::move(waiting);
         enemy_art = read_enemy_art(level_path, level, enemy_sets);
@@ -1041,7 +1055,7 @@ int run_app(const AppOptions& given) {
         rewinding = false;
         autosaved = {-1, -1};
         autosaved[static_cast<size_t>(player)] = level_number(level_path);  // loading is no start of a level
-        say("LOADED SLOT " + slot_title(settings.slot));
+        say("LOADED " + slot_words(settings.slot));
         return true;
     };
 
@@ -1057,8 +1071,6 @@ int run_app(const AppOptions& given) {
         menu_box.tab = std::min(opts.menu, kMenuTabs - 1);
     }
 
-    SDL_Gamepad* pad = nullptr;
-    SDL_Gamepad* second_pad = nullptr;
     std::vector<uint8_t> rgba(rgba_size(fb));
 
     constexpr Uint64 kStepNs = 1'000'000'000ull / kSimHz;
@@ -1463,6 +1475,7 @@ int run_app(const AppOptions& given) {
             } else if (screen == Screen::kGameOver) {
                 // With a continue in hand start carries on in the same level; without one it, or time, ends the game.
                 ++screen_frames;
+                if (left_world.partner) ++left_world.frame;  // one of them may be in a bubble, which keeps moving
                 const bool offered = world.continues > 0;
                 const int at = static_cast<int>(screen_frames);
                 const bool pressed = go && (!have_over || at >= over_listens(offered));
@@ -1491,6 +1504,8 @@ int run_app(const AppOptions& given) {
                         screen_frames = 0;
                     } else if (pause_item != 0) {
                         world.dead = true;  // give up: the last life is lost, with the death shown
+                        // of two, the second is left in a bubble nothing brings back: nobody goes on
+                        if (world.partner) world.bubble = {0, kBubbleStays};
                     }
                 }
             } else if (playing_level && (fresh & kBtnStart) != 0 && (in.held & kBtnAction) == 0 && fade_in == 0 && !world.dead &&
@@ -1588,7 +1603,7 @@ int run_app(const AppOptions& given) {
             render_title(fb, title, title_frames, menu, menu_item, pad != nullptr);
         } else if (screen == Screen::kGameOver && have_over) {
             render_level(fb, left_level, left_world, sprites, enemy_art, item_art, 0, hud, nullptr, hud != nullptr,
-                         std::max(0, static_cast<int>(screen_frames) - kOverBarLeaves));
+                         std::max(0, static_cast<int>(screen_frames) - kOverBarLeaves), nullptr, partner_sprites());
             render_over(fb, over_set, static_cast<int>(screen_frames), world.continues, left_world.score);
         } else if (playing_level && (screen == Screen::kCard || screen == Screen::kCardOut)) {
             const int number = level_number(level_path);
@@ -1606,7 +1621,7 @@ int run_app(const AppOptions& given) {
             if (screen == Screen::kTally || (screen == Screen::kFade && tallied))
                 render_tally(fb, level, world, sprites, enemy_art, item_art, traps, tally, bonuses,
                              static_cast<int>(tally_frames), hud,
-                             life_at < 0 ? -1 : static_cast<int>(tally_frames) - life_at);
+                             life_at < 0 ? -1 : static_cast<int>(tally_frames) - life_at, partner_sprites());
             else
                 render_level(fb, level, world, sprites, enemy_art, item_art, 0, hud, traps, true, 0, nullptr,
                              partner_sprites());

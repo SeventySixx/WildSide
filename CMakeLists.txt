@@ -1,6 +1,6 @@
 cmake_minimum_required(VERSION 3.21)
 # The version is shown in the F1 menu: check it and raise it before every release.
-project(WildSide VERSION 0.6.0 LANGUAGES CXX)
+project(WildSide VERSION 0.7.0 LANGUAGES CXX)
 
 # The version of the converted files, which the converter states: the programs ask for at least that.
 file(STRINGS tools/convert_levels.py ws_data_line REGEX "^DATA_VERSION = [0-9]+")
@@ -60,7 +60,7 @@ add_subdirectory(libs/rewindfx)
 
 # render: software indexed-colour renderer. No SDL.
 add_library(ws_render STATIC src/render/framebuffer.cpp src/render/placeholder.cpp src/render/text.cpp
-                             src/render/scene.cpp src/render/level_view.cpp
+                             src/render/scene.cpp src/render/level_view.cpp src/render/bubble.cpp
                              src/render/card.cpp src/render/tally.cpp src/render/title.cpp
                              src/render/intro.cpp src/render/over.cpp src/render/options.cpp src/render/menu.cpp src/render/menu_font.cpp)
 target_link_libraries(ws_render PUBLIC ws_core ws_sim retrofx_chain)
