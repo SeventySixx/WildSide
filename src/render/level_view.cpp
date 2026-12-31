@@ -234,8 +234,9 @@ void draw_face(Framebuffer& fb, const Level& level, const World& world, const En
             const auto& looks = art[i]->actions[static_cast<size_t>(EnemyAction::kWalk)];
             if (looks.size() < 8) return;
             for (int eye = 0; eye < kFaceEyes; ++eye) {
-                const int hits = face_eye_hits(k, eye, e.side);
-                if (hits >= 3 || (hits == 1) != forward) continue;
+                const bool two = world.partner.has_value();
+                const int hits = face_eye_hits(k, eye, e.side, two);
+                if (hits >= face_eye_lives(two) || (hits % 2 == 1) != forward) continue;
                 const int dx = eye < kFaceEyes / 2 ? -kFaceEyeDx : kFaceEyeDx;
                 const int dy = kFaceEyeTop + kFaceEyeStep * (eye % (kFaceEyes / 2));
                 const int look = eye_look(world, e.x.to_int() + dx, e.y.to_int() + dy);
@@ -431,6 +432,7 @@ void draw_enemies(Framebuffer& fb, const Level& level, const World& world, const
         }
         if (k.style == EnemyStyle::kDropper && e.state == Enemy::State::kWalking && e.stage == 0) continue;  // not there
         if (k.style == EnemyStyle::kHead && (e.attack_timer & 2) != 0) continue;  // blinks after a hit
+        if ((e.spared_wait & 4) != 0) continue;  // and so does one that has taken its blow more
         if (k.style != EnemyStyle::kWalker) {
             const auto& list = set->actions[e.pose % set->actions.size()];
             const bool once = e.pose == static_cast<uint8_t>(EnemyAction::kDie) ||

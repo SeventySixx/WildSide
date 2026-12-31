@@ -59,6 +59,7 @@ for modern systems:
 
 Not in the current release:
 
+- **Two-player co-op mode:** a new way to play, with both players in the level at the same time.
 - **Widescreen mode:** a wider view of the levels, offered as a mode openly different from the original.
 
 ## Installation
@@ -140,6 +141,9 @@ The one on the left is the first player.
 - A player who falls is seen to die and, four seconds later, comes back in a bubble from the top of the screen, at the
   price of a life and of the helmet. One left too far behind is brought back the same way, at no cost. Press a button to
   burst the bubble.
+- **Co-op difficulty** (F1, Game tab; hard at first, can be changed while playing): on hard every creature takes one
+  blow more and one in four of those that have faster paces moves one pace faster; it blinks when it takes that blow.
+- The bosses take longer: half as many blows again for the heads, a fourth blow on each eye of the last one.
 - Either player reaching an exit or a flag takes both.
 - Games played this way have save slots of their own, the autosave slot included. To load one from the title screen,
   keep the cursor on the two-at-once entry.

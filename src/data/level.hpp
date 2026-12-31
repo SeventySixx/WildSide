@@ -495,11 +495,30 @@ struct EnemyKind {
     std::array<uint8_t, kEnemyCues> cues{};     // EnemyCue
 };
 
-// How often eye `eye` has been hit after `blows` blows: 0 as new, 1 forward, 2 back, 3 gone.
-inline int face_eye_hits(const EnemyKind& k, int eye, int blows) {
+// Two playing together have more to do against the bosses (the port's own balance): the heads take half as many blows
+// again, and each of the last one's eyes takes four in place of three.
+inline int head_hits_for_two(int hits) { return hits * 3 / 2; }
+inline int face_eye_lives(bool two) { return two ? 4 : 3; }
+inline int face_blows(bool two) { return two ? kFaceBlows + kFaceEyes : kFaceBlows; }
+
+// The eye the blow numbered `blow` (from 0) lands on, or -1: the order is the original's table; for two, the third
+// blow of each eye is given twice over.
+inline int face_blow_eye(const EnemyKind& k, int blow, bool two) {
+    std::array<int, kFaceEyes> named{};
+    for (int i = 0, at = 0; i < kFaceBlows; ++i) {
+        const int eye = k.path[static_cast<size_t>(i)];
+        const bool third = eye >= 0 && eye < kFaceEyes && ++named[static_cast<size_t>(eye)] == 3;
+        for (int times = two && third ? 2 : 1; times > 0; --times, ++at)
+            if (at == blow) return eye;
+    }
+    return -1;
+}
+
+// How often eye `eye` has been hit after `blows` blows: 0 as new, odd forward, even back, face_eye_lives() gone.
+inline int face_eye_hits(const EnemyKind& k, int eye, int blows, bool two) {
     int hits = 0;
-    for (int i = 0; i < blows && i < kFaceBlows; ++i)
-        if (k.path[static_cast<size_t>(i)] == eye) ++hits;
+    for (int i = 0; i < blows && i < face_blows(two); ++i)
+        if (face_blow_eye(k, i, two) == eye) ++hits;
     return hits;
 }
 

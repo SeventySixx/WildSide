@@ -1559,6 +1559,7 @@ int run_app(const AppOptions& given) {
                     for (Trigger& box : level.triggers)
                         if (box.kind == Block::kPrize)
                             box.content = static_cast<uint8_t>(kContentFirstHelmet + opts.boxes - 1);
+                world.hard_two = settings.coop_hard;
                 level_world_step(world, pressed_now, second, level);
                 if (settings.vibration && opts.max_frames == 0) {
                     const bool two = world.partner.has_value();

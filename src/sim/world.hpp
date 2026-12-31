@@ -17,6 +17,10 @@ namespace ws {
 inline constexpr int kSimHz = 60;  // fixed timestep rate
 
 struct Enemy {
+    // Two playing together, hard: the blow more it takes has been given, and nothing reaches it while this runs.
+    bool spared = false;
+    uint8_t spared_wait = 0;
+    bool quick = false;  // one in four, drawn as it is made: the one that moves a pace faster
     uint8_t deflects = 0;  // blows a shield has taken (for the sound)
     enum class State : uint8_t { kWalking, kStunned, kDying, kGone, kAttacking, kAsleep, kAbsent };
     static constexpr uint16_t kNoHome = 0xFFFF;
@@ -260,6 +264,9 @@ struct Match {
     // the number of the level being played, set from outside; both outlast a level.
     uint16_t place = 0;
     std::vector<uint32_t> emptied;
+    // Two playing together: creatures are a pace faster and take a blow more. A setting, not part of a saved game: the
+    // caller sets it before each step.
+    bool hard_two = false;
     bool motor = false;         // a flying machine is close enough to be heard
     std::vector<uint8_t> cues;  // sounds of the last level step, by the original's sequence numbers; not hashed
     uint32_t changes = 0;     // running hash of the blocks changed in the level

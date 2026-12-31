@@ -14,12 +14,13 @@ namespace {
 // Every struct is listed field by field through a structured binding, which stops compiling when a member is added:
 // nothing can be left out of a saved game by forgetting it here.
 template <class A> void fields(A& a, Enemy& v) {
-    auto& [deflects, home, wait, state, kind, right, falling, second_leg, stopped, stood, pinned, pace, head_right, side,
+    auto& [spared, spared_wait, quick, deflects, home, wait, state, kind, right, falling, second_leg, stopped, stood, pinned, pace, head_right, side,
            crawler, born, thrown, drop_y, floor_y, stage, pose, pose_age, vx, goal_x, goal_y, anchor_y, acc_x, acc_y, step,
            hits, turn_timer, timer, attack_timer, age, x, y, vy] = v;
     a(deflects, home, wait, state, kind, right, falling, second_leg, stopped, stood, pinned, pace, head_right, side, crawler,
       born, thrown, drop_y, floor_y, stage, pose, pose_age, vx, goal_x, goal_y, anchor_y, acc_x, acc_y, step, hits,
       turn_timer, timer, attack_timer, age, x, y, vy);
+    if (a.extras) a(spared, spared_wait, quick);
 }
 
 template <class A> void fields(A& a, Shot& v) {
@@ -83,7 +84,7 @@ template <class A> void fields(A& a, World& v) {
         surface, charge, lift, flipped, flipping, climbing, climb_accel, climb_phase, hoisting, spin_phase, prev_jump,
         look_down] = static_cast<Player&>(v);
     auto& [peeks, frame, finished, to_level, to_point, to_x, to_y, enemies, shots, diamonds, arriving, lives, continues,
-        time_left, was_hit, took_item, play_ticks, game_over, score, items, events, place, emptied, motor, cues, changes,
+        time_left, was_hit, took_item, play_ticks, game_over, score, items, events, place, emptied, hard_two, motor, cues, changes,
         chips, drilled, camera_x, camera_y, wall_x, wall_speed, rng] = static_cast<Match&>(v);
     a(peeks, frame, x, y, vx, vy, on_ground, crouching, facing_left, action, anim_phase, finished, exit_timer, to_level,
       to_point, to_x, to_y, enemies, shots, health, hurt_timer, dead, dying, gone, latched, struck, touching, touched_before,
@@ -182,6 +183,7 @@ template <class T, size_t N> struct IsStdArray<std::array<T, N>> : std::true_typ
 // Numbers little-endian in their own width, vectors with their length before them.
 struct Writer {
     std::vector<uint8_t> out;
+    bool extras = false;  // write what version 3 adds to the creatures
 
     void number(uint64_t value, size_t bytes) {
         for (size_t i = 0; i < bytes; ++i) out.push_back(static_cast<uint8_t>(value >> (8 * i)));
@@ -207,6 +209,7 @@ struct Reader {
     const uint8_t* at;
     const uint8_t* end;
     bool good = true;
+    bool extras = false;
 
     uint64_t number(size_t bytes) {
         if (static_cast<size_t>(end - at) < bytes) {
@@ -245,8 +248,8 @@ struct Reader {
 
 constexpr uint32_t kMagic = 0x56535357;  // "WSSV"
 // 1: a game of one, or of two taking turns, as 0.6.0 writes and reads it. 2: the same followed by what two playing
-// together add.
-constexpr uint32_t kVersion = 1, kVersionTogether = 2;
+// together add. 3: as 2, each creature also with its spared blow (2 is still read).
+constexpr uint32_t kVersion = 1, kVersionTwo = 2, kVersionTogether = 3;
 
 template <class A> void seat(A& a, SavedSeat& s) { a(s.level_number, s.state.world, s.state.level); }
 
@@ -331,6 +334,7 @@ std::vector<uint8_t> write_save(const SaveGame& save) {
     w.number(kMagic, 4);
     const bool two = save.seat.state.world.partner.has_value();
     w.number(two ? kVersionTogether : kVersion, 4);
+    w.extras = two;
     SaveGame copy = save;  // the field lists take what they can also read into
     body(w, copy);
     if (two) together(w, copy.seat.state.world);
@@ -345,10 +349,11 @@ bool read_save(const uint8_t* bytes, size_t size, SaveGame& out) {
     Reader r{bytes, bytes + size - 4};
     if (r.number(4) != kMagic) return false;
     const uint64_t version = r.number(4);
-    if (version != kVersion && version != kVersionTogether) return false;
+    if (version != kVersion && version != kVersionTwo && version != kVersionTogether) return false;
+    r.extras = version == kVersionTogether;
     out = SaveGame{};
     body(r, out);
-    if (version == kVersionTogether) {
+    if (version != kVersion) {
         out.seat.state.world.partner.emplace();
         together(r, out.seat.state.world);
     }

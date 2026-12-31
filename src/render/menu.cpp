@@ -29,6 +29,9 @@ constexpr int kRowLeft = kBoxLeft + 20, kRowWidth = kBoxWidth - 40;
 constexpr int kGameRowWidth = kPreviewLeft - 16 - kRowLeft;  // the game tab leaves room for the slot's picture
 constexpr int kHintTop = kBoxTop + kBoxHeight - 24;
 constexpr int kVisibleRows = 7;  // room is left below for a line or two
+// The game tab has one more, closer together, so that all of them show over its two lines.
+constexpr int row_height(int tab) { return tab == kTabGame ? 25 : kRowHeight; }
+constexpr int visible_rows(int tab) { return tab == kTabGame ? 8 : kVisibleRows; }
 
 constexpr const char* kTabNames[kMenuTabs] = {"GAME", "VIDEO", "AUDIO", "CONTROLS", "SHADERS"};
 
@@ -36,7 +39,7 @@ constexpr const char* kTabNames[kMenuTabs] = {"GAME", "VIDEO", "AUDIO", "CONTROL
 constexpr const char* kBindNames[kBinds] = {"up",    "down",  "left",   "right", "run",  "jump", "jump2",
                                             "power", "start", "rewind", "save",  "load", "menu"};
 
-enum GameRow { kGameResume, kGameSave, kGameLoad, kGameSlot, kGameAutosave, kGameTitle, kGameQuit, kGameRows };
+enum GameRow { kGameResume, kGameSave, kGameLoad, kGameSlot, kGameAutosave, kGameCoop, kGameTitle, kGameQuit, kGameRows };
 enum ControlRow { kRowRun, kRowTwoPads, kRowDeadZone, kRowVibration, kRowBinds };
 constexpr int kRowDefaults = kRowBinds + static_cast<int>(kBinds), kControlsRows = kRowDefaults + 1;
 // Along a filter's row in the list.
@@ -148,6 +151,7 @@ Row row_of(const Menu& menu, int row, const Settings& s, const Controls& c) {
                 case kGameLoad: return {"LOAD GAME", ""};
                 case kGameSlot: return {"SLOT", slot_name(s.slot)};
                 case kGameAutosave: return {"AUTOSAVE", on_off(s.autosave)};
+                case kGameCoop: return {"CO-OP DIFFICULTY", s.coop_hard ? "HARD" : "NORMAL"};
                 case kGameTitle: return {"BACK TO TITLE", ""};
                 default: return {"QUIT GAME", ""};
             }
@@ -226,7 +230,7 @@ int column_at(const Settings& s, int row, int x) {
 
 // Keeps the chosen row among those shown.
 void scroll(Menu& menu, const Settings& s) {
-    const int shown = kVisibleRows, rows = rows_of(menu, s);
+    const int shown = visible_rows(menu.tab), rows = rows_of(menu, s);
     if (menu.row < 0) {
         menu.top = 0;
         return;
@@ -255,6 +259,7 @@ MenuAction change(Menu& menu, Settings& s, Controls& c, int step, bool accept) {
                 case kGameLoad: return MenuAction::kLoad;
                 case kGameSlot: s.slot = turned(s.slot, step, kSlots); break;
                 case kGameAutosave: s.autosave = !s.autosave; break;
+                case kGameCoop: s.coop_hard = !s.coop_hard; break;
                 case kGameTitle: return MenuAction::kTitle;
                 default: return MenuAction::kQuit;
             }
@@ -349,7 +354,7 @@ void show_tab(Menu& menu, int tab) {
 // On the game tab only the slot and the autosave have values; its commands answer to accept alone.
 bool is_command(const Menu& menu) {
     if (menu.tab == kTabControls) return menu.row == kRowDefaults;
-    return menu.tab == kTabGame && menu.row != kGameSlot && menu.row != kGameAutosave;
+    return menu.tab == kTabGame && menu.row != kGameSlot && menu.row != kGameAutosave && menu.row != kGameCoop;
 }
 
 int row_width(int tab) { return tab == kTabGame ? kGameRowWidth : kRowWidth; }
@@ -357,8 +362,8 @@ int row_width(int tab) { return tab == kTabGame ? kGameRowWidth : kRowWidth; }
 // The row under a point, with no regard to whether the tab has that many.
 int row_at(const Menu& menu, int x, int y) {
     if (x < kRowLeft || x >= kRowLeft + row_width(menu.tab) || y < kRowsTop) return -1;
-    const int place = (y - kRowsTop) / kRowHeight;
-    return place < kVisibleRows ? menu.top + place : -1;
+    const int place = (y - kRowsTop) / row_height(menu.tab);
+    return place < visible_rows(menu.tab) ? menu.top + place : -1;
 }
 
 // Positions of the menu's picture on the finer one, and a width of that one back.
@@ -539,20 +544,20 @@ void render_menu(Framebuffer& fb, Framebuffer& small, const Menu& menu, const Se
     }
     fb.fill_rect(kRowLeft, kTabsTop + kTabHeight + 6, kRowWidth, 2, kEdgeDark);
 
-    const int rows = rows_of(menu, settings), shown = std::min(rows - menu.top, kVisibleRows);
+    const int rows = rows_of(menu, settings), shown = std::min(rows - menu.top, visible_rows(menu.tab));
     const int width = row_width(menu.tab);
     for (int place = 0; place < shown; ++place) {
         const int row = menu.top + place;
-        const int y = kRowsTop + place * kRowHeight;
+        const int tall = row_height(menu.tab), y = kRowsTop + place * tall;
         const bool chosen = row == menu.row;
-        if (chosen) panel(fb, kRowLeft, y, width, kRowHeight - 3, lit_body, kEdge);
+        if (chosen) panel(fb, kRowLeft, y, width, tall - 3, lit_body, kEdge);
         const Row line = row_of(menu, row, settings, controls);
         const MenuInk& ink = chosen ? kLit : kPlain;
         if (is_filter(menu, row)) {
             const int place_in_chain = row - 1, column = chosen ? filter_column(menu, settings, row) : -1;
-            const int middle = y + (kRowHeight - 3) / 2;
+            const int middle = y + (tall - 3) / 2;
             // a small frame shows where along the row the cursor is
-            const auto focus = [&](int left, int wide) { panel(fb, left, y + 2, wide, kRowHeight - 7, kEdgeDark, kBright); };
+            const auto focus = [&](int left, int wide) { panel(fb, left, y + 2, wide, tall - 7, kEdgeDark, kBright); };
             if (column == kColumnCheck) focus(kCheckLeft - 5, 24);
             if (column == kColumnDown) focus(kDownCentre - 15, 30);
             if (column == kColumnUp) focus(kUpCentre - 15, 30);
@@ -564,7 +569,7 @@ void render_menu(Framebuffer& fb, Framebuffer& small, const Menu& menu, const Se
             if (place_in_chain < kSmoothers) {  // the bracket, a piece on each of the rows it joins
                 const int x = kRowLeft + 9;
                 const int from = place_in_chain == 0 ? middle - 1 : y;
-                const int to = place_in_chain == kSmoothers - 1 ? middle + 1 : y + kRowHeight;
+                const int to = place_in_chain == kSmoothers - 1 ? middle + 1 : y + tall;
                 fb.fill_rect(x, from, 2, to - from, kBright);
                 fb.fill_rect(x, middle - 1, kCheckLeft - 2 - x, 2, kBright);
             }
@@ -674,7 +679,7 @@ std::string write_settings(const Settings& s, const Controls& c) {
         << "\ncontrast_trim " << s.contrast << "\nvolume " << s.volume
         << "\nmute " << s.mute << "\nalways_run " << c.fast
         << "\ntwo_pads " << c.two_pads << "\nslot " << s.slot << "\nautosave " << s.autosave
-        << "\nvibration " << s.vibration << "\ndead_zone " << s.dead_zone << "\nsee_through " << s.see_through
+        << "\nvibration " << s.vibration << "\ncoop_hard " << s.coop_hard << "\ndead_zone " << s.dead_zone << "\nsee_through " << s.see_through
         << "\nshaders " << s.shaders.write() << "\n";
     for (size_t i = 0; i < kBinds; ++i)
         out << "key_" << kBindNames[i] << ' ' << s.keys[i] << "\npad_" << kBindNames[i] << ' ' << s.pads[i] << '\n';
@@ -710,6 +715,7 @@ void read_settings(const std::string& text, Settings& s, Controls& c) {
         else if (name == "slot") s.slot = std::clamp(v, 0, kSlots - 1);
         else if (name == "autosave") s.autosave = v != 0;
         else if (name == "vibration") s.vibration = v != 0;
+        else if (name == "coop_hard") s.coop_hard = v != 0;
         else if (name == "dead_zone") s.dead_zone = std::clamp(v, kMinDeadZone, kMaxDeadZone);
         else if (name == "see_through") s.see_through = v != 0;
         else

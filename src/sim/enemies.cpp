@@ -632,7 +632,7 @@ void hit(Enemy& e, const EnemyKind& k) {
         return;
     }
     if (k.style == EnemyStyle::kFace) {  // counted here, acted on in face_step
-        if (e.stage == 0 && e.step <= kFaceBlows) ++e.step;
+        if (e.stage == 0 && e.step <= face_blows(true)) ++e.step;  // face_step knows how many it takes
         return;
     }
     if (k.style == EnemyStyle::kDropper) {  // in the air the blow only bounces off
@@ -1060,12 +1060,14 @@ void face_step(World& w, Enemy& e, const Level& level, const EnemyKind& k) {
         e.pose_age = 0;
         return;
     }
-    while (e.side < std::min<int>(e.step, kFaceBlows)) {
-        const int eye = k.path[static_cast<size_t>(e.side)];
+    const bool two = w.partner.has_value();
+    while (e.side < std::min<int>(e.step, face_blows(two))) {
+        const int eye = face_blow_eye(k, e.side, two);
         ++e.side;
-        if (eye >= 0 && eye < kFaceEyes && face_eye_hits(k, eye, e.side) == 3) face_lose_eye(w, e, level, k, eye);
+        if (eye >= 0 && eye < kFaceEyes && face_eye_hits(k, eye, e.side, two) == face_eye_lives(two))
+            face_lose_eye(w, e, level, k, eye);
     }
-    if (e.stage == 0 && e.step > kFaceBlows) {
+    if (e.stage == 0 && e.step > face_blows(two)) {
         e.stage = 1;
         e.timer = static_cast<uint16_t>(k.param[kFaceShake]);
     }
@@ -2502,6 +2504,46 @@ bool rebounds(const Enemy& e, const EnemyKind& k) {
            (k.style == EnemyStyle::kShy && e.stage != 0);
 }
 
+constexpr uint8_t kSparedWait = 30;
+constexpr uint8_t kHitCue = 0x5C;
+
+bool hard(const World& w) { return w.partner.has_value() && w.hard_two; }
+
+// The bosses have their own measure (head_hits_for_two, face_eye_lives).
+bool boss(EnemyStyle s) { return s == EnemyStyle::kHead || s == EnemyStyle::kPillar || s == EnemyStyle::kFace; }
+
+// Two playing together, hard: true if the blow about to land is the one more the creature takes.
+bool spare(World& w, Enemy& e, const EnemyKind& k) {
+    if (!hard(w) || boss(k.style)) return false;
+    if (e.spared_wait != 0) return true;  // still reeling: a sword or a drill would take both at once
+    if (e.spared) return false;
+    e.spared = true;
+    e.spared_wait = kSparedWait;
+    w.cues.push_back(kHitCue);
+    return true;
+}
+
+// The fastest pace each type has (the converter's enemy_hits_and_pace).
+int top_pace(uint8_t type) {
+    switch (type) {
+        case 1: case 9: case 13: case 18: case 28: return 1;
+        case 5: case 6: case 8: case 20: case 29: return 0;
+        default: return 2;
+    }
+}
+
+// A quick one is a pace faster while it acts, its own again after: so that the setting can change at any time.
+struct Hurried {
+    Enemy& e;
+    const uint8_t own;
+    Hurried(const World& w, Enemy& enemy, const EnemyKind& k) : e(enemy), own(enemy.pace) {
+        if (hard(w) && e.quick && !boss(k.style) && own < top_pace(k.kind)) ++e.pace;
+    }
+    ~Hurried() { e.pace = own; }
+    Hurried(const Hurried&) = delete;
+    Hurried& operator=(const Hurried&) = delete;
+};
+
 void touch(World& w, const Level& level, Enemy& e, const EnemyKind& k, Fixed prev_x, Fixed prev_y) {
     if (w.bounce != 0) return;  // one stomp at a time
     const int px = w.x.to_int(), py = w.y.to_int();
@@ -2537,7 +2579,7 @@ void touch(World& w, const Level& level, Enemy& e, const EnemyKind& k, Fixed pre
         e.vx = Fixed::from_raw(-push.raw / 2);
         if (py >= e.y.to_int())
             strike_player(w);
-        else
+        else if (!spare(w, e, k))
             die(e, k);
         return;
     }
@@ -2545,7 +2587,7 @@ void touch(World& w, const Level& level, Enemy& e, const EnemyKind& k, Fixed pre
     if (!(e.stage == kKnocked && k.style == EnemyStyle::kHopper) && from_above(w, level, e.vx, e.vy, left, right, top)) {
         const bool armoured = k.style == EnemyStyle::kBounder && e.stage == kResting;
         bounce_off(w, armoured ? k.param[kBoundBounce] : level.stomp_speed, prev_x, prev_y);
-        hit(e, k);
+        if ((k.flags & kStompImmune) != 0 || !spare(w, e, k)) hit(e, k);
         // Landing on a walking man or a crystal throws the player up and hurts him (bit 14 of their class word).
         if (k.kind <= 1) strike_player(w);
         return;
@@ -2555,7 +2597,7 @@ void touch(World& w, const Level& level, Enemy& e, const EnemyKind& k, Fixed pre
     if (w.charge == kCharged) {
         const Fixed charged = w.vx;
         if (rebounds(e, k)) w.vx = Fixed::from_raw(-w.vx.raw);
-        if (!run_down(k.kind)) return;
+        if (!run_down(k.kind) || spare(w, e, k)) return;
         if (k.style == EnemyStyle::kHead)
             hit(e, k);
         else if (k.style == EnemyStyle::kGuard) {
@@ -2656,6 +2698,19 @@ bool dies_at_once(const Level& level, const EnemyKind& k, const Spawn& s) {
     }
 }
 
+// One in four, from where the game stands (not from its generator, which a game of one must find untouched).
+bool drawn_quick(const World& w, size_t spawn, size_t slot) {
+    uint32_t h = static_cast<uint32_t>(w.score) * 2654435761u ^ static_cast<uint32_t>(w.time_left) * 40503u ^
+                 w.frame * 2246822519u ^ static_cast<uint32_t>(spawn) * 3266489917u ^
+                 static_cast<uint32_t>(slot) * 668265263u ^ w.place;
+    h ^= h >> 15;
+    h *= 0x2C1B3C6Du;
+    h ^= h >> 12;
+    h *= 0x297A2D39u;
+    h ^= h >> 15;
+    return (h & 3u) == 0;
+}
+
 // A new enemy for a spawn, in place `slot` of the list. Returns false if its kind has no behaviour.
 bool make_enemy(World& w, const Level& level, size_t spawn, size_t slot, Enemy& out) {
     const Spawn& s = level.spawns[spawn];
@@ -2664,12 +2719,14 @@ bool make_enemy(World& w, const Level& level, size_t spawn, size_t slot, Enemy& 
         if (k.kind != s.kind) continue;
         Enemy e;
         e.kind = static_cast<uint8_t>(i);
+        e.quick = drawn_quick(w, spawn, slot);
         e.x = Fixed::from_int(s.x);
         e.y = Fixed::from_int(s.y);
         // Some spawn points are the corner of a cell. On a floor that is one pixel inside it: stand on top instead.
         if (k.style != EnemyStyle::kHead && k.style != EnemyStyle::kPillar && s.y % kBlockSize == 0 && supported(level, k, s.x, s.y - 1)) e.y = Fixed::from_int(s.y - 1);
         e.right = w.x.to_int() >= s.x;
         e.hits = static_cast<uint16_t>(s.extra_hits + 1);
+        if (k.style == EnemyStyle::kHead && w.partner) e.hits = static_cast<uint16_t>(head_hits_for_two(e.hits));
         e.pace = s.pace;
         e.turn_timer = k.turn_first;
         if (k.style == EnemyStyle::kHead || k.style == EnemyStyle::kPillar) e.turn_timer = 3;  // two frames still first
@@ -2756,6 +2813,12 @@ void create_nearby(World& w, const Level& level) {
         if (x < -128 || x > 448 || y < -128 || y > 352) return false;
         return w.arriving || x < -32 || x > 352 || y < -32 || y > 256;
     };
+    // What is in the picture as a level starts is never a quick one: there would be no time to meet it.
+    const auto made = [&](const Spawn& s, size_t spawn, size_t at) {
+        if (!make_enemy(w, level, spawn, at, w.enemies[at])) return;
+        const int x = s.x - w.camera_x.to_int(), y = s.y - w.camera_y.to_int();
+        if (w.arriving && x > -16 && x < 320 + 16 && y > 0 && y < 224 + 32) w.enemies[at].quick = false;
+    };
     size_t slot = 0;
     while (slot < w.enemies.size() && w.enemies[slot].home != Enemy::kNoHome) {
         const size_t spawn = w.enemies[slot].home;
@@ -2767,14 +2830,14 @@ void create_nearby(World& w, const Level& level) {
             uint16_t timer = w.enemies[slot].wait;
             if (free < slot + count && (timer == 0 || --timer == 0)) {
                 timer = static_cast<uint16_t>((s.mode - 1) * kGeneratorPeriod);
-                if (near(s)) make_enemy(w, level, spawn, free, w.enemies[free]);
+                if (near(s)) made(s, spawn, free);
             }
             w.enemies[slot].wait = timer;
         } else if (Enemy& e = w.enemies[slot]; e.state == Enemy::State::kAbsent) {
             if (e.wait > 0)
                 --e.wait;
             else if (near(s))
-                make_enemy(w, level, spawn, slot, e);
+                made(s, spawn, slot);
         }
         slot += count;
     }
@@ -2845,6 +2908,8 @@ void shed_wings(const World& w, const Level& level, const Enemy& e, std::vector<
         Enemy dragon;
         dragon.kind = static_cast<uint8_t>(i);
         dragon.born = true;
+        dragon.spared = e.spared;  // the one creature
+        dragon.quick = e.quick;
         dragon.x = e.x;
         dragon.y = e.y + Fixed::from_int(16);
         dragon.falling = true;
@@ -2946,6 +3011,8 @@ void enemies_step(World& w, Level& level, Fixed prev_x, Fixed prev_y, const std:
         const Enemy was = e;
         const size_t shots_before = w.shots.size();
         if (e.pose_age < 0xFFFF) ++e.pose_age;
+        if (e.spared_wait != 0) --e.spared_wait;
+        const Hurried hurried(w, e, k);
         {
         // what it does, it does about the one of the two who is closer
         const StandIn minded(w, level, nearer_partner(w, e.x, e.y));
@@ -3041,7 +3108,8 @@ void enemies_step(World& w, Level& level, Fixed prev_x, Fixed prev_y, const std:
                         Enemy young;
                         young.kind = e.kind;
                         young.crawler = true;
-                        young.pace = e.pace;
+                        young.pace = hurried.own;
+                        young.quick = e.quick;
                         young.hits = 1;
                         young.x = e.x;
                         young.y = e.floor_y;
@@ -3161,6 +3229,7 @@ void enemies_step(World& w, Level& level, Fixed prev_x, Fixed prev_y, const std:
             contacts(partner->first, partner->second);
         }
         e.y -= drop;
+        e.pace = hurried.own;
         voice(w, k, was, e, shots_before);
         drop_eyes(w, level, level.enemy_kinds[e.kind], was, e);
         shed(w, level.enemy_kinds[e.kind], was, e);
@@ -3219,6 +3288,10 @@ bool enemies_strike(World& w, const Level& level, int left, int top, int width, 
         const int bx = e.x.to_int() + k->box_x, by = (e.y + floor_drop(base)).to_int() + k->box_y + sag;
         if (bx >= left + width || bx + k->box_w <= left || by >= top + height || by + k->box_h <= top) continue;
         if ((base.flags & kStrikeImmune) != 0) continue;
+        // a blow that would do nothing does not count: from the front of a shy one, or at a leaping guard
+        const bool counts = !(base.style == EnemyStyle::kShy && (e.stage == 1 || e.right != (w.x > e.x))) &&
+                            !(base.style == EnemyStyle::kGuard && (e.stage == kVaulting || e.stage == kKnockedDown));
+        if (counts && spare(w, e, base)) return true;
         const Enemy was = e;
         if (base.style == EnemyStyle::kShy) {
             if (!hit_shy(w, e, base)) continue;

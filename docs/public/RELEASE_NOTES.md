@@ -11,7 +11,8 @@ settings are kept.
 ## What is new
 
 - **Two at once**, chosen on the title screen: both players in the level, each with their own helmet and hit points,
-  sharing lives, diamonds, clock and score. One who falls (after the death is seen and four seconds pass) or is left behind comes back in a bubble. It needs at least one
+  sharing lives, diamonds, clock and score. One who falls (after the death is seen and four seconds pass) or is left behind comes back in a bubble. The bosses take more blows, and a setting in the F1 menu (co-op difficulty,
+  hard at first) makes creatures a blow tougher and some of them faster. It needs at least one
   controller; with only one, the other player uses the keyboard. A screen before the game chooses who holds what.
 - Games of two at once have their own save slots.
 - The analog stick now crouches, crawls, slides and looks up, as the D-pad does.

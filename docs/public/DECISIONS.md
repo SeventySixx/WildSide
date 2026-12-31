@@ -92,7 +92,12 @@ project's code and documents only, not anything read from a ROM. `libs/retrofx` 
 ## D20 - Co-op: two players in one level (approved 2026-12-31, being built)
 
 Chosen on the title screen, beside the game of two taking turns. Shared: diamonds, time, score, lives, one camera
-(a player left behind returns in a bubble; one who falls is seen to die and returns in it from above, four seconds later). Each has their own helmet and health. A helmet box gives two helmets, to the
+(a player left behind returns in a bubble; one who falls is seen to die and returns in it from above, four seconds later). Against the bosses two have more to do:
+the heads take 30 or 45 blows each in place of 20 or 30, and each eye of the last boss four in place of three (49 blows
+in all). Creatures have a setting of their own, "co-op difficulty" (hard by default, changeable while playing): on hard
+each takes one blow more, absorbed with a blink and half a second in which nothing reaches it, and one in four (drawn as it
+is made, never one already in the picture as a level starts) moves one pace faster among the three its type has. The pace is raised only while the creature acts, so the setting is not part of the game's
+state or of saved games. Each has their own helmet and health. A helmet box gives two helmets, to the
 sides, each in its player's colour and taken only by them. Either player reaching an exit or flag takes both. The second
 player is told apart by colour; with one controller they play on the keyboard.
 

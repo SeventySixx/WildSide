@@ -848,7 +848,7 @@ void test_menu() {
     CHECK(menu.tab == ws::kTabGame && menu.row == 0);
     ws::menu_key(menu, s, c, ws::MenuKey::kUp);
     ws::menu_key(menu, s, c, ws::MenuKey::kUp);
-    CHECK(menu.row == 6 && ws::menu_key(menu, s, c, ws::MenuKey::kAccept) == ws::MenuAction::kQuit);
+    CHECK(menu.row == 7 && ws::menu_key(menu, s, c, ws::MenuKey::kAccept) == ws::MenuAction::kQuit);
     ws::menu_key(menu, s, c, ws::MenuKey::kNextTab);  // the cursor goes back to the tabs
     CHECK(menu.row == ws::kRowTabs);
     ws::menu_key(menu, s, c, ws::MenuKey::kDown);
@@ -2633,6 +2633,17 @@ void test_boss_head() {
         back = std::max(back, x - left);
     }
     CHECK(left < 150 && back > 40);  // it went out and came back  // it went out and came back
+    {  // two playing together: the heads take half as many blows again
+        ws::Level more = level;
+        more.spawns[0].extra_hits = 29;
+        ws::World one, two;
+        ws::level_world_init(one, more);
+        ws::level_world_init(two, more);
+        ws::join_partner(two, more);
+        run(one, more, 0, 30);
+        run(two, more, 0, 30);
+        CHECK(one.enemies[0].hits == 30 && two.enemies[0].hits == 45);
+    }
     // The other head's orb flies, stops where it is and goes after a while.
     ws::Level other = level;
     other.enemy_kinds[0].param[ws::kHeadThrows] = 1;
@@ -3541,6 +3552,24 @@ void test_boss_face() {
     CHECK(w.enemies[0].stage == 2 && ws::goal_open(w, level));
     run(w, level, 0, 30);
     CHECK(w.enemies[0].state == ws::Enemy::State::kGone);
+
+    // Two playing together: four blows on each eye, 49 in all, the table's third given twice.
+    CHECK(ws::face_blows(false) == 36 && ws::face_blows(true) == 48);
+    for (int eye = 0; eye < ws::kFaceEyes; ++eye) {
+        CHECK(ws::face_eye_hits(k, eye, 36, false) == 3);
+        CHECK(ws::face_eye_hits(k, eye, 48, true) == 4);
+    }
+    CHECK(ws::face_blow_eye(k, 24, true) == 0 && ws::face_blow_eye(k, 25, true) == 0);
+    ws::World two;
+    ws::level_world_init(two, level);
+    ws::join_partner(two, level);
+    run(two, level, 0, 30);
+    two.enemies[0].step = static_cast<uint8_t>(ws::face_blows(false) + 1);  // what is enough for one is not for two
+    run(two, level, 0, 8);
+    CHECK(two.enemies[0].stage == 0);
+    two.enemies[0].step = static_cast<uint8_t>(ws::face_blows(true) + 1);
+    run(two, level, 0, 8);
+    CHECK(two.enemies[0].stage == 1);
 }
 
 // An invented timeline: a one-pixel picture, a logo scene of three frames and a scene where the picture moves.
@@ -3687,7 +3716,7 @@ static void test_saved_together() {
     CHECK(w.bubble[1] != 0);
     save.seat = {0, ws::take_snapshot(w, level)};
     const std::vector<uint8_t> file = ws::write_save(save);
-    CHECK(file[4] == 2);
+    CHECK(file[4] == 3);
     ws::SaveGame read;
     CHECK(ws::read_save(file.data(), file.size(), read));
     ws::Level again = make_level(rows, 200, 160);
@@ -3755,6 +3784,95 @@ static void test_drawn_helmet() {
     CHECK(ws::shown_helmet_of(p, level) == 3);
     p.dying = 1;
     CHECK(ws::shown_helmet_of(p, level) == 0);
+}
+
+// Two playing together, hard: a creature takes one blow more and moves a pace faster while it acts.
+static void test_coop_difficulty() {
+    std::vector<std::string> rows(5, std::string(40, '.'));
+    rows.push_back(std::string(40, '#'));
+    ws::Level level = make_level(rows, 40, 79);
+    ws::EnemyKind k;
+    k.kind = 2;
+    k.speed = 1 << 14;
+    k.fast_speed = 1 << 15;
+    k.fastest_speed = 1 << 16;
+    k.half = 8;
+    k.height = 16;
+    k.box_x = -8;
+    k.box_y = -16;
+    k.box_w = 16;
+    k.box_h = 16;
+    k.die_ticks = 20;
+    k.turn_first = 0;
+    level.enemy_kinds.push_back(k);
+    ws::Spawn s;
+    s.kind = 2;
+    s.x = 300;
+    s.y = 79;
+    level.spawns.push_back(s);
+    for (const bool hard : {false, true}) {
+        ws::World w;
+        ws::level_world_init(w, level);
+        ws::join_partner(w, level);
+        w.hard_two = hard;
+        for (int i = 0; i < 4; ++i) ws::level_world_step(w, ws::Input{}, ws::Input{}, level);
+        w.enemies[0].quick = true;
+        const int before = w.enemies[0].x.raw;
+        ws::level_world_step(w, ws::Input{}, ws::Input{}, level);
+        CHECK(std::max(w.enemies[0].x.raw - before, before - w.enemies[0].x.raw) == (hard ? k.fast_speed : k.speed));
+        CHECK(w.enemies[0].pace == 0);
+        const auto strike = [&] {
+            const ws::Enemy& e = w.enemies[0];
+            return ws::enemies_strike(w, level, e.x.to_int() - 4, e.y.to_int() - 12, 8, 8);
+        };
+        CHECK(strike());
+        CHECK((w.enemies[0].state == ws::Enemy::State::kDying) == !hard);
+        if (!hard) continue;
+        CHECK(strike() && w.enemies[0].state == ws::Enemy::State::kWalking);  // still reeling
+        for (int i = 0; i < 30; ++i) ws::level_world_step(w, ws::Input{}, ws::Input{}, level);
+        CHECK(strike() && w.enemies[0].state == ws::Enemy::State::kDying);
+    }
+}
+
+// About one creature in four is a quick one.
+static void test_quick_share() {
+    ws::Level level = make_level({"........................................", "########################################"}, 40, 15);
+    ws::EnemyKind k;
+    k.kind = 2;
+    k.height = 8;
+    level.enemy_kinds.push_back(k);
+    for (int i = 0; i < 40; ++i) {
+        ws::Spawn s;
+        s.kind = 2;
+        s.x = static_cast<int16_t>(8 + 4 * i);
+        s.y = 15;
+        level.spawns.push_back(s);
+    }
+    int quick = 0, all = 0;
+    for (uint32_t score = 0; score < 50; ++score) {
+        ws::World w;
+        w.score = score * 100;
+        ws::level_world_init(w, level);
+        for (const ws::Enemy& e : w.enemies) {
+            quick += e.quick;
+            ++all;
+        }
+    }
+    CHECK(all == 2000 && quick > 420 && quick < 580);
+    // but none of those already in the picture when the level starts
+    for (uint32_t score = 0; score < 50; ++score) {
+        ws::World w;
+        w.score = score * 100;
+        ws::level_world_init(w, level);
+        ws::level_world_step(w, ws::Input{}, level);
+        int seen = 0;
+        for (const ws::Enemy& e : w.enemies)
+            if (e.state == ws::Enemy::State::kWalking) {
+                ++seen;
+                CHECK(!e.quick);
+            }
+        CHECK(seen > 0);
+    }
 }
 
 static void test_two_together() {
@@ -3915,6 +4033,8 @@ int main() {
     test_saved_together();
     test_selection();
     test_drawn_helmet();
+    test_coop_difficulty();
+    test_quick_share();
     test_bubble_burst();
     test_two_helmets_and_bubble();
     if (g_failures) {

@@ -2005,6 +2005,9 @@ void join_partner(World& w, const Level& level) {
     p.y = w.y;
     p.on_ground = w.on_ground;
     p.health = max_health(0, level);
+    if (!w.partner)  // the boss heads already there when the second one joins (those made later see the two)
+        for (Enemy& e : w.enemies)
+            if (level.enemy_kinds[e.kind].style == EnemyStyle::kHead) e.hits = static_cast<uint16_t>(head_hits_for_two(e.hits));
     w.partner = std::move(p);
 }
 

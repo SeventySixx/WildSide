@@ -44,6 +44,7 @@ struct Settings {
     int slot = 0;  // the one saved to and loaded from, 0..kAutoSlot
     bool autosave = true;
     bool vibration = true;
+    bool coop_hard = true;  // two at once: creatures faster and with a blow more
     int dead_zone = 35;  // of the left stick, in hundredths of its travel
     // SDL scancodes: the arrows, X, Z, Space, C, Return, Backspace, F5, F9, none.
     std::array<int, kBinds> keys{82, 81, 80, 79, 27, 29, 44, 6, 40, 42, 62, 66, kUnbound};
