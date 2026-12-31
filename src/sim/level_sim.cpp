@@ -1954,6 +1954,40 @@ void land_on_placed(World& w, const Level& level, const std::vector<uint32_t>& p
     }
 }
 
+// How far to one side of the first player the second one starts.
+constexpr int kPartnerGap = 20;
+// Further apart than this, one of the two is brought back to the other: both would not fit the picture.
+constexpr int kApartX = 288, kApartY = 176;
+
+void join_partner(World& w, const Level& level) {
+    Player p;
+    const int half = static_cast<int>(level.physics.half_width), x = w.x.to_int();
+    p.x = wall_at(level, x - kPartnerGap - half, w.y.to_int(), level.physics.height, 0) ? w.x : w.x - Fixed::from_int(kPartnerGap);
+    p.x = fx_clamp(p.x, Fixed::from_int(half), Fixed::from_int(level.width * kBlockSize - half - 1));
+    p.y = w.y;
+    p.on_ground = w.on_ground;
+    p.health = max_health(0, level);
+    w.partner = std::move(p);
+}
+
+// The second player, fallen or left too far behind, comes back beside the first. (The bubble that is to carry them there,
+// and the life it costs, are still to be built.)
+static void regroup(World& w, const Level& level) {
+    Player& p = *w.partner;
+    const int dx = p.x.to_int() - w.x.to_int(), dy = p.y.to_int() - w.y.to_int();
+    const bool lost = p.dead || p.y.to_int() > level.height * kBlockSize;
+    if (!lost && dx >= -kApartX && dx <= kApartX && dy >= -kApartY && dy <= kApartY) return;
+    Player back;
+    back.x = w.x;
+    back.y = w.y;
+    back.facing_left = w.facing_left;
+    back.helmet = lost ? 0 : p.helmet;
+    back.health = lost ? max_health(0, level) : p.health;
+    back.hurt_timer = level.invulnerable_ticks;
+    back.prev_jump = true;  // a jump being held is not a new one
+    p = std::move(back);
+}
+
 void level_world_init(World& w, const Level& level) {
     const uint8_t helmet = w.helmet;  // the helmet and the diamonds stay when a level starts
     const int diamonds = w.diamonds, lives = w.lives, continues = w.continues;
@@ -1961,6 +1995,7 @@ void level_world_init(World& w, const Level& level) {
     const uint32_t score = w.score;
     const uint16_t place = w.place;
     std::vector<uint32_t> emptied = std::move(w.emptied);
+    const std::optional<Player> partner = std::move(w.partner);
     // Hit points are written by a new game, a death, a hit and a new helmet, never by a level starting.
     const int health = w.dead ? 0 : w.health;
     w = World{};
@@ -1975,6 +2010,12 @@ void level_world_init(World& w, const Level& level) {
     respawn(w, level);
     enemies_init(w, level);
     if (health > 0) w.health = health;
+    if (partner) {  // the second player keeps their helmet and hit points too
+        join_partner(w, level);
+        w.partner->helmet = partner->helmet;
+        if (!partner->dead && partner->health > 0) w.partner->health = partner->health;
+        else w.partner->health = max_health(partner->helmet, level);
+    }
 }
 
 // Struck down: the speed he is thrown off with, up and always to the right.
@@ -2048,9 +2089,21 @@ static void step_around_the_dead(World& w, Level& level) {
     ++w.frame;
 }
 
-void level_world_step(World& w, Input in, Level& level) {
+// What one player's frame carries from one part of it to the next.
+struct Turn {
+    bool was_on_ground = false, was_stalled = false, donned = false, changing = false;
+    uint8_t due = 0;  // a helmet touched on the last frame
+    Fixed prev_x{}, prev_y{};
+};
+
+void level_world_step(World& w, Input in, Level& level) { level_world_step(w, in, Input{}, level); }
+
+void level_world_step(World& w, Input first, Input second, Level& level) {
     // The body is as wide as the helmet makes it.
-    if (const int32_t half = level.physics.helmet_half[w.helmet % 10]; half != 0) level.physics.half_width = half;
+    const auto wear = [&]() {
+        if (const int32_t half = level.physics.helmet_half[w.helmet % 10]; half != 0) level.physics.half_width = half;
+    };
+    wear();
     const std::vector<uint32_t> boxes = step_bumps(level);
     step_chips(w, level);
     w.events = 0;
@@ -2060,82 +2113,109 @@ void level_world_step(World& w, Input in, Level& level) {
         step_around_the_dead(w, level);
         return;
     }
-    apply_contacts(w, level);
-    platforms_step(w, level);
-    const bool was_on_ground = w.on_ground;
-    const bool riding = ride(w, level);
-    const Fixed prev_x = w.x, prev_y = w.y;
-    const bool was_stalled = w.stalled;
-    // A helmet touched on the last frame goes on now: on the ground before his step, which is then not taken, in the
-    // air after it (measured in the demos and long games).
-    const uint8_t due = w.picked;
-    w.picked = 0;
-    const bool donned = due != 0 && w.on_ground;
-    if (donned) set_helmet(w, level, due);
-    const bool changing = w.change_age < w.change_length;
-    // The original reads no controller while a helmet goes on: the first frame after it still acts on what was held
-    // when it began.
-    if (!changing) {
-        if (w.stale_input) in.held = w.last_input;
-        w.stale_input = false;
-        w.last_input = in.held;
-    }
-    if (changing) {
-        ++w.change_age;
-        w.vx = Fixed{};
-        w.vy = Fixed{};
-        w.stale_input = w.change_age >= w.change_length;
-    } else if (w.hoisting != 0) {
-        --w.hoisting;
-    } else if (w.climbing) {
-        climb(w, in, level);
-    } else if (w.on_ground && !riding && !w.flipped && floor_under(w, level) == kNoSurface &&
-               !(in.pressed(kBtnJump) && !w.prev_jump && !w.crouching)) {  // a jump pressed now still takes off
-        leave_ground(w);
-    } else if (!try_grab(w, in, level)) {
-        w.changing_stance = false;
-        w.kicked_off = false;
-        control(w, in, level);
-        const bool grounded = w.on_ground;
-        const bool from_flat = grounded && level.has_slopes && !w.flipped && uphill(w, level) == 0;
-        if (grounded && !w.changing_stance) move_horizontally(w, level);
-        const bool thrusting = w.helmet == 3 && !w.on_ground && w.vy >= Fixed{} && in.pressed(kBtnSpecial) && w.pose == 0;
-        w.thrust = static_cast<uint8_t>(thrusting ? std::min(w.thrust + 0x10, 0x7F) : 0);
-        if (w.thrust == 0x10) w.cues.push_back(0x13);  // the sword turns down (0xB39E)
-        bool caught = false;
-        const bool rising = w.vy < Fixed{};
-        if (w.kicked_off) {
-            // the speeds are set; they take effect from the next frame
-        } else if (w.flipped)
-            move_on_ceiling(w, level);
-        else
-            caught = move_vertically(w, in, level);
-        if (w.wants_ledge && !w.on_ground && !caught) climb_ledge(w, level);
-        w.wants_ledge = false;
-        if (!grounded && !caught && enter_gap(w, in, level, prev_y.to_int())) w.nudge = 0;
-        // A head bump next to a wall: its end is judged from where the bump leaves the player, on the same frame.
-        const int held = static_cast<int>(in.pressed(kBtnRight)) - static_cast<int>(in.pressed(kBtnLeft));
-        if (!grounded && !caught && rising && w.vy == Fixed{} && w.against_wall != 0 && held == w.against_wall && !w.on_ground &&
-            !wall_at(level, w.x.to_int() + held * (body_of(w, level.physics).half + 1), w.y.to_int(),
-                     body_of(w, level.physics).height, 0)) {
-            w.nudge = w.against_wall;
-            w.against_wall = 0;
+    const bool together = w.partner.has_value();
+    Turn turns[2];
+    Input inputs[2] = {first, second};
+    // A part of the frame that is each player's own: for the first, then for the second, who takes the first one's place
+    // while it is run.
+    const auto each = [&](auto&& part) {
+        part(inputs[0], turns[0], true);
+        if (!together) return;
+        const auto half = level.physics.half_width;
+        std::swap(static_cast<Player&>(w), *w.partner);
+        wear();
+        part(inputs[1], turns[1], false);
+        std::swap(static_cast<Player&>(w), *w.partner);
+        level.physics.half_width = half;
+    };
+    each([&](Input& in, Turn& t, bool leading) {
+        apply_contacts(w, level);
+        if (leading) platforms_step(w, level);
+        t.was_on_ground = w.on_ground;
+        const bool riding = ride(w, level);
+        const Fixed prev_x = t.prev_x = w.x, prev_y = t.prev_y = w.y;
+        t.was_stalled = w.stalled;
+        // A helmet touched on the last frame goes on now: on the ground before his step, which is then not taken, in the
+        // air after it (measured in the demos and long games).
+        const uint8_t due = t.due = w.picked;
+        w.picked = 0;
+        const bool donned = t.donned = due != 0 && w.on_ground;
+        if (donned) set_helmet(w, level, due);
+        const bool changing = t.changing = w.change_age < w.change_length;
+        // The original reads no controller while a helmet goes on: the first frame after it still acts on what was held
+        // when it began.
+        if (!changing) {
+            if (w.stale_input) in.held = w.last_input;
+            w.stale_input = false;
+            w.last_input = in.held;
         }
-        if (!caught) w.x += Fixed::from_int(w.nudge);  // unless a slope has just thrown him back
-        w.nudge = 0;
-        // The frame that walks from flat ground onto a slope leaves y alone (state 2 becomes 6).
-        if (from_flat && w.on_ground && uphill(w, level) != 0) w.y = prev_y;
-        // In the air vertical comes first, as in the original: the frame that lands does not move sideways.
-        if (!grounded && !w.on_ground && !caught && !w.kicked_off) move_horizontally(w, level);
+        if (changing) {
+            ++w.change_age;
+            w.vx = Fixed{};
+            w.vy = Fixed{};
+            w.stale_input = w.change_age >= w.change_length;
+        } else if (w.hoisting != 0) {
+            --w.hoisting;
+        } else if (w.climbing) {
+            climb(w, in, level);
+        } else if (w.on_ground && !riding && !w.flipped && floor_under(w, level) == kNoSurface &&
+                   !(in.pressed(kBtnJump) && !w.prev_jump && !w.crouching)) {  // a jump pressed now still takes off
+            leave_ground(w);
+        } else if (!try_grab(w, in, level)) {
+            w.changing_stance = false;
+            w.kicked_off = false;
+            control(w, in, level);
+            const bool grounded = w.on_ground;
+            const bool from_flat = grounded && level.has_slopes && !w.flipped && uphill(w, level) == 0;
+            if (grounded && !w.changing_stance) move_horizontally(w, level);
+            const bool thrusting = w.helmet == 3 && !w.on_ground && w.vy >= Fixed{} && in.pressed(kBtnSpecial) && w.pose == 0;
+            w.thrust = static_cast<uint8_t>(thrusting ? std::min(w.thrust + 0x10, 0x7F) : 0);
+            if (w.thrust == 0x10) w.cues.push_back(0x13);  // the sword turns down (0xB39E)
+            bool caught = false;
+            const bool rising = w.vy < Fixed{};
+            if (w.kicked_off) {
+                // the speeds are set; they take effect from the next frame
+            } else if (w.flipped)
+                move_on_ceiling(w, level);
+            else
+                caught = move_vertically(w, in, level);
+            if (w.wants_ledge && !w.on_ground && !caught) climb_ledge(w, level);
+            w.wants_ledge = false;
+            if (!grounded && !caught && enter_gap(w, in, level, prev_y.to_int())) w.nudge = 0;
+            // A head bump next to a wall: its end is judged from where the bump leaves the player, on the same frame.
+            const int held = static_cast<int>(in.pressed(kBtnRight)) - static_cast<int>(in.pressed(kBtnLeft));
+            if (!grounded && !caught && rising && w.vy == Fixed{} && w.against_wall != 0 && held == w.against_wall && !w.on_ground &&
+                !wall_at(level, w.x.to_int() + held * (body_of(w, level.physics).half + 1), w.y.to_int(),
+                         body_of(w, level.physics).height, 0)) {
+                w.nudge = w.against_wall;
+                w.against_wall = 0;
+            }
+            if (!caught) w.x += Fixed::from_int(w.nudge);  // unless a slope has just thrown him back
+            w.nudge = 0;
+            // The frame that walks from flat ground onto a slope leaves y alone (state 2 becomes 6).
+            if (from_flat && w.on_ground && uphill(w, level) != 0) w.y = prev_y;
+            // In the air vertical comes first, as in the original: the frame that lands does not move sideways.
+            if (!grounded && !w.on_ground && !caught && !w.kicked_off) move_horizontally(w, level);
+        }
+        if (w.riding != 0 && !w.on_ground) {  // jumping off keeps its speed
+            w.vx += level.platforms[static_cast<size_t>(w.riding - 1)].vx;
+            w.riding = 0;
+        }
+        if (!w.dead) meet_platforms(w, level);
+        if (w.y.to_int() > level.height * kBlockSize) w.dead = true;  // out of the bottom of the level (0x9142)
+    });
+    // The camera looks between the two who play; with one, at them.
+    if (together) {
+        const Fixed x = w.x, y = w.y;
+        w.x = Fixed::from_int((x.to_int() + w.partner->x.to_int()) / 2);
+        w.y = Fixed::from_int((y.to_int() + w.partner->y.to_int()) / 2);
+        follow_camera(w, level, false);
+        w.x = x;
+        w.y = y;
+    } else {
+        follow_camera(w, level, inputs[0].pressed(kBtnDown));  // enemies are created and removed by what the camera sees
     }
-    if (w.riding != 0 && !w.on_ground) {  // jumping off keeps its speed
-        w.vx += level.platforms[static_cast<size_t>(w.riding - 1)].vx;
-        w.riding = 0;
-    }
-    if (!w.dead) meet_platforms(w, level);
-    if (w.y.to_int() > level.height * kBlockSize) w.dead = true;  // out of the bottom of the level (0x9142)
-    follow_camera(w, level, in.pressed(kBtnDown));  // enemies are created and removed by what the camera sees
-    if (!changing) enemies_step(w, level, prev_x, prev_y);  // they wait while a helmet goes on
+    if (!turns[0].changing) enemies_step(w, level, turns[0].prev_x, turns[0].prev_y);  // they wait while a helmet goes on
     for (const World::Drilled& drilled : w.drilled) {
         const uint32_t cell = drilled.cell;
         const int bx = static_cast<int>(cell % static_cast<uint32_t>(level.width));
@@ -2143,67 +2223,81 @@ void level_world_step(World& w, Input in, Level& level) {
         const Block kind = block_kind(level, bx, by);
         if (kind == Block::kBreakable || kind == Block::kPrize) react(w, level, *level.trigger_at(bx, by), drilled.right ? 1 : 3);
     }
-    if (was_stalled) w.stalled = false;
-    if (w.against_wall != 0 && !w.on_ground) {
-        const int held = static_cast<int>(in.pressed(kBtnRight)) - static_cast<int>(in.pressed(kBtnLeft));
-        const int beside = w.x.to_int() + w.against_wall * (body_of(w, level.physics).half + 1);
-        if (held == -w.against_wall || (held == 0 && !wall_at(level, beside, w.y.to_int(), body_of(w, level.physics).height, 0)))
-            w.against_wall = 0;
-    }
     w.drilled.clear();
-    // Helmet 6 lands with a thud (0xA96E).
-    if (w.helmet == 6 && w.on_ground && !was_on_ground) w.cues.push_back(0x4C);
-    if (w.on_ground) {
-        w.hovered = false;
-        w.against_wall = 0;
-    }
-    if (!changing) powers_step(w, in, level);
-    const bool donned_late = due != 0 && !donned;
-    if (donned_late) set_helmet(w, level, due);
-    items_step(w, level, prev_x, prev_y);
-    // A helmet just taken off by a blow on the ground stops him before that frame's step, as the original does.
-    if (donned || donned_late || (w.change_age == 0 && w.change_length != 0)) {
-        if (!donned && !donned_late && w.on_ground && w.vx != Fixed{}) w.x = prev_x;
-        // A wider helmet put on beside a wall pushes him clear of it at once.
-        Body body = body_of(w, level.physics);
-        if (const int32_t half = level.physics.helmet_half[w.helmet % 10]; half != 0) body.half = half;  // the new one's
-        const int x = w.x.to_int(), feet = w.y.to_int();
-        if (wall_at(level, x - body.half, feet, body.height, 0))
-            place(w, (floor_block(x - body.half) + 1) * kBlockSize + body.half);
-        else if (wall_at(level, x + body.half, feet, body.height, 0))
-            place(w, floor_block(x + body.half) * kBlockSize - body.half - 1);
-    }
+    each([&](Input& in, Turn& t, bool) {
+        if (t.was_stalled) w.stalled = false;
+        if (w.against_wall != 0 && !w.on_ground) {
+            const int held = static_cast<int>(in.pressed(kBtnRight)) - static_cast<int>(in.pressed(kBtnLeft));
+            const int beside = w.x.to_int() + w.against_wall * (body_of(w, level.physics).half + 1);
+            if (held == -w.against_wall || (held == 0 && !wall_at(level, beside, w.y.to_int(), body_of(w, level.physics).height, 0)))
+                w.against_wall = 0;
+        }
+        // Helmet 6 lands with a thud (0xA96E).
+        if (w.helmet == 6 && w.on_ground && !t.was_on_ground) w.cues.push_back(0x4C);
+        if (w.on_ground) {
+            w.hovered = false;
+            w.against_wall = 0;
+        }
+        if (!t.changing) powers_step(w, in, level);
+        const bool donned_late = t.due != 0 && !t.donned;
+        if (donned_late) set_helmet(w, level, t.due);
+    });
+    items_step(w, level, turns[0].prev_x, turns[0].prev_y);  // the second player cannot pick anything up yet
+    each([&](Input&, Turn& t, bool) {
+        const bool donned = t.donned, donned_late = t.due != 0 && !t.donned;
+        const Fixed prev_x = t.prev_x;
+        // A helmet just taken off by a blow on the ground stops him before that frame's step, as the original does.
+        if (donned || donned_late || (w.change_age == 0 && w.change_length != 0)) {
+            if (!donned && !donned_late && w.on_ground && w.vx != Fixed{}) w.x = prev_x;
+            // A wider helmet put on beside a wall pushes him clear of it at once.
+            Body body = body_of(w, level.physics);
+            if (const int32_t half = level.physics.helmet_half[w.helmet % 10]; half != 0) body.half = half;  // the new one's
+            const int x = w.x.to_int(), feet = w.y.to_int();
+            if (wall_at(level, x - body.half, feet, body.height, 0))
+                place(w, (floor_block(x - body.half) + 1) * kBlockSize + body.half);
+            else if (wall_at(level, x + body.half, feet, body.height, 0))
+                place(w, floor_block(x + body.half) * kBlockSize - body.half - 1);
+        }
+    });
     std::vector<uint32_t> placed;
     timed_step(level, &placed);
-    land_on_placed(w, level, placed, prev_y);
-    // Nothing is set off by a player a helmet is going on (measured: a crumbling block beside him starts when it is on).
-    if (!w.dead && w.change_age >= w.change_length) touch_blocks(w, level);
+    each([&](Input&, Turn& t, bool) {
+        land_on_placed(w, level, placed, t.prev_y);
+        // Nothing is set off by a player a helmet is going on (measured: a crumbling block beside him starts when it is on).
+        if (!w.dead && w.change_age >= w.change_length) touch_blocks(w, level);
+    });
     shards_step(w, level);
     shows_step(w, level);
     crumbling_step(level);
     slides_step(level);
-    check_hurting(w, level);
+    each([&](Input&, Turn&, bool) { check_hurting(w, level); });
     spikers_step(w, level);
     traps_step(w, level);
     check_goal(w, level);
     check_exit(w, level);
-    // The wall kills whoever it reaches (0x5E02).
-    if (level.wall != 0 && !w.dead) {
-        const int half = body_of(w, level.physics).half, x = w.x.to_int();
-        const bool caught = level.wall == 1 ? w.wall_x.to_int() + kWallSize >= x - half
-                                            : w.wall_x.to_int() + kWallFar <= x + half;
-        if (caught) {
-            w.dead = true;
+    each([&](Input&, Turn&, bool) {
+        // The wall kills whoever it reaches (0x5E02).
+        if (level.wall != 0 && !w.dead) {
+            const int half = body_of(w, level.physics).half, x = w.x.to_int();
+            const bool caught = level.wall == 1 ? w.wall_x.to_int() + kWallSize >= x - half
+                                                : w.wall_x.to_int() + kWallFar <= x + half;
+            if (caught) {
+                w.dead = true;
+            }
         }
-    }
+    });
+    const bool changing = turns[0].changing;
     if (!changing) ++w.play_ticks;
     if (!changing && w.time_left > 0 && --w.time_left == 0) {  // 0xBED2
         w.dead = true;
         w.cues.push_back(0x51);
     }
-    if (!w.climbing) animate(w, in);
-    move_parts(w, level, in);
-    if (w.dead) start_dying(w, level);
+    each([&](Input& in, Turn&, bool leading) {
+        if (!w.climbing) animate(w, in);
+        move_parts(w, level, in);
+        if (w.dead && leading) start_dying(w, level);
+    });
+    if (together && !w.dead) regroup(w, level);
     w.rng.next();
     ++w.frame;
 }

@@ -41,7 +41,10 @@ constexpr uint8_t kWhite = 15;  // the last colour of the first line, the white 
 constexpr int kSpriteBase = 80;  // palette entries of the player sprite
 constexpr int kEnemyBase = 96;   // then 16 per enemy kind
 constexpr int kHelmetItemBase = 32;  // palette lines 2 and 3, which no level art uses: the two helmet files
-constexpr size_t kEnemyPalettes = 10;
+constexpr size_t kEnemyPalettes = 6;  // the levels have four kinds at most
+// The second player's colours, above the enemies': their helmet items (two files), their sprite, the status mark.
+constexpr int kPartnerItemBase = 192, kPartnerBase = 224;
+constexpr uint8_t kPartnerMark = 255;
 
 void draw_cell(Framebuffer& fb, const Level& level, uint16_t cell, int x, int y) {
     const auto& tile = level.tiles[cell & 0x7FFu];
@@ -1044,7 +1047,8 @@ void draw_traps(Framebuffer& fb, const Level& level, const SpriteSet& set, int c
 
 void render_level(Framebuffer& fb, const Level& level, const World& world, const SpriteSet* sprites,
                   const EnemyArt& enemies, const ItemArt& items, int dissolve,
-                  const SpriteSet* hud, const SpriteSet* traps, bool status, int status_slide, const Leaving* leaving) {
+                  const SpriteSet* hud, const SpriteSet* traps, bool status, int status_slide, const Leaving* leaving,
+                  const SpriteSet* partner) {
     const int cam_x = world.camera_x.to_int();
     const int cam_y = world.camera_y.to_int();
     fb.clear(0);
@@ -1099,6 +1103,26 @@ void render_level(Framebuffer& fb, const Level& level, const World& world, const
     } else {
         draw_player(fb, level, world, sprites, items);
     }
+    if (world.partner) {
+        // Drawn as the first is, apart, then moved onto their own colours.
+        World other = world;
+        static_cast<Player&>(other) = *world.partner;
+        other.partner.reset();
+        Framebuffer shape(fb.width(), fb.height());  // cleared to 0, which no picture writes
+        shape.erased_rows = fb.erased_rows;
+        draw_player(shape, level, other, partner, items);
+        const bool hit = other.hurt_timer != 0 && other.hurt_timer % 6 < 2;
+        for (int y = 0; y < fb.height(); ++y)
+            for (int x = 0; x < fb.width(); ++x) {
+                int c = shape.pixels()[static_cast<size_t>(y * fb.width() + x)];
+                if (c == 0) continue;
+                if (c >= kSpriteBase && c < kSpriteBase + 32)
+                    c += kPartnerBase - kSpriteBase;
+                else if (c >= kHelmetItemBase && c < kHelmetItemBase + 32)
+                    c += kPartnerItemBase - kHelmetItemBase;
+                fb.set_pixel(x, y, hit ? kWhite : static_cast<uint8_t>(c));
+            }
+    }
     fb.erased_rows = 0;
 
     if (!gone) {
@@ -1116,6 +1140,8 @@ void render_level(Framebuffer& fb, const Level& level, const World& world, const
     draw_debris(fb, level, items[0], cam_x, cam_y);
     draw_wall(fb, level, world, cam_x, cam_y);
     if (!status) return;
+    if (world.partner)  // their hit points, in their colour, under the first player's
+        for (int i = 0; i < world.partner->health; ++i) fb.fill_rect(9 + 9 * i - status_slide, 52, 6, 6, kPartnerMark);
     if (hud != nullptr) {
         draw_status_bar(fb, level, world, *hud, status_slide);
         return;
@@ -1128,6 +1154,121 @@ void render_level(Framebuffer& fb, const Level& level, const World& world, const
 
 void render_status(Framebuffer& fb, const Level& level, const World& world, const SpriteSet& hud, int slide) {
     draw_status_bar(fb, level, world, hud, slide);
+}
+
+namespace {
+
+// The colours of the kid's own picture: greys (shirt and shoes), blues (jeans and lenses) and skin.
+bool grey(uint8_t v) { return v >= 2 && v <= 5; }
+bool blue(uint8_t v) { return v == 6 || v == 7; }
+bool skin(uint8_t v) { return v >= 8 && v <= 10; }
+bool hair(uint8_t v) { return v == 11 || v == 12; }
+// Codes of the second player's picture past the sixteen of the original's.
+constexpr uint8_t kLens = 16, kShoe = 18, kHair = 22;
+
+// The touching pixels of `f` that `wanted` accepts, one group after another.
+template <class Wanted> std::vector<std::vector<int>> areas(const Frame& f, Wanted wanted) {
+    std::vector<std::vector<int>> found;
+    std::vector<bool> seen(f.pixels.size(), false);
+    for (int at = 0; at < static_cast<int>(f.pixels.size()); ++at) {
+        if (seen[static_cast<size_t>(at)] || !wanted(f.pixels[static_cast<size_t>(at)])) continue;
+        std::vector<int> area{at};
+        seen[static_cast<size_t>(at)] = true;
+        for (size_t next = 0; next < area.size(); ++next) {
+            const int x = area[next] % f.width, y = area[next] / f.width;
+            for (int ny = std::max(0, y - 1); ny <= std::min(f.height - 1, y + 1); ++ny)
+                for (int nx = std::max(0, x - 1); nx <= std::min(f.width - 1, x + 1); ++nx) {
+                    const size_t beside = static_cast<size_t>(ny * f.width + nx);
+                    if (seen[beside] || !wanted(f.pixels[beside])) continue;
+                    seen[beside] = true;
+                    area.push_back(static_cast<int>(beside));
+                }
+        }
+        found.push_back(std::move(area));
+    }
+    return found;
+}
+
+}  // namespace
+
+SpriteSet partner_outfit(const SpriteSet& kid) {
+    SpriteSet other = kid;
+    for (Frame& f : other.frames) {
+        // Lenses are small blue spots beside skin; the rest of the blue is the trousers.
+        const auto beside_skin = [&](int at) {
+            const int x = at % f.width, y = at / f.width;
+            for (int nx = std::max(0, x - 2); nx <= std::min(f.width - 1, x + 2); ++nx)
+                if (skin(f.pixels[static_cast<size_t>(y * f.width + nx)])) return true;
+            return false;
+        };
+        std::vector<int> lenses, trousers;
+        for (const auto& area : areas(f, blue)) {
+            const bool lens = area.size() >= 2 && area.size() <= 6 && std::any_of(area.begin(), area.end(), beside_skin);
+            (lens ? lenses : trousers).insert((lens ? lenses : trousers).end(), area.begin(), area.end());
+        }
+        // Shoes are the greys on the far side of the trousers from the hair, whichever way up he is.
+        std::vector<int> hair_at;
+        for (int at = 0; at < static_cast<int>(f.pixels.size()); ++at)
+            if (hair(f.pixels[static_cast<size_t>(at)])) hair_at.push_back(at);
+        std::vector<int> shoes;
+        if (!trousers.empty() && !hair_at.empty()) {
+            const auto middle = [&](const std::vector<int>& at, bool across) {
+                int sum = 0;
+                for (const int i : at) sum += across ? i % f.width : i / f.width;
+                return 16 * sum / static_cast<int>(at.size());  // in sixteenths of a pixel
+            };
+            const int tx = middle(trousers, true), ty = middle(trousers, false);
+            const int down_x = tx - middle(hair_at, true), down_y = ty - middle(hair_at, false);
+            for (const auto& area : areas(f, grey))
+                if ((middle(area, true) - tx) * down_x + (middle(area, false) - ty) * down_y > 0)
+                    shoes.insert(shoes.end(), area.begin(), area.end());
+        }
+        // The hair is the large brown area; the same browns in small spots shade the skin, and stay.
+        std::vector<int> locks;
+        for (const auto& area : areas(f, hair))
+            if (area.size() >= 16) locks.insert(locks.end(), area.begin(), area.end());
+        for (const int at : locks) {
+            uint8_t& v = f.pixels[static_cast<size_t>(at)];
+            v = static_cast<uint8_t>(kHair + (v - 11));
+        }
+        for (const int at : lenses) {
+            uint8_t& v = f.pixels[static_cast<size_t>(at)];
+            v = static_cast<uint8_t>(kLens + (v - 6));
+        }
+        for (const int at : shoes) {
+            uint8_t& v = f.pixels[static_cast<size_t>(at)];
+            v = static_cast<uint8_t>(kShoe + (v - 2));
+        }
+    }
+    other.palette[6] = LevelColour{218, 36, 36};  // red trousers
+    other.palette[7] = LevelColour{145, 0, 0};
+    return other;
+}
+
+void add_partner_colours(Palette& pal, const SpriteSet* partner, bool bare, const ItemArt& items) {
+    // With a helmet on: told apart at a glance, whites and greys turn red, blues turn green; skin and black stay.
+    const auto other = [](Rgb c) {
+        const int low = std::min({c.r, c.g, c.b}), high = std::max({c.r, c.g, c.b});
+        if (high < 48) return c;
+        const auto part = [](int v) { return static_cast<uint8_t>(v); };
+        if (high - low < 40) return Rgb{c.r, part(c.g / 5), part(c.b / 5)};
+        if (c.b >= c.r && c.b >= c.g) return Rgb{part(c.r / 2), c.b, part(c.g / 3)};
+        return c;
+    };
+    Palette theirs;
+    for (int i = 0; i < 2; ++i)
+        if (items[static_cast<size_t>(i + 1)] != nullptr)
+            set_colours(theirs, kPartnerItemBase + 16 * i, *items[static_cast<size_t>(i + 1)]);
+    if (partner != nullptr) set_colours(theirs, kPartnerBase, *partner);
+    for (int i = kPartnerItemBase; i < kPartnerBase + 16; ++i) {
+        const Rgb c = theirs.colors[static_cast<size_t>(i)];
+        pal.colors[static_cast<size_t>(i)] = bare && i >= kPartnerBase ? c : other(c);
+    }
+    // the magenta lenses, the blue shoes and the lighter hair
+    static constexpr Rgb kExtra[] = {{255, 72, 255}, {182, 0, 182}, {36, 36, 145}, {36, 72, 182}, {72, 109, 255}, {145, 182, 255},
+                                     {159, 100, 36}, {109, 63, 18}};
+    for (int i = 0; i < 8; ++i) pal.colors[static_cast<size_t>(kPartnerBase + kLens + i)] = kExtra[i];
+    pal.colors[kPartnerMark] = Rgb{218, 36, 36};
 }
 
 void animate_scenery(Level& level, uint32_t frame) {

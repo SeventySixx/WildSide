@@ -3593,6 +3593,30 @@ void test_intro() {
     CHECK(!ws::step_intro(intro, at));
 }
 
+// Two playing together: each moves by their own buttons, and one left too far behind is brought back.
+static void test_two_together() {
+    std::vector<std::string> rows(10, std::string(80, '.'));
+    rows.push_back(std::string(80, '#'));
+    ws::Level level = make_level(rows, 200, 160);
+    ws::World w;
+    ws::level_world_init(w, level);
+    ws::join_partner(w, level);
+    for (int i = 0; i < 30; ++i) ws::level_world_step(w, ws::Input{}, ws::Input{}, level);
+    const int first = w.x.to_int(), second = w.partner->x.to_int();
+    CHECK(second < first && w.partner->on_ground);
+    for (int i = 0; i < 30; ++i) ws::level_world_step(w, ws::Input{ws::kBtnRight}, ws::Input{}, level);
+    CHECK(w.x.to_int() > first && w.partner->x.to_int() == second);
+    bool returned = false;
+    for (int i = 0; i < 600 && !returned; ++i) {
+        const int before = w.partner->x.to_int();
+        ws::level_world_step(w, ws::Input{ws::kBtnRight}, ws::Input{}, level);
+        returned = w.partner->x.to_int() > before + 100;
+    }
+    CHECK(returned && w.partner->x == w.x);
+    ws::level_world_init(w, level);  // a level starting over keeps the two of them
+    CHECK(w.partner.has_value());
+}
+
 int main() {
     std::setvbuf(stdout, nullptr, _IONBF, 0);  // a crash must not swallow the failures before it
     test_fixed();
@@ -3688,6 +3712,7 @@ int main() {
     test_ledge_climb();
     test_controls();
     test_demos();
+    test_two_together();
     if (g_failures) {
         std::printf("%d check(s) FAILED\n", g_failures);
         return 1;

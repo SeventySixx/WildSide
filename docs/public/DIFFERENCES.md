@@ -16,6 +16,9 @@ player standing still (`tools/compare_enemies.py`); later also long games, the w
 The F1 / L3+R3 menu and its settings (scaling, 4:3, smoothing, volume, dead zone of the stick) are not in the original,
 nor are the brightness and contrast settings, the screen filters, the rewind, saved games and autosave, and the controller's vibration.
 
+The title's menu has four entries in a wider box: one player, two in turn, two at once, options. Its letters are the
+original's where it has them; L, Y, U, C, D, M, the 2 and the dash are the port's.
+
 ## Terrain, movement, levels
 
 | Kind | Difference |

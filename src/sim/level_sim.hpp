@@ -28,5 +28,9 @@ void level_player_died(World& w);
 void level_world_init(World& w, const Level& level);
 // Hitting blocks changes `level`: play on a copy if the original is needed again.
 void level_world_step(World& w, Input in, Level& level);
+// The same frame with two playing together: `second` is what the partner holds (ignored without one).
+void level_world_step(World& w, Input in, Input second, Level& level);
+// Puts a second player beside the first: from then on the two play together (World::partner).
+void join_partner(World& w, const Level& level);
 
 }  // namespace ws

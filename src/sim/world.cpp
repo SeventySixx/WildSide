@@ -92,6 +92,10 @@ uint64_t world_hash(const World& w) {
     if (w.picked != 0) h.add_u32(w.picked);
     if (w.exit_timer != 0) h.add_u32(w.exit_timer);
     if (w.changes != 0) h.add_u32(w.changes);
+    if (const auto& p = w.partner) {
+        for (const Fixed v : {p->x, p->y, p->vx, p->vy}) h.add_u32(static_cast<uint32_t>(v.raw));
+        h.add_u32(static_cast<uint32_t>(p->helmet) << 8 | static_cast<uint32_t>(p->health));
+    }
     for (const Peek& p : w.peeks) {
         h.add_u32(p.cell);
         h.add_u32(p.age);

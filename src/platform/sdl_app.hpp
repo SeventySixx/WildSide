@@ -11,6 +11,7 @@ struct AppOptions {
     bool use_test_replay = false;  // feed the built-in replay instead of live input
     std::string dump_ppm;        // if set, write the last framebuffer to this PPM file on exit
     bool fullscreen = false;
+    bool coop = false;  // start the level given with two playing together (for trying and testing)
     std::string level_path;      // .wsl level to play; empty = built-in placeholder scene
     bool intro = false;          // start with what comes before the title, also in a run with --frames
     unsigned round = 0;          // the story starts as in this round of the original's attract loop (0 the first)

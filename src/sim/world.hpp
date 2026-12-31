@@ -4,6 +4,7 @@
 
 #include <cstddef>
 #include <cstdint>
+#include <optional>
 #include <vector>
 
 #include "core/fixed.hpp"
@@ -262,6 +263,7 @@ struct Match {
 // The state of play. The player it derives from is the one the rules are being run for; a second one, when there is
 // one, is exchanged with it (see docs/public/DECISIONS.md, D20).
 struct World : Player, Match {
+    std::optional<Player> partner;  // the second of a game played together
     static constexpr int kGroundY = 160;  // pixel row of the ground surface
     static constexpr int kLevelWidth = 1024;  // pixels
 };

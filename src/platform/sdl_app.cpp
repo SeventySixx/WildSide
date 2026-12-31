@@ -96,6 +96,11 @@ uint16_t read_gamepad(SDL_Gamepad* pad, const Settings& s) {
     const int dead = s.dead_zone * 32767 / 100;
     if (ax < -dead) h |= kBtnLeft;
     if (ax > dead) h |= kBtnRight;
+    // Up and down want at least half the stick's travel, so that running with it a little askew does not crouch.
+    const Sint16 ay = SDL_GetGamepadAxis(pad, SDL_GAMEPAD_AXIS_LEFTY);
+    const int tall = std::max(dead, 16384);
+    if (ay < -tall) h |= kBtnUp;
+    if (ay > tall) h |= kBtnDown;
     return h;
 }
 
@@ -484,6 +489,7 @@ int run_app(const AppOptions& given) {
     std::array<SpriteSet, 10> player_sets;
     std::array<bool, 10> have_player{};
     const SpriteSet* sprites = nullptr;
+    SpriteSet partner_kid;  // the kid as the second of two playing together wears him
     int shown_helmet = -1;
     const auto choose_sprites = [&](int helmet) {
         shown_helmet = helmet;
@@ -493,6 +499,7 @@ int run_app(const AppOptions& given) {
     };
     if (playing_level) {
         have_player[0] = read_sprites(opts.level_path, "player.wss", player_sets[0], kActions + 3);  // helmet change, death, hauling
+        if (have_player[0]) partner_kid = partner_outfit(player_sets[0]);
         for (int h = 1; h < 10; ++h) {
             char name[32];
             std::snprintf(name, sizeof name, "player_%d.wss", h);
@@ -522,11 +529,18 @@ int run_app(const AppOptions& given) {
     Palette palette = playing_level ? level_palette(level, sprites, enemy_art, item_art) : assets.palette;
     std::string level_path = opts.level_path;
     World world;
+    const auto partner_sprites = [&]() -> const SpriteSet* {
+        if (!world.partner) return nullptr;
+        const size_t helmet = world.partner->helmet % 10;
+        if (helmet == 0 && have_player[0]) return &partner_kid;
+        return have_player[helmet] ? &player_sets[helmet] : have_player[0] ? &player_sets[0] : nullptr;
+    };
     world.helmet = static_cast<uint8_t>(std::clamp(opts.helmet, 0, 9));
     world.diamonds = std::clamp(opts.diamonds, 0, 99);
     if (opts.lives > 0) world.lives = opts.lives;
     if (playing_level) {
         level_world_init(world, level);
+        if (opts.coop) join_partner(world, level);
         choose_sprites(world.helmet);
         palette = level_palette(level, sprites, enemy_art, item_art);
     } else {
@@ -622,6 +636,7 @@ int run_app(const AppOptions& given) {
     };
     Seat other;
     bool two_players = false;
+    bool together = opts.coop;  // two players in the level at once (World::partner)
     int player = 0;
     constexpr unsigned kIdleBeforeDemo = 0x280;
     // The recording already runs while the level fades in: the world moves, the player cannot yet. The figure is how
@@ -683,6 +698,7 @@ int run_app(const AppOptions& given) {
         menu = false;
         menu_item = 0;
         two_players = false;
+        together = false;
         player = 0;
         fade_in = 0;
         autosaved = {-1, -1};
@@ -705,9 +721,11 @@ int run_app(const AppOptions& given) {
     };
 
     // The first level, for a game of one or two.
-    const auto start_game = [&](bool two) {
+    const auto start_game = [&](bool two, bool at_once = false) {
         two_players = two;
+        together = at_once;
         player = 0;
+        if (together) join_partner(world, level);
         if (two) other = Seat{world, level, level_path};
         if (!leave_for_card(level_path)) screen = Screen::kPlay;
     };
@@ -939,7 +957,7 @@ int run_app(const AppOptions& given) {
     Framebuffer moment(fb.width(), fb.height());
     const auto store = [&](int slot) {
         const int number = level_number(level_path);
-        if (!can_store || number < 0) return false;
+        if (!can_store || number < 0 || together) return false;  // a game played together is not saved yet
         SaveGame game;
         SDL_Time now = 0;
         SDL_DateTime date{};
@@ -974,6 +992,8 @@ int run_app(const AppOptions& given) {
         if (settings.slot == kAutoSlot) {
             say("THE AUTO SLOT IS WRITTEN BY THE GAME");
             slot_refused = true;
+        } else if (together) {
+            say("NO SAVING YET WITH TWO AT ONCE");
         } else if ((screen != Screen::kPlay && screen != Screen::kPaused) || world.dead || !store(settings.slot))
             say("CANNOT SAVE NOW");
         else
@@ -1001,6 +1021,7 @@ int run_app(const AppOptions& given) {
         level = std::move(now.level);
         level_path = now.path;
         two_players = game.two_players;
+        together = false;  // what was saved was a game of one, or in turn
         player = game.two_players ? game.player & 1 : 0;
         if (two_players) other = std::move(waiting);
         enemy_art = read_enemy_art(level_path, level, enemy_sets);
@@ -1239,8 +1260,21 @@ int run_app(const AppOptions& given) {
                 in.held = own_pad ? read_gamepad(second_pad, settings)
                                   : static_cast<uint16_t>(read_keyboard(settings) | read_gamepad(pad, settings));
             }
-            if (opts.max_frames != 0 && !opts.use_test_replay) in.held = 0;  // a headless check must repeat: no live input
+            // Two at once: with two controllers one each, with one the second player has the keyboard.
+            Input second;
+            if (together) {
+                if (second_pad != nullptr) {
+                    in.held = static_cast<uint16_t>(read_keyboard(settings) | read_gamepad(pad, settings));
+                    second.held = read_gamepad(second_pad, settings);
+                } else {
+                    in.held = read_gamepad(pad, settings);
+                    second.held = read_keyboard(settings);
+                }
+            }
+            if (opts.max_frames != 0 && !opts.use_test_replay) in.held = second.held = 0;  // a headless check must repeat
             if (scripted) in.held = script[step_at];
+            if (scripted && together) second.held = static_cast<uint16_t>(script[step_at < 30 ? 0 : step_at - 30] & 0xFF);
+            in.held = static_cast<uint16_t>(in.held | (second.held & kBtnStart));  // either of the two can pause
             SDL_Gamepad* const playing_pad = player == 1 && controls.two_pads && second_pad != nullptr ? second_pad : pad;
             bool rewind_held = opts.max_frames == 0 && !scripted && bound_down(settings, kBindRewind, playing_pad);
             if (scripted) {
@@ -1321,9 +1355,11 @@ int run_app(const AppOptions& given) {
                 } else if ((fresh & kBtnDown) != 0 && menu_item < kTitleItems - 1) {
                     ++menu_item;
                     sound.menu_move();
-                } else if (go && menu_item < 2) {
-                    start_game(menu_item == 1);
-                } else if (go && !options.pictures.empty()) {
+                } else if (go && (menu_item == kItemOnePlayer || menu_item == kItemTurns)) {
+                    start_game(menu_item == kItemTurns);
+                } else if (go && menu_item == kItemCoop) {
+                    if (pad != nullptr) start_game(false, true);  // the keyboard is one player's: a controller for the other
+                } else if (go && menu_item == kItemOptions && !options.pictures.empty()) {
                     screen = Screen::kOptions;
                     options_cursor = 0;
                     options_frames = 0;
@@ -1459,8 +1495,9 @@ int run_app(const AppOptions& given) {
                 world.place = static_cast<uint16_t>(std::max(level_number(level_path), 0));
                 Input pressed_now = in;
                 if (opts.max_frames == 0) pressed_now.held = apply_controls(controls, in.held);
+                if (opts.max_frames == 0) second.held = apply_controls(controls, second.held);
                 if (opts.max_frames == 0) history.record(take_snapshot(world, level));
-                level_world_step(world, pressed_now, level);
+                level_world_step(world, pressed_now, second, level);
                 if (settings.vibration && opts.max_frames == 0) rumble.follow(playing_pad, world);
                 // the automatic save: once a level, as soon as its picture has come in
                 const int number_now = level_number(level_path);
@@ -1524,14 +1561,14 @@ int run_app(const AppOptions& given) {
             render_intro(fb, ending, ending_at);
         } else if (screen == Screen::kOptions && options_left == 0 && options_frames <= kOptionsBlackFrom &&
                    !title.pictures.empty()) {
-            render_title(fb, title, title_frames, menu, menu_item);  // fading out
+            render_title(fb, title, title_frames, menu, menu_item, pad != nullptr);  // fading out
         } else if (screen == Screen::kOptions) {
             if (options_frames >= kOptionsSeenFrom)
                 render_options(fb, options, controls, options_cursor, options_frames);
             else
                 fb.clear(0);
         } else if (titled) {
-            render_title(fb, title, title_frames, menu, menu_item);
+            render_title(fb, title, title_frames, menu, menu_item, pad != nullptr);
         } else if (screen == Screen::kGameOver && have_over) {
             render_level(fb, left_level, left_world, sprites, enemy_art, item_art, 0, hud, nullptr, hud != nullptr,
                          std::max(0, static_cast<int>(screen_frames) - kOverBarLeaves));
@@ -1554,7 +1591,8 @@ int run_app(const AppOptions& given) {
                              static_cast<int>(tally_frames), hud,
                              life_at < 0 ? -1 : static_cast<int>(tally_frames) - life_at);
             else
-                render_level(fb, level, world, sprites, enemy_art, item_art, 0, hud, traps);
+                render_level(fb, level, world, sprites, enemy_art, item_art, 0, hud, traps, true, 0, nullptr,
+                             partner_sprites());
             if (screen == Screen::kTitle) render_banner(fb, "WILDSIDE", "PRESS START");
             if (screen == Screen::kEnding) {
                 char line[32];
@@ -1565,7 +1603,8 @@ int run_app(const AppOptions& given) {
         } else {
             render_scene(fb, assets, world);
         }
-        const Palette moving = playing_level ? turned_colours(palette, level, scenery_frames) : palette;
+        Palette moving = playing_level ? turned_colours(palette, level, scenery_frames) : palette;
+        if (world.partner) add_partner_colours(moving, partner_sprites(), world.partner->helmet == 0, item_art);
         if (screen == Screen::kIntro) {
             fb.to_rgba(intro_palette(intro, intro_at), rgba.data());
         } else if (screen == Screen::kEnding && !ending.scenes.empty()) {
@@ -1706,13 +1745,14 @@ int run_app(const AppOptions& given) {
     }
 
     int rc = 0;
-    const Palette last_shown = screen == Screen::kIntro  ? intro_palette(intro, intro_at)
+    Palette last_shown = screen == Screen::kIntro  ? intro_palette(intro, intro_at)
                                : screen == Screen::kEnding && !ending.scenes.empty() ? intro_palette(ending, ending_at)
                                : screen == Screen::kTitle && !title.pictures.empty() ? title_palette(title)
                                : screen == Screen::kGameOver && have_over
                                    ? over_palette(turned_colours(palette, level, scenery_frames), over_set,
                                                   static_cast<int>(screen_frames))
                                                                         : turned_colours(palette, level, scenery_frames);
+    if (world.partner && screen == Screen::kPlay) add_partner_colours(last_shown, partner_sprites(), world.partner->helmet == 0, item_art);
     if (!opts.dump_ppm.empty() && !write_ppm(opts.dump_ppm.c_str(), fb, last_shown)) {
         std::fprintf(stderr, "Could not write %s\n", opts.dump_ppm.c_str());
         rc = 1;
