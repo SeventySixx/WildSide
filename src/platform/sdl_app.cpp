@@ -490,7 +490,8 @@ int run_app(const AppOptions& given) {
     std::array<SpriteSet, 10> player_sets;
     std::array<bool, 10> have_player{};
     const SpriteSet* sprites = nullptr;
-    SpriteSet partner_kid, partner_steel;  // the kid and the knight as the second of two playing together wears them
+    // the kid, the knight and the small one as the second of two playing together wears them
+    SpriteSet partner_kid, partner_steel, partner_tiny;
     int shown_helmet = -1;
     const auto choose_sprites = [&](int helmet) {
         shown_helmet = helmet;
@@ -508,6 +509,7 @@ int run_app(const AppOptions& given) {
                 read_sprites(opts.level_path, name, player_sets[static_cast<size_t>(h)], kActions + kPowerActions + 1);
         }
         if (have_player[6]) partner_steel = partner_knight(player_sets[6]);
+        if (have_player[9]) partner_tiny = partner_small(player_sets[9]);
     }
     std::vector<SpriteSet> enemy_sets;
     EnemyArt enemy_art;
@@ -536,6 +538,7 @@ int run_app(const AppOptions& given) {
         const size_t helmet = world.partner->helmet % 10;
         if (helmet == 0 && have_player[0]) return &partner_kid;
         if (helmet == 6 && have_player[6]) return &partner_steel;
+        if (helmet == 9 && have_player[9]) return &partner_tiny;
         return have_player[helmet] ? &player_sets[helmet] : have_player[0] ? &player_sets[0] : nullptr;
     };
     world.helmet = static_cast<uint8_t>(std::clamp(opts.helmet, 0, 9));
@@ -1502,6 +1505,10 @@ int run_app(const AppOptions& given) {
                 if (opts.max_frames == 0) pressed_now.held = apply_controls(controls, in.held);
                 if (opts.max_frames == 0) second.held = apply_controls(controls, second.held);
                 if (opts.max_frames == 0) history.record(take_snapshot(world, level));
+                if (opts.boxes >= 1 && opts.boxes <= 9)  // whatever level is in play
+                    for (Trigger& box : level.triggers)
+                        if (box.kind == Block::kPrize)
+                            box.content = static_cast<uint8_t>(kContentFirstHelmet + opts.boxes - 1);
                 level_world_step(world, pressed_now, second, level);
                 if (settings.vibration && opts.max_frames == 0) {
                     const bool two = world.partner.has_value();
@@ -1614,7 +1621,7 @@ int run_app(const AppOptions& given) {
             render_scene(fb, assets, world);
         }
         Palette moving = playing_level ? turned_colours(palette, level, scenery_frames) : palette;
-        if (world.partner) add_partner_colours(moving, partner_sprites(), partner_look(world.partner->helmet), item_art);
+        if (world.partner) add_partner_colours(moving, partner_sprites(), world, item_art);
         if (screen == Screen::kIntro) {
             fb.to_rgba(intro_palette(intro, intro_at), rgba.data());
         } else if (screen == Screen::kEnding && !ending.scenes.empty()) {
@@ -1762,7 +1769,7 @@ int run_app(const AppOptions& given) {
                                    ? over_palette(turned_colours(palette, level, scenery_frames), over_set,
                                                   static_cast<int>(screen_frames))
                                                                         : turned_colours(palette, level, scenery_frames);
-    if (world.partner && screen == Screen::kPlay) add_partner_colours(last_shown, partner_sprites(), partner_look(world.partner->helmet), item_art);
+    if (world.partner && screen == Screen::kPlay) add_partner_colours(last_shown, partner_sprites(), world, item_art);
     if (!opts.dump_ppm.empty() && !write_ppm(opts.dump_ppm.c_str(), fb, last_shown)) {
         std::fprintf(stderr, "Could not write %s\n", opts.dump_ppm.c_str());
         rc = 1;

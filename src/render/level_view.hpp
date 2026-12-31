@@ -51,14 +51,20 @@ void render_level(Framebuffer& fb, const Level& level, const World& world, const
                   const SpriteSet* partner = nullptr);  // the second player's sprites, when two play together
 // The colours render_level draws the second player in, made from their sprites' and the helmet items' own.
 // How the second player is told apart: the kid and the knight (helmet 6) in colours of their own, from partner_outfit and
-// partner_knight; the other helmets by a tint of theirs.
-enum class PartnerLook { kKid, kKnight, kTinted };
+// partner_knight; the other helmets by colours chosen for each (see helmet_colour in level_view.cpp).
+enum class PartnerLook { kKid, kKnight, kSmall, kTinted };
 inline PartnerLook partner_look(int helmet) {
-    return helmet == 0 ? PartnerLook::kKid : helmet == 6 ? PartnerLook::kKnight : PartnerLook::kTinted;
+    return helmet == 0   ? PartnerLook::kKid
+           : helmet == 6 ? PartnerLook::kKnight
+           : helmet == 9 ? PartnerLook::kSmall
+                         : PartnerLook::kTinted;
 }
-void add_partner_colours(Palette& palette, const SpriteSet* partner, PartnerLook look, const ItemArt& items = {});
+// `partner`: their sprites as they are worn now (from partner_outfit or partner_knight for those two).
+void add_partner_colours(Palette& palette, const SpriteSet* partner, const World& world, const ItemArt& items = {});
 // The knight as the second player wears it: red armour, gold helmet, blue plume, the bare arms and legs grey.
 SpriteSet partner_knight(const SpriteSet& knight);
+// The small one of helmet 9 as the second player wears it: its head told apart from its body, to be a paler colour.
+SpriteSet partner_small(const SpriteSet& small);
 // The kid's picture as the second player wears it: lighter hair, white shirt, red trousers, magenta lenses, blue shoes.
 SpriteSet partner_outfit(const SpriteSet& kid);
 // The animations and the 8x8 pictures of the status bar's file (hud.wss).

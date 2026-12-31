@@ -366,3 +366,8 @@ it on the converted levels before and after, and compare:
 clang++ -std=c++20 -O2 -Isrc tools/sim_hash.cpp build/local-win/libws_sim.a build/local-win/libws_data.a -static -o scratch/simhash.exe
 scratch/simhash.exe <data>/level_*.wsl > scratch/before.txt
 ```
+
+## Trying co-op and the helmets (2026-12-31)
+
+`wildside --level <data>/level_00.wsl --boxes N` puts helmet N (1..9) in every prize box; `--coop` starts the level given
+with two playing together.

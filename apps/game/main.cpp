@@ -45,6 +45,8 @@ int main(int argc, char** argv) {
             opts.fullscreen = true;
         } else if (!std::strcmp(argv[i], "--coop")) {
             opts.coop = true;
+        } else if (!std::strcmp(argv[i], "--boxes") && i + 1 < argc) {
+            opts.boxes = std::atoi(argv[++i]);
         } else {
             std::fprintf(stderr,
                          "Usage: wildside [--level file.wsl] [--scale N] [--fullscreen] [--frames N] [--intro] [--round N] [--ending] "
