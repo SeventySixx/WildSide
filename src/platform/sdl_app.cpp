@@ -536,7 +536,7 @@ int run_app(const AppOptions& given) {
     World world;
     const auto partner_sprites = [&]() -> const SpriteSet* {
         if (!world.partner) return nullptr;
-        const size_t helmet = world.partner->helmet % 10;
+        const size_t helmet = static_cast<size_t>(shown_helmet_of(*world.partner, level));
         if (helmet == 0 && have_player[0]) return &partner_kid;
         if (helmet == 6 && have_player[6]) return &partner_steel;
         if (helmet == 9 && have_player[9]) return &partner_tiny;
@@ -996,7 +996,7 @@ int run_app(const AppOptions& given) {
         render_level(moment, level, world, sprites, enemy_art, item_art, 0, hud, traps, true, 0, nullptr, partner_sprites());
         std::vector<uint8_t> colours(rgba_size(moment));
         Palette shades = turned_colours(palette, level, scenery_frames);
-        if (world.partner) add_partner_colours(shades, partner_sprites(), world, item_art);
+        if (world.partner) add_partner_colours(shades, partner_sprites(), world, level, item_art);
         moment.to_rgba(shades, colours.data());
         game.picture_width = kPictureWidth;
         game.picture_height = kPictureHeight;
@@ -1647,10 +1647,7 @@ int run_app(const AppOptions& given) {
             const unsigned age = screen == Screen::kCard ? screen_frames : card_frames;
             render_card(fb, cards, number, static_cast<int>(age), two_players ? player + 1 : 0);
         } else if (playing_level) {
-            int change_helmet = 0;
-            const ChangeStep* change = change_step(world, level, change_helmet);
-            // struck down, the player is shown without the helmet (0xB7EA)
-            const int wanted = world.dying == 1 ? 0 : change == nullptr ? world.helmet : (change->flags & 1) != 0 ? change_helmet : 0;
+            const int wanted = shown_helmet_of(world, level);
             if (wanted != shown_helmet) {  // a new helmet brings its own sprites and colours
                 choose_sprites(wanted);
                 palette = level_palette(level, sprites, enemy_art, item_art);
@@ -1673,7 +1670,7 @@ int run_app(const AppOptions& given) {
             render_scene(fb, assets, world);
         }
         Palette moving = playing_level ? turned_colours(palette, level, scenery_frames) : palette;
-        if (world.partner) add_partner_colours(moving, partner_sprites(), world, item_art);
+        if (world.partner) add_partner_colours(moving, partner_sprites(), world, level, item_art);
         if (screen == Screen::kSelect) {
             render_selection(select_art, selection, second_pad != nullptr, rgba.data());
         } else if (screen == Screen::kIntro) {
@@ -1823,7 +1820,7 @@ int run_app(const AppOptions& given) {
                                    ? over_palette(turned_colours(palette, level, scenery_frames), over_set,
                                                   static_cast<int>(screen_frames))
                                                                         : turned_colours(palette, level, scenery_frames);
-    if (world.partner && screen == Screen::kPlay) add_partner_colours(last_shown, partner_sprites(), world, item_art);
+    if (world.partner && screen == Screen::kPlay) add_partner_colours(last_shown, partner_sprites(), world, level, item_art);
     if (!opts.dump_ppm.empty() && !write_ppm(opts.dump_ppm.c_str(), fb, last_shown)) {
         std::fprintf(stderr, "Could not write %s\n", opts.dump_ppm.c_str());
         rc = 1;

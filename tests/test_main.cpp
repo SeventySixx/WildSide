@@ -2890,6 +2890,25 @@ void test_enemy_pouncer() {
         latched = w.latched;
     }
     CHECK(latched);
+    // Held on to, one cannot get down (0x7778, 0x8C80).
+    w.x = ws::Fixed::from_int(165);
+    w.y = ws::Fixed::from_int(47);
+    w.on_ground = true;
+    run(w, level, ws::kBtnDown, 3);
+    CHECK(!w.crouching);
+    // Standing still, two turns shake it off, and it stays off: thrown, it is still on the player for a frame or two.
+    for (int i = 0; i < 2; ++i) {
+        w.facing_left = !w.facing_left;
+        w.x = ws::Fixed::from_int(165);
+        w.y = ws::Fixed::from_int(47);
+        w.on_ground = true;
+        run(w, level, 0, 1);
+    }
+    CHECK(!w.latched);
+    for (int i = 0; i < 10; ++i) {
+        run(w, level, 0, 1);
+        CHECK(!w.latched);
+    }
 }
 
 void test_shell_on_slope() {
@@ -3638,11 +3657,13 @@ static void test_bubble_burst() {
     for (int i = 0; i < 30; ++i) ws::level_world_step(w, ws::Input{}, ws::Input{}, level);
     w.partner->dead = true;
     ws::level_world_step(w, ws::Input{}, ws::Input{}, level);
-    CHECK(w.bubble[1] != 0);
+    CHECK(w.bubble[1] != 0 && w.partner->dying == 1);
+    for (int i = 0; i < 900 && w.partner->dying != 0; ++i) ws::level_world_step(w, ws::Input{}, ws::Input{}, level);
+    CHECK(w.partner->dying == 0);  // the death is over and the wait too: now the bubble
     // a press at once does nothing; a later one bursts the bubble where it is, and its drops fly
     ws::level_world_step(w, ws::Input{}, ws::Input{ws::kBtnJump}, level);
     CHECK(w.bubble[1] != 0);
-    for (int i = 0; i < 30; ++i) ws::level_world_step(w, ws::Input{}, ws::Input{}, level);
+    for (int i = 0; i < 90; ++i) ws::level_world_step(w, ws::Input{}, ws::Input{}, level);  // until it is in the picture
     ws::level_world_step(w, ws::Input{}, ws::Input{ws::kBtnJump}, level);
     CHECK(w.bubble[1] == 0 && w.bursts[0].age != 0);
     for (int i = 0; i < 100; ++i) ws::level_world_step(w, ws::Input{}, ws::Input{}, level);
@@ -3716,6 +3737,26 @@ static void test_selection() {
     CHECK(press(0, ws::kBtnSpecial) == ws::SelectAction::kBack);
 }
 
+// Which file one is drawn from: during a change it is the step's, not that of the helmet worn (the second player was
+// not seen for a moment on taking a helmet off).
+static void test_drawn_helmet() {
+    ws::Level level = make_level({"....", "####"}, 8, 0);
+    level.change[0] = {ws::ChangeStep{0, 0}};
+    level.change[3] = {ws::ChangeStep{1, 0}, ws::ChangeStep{1, 1}};
+    ws::Player p;
+    p.change_from = 3;
+    p.change_length = 3;
+    CHECK(ws::shown_helmet_of(p, level) == 3);  // coming off: still the helmet's file, though none is worn
+    p.change_age = 2;
+    CHECK(ws::shown_helmet_of(p, level) == 0);
+    p.change_age = 3;
+    CHECK(ws::shown_helmet_of(p, level) == 0);
+    p.helmet = 3;
+    CHECK(ws::shown_helmet_of(p, level) == 3);
+    p.dying = 1;
+    CHECK(ws::shown_helmet_of(p, level) == 0);
+}
+
 static void test_two_together() {
     std::vector<std::string> rows(10, std::string(80, '.'));
     rows.push_back(std::string(80, '#'));
@@ -3750,6 +3791,27 @@ static void test_two_together() {
     const int first_at = w.x.to_int();
     for (int i = 0; i < 30; ++i) ws::level_world_step(w, ws::Input{ws::kBtnRight}, ws::Input{}, level);
     CHECK(w.x.to_int() > first_at && w.hurt_timer == 0);
+    // one who falls is seen to die, is away for four seconds, and comes back in a bubble from above; either of the two
+    for (const bool second_falls : {true, false}) {
+        for (int i = 0; i < 200; ++i) ws::level_world_step(w, ws::Input{}, ws::Input{}, level);
+        const int before = w.lives;
+        const auto one = [&]() -> ws::Player& { return second_falls ? *w.partner : static_cast<ws::Player&>(w); };
+        const size_t at = second_falls ? 1 : 0;
+        one().y = ws::Fixed::from_int(level.height * ws::kBlockSize + 4);
+        one().on_ground = false;
+        ws::level_world_step(w, ws::Input{}, ws::Input{}, level);
+        CHECK(w.bubble[at] != 0 && one().dying == 2 && w.lives == before - 1);
+        int falling = 0, away = 0;
+        for (; falling < 600 && one().dying != ws::kDyingAway; ++falling) ws::level_world_step(w, ws::Input{}, ws::Input{}, level);
+        for (; away < 600 && one().dying != 0; ++away) {
+            ws::level_world_step(w, ws::Input{}, ws::Input{}, level);
+            CHECK(!w.gone && !w.dead);
+        }
+        CHECK(falling > 0 && away == ws::kBubbleWait);
+        CHECK(one().y < w.camera_y && one().health > 0);
+        for (int i = 0; i < 900 && w.bubble[at] != 0; ++i) ws::level_world_step(w, ws::Input{}, ws::Input{}, level);
+        CHECK(w.bubble[at] == 0 && !w.swapped);
+    }
     ws::level_world_init(w, level);  // a level starting over keeps the two of them
     CHECK(w.partner.has_value());
 }
@@ -3852,6 +3914,7 @@ int main() {
     test_two_together();
     test_saved_together();
     test_selection();
+    test_drawn_helmet();
     test_bubble_burst();
     test_two_helmets_and_bubble();
     if (g_failures) {

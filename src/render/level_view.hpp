@@ -60,7 +60,8 @@ inline PartnerLook partner_look(int helmet) {
                          : PartnerLook::kTinted;
 }
 // `partner`: their sprites as they are worn now (from partner_outfit or partner_knight for those two).
-void add_partner_colours(Palette& palette, const SpriteSet* partner, const World& world, const ItemArt& items = {});
+void add_partner_colours(Palette& palette, const SpriteSet* partner, const World& world, const Level& level,
+                         const ItemArt& items = {});
 // The knight as the second player wears it: red armour, gold helmet, blue plume, the bare arms and legs grey.
 SpriteSet partner_knight(const SpriteSet& knight);
 // The small one of helmet 9 as the second player wears it: its head told apart from its body, to be a paler colour.

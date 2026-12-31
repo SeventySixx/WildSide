@@ -27,6 +27,7 @@ original's where it has them; L, Y, U, C, D, M, the 2 and the dash are the port'
 
 | Kind | Difference |
 |---|---|
+| Changed | The clinging enemy (type 23), once shaken off, cannot cling again or hurt until it has landed: without this a player on the ground could never get rid of it (reported by a player). How the original gets out of this is unverified. |
 | Unverified | Collision probes: which points of the body test walls, ceiling, ground and slopes is our own choice (the slope shape itself is the original's). The two sides of the body resting on solid blocks may differ. |
 | Simplified | Hidden blocks are not solid. Classes 1 and 3 are empty: the floor, wall and slope probes read do not look at them; other code might. |
 | Unverified | What a sliding block (type 5) does to enemies or items in its way; here nothing. |

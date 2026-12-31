@@ -360,7 +360,7 @@ void control(World& w, Input in, const Level& level) {
                 if (dir == 0 && w.helmet != 1) w.vx = Fixed{};  // the board goes on
                 return;
             }
-        } else if (!w.crouching && down && !new_press && !short_helmet(w.helmet) &&
+        } else if (!w.crouching && down && !new_press && !short_helmet(w.helmet) && !w.latched &&  // held on to
                    !(level.has_slopes && uphill(w, level) != 0)) {  // on a slope down walks down it
             try_crouch(w, level);
             if (w.crouching) {  // and so does getting down: same speed, no movement
@@ -2020,23 +2020,59 @@ static void take_along(Player& p, uint16_t& bubble) {
     p = std::move(inside);
 }
 
-// One who has fallen goes into a bubble, at the price of a life and of the helmet.
+constexpr int kBeside = 28;  // where a bubble makes for: this far to a side of the other player, clear of them
+static void start_dying(World& w, const Level& level);
+static void dying_step(World& w);
+
+// One who has fallen is to come back in a bubble, at the price of a life and of the helmet. First the death, as in a game
+// of one.
 static void put_in_bubble(World& w, Player& p, uint16_t& bubble, const Level& level) {
     bubble = w.lives > 1 ? kBubbleFrames : kBubbleStays;
     if (w.lives > 1) --w.lives;
     Player inside;
     inside.x = p.x;
-    inside.y = std::min(p.y, Fixed::from_int(level.height * kBlockSize - kBlockSize));
+    inside.y = p.y;
+    inside.vy = p.vy;
+    inside.facing_left = p.facing_left;
+    inside.helmet = p.helmet;
+    p = std::move(inside);
+    // the death routines work on the first player: the second takes that place for them
+    const bool second = &p != static_cast<Player*>(&w);
+    if (second) std::swap(static_cast<Player&>(w), p);
+    start_dying(w, level);
+    w.health = 0;
+    if (second) std::swap(static_cast<Player&>(w), p);
+}
+
+// The death of one of two, then the wait, then the bubble, coming in from above the picture.
+static void before_bubble(World& w, const Level& level, Input in) {
+    constexpr uint16_t kFallMost = 300;  // should the camera follow the body down
+    Player& p = *w.partner;
+    p.last_input = in.held;
+    if (p.dying != kDyingAway) {
+        std::swap(static_cast<Player&>(w), p);
+        dying_step(w);
+        std::swap(static_cast<Player&>(w), p);
+        if (!p.gone && ++p.pose_age < kFallMost) return;
+        p.gone = false;  // `gone` is what ends the level
+        p.dying = kDyingAway;
+        p.pose_age = 0;
+        return;
+    }
+    if (++p.pose_age < kBubbleWait) return;
+    Player inside;
+    const int side = p.x < w.x ? -1 : 1;
+    inside.x = fx_clamp(w.x + Fixed::from_int(side * kBeside), Fixed{}, Fixed::from_int(level.width * kBlockSize - 1));
+    inside.y = w.camera_y - Fixed::from_int(16);
     inside.facing_left = p.facing_left;
     inside.health = max_health(0, level);
+    inside.last_input = in.held;
     p = std::move(inside);
-    w.cues.push_back(0x60);
 }
 
 // A bubble drifts at most so fast, or a little faster than who it follows so as to gain on them, and changes its speed by
 // at most so much a frame (16.16).
 constexpr int32_t kBubbleTop = 3 << 16, kBubbleGain = 0x10000, kBubbleAccel = 0x1000;
-constexpr int kBeside = 28;  // where it makes for: this far to a side of the other player, clear of them
 constexpr int kBubbleHigh = kViewHeight / 2 + 16;  // and never lower than this in the picture: its middle half way up
 
 // Whether who is in the bubble could stand where it is.
@@ -2078,6 +2114,7 @@ static void burst(World& w, const Level& level, Input in) {
 // by itself once it has waited and is beside them.
 static void carry(World& w, const Level& level, Input in) {
     Player& p = *w.partner;  // inside: its speed is the bubble's, pose_age counts its frames
+    if (p.dying != 0) return before_bubble(w, level, in);
     if (p.pose_age < 0xFFFF) ++p.pose_age;
     const bool pressed = (in.held & ~p.last_input & (kBtnJump | kBtnAction | kBtnSpecial)) != 0;
     p.last_input = in.held;

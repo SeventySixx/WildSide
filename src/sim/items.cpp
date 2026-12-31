@@ -142,7 +142,15 @@ bool use_continue(World& w) {
     return true;
 }
 
-const ChangeStep* change_step(const World& w, const Level& level, int& helmet) {
+int shown_helmet_of(const Player& p, const Level& level) {
+    int helmet = 0;
+    const ChangeStep* change = change_step(p, level, helmet);
+    if (p.dying == 1) return 0;
+    if (change == nullptr) return p.helmet % 10;
+    return (change->flags & 1) != 0 ? helmet % 10 : 0;
+}
+
+const ChangeStep* change_step(const Player& w, const Level& level, int& helmet) {
     if (w.change_age >= w.change_length) return nullptr;
     const auto& off = level.change[w.change_from % 10];
     if (w.change_age < off.size()) {

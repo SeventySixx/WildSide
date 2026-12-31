@@ -137,8 +137,9 @@ The one on the left is the first player.
 
 - Lives, diamonds, the clock, the score and the camera are shared; helmet and hit points are each player's own.
 - A helmet box gives two helmets, one in each player's colour.
-- A player who falls comes back in a bubble, at the price of a life and of the helmet. One left too far behind is
-  brought back the same way, at no cost. Press a button to burst the bubble.
+- A player who falls is seen to die and, four seconds later, comes back in a bubble from the top of the screen, at the
+  price of a life and of the helmet. One left too far behind is brought back the same way, at no cost. Press a button to
+  burst the bubble.
 - Either player reaching an exit or a flag takes both.
 - Games played this way have save slots of their own, the autosave slot included. To load one from the title screen,
   keep the cursor on the two-at-once entry.

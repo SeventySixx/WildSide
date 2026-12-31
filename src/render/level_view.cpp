@@ -1144,8 +1144,8 @@ void render_level(Framebuffer& fb, const Level& level, const World& world, const
     const bool bubbles = world.partner && (world.bubble[0] != 0 || world.bubble[1] != 0);
     if (bubbles) {
         shown = world;
-        if (shown.bubble[0] != 0) shown.y += Fixed::from_int(bob);
-        if (shown.bubble[1] != 0) shown.partner->y += Fixed::from_int(bob);
+        if (shown.bubble[0] != 0 && shown.dying == 0) shown.y += Fixed::from_int(bob);
+        if (shown.bubble[1] != 0 && shown.partner->dying == 0) shown.partner->y += Fixed::from_int(bob);
     }
     const World& drawn = bubbles ? shown : world;
 
@@ -1153,7 +1153,9 @@ void render_level(Framebuffer& fb, const Level& level, const World& world, const
     // A hit player turns plain white for 2 frames out of every 6 while nothing can hurt him again (seen in the original).
     const bool white = world.hurt_timer != 0 && world.change_age >= world.change_length &&
                        (level.invulnerable_ticks - world.hurt_timer - 1) % 6 < 2;
-    if (white) {
+    if (world.partner && world.dying == kDyingAway) {
+        // dead, and not yet back in the bubble
+    } else if (white) {
         Framebuffer shape(fb.width(), fb.height());  // cleared to 0, which no picture writes
         shape.erased_rows = fb.erased_rows;
         draw_player(shape, level, drawn, sprites, items);
@@ -1163,7 +1165,7 @@ void render_level(Framebuffer& fb, const Level& level, const World& world, const
     } else {
         draw_player(fb, level, drawn, sprites, items);
     }
-    if (world.partner && !(world.dead && world.partner->dead)) {
+    if (world.partner && world.partner->dying != kDyingAway && !(world.dead && world.partner->dead)) {
         // Drawn as the first is, apart, then moved onto their own colours.
         World other = drawn;
         static_cast<Player&>(other) = *drawn.partner;
@@ -1186,6 +1188,7 @@ void render_level(Framebuffer& fb, const Level& level, const World& world, const
     for (int who = 0; who < 2 && world.partner; ++who) {  // the bubbles round those waiting in one
         if (world.bubble[static_cast<size_t>(who)] == 0) continue;
         const Player& p = who == 0 ? static_cast<const Player&>(drawn) : *drawn.partner;
+        if (p.dying != 0) continue;  // no bubble yet
         draw_bubble(fb, p.x.to_int() - cam_x, p.y.to_int() - cam_y - 16, world.frame + static_cast<uint32_t>(who * 40));
     }
     for (const Burst& drops : world.bursts) {
@@ -1447,15 +1450,17 @@ SpriteSet partner_small(const SpriteSet& small) {
     return other;
 }
 
-void add_partner_colours(Palette& pal, const SpriteSet* partner, const World& world, const ItemArt& items) {
+void add_partner_colours(Palette& pal, const SpriteSet* partner, const World& world, const Level& level,
+                         const ItemArt& items) {
     if (!world.partner) return;
-    const int worn = world.partner->helmet % 10;
-    const PartnerLook look = partner_look(worn);
+    // The colours go with the sprites in use, which during a change are not those of the helmet worn.
+    const int drawn = shown_helmet_of(*world.partner, level), worn = world.partner->helmet % 10;
+    const PartnerLook look = partner_look(drawn);
     if (partner != nullptr) {
         set_colours(pal, kPartnerBase, *partner);
         if (look == PartnerLook::kTinted || look == PartnerLook::kSmall)
             for (int i = kPartnerBase; i < kPartnerBase + 16; ++i)
-                pal.colors[static_cast<size_t>(i)] = helmet_colour(worn, pal.colors[static_cast<size_t>(i)]);
+                pal.colors[static_cast<size_t>(i)] = helmet_colour(drawn, pal.colors[static_cast<size_t>(i)]);
     }
     if (look == PartnerLook::kKid) {  // the magenta lenses, the blue shoes and the lighter hair
         static constexpr Rgb kExtra[] = {{255, 72, 255}, {182, 0, 182}, {36, 36, 145}, {36, 72, 182}, {72, 109, 255},
@@ -1492,8 +1497,8 @@ void add_partner_colours(Palette& pal, const SpriteSet* partner, const World& wo
         if ((it.kind & kItemForPartner) != 0 && kind >= kContentFirstHelmet && kind <= kContentLastHelmet)
             shown = kind - kContentFirstHelmet + 1;
     }
-    const Player& p = *world.partner;
-    if (shown == 0 && p.change_age < p.change_length) shown = p.helmet != 0 ? p.helmet : p.change_from;
+    int changing = 0;  // the one going on or coming off comes before one still lying
+    if (change_step(*world.partner, level, changing) != nullptr && changing != 0) shown = changing;
     const size_t file = shown <= 4 ? 1 : 2;  // the item files hold helmets 1..4 and 5..9
     if (shown != 0 && items[file] != nullptr) {
         set_colours(pal, kPartnerLying, *items[file]);

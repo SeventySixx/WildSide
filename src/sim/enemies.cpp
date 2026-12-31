@@ -46,7 +46,7 @@ constexpr uint8_t kStalker = 0;  // the type of the burning walker
 
 enum GuardStage : uint8_t { kMarching, kShieldUp, kShieldLow, kVaulting, kShotDown, kKnockedDown };
 enum BallStage : uint8_t { kBallFree, kBallOnFloor, kBallOnCeiling, kBallOnRise, kBallOnFall };
-enum PounceStage : uint8_t { kPatrolling, kLeaping, kLatched };
+enum PounceStage : uint8_t { kPatrolling, kLeaping, kLatched, kShakenOff };
 enum ThrowStage : uint8_t { kPatrol, kTurningHead, kThrowing, kFlinching, kTransforming, kFleeing };
 
 // A dragon walks on two frames after its flame is out (0x3CFE4, 0x3CFEA; 71 still frames measured).
@@ -1697,7 +1697,8 @@ void pounce(World& w, Enemy& e, const Level& level, const EnemyKind& k) {
             walk(e, level, k);
             if (!e.falling && in_cone(w, e, k)) leap(w, e, k.param[static_cast<size_t>(kPounceStrength) + e.pace]);
             break;
-        case kLeaping: {
+        case kLeaping:
+        case kShakenOff: {
             // Flight: walls stop the sideways motion, ceilings the rise, a floor ends the leap.
             const Fixed next = e.x + e.vx;
             const bool right = e.vx > Fixed{};
@@ -1739,6 +1740,7 @@ void pounce(World& w, Enemy& e, const Level& level, const EnemyKind& k) {
             if (e.timer == 0 || w.dead) {
                 w.latched = false;
                 leap(w, e, 2);
+                e.stage = kShakenOff;  // still on the player: it would cling again on this very frame
             }
             break;
         }
@@ -3139,7 +3141,7 @@ void enemies_step(World& w, Level& level, Fixed prev_x, Fixed prev_y, const std:
             } else if (k.style == EnemyStyle::kNest) {
                 // The nest itself cannot be touched.
                 if (alive && e.crawler && !w.dead) touch(w, level, e, turned(k, e.side), from_x, from_y);
-            } else if (alive && !w.dead && !on_side && !harmless(e, k) && !(k.style == EnemyStyle::kPouncer && e.stage == kLatched)) {
+            } else if (alive && !w.dead && !on_side && !harmless(e, k) && !(k.style == EnemyStyle::kPouncer && (e.stage == kLatched || e.stage == kShakenOff))) {
                 const bool tall = k.style == EnemyStyle::kPursuer && e.stage == 1;
                 if (k.style == EnemyStyle::kSplitter && e.stage == kOnFoot) {
                     touch(w, level, e, halved(k), from_x, from_y);

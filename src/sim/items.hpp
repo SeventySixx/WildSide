@@ -73,7 +73,11 @@ inline constexpr uint32_t kTimeBonus = 181 * 60;       // the clock: three minut
 bool use_continue(World& w);
 
 // The frame of the helmet change being shown, and whose it is; null when the helmet is not changing.
-const ChangeStep* change_step(const World& w, const Level& level, int& helmet);
+const ChangeStep* change_step(const Player& p, const Level& level, int& helmet);
+
+// The helmet whose sprites and colours one is drawn with now: during a change, the one the step asks for; struck down,
+// none (0xB7EA).
+int shown_helmet_of(const Player& p, const Level& level);
 
 // A lost life: the helmet is gone; with the last one `game_over` is set.
 void lose_life(World& w);

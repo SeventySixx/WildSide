@@ -700,9 +700,13 @@ frame's own box).
   cannot be stomped (the player only bounces); touching the player there makes it cling instead of hurting;
 - while it clings (position: player + 2 px ahead, 4 px up) the flag is set; the player must turn round ten times to
   shake it off, then it is thrown away (base 2) and patrols again;
+- port: once shaken off it cannot cling again, nor hurt, until it has landed (without this it clung again on the same
+  frame to a player on the ground). UNVERIFIED what the original does in those first frames: after the tenth turn it
+  turns collisions back on (`0x3298E`) and its flight handler has no timer (`0x32A86`);
 - VERIFIED (disassembly of the player code): while the flag is set, the jump is 2 px/frame slower upwards
-  (`0xA458`), and two button actions are skipped (`0x7778`, `0x8C80`, `0xAB82`: the helmet power, and one action of
-  the plain form). Only the weaker jump exists in the port, the others do not exist yet.
+  (`0xA458`), getting down is skipped (`0x7778` standing, `0x8C80` walking: down held, so no crawl and no camera look
+  down) and so is the plain form's ledge climb (`0xAB82`). The powers are not affected: VERIFIED in the emulator by
+  setting the flag by hand (helmets 1 to 5 and 8 still act). All three are in the port.
 Random numbers of the original come from the world's generator here (not the original's sequence).
 
 **Enemy type 25** (code `0x32BBE`), a bouncing fireball, read from disassembly:

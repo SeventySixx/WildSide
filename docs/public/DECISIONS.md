@@ -92,7 +92,7 @@ project's code and documents only, not anything read from a ROM. `libs/retrofx` 
 ## D20 - Co-op: two players in one level (approved 2026-12-31, being built)
 
 Chosen on the title screen, beside the game of two taking turns. Shared: diamonds, time, score, lives, one camera
-(a player left behind returns in a bubble). Each has their own helmet and health. A helmet box gives two helmets, to the
+(a player left behind returns in a bubble; one who falls is seen to die and returns in it from above, four seconds later). Each has their own helmet and health. A helmet box gives two helmets, to the
 sides, each in its player's colour and taken only by them. Either player reaching an exit or flag takes both. The second
 player is told apart by colour; with one controller they play on the keyboard.
 
