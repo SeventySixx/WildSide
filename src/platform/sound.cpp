@@ -92,7 +92,7 @@ void GameSound::follow(SoundScene scene, int level_number, const Level& level, c
                     if (level.music >= 0) play(static_cast<uint8_t>(level.music));
                     music_level_ = level_number;
                 }
-                changing_ = false;
+                changing_ = partner_changing_ = false;
                 motor_ = false;
                 diamonds_ = world.diamonds;
                 break;
@@ -141,16 +141,20 @@ void GameSound::follow(SoundScene scene, int level_number, const Level& level, c
 
 void GameSound::effects(const Level& level, const World& world) {
     // A new helmet's sound plays with the music held, then the music goes on at its level's tempo (0x7CE4, 0x7E14).
+    // With two playing together each has their own; the music waits while either is changing.
     const bool changing = world.change_age < world.change_length;
-    if (changing != changing_) {
-        changing_ = changing;
-        if (changing) {
-            original_->driver.pause();
-            play(kSeqHelmet[world.helmet % 10]);
-        } else {
-            original_->driver.resume();
-            if (level.music_tempo > 0) original_->driver.set_tempo(static_cast<uint8_t>(level.music_tempo));
-        }
+    const bool other = world.partner && world.partner->change_age < world.partner->change_length;
+    const bool was = changing_ || partner_changing_;
+    const bool began = changing && !changing_, other_began = other && !partner_changing_;
+    changing_ = changing;
+    partner_changing_ = other;
+    if (began || other_began) {
+        if (!was) original_->driver.pause();
+        if (began) play(kSeqHelmet[world.helmet % 10]);
+        if (other_began) play(kSeqHelmet[world.partner->helmet % 10]);
+    } else if (was && !changing && !other) {
+        original_->driver.resume();
+        if (level.music_tempo > 0) original_->driver.set_tempo(static_cast<uint8_t>(level.music_tempo));
     }
     for (const uint8_t sequence : world.cues) play(sequence);
     if (world.motor != motor_) {
@@ -184,9 +188,12 @@ void GameSound::effects(const Level& level, const World& world) {
     on(kEventBeam, kSeqBeam);
     on(kEventWave, kSeqWave);
     if ((e & kEventPower) != 0) {
-        if (world.helmet == 3) play(kSeqStrike);
-        if (world.helmet == 5) play(kSeqSweep);
-        if (world.helmet == 8) play(kSeqBolt);
+        // whose power it was: the one of the two shown in its pose
+        const bool theirs = world.partner && world.pose == 0 && world.partner->pose != 0;
+        const int worn = theirs ? world.partner->helmet : world.helmet;
+        if (worn == 3) play(kSeqStrike);
+        if (worn == 5) play(kSeqSweep);
+        if (worn == 8) play(kSeqBolt);
     }
     // the 20th and the 50th diamond have a sound (0x109F2)
     for (const int mark : {20, 50})
