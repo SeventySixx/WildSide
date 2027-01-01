@@ -72,6 +72,7 @@ settings are kept.
   the level was left now stop.
 
 ### Controls and saving
+- The F1 menu opens and is moved about with the keyboard and the first player's controller only.
 - The analog stick crouches, crawls, slides and looks up, as the D-pad does.
 - With running set to "always", Run and Start together use the diamond power and the Eyeclops ray again.
 - The eyed helmet's wave is fired with Start while run is held, as in the original.

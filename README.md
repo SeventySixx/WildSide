@@ -190,7 +190,8 @@ All filters are disabled by default.
 
 ### Menu navigation
 
-The menu supports mouse, keyboard and gamepad navigation.
+The menu supports mouse, keyboard and gamepad navigation. Of the gamepads, only the first player's opens and
+navigates it.
 
 | Action | Keyboard | Gamepad |
 |---|---|---|

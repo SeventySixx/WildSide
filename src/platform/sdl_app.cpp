@@ -1350,6 +1350,19 @@ int run_app(const AppOptions& given) {
                 if (!ev.key.repeat) settings.fullscreen = !settings.fullscreen;
                 continue;
             }
+            // The F1 menu answers to the keyboard and to the first player's controller only. With two playing and a single
+            // controller that may be the second's, who then has no say in it.
+            const SDL_Gamepad* const menu_pad = !together ? pad : second_pad != nullptr ? first_pad() : seats_swapped ? nullptr : pad;
+            const SDL_JoystickID menu_id = menu_pad != nullptr ? SDL_GetGamepadID(const_cast<SDL_Gamepad*>(menu_pad)) : 0;
+            const bool foreign = (ev.type == SDL_EVENT_GAMEPAD_BUTTON_DOWN && ev.gbutton.which != menu_id) ||
+                                 (ev.type == SDL_EVENT_GAMEPAD_AXIS_MOTION && ev.gaxis.which != menu_id);
+            if (foreign) {  // their quick save and load still work
+                if (ev.type == SDL_EVENT_GAMEPAD_BUTTON_DOWN && !menu_box.open) {
+                    want_save = want_save || settings.pads[kBindSave] == ev.gbutton.button;
+                    want_load = want_load || settings.pads[kBindLoad] == ev.gbutton.button;
+                }
+                continue;
+            }
             MenuKey key{};
             const bool capturing = menu_box.open && menu_box.binding >= 0;
             if (ev.type == SDL_EVENT_KEY_DOWN && capturing && ev.key.scancode != SDL_SCANCODE_F1) {
