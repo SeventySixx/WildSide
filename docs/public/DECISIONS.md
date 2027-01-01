@@ -91,7 +91,7 @@ project's code and documents only, not anything read from a ROM. `libs/retrofx` 
 
 ## D20 - Co-op: two players in one level (approved 2026-12-31, being built)
 
-Chosen on the title screen, beside the game of two taking turns. Shared: diamonds, time, score, lives (six at the start and after a continue, not three), one camera
+Chosen on the title screen, beside the game of two taking turns. Each has their own diamonds (changed 2027-01-01; they were shared). Shared: time, score, lives (six at the start and after a continue, not three), one camera
 (a player left behind returns in a bubble; one who falls is seen to die and returns in it from above, four seconds later). Against the bosses two have more to do:
 the heads take 30 or 45 blows each in place of 20 or 30, and each eye of the last boss four in place of three (49 blows
 in all). Creatures have a setting of their own, "co-op difficulty" (hard by default, changeable while playing): on hard

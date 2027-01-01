@@ -98,6 +98,7 @@ void GameSound::follow(SoundScene scene, int level_number, const Level& level, c
                     changing_ = partner_changing_ = due_ = partner_due_ = held_ = false;
                 motor_ = false;
                 diamonds_ = world.diamonds;
+                partner_diamonds_ = world.partner ? world.partner->diamonds : 0;
                 break;
             case SoundScene::kPaused:
                 driver.pause();
@@ -211,10 +212,13 @@ void GameSound::effects(const Level& level, const World& world) {
         if (worn == 3) play(kSeqStrike);
         if (worn == 5) play(kSeqSweep);  // helmet 8's is the bolt's own, a cue for as long as it flies
     }
-    // the 20th and the 50th diamond have a sound (0x109F2)
+    // the 20th and the 50th diamond have a sound (0x109F2), on either player's counter
+    const int theirs = world.partner ? world.partner->diamonds : 0;
     for (const int mark : {20, 50})
-        if (diamonds_ < mark && world.diamonds >= mark) play(kSeqDiamondMark);
+        if ((diamonds_ < mark && world.diamonds >= mark) || (partner_diamonds_ < mark && theirs >= mark))
+            play(kSeqDiamondMark);
     diamonds_ = world.diamonds;
+    partner_diamonds_ = theirs;
 }
 
 void GameSound::counting(bool on) {
@@ -260,8 +264,9 @@ void GameSound::rewind_step() {
     SDL_PutAudioStreamData(stream_, samples.data(), static_cast<int>(samples.size() * sizeof(int16_t)));
 }
 
-void GameSound::rewind_end(bool restart, int diamonds) {
-    diamonds_ = diamonds;
+void GameSound::rewind_end(bool restart, const World& world) {
+    diamonds_ = world.diamonds;
+    partner_diamonds_ = world.partner ? world.partner->diamonds : 0;
     if (!rewinding_) return;
     rewinding_ = false;
     SDL_ClearAudioStream(stream_);

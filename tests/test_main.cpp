@@ -596,6 +596,138 @@ void test_items() {
     CHECK(w.items.empty());
 }
 
+// Two together: a box of one diamond throws out up to five, which slide and come to rest; each counts for who takes it,
+// a burst for who struck the box, and a saved game keeps both counters and the diamonds in the air.
+void test_diamonds_for_two() {
+    ws::Level level = make_level({"............", "............", "############"}, 8, 32);
+    std::array<int, 6> seen{};
+    ws::World w;
+    ws::level_world_init(w, level);
+    ws::join_partner(w, level);
+    const int rolls = 2000;
+    for (int i = 0; i < rolls; ++i) {
+        w.items.clear();
+        ws::items_spawn(w, 0, 5, 0);
+        const size_t n = w.items.size();
+        CHECK(n >= 1 && n <= 5);
+        seen[n < 6 ? n : 0]++;
+        int sum = 0, straight = 0;
+        for (const ws::Item& it : w.items) {
+            sum += it.vx.raw;
+            straight += it.vx.raw == 0 ? 1 : 0;
+        }
+        CHECK(sum == 0 && straight == static_cast<int>(n % 2));
+    }
+    // 25, 45, 15, 8 and 7 in a hundred
+    CHECK(seen[1] > 400 && seen[1] < 600 && seen[2] > 800 && seen[2] < 1000 && seen[3] > 230 && seen[3] < 370);
+    CHECK(seen[4] > 100 && seen[4] < 220 && seen[5] > 80 && seen[5] < 200);
+
+    // thrown ones come down on the floor, slide and stop
+    w.items.clear();
+    w.x = w.partner->x = ws::Fixed::from_int(8);
+    while (w.items.size() < 2) {
+        w.items.clear();
+        ws::items_spawn(w, 0, 5, 0);
+    }
+    const size_t thrown = w.items.size();
+    for (int i = 0; i < 120; ++i) ws::items_step(w, level, w.x, w.y);
+    CHECK(w.items.size() == thrown);
+    for (const ws::Item& it : w.items) CHECK(it.vx.raw == 0 && it.y.to_int() == 32);
+
+    // the second one takes one: it flies to, and counts for, them alone
+    w.items.clear();
+    w.diamonds = w.partner->diamonds = 0;
+    ws::Item one;
+    one.x = w.partner->x = ws::Fixed::from_int(104);
+    one.y = w.partner->y = ws::Fixed::from_int(32);
+    w.x = ws::Fixed::from_int(8);
+    w.items.push_back(one);
+    const std::pair<ws::Fixed, ws::Fixed> from{w.partner->x, w.partner->y};
+    for (int i = 0; i < 40; ++i) ws::items_step(w, level, w.x, w.y, &from);
+    CHECK(w.items.empty() && w.diamonds == 0 && w.partner->diamonds == 1);
+
+    // a burst goes to who struck the box
+    ws::items_spawn(w, ws::kContentDiamonds, 5, 1, &level, true);
+    for (int i = 0; i < 200; ++i) ws::items_step(w, level, w.x, w.y);
+    CHECK(w.diamonds == 0 && w.partner->diamonds == 11);
+
+    // both counters and a diamond in the air are saved
+    ws::items_spawn(w, 0, 5, 0);
+    w.diamonds = 7;
+    w.items.front().vx = ws::Fixed::from_raw(0x1234);
+    ws::SaveGame save;
+    save.seat.state = ws::take_snapshot(w, level);
+    const std::vector<uint8_t> bytes = ws::write_save(save);
+    ws::SaveGame read;
+    CHECK(ws::read_save(bytes.data(), bytes.size(), read));
+    const ws::World& back = read.seat.state.world;
+    CHECK(back.diamonds == 7 && back.partner && back.partner->diamonds == 11);
+    CHECK(!back.items.empty() && back.items.front().vx.raw == 0x1234);
+}
+
+// Saved games written by earlier versions, each by that version's own code from invented data (tests/data/saves): every
+// later version has to load them. What is new in the format goes at the end, behind a flag of its own. A file here is
+// never written again; a change of format adds one.
+bool read_reference(const char* name, ws::SaveGame& save) {
+    const std::string path = std::string(WS_TEST_DATA) + "/saves/" + name;
+    std::vector<uint8_t> bytes;
+    if (std::FILE* file = std::fopen(path.c_str(), "rb")) {
+        for (int c = std::fgetc(file); c != EOF; c = std::fgetc(file)) bytes.push_back(static_cast<uint8_t>(c));
+        std::fclose(file);
+    }
+    return ws::read_save(bytes.data(), bytes.size(), save);
+}
+
+void test_old_saves() {
+    const std::vector<std::string> rows = {"........", "........", "########"};
+    // what all of them hold of the first player and the game
+    const auto first = [&](const ws::SaveGame& save) {
+        const ws::World& w = save.seat.state.world;
+        CHECK(save.year == 2027 && save.picture == (std::vector<uint8_t>{1, 2, 3, 4, 5, 6}));
+        CHECK(save.seat.level_number == 7 && w.frame == 777);
+        CHECK(w.x.to_int() == 40 && w.y.to_int() == 32 && w.helmet == 3 && w.health == 2);
+        CHECK(w.diamonds == 42 && w.lives == 5 && w.continues == 2 && w.score == 123450 && w.time_left == 5000);
+        CHECK(w.items.size() == 1 && w.items[0].age == 9 && w.items[0].x.to_int() == 72);
+        ws::Level level = make_level(rows, 24, 32);
+        CHECK(ws::snapshot_fits(save.seat.state, level));
+        ws::World loaded;
+        ws::restore_snapshot(save.seat.state, loaded, level);
+        for (int i = 0; i < 60; ++i) ws::level_world_step(loaded, ws::Input{}, level);
+        CHECK(loaded.diamonds >= 42 && !loaded.dead);
+    };
+    const auto second = [&](const ws::World& w) {
+        CHECK(w.partner && w.partner->x.to_int() == 56 && w.partner->helmet == 8 && w.partner->health == 1);
+        CHECK(w.partner && w.partner->diamond_power.index == 1 && w.partner->diamond_power.gems.size() == 1);
+        CHECK(w.health_bonus == 1);
+    };
+    {
+        ws::SaveGame save;
+        CHECK(read_reference("v0.6.0_turns.wssv", save));
+        first(save);
+        CHECK(save.two_players && save.player == 1 && save.other.level_number == 3);
+        CHECK(save.other.state.world.diamonds == 8 && save.other.state.world.score == 500);
+        CHECK(!save.seat.state.world.partner);
+    }
+    {  // two together while their diamonds were shared: the first keeps them
+        ws::SaveGame save;
+        CHECK(read_reference("shared_diamonds_together.wssv", save));
+        first(save);
+        const ws::World& w = save.seat.state.world;
+        second(w);
+        CHECK(w.partner && w.partner->diamonds == 0 && save.seat.state.level.weather.ticks == 12);
+    }
+    {
+        ws::SaveGame save;
+        CHECK(read_reference("v0.7.0_together.wssv", save));
+        first(save);
+        const ws::World& w = save.seat.state.world;
+        second(w);
+        CHECK(w.partner && w.partner->diamonds == 17 && save.seat.state.level.weather.ticks == 12);
+        CHECK(w.second_boxes == std::vector<uint32_t>{5});
+        CHECK(w.items.size() == 1 && w.items[0].vx.raw == 0x1234);
+    }
+}
+
 void test_timed_blocks() {
     // One block over the floor: solid for 20 frames, gone for 30, after a first wait of 10.
     ws::Level level = make_level({"....", "....", "####"}, 8, 32);
@@ -4054,6 +4186,21 @@ static void test_diamond_power() {
         for (int i = 0; i < 200; ++i) ws::level_world_step(w, ws::Input{}, level);
         CHECK(w.lives == lives + 1);
     }
+    // With two, the one who uses the power pays from their own counter.
+    {
+        ws::Level level = make_level(rows, 200, 190);
+        ws::World w;
+        ws::level_world_init(w, level);
+        ws::join_partner(w, level);
+        for (int i = 0; i < 30; ++i) ws::level_world_step(w, ws::Input{}, level);
+        w.helmet = w.partner->helmet = 8;
+        w.diamonds = 30;
+        w.partner->diamonds = 25;
+        ws::Input press;
+        press.held = ws::kBtnAction | ws::kBtnStart;
+        ws::level_world_step(w, ws::Input{}, press, level);
+        CHECK(w.diamonds == 30 && w.partner->diamonds == 5);
+    }
     // A saved game keeps an effect that is running.
     {
         ws::Level level = make_level(rows, 200, 190);
@@ -4391,6 +4538,8 @@ int main() {
     test_coop_lives();
     test_diamond_power();
     test_diamond_on_creatures();
+    test_diamonds_for_two();
+    test_old_saves();
     test_secret_warp();
     test_flying_machine_pilot();
     test_bubble_burst();

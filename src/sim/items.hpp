@@ -23,8 +23,12 @@ inline constexpr int kPuffLife = 24;  // frames the flash over an opened box las
 inline constexpr int kTakenFlight = 33;  // frames until it is counted (measured)
 
 // Puts the content of the prize at cell (bx, by) on top of it.
-// With two playing together a helmet comes out twice, one for each, thrown to the sides where `level` shows room.
-void items_spawn(World& w, uint8_t content, int bx, int by, const Level* level = nullptr);
+// With two playing together a helmet comes out twice, one for each, thrown to the sides where `level` shows room; a
+// box of one diamond throws out up to five; and `by_second` says the second player struck the box.
+void items_spawn(World& w, uint8_t content, int bx, int by, const Level* level = nullptr, bool by_second = false);
+
+// The counter of the first player or of the second, whoever is standing in as which.
+int& diamonds_of(World& w, bool second);
 
 // One frame: items fall, wait, are picked up by the player or expire.
 // x, y: where the player started the frame; `partner`: the same of the second player, when they are in play.

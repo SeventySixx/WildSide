@@ -391,3 +391,11 @@ To set up a meeting: `--at X Y` starts the player there instead of at the level'
 
 - `wildside --strike TYPE --script "wait 40; strike 1; ..."`: each `strike` gives one blow, as if landed on, to the
   nearest creature of that type in play; the frame and its position are printed to stderr. For checking hurt and death.
+
+## Reference saved games (2027-01-01)
+
+`tests/data/saves/*.wssv` were each written by the save code of one version, from invented data; `test_old_saves` loads
+them all. Never write an existing file again: a test that fails means the new format breaks players' saves, so put what
+is new at the end, behind a flag bit of its own. When the format changes after a release, add one more file: build a
+small writer against that version's `src` (`git archive <tag> src libs tests` into `scratch/`, compile `src/sim` and
+`src/data` with it) so that the file comes from the code players have.

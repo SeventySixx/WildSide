@@ -581,6 +581,7 @@ int run_app(const AppOptions& given) {
         level_world_init(world, level);
         if (opts.coop) {
             join_partner(world, level);
+            world.partner->diamonds = world.diamonds;
             if (opts.lives <= 0) world.lives = kStartLivesTwo;
         }
         choose_sprites(world.helmet);
@@ -1462,7 +1463,7 @@ int run_app(const AppOptions& given) {
             }
             if (!went_back && rewinding) {
                 rewinding = false;
-                sound.rewind_end(rewound_from_death, world.diamonds);
+                sound.rewind_end(rewound_from_death, world);
             }
             if (went_back) {
                 sound.rewind_step();

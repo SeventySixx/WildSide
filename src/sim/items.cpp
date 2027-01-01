@@ -14,6 +14,24 @@ constexpr uint8_t kBoxFrames = 1;
 constexpr int kHalf = 8;      // the item's box is 16x16 on its feet
 constexpr int kContactHalf = 7, kContactTop = 12;  // what the player has to reach
 constexpr int kDiamondCap = 99;
+// Two together, a box of one diamond (the port's own rule): out of 100 rolls, 7 give five, 15 at least four, 30 at
+// least three and 75 at least two. They are thrown out to the sides, an odd one falling straight down as ever.
+constexpr int kMostThrown = 5;
+constexpr int32_t kThrownAcross[kMostThrown][kMostThrown] = {
+    {0},
+    {-0x10000, 0x10000},
+    {-0x10000, 0, 0x10000},
+    {-0x18000, -0xC000, 0xC000, 0x18000},
+    {-0x18000, -0xC000, 0, 0xC000, 0x18000},
+};
+constexpr int32_t kThrownUp = -0x18000;
+constexpr int32_t kSlideDrag = 0x0C00;  // what a sliding diamond loses each frame
+constexpr int kThrownSide = 6, kThrownTop = 12;  // its reach to each side and above its feet
+
+int thrown_count(World& w) {
+    const uint32_t roll = w.rng.next() % 100;
+    return roll < 7 ? 5 : roll < 15 ? 4 : roll < 30 ? 3 : roll < 75 ? 2 : 1;
+}
 constexpr int kLifeCap = 99;
 constexpr size_t kEmptiedKept = 40;  // the original's list is this long, the oldest forgotten first
 constexpr uint32_t kScoreCap = 9999999;
@@ -33,7 +51,10 @@ constexpr int kBurstDiamonds = 10, kBurstFirst = 4, kBurstSecondAt = 24;
 constexpr int kBurstFlight = 120;
 constexpr int kScoreBurstLife = 180;  // long enough for the last digit to leave the screen
 
-bool is_burst(uint8_t kind) { return kind == kContentScore || kind == kContentDiamonds; }
+bool is_burst(uint8_t kind) {
+    kind &= kItemKind;
+    return kind == kContentScore || kind == kContentDiamonds;
+}
 
 int floor_block(int px) { return px >= 0 ? px / kBlockSize : -((-px + kBlockSize - 1) / kBlockSize); }
 
@@ -54,6 +75,10 @@ void collect(World& w, Player& who, uint8_t kind) {
 }
 
 }  // namespace
+
+int& diamonds_of(World& w, bool second) {
+    return w.partner && second != w.swapped ? w.partner->diamonds : w.diamonds;
+}
 
 int max_health(uint8_t helmet, const Level& level) {
     // The original's table, minus its helmet-less entry (2).
@@ -79,6 +104,7 @@ void set_helmet(World& w, const Level& level, uint8_t helmet) {
 }
 
 uint16_t item_life(uint8_t kind) {
+    kind &= kItemKind;
     // 500 frames for a diamond (0x10368), 800 for bonuses 11..13 (0x10C8A). A helmet waits for ever: its routine
     // (0x10464) has no count.
     if (kind == kContentDiamonds) return kBurstFlight + kBurstSecondAt + (kBurstDiamonds - kBurstFirst) - 1;
@@ -89,7 +115,7 @@ uint16_t item_life(uint8_t kind) {
 bool item_blinks(const Item& item) {
     // For the last 200 frames of a diamond (0x103A0) its picture goes 3 frames on, 3 off (script 0x10D80); for the
     // last 300 of a bonus (0x10726) 6 and 6 (script 0x10C0E). Both start on.
-    if (is_burst(item.kind) || is_helmet(item.kind) || item.kind >= kContentTaken) return false;
+    if (is_burst(item.kind) || is_helmet(item.kind) || (item.kind & kItemKind) >= kContentTaken) return false;
     const bool diamond = item.kind == 0 || item.kind == 15;
     const int since = (diamond ? 200 : 300) - (item_life(item.kind) - item.age);
     return since >= 0 && since / (diamond ? 3 : 6) % 2 != 0;
@@ -144,6 +170,7 @@ bool use_continue(World& w) {
     --w.continues;
     w.lives = w.partner ? kStartLivesTwo : kStartLives;
     w.diamonds = 0;
+    if (w.partner) w.partner->diamonds = 0;
     w.helmet = 0;
     w.score = 0;  // 0xD1DA
     w.game_over = false;
@@ -172,7 +199,7 @@ const ChangeStep* change_step(const Player& w, const Level& level, int& helmet) 
     return at < on.size() ? &on[at] : nullptr;
 }
 
-void items_spawn(World& w, uint8_t content, int bx, int by, const Level* level) {
+void items_spawn(World& w, uint8_t content, int bx, int by, const Level* level, bool by_second) {
     if (is_helmet(content)) {
         // Only one helmet lies around at a time (two, one each, when two play together).
         w.items.erase(std::remove_if(w.items.begin(), w.items.end(),
@@ -216,7 +243,10 @@ void items_spawn(World& w, uint8_t content, int bx, int by, const Level* level) 
     // Both bursts need no touch.
     if (w.items.size() >= kMaxItems) {
         if (content == kContentScore) take_score_item(w);
-        if (content == kContentDiamonds) w.diamonds = std::min(kDiamondCap, w.diamonds + kBurstDiamonds);
+        if (content == kContentDiamonds) {
+            int& counter = diamonds_of(w, by_second);
+            counter = std::min(kDiamondCap, counter + kBurstDiamonds);
+        }
         return;
     }
     Item it;
@@ -225,6 +255,17 @@ void items_spawn(World& w, uint8_t content, int bx, int by, const Level* level) 
     // Just inside the top of the box, which it falls out of the bottom of (original y = the box's top row).
     it.y = Fixed::from_int(by * kBlockSize + (is_burst(content) ? 0 : 1));
     it.wait = kBoxFrames;  // a burst too
+    if (content == kContentDiamonds && by_second) it.kind |= kItemForPartner;
+    if (w.partner && (content == 0 || content == 15)) {
+        const int count = thrown_count(w);
+        for (int i = 0; i < count && w.items.size() < kMaxItems; ++i) {
+            Item one = it;
+            one.vx = Fixed::from_raw(kThrownAcross[count - 1][i]);
+            if (one.vx.raw != 0) one.vy = Fixed::from_raw(kThrownUp);
+            w.items.push_back(one);
+        }
+        return;
+    }
     w.items.push_back(it);
 }
 
@@ -252,7 +293,7 @@ void items_step(World& w, const Level& level, Fixed x, Fixed y, const std::pair<
         if (it.wait > 0) {
             // the score of its burst counts as soon as the box has finished (0x10A90)
             if (--it.wait == 0 && it.kind == kContentScore) take_score_item(w);  // without a sound
-            if (it.wait == 0 && it.kind == kContentDiamonds) w.events |= kEventItem;  // the first of the ten leaves
+            if (it.wait == 0 && (it.kind & kItemKind) == kContentDiamonds) w.events |= kEventItem;  // the first of the ten leaves
             ++i;
             continue;
         }
@@ -262,8 +303,12 @@ void items_step(World& w, const Level& level, Fixed x, Fixed y, const std::pair<
         if ((it.kind & kItemSideways) != 0 && it.age <= 16) it.x += Fixed::from_int(for_second ? 2 : -2);  // thrown out
         if (kind >= kContentTaken) {
             if (it.age >= kTakenFlight) {
-                if (it.kind == kContentTaken) w.diamonds = std::min(kDiamondCap, w.diamonds + 1);
-                else collect(w, w, it.kind == kContentTakenLife ? 11 : 12);
+                if (kind == kContentTaken) {
+                    int& counter = diamonds_of(w, for_second);
+                    counter = std::min(kDiamondCap, counter + 1);
+                } else {
+                    collect(w, w, kind == kContentTakenLife ? 11 : 12);
+                }
                 w.items.erase(w.items.begin() + static_cast<std::ptrdiff_t>(i));
             } else {
                 ++i;
@@ -272,12 +317,14 @@ void items_step(World& w, const Level& level, Fixed x, Fixed y, const std::pair<
         }
         if (is_burst(it.kind)) {
             // each diamond of the ten sounds as it leaves (0x1090C)
-            if (it.kind == kContentDiamonds &&
+            if (kind == kContentDiamonds &&
                 (it.age < kBurstFirst || (it.age >= kBurstSecondAt && it.age < kBurstSecondAt + kBurstDiamonds - kBurstFirst)))
                 w.events |= kEventItem;
             const int arrived = it.age - kBurstFlight;  // frames since the first one reached the counter
-            if (it.kind == kContentDiamonds && arrived >= 0 && (arrived < kBurstFirst || arrived >= kBurstSecondAt))
-                w.diamonds = std::min(kDiamondCap, w.diamonds + 1);
+            if (kind == kContentDiamonds && arrived >= 0 && (arrived < kBurstFirst || arrived >= kBurstSecondAt)) {
+                int& counter = diamonds_of(w, for_second);
+                counter = std::min(kDiamondCap, counter + 1);
+            }
             if (it.age >= item_life(it.kind))
                 w.items.erase(w.items.begin() + static_cast<std::ptrdiff_t>(i));
             else
@@ -290,17 +337,36 @@ void items_step(World& w, const Level& level, Fixed x, Fixed y, const std::pair<
             const Shape s = level.shape_at(cell_x, cell_y);
             return s != Shape::kEmpty && s != Shape::kHidden;
         };
+        if (it.vx.raw != 0) {  // thrown: sideways first, and back off whatever is in the way
+            const int side = it.vx.raw > 0 ? kThrownSide : -kThrownSide;
+            const Fixed next = it.x + it.vx;
+            const int row = floor_block(it.y.to_int() - 1), to = floor_block(next.to_int() + side);
+            if (to != floor_block(it.x.to_int() + side) && (to < 0 || to >= level.width || holds(to, row)))
+                it.vx.raw = -it.vx.raw / 2;
+            else
+                it.x = next;
+        }
         const int fx = floor_block(it.x.to_int());
         const int below = floor_block(it.y.to_int());
-        if (it.y.raw == Fixed::from_int(below * kBlockSize).raw && holds(fx, below)) {
+        if (it.vy.raw >= 0 && it.y.raw == Fixed::from_int(below * kBlockSize).raw && holds(fx, below)) {
             it.vy = Fixed{};
+            it.vx.raw = it.vx.raw > 0 ? std::max(0, it.vx.raw - kSlideDrag) : std::min(0, it.vx.raw + kSlideDrag);
         } else {
             it.vy.raw += kGravity;
-            it.y.raw += it.vy.raw;
-            const int landed = floor_block(it.y.to_int());
-            if (landed != below && holds(fx, landed)) {
-                it.y = Fixed::from_int(landed * kBlockSize);
-                it.vy = Fixed{};
+            if (it.vy.raw < 0) {  // on the way up: a ceiling stops it
+                const Fixed up = it.y + it.vy;
+                if (holds(fx, floor_block(up.to_int() - kThrownTop)))
+                    it.vy = Fixed{};
+                else
+                    it.y = up;
+            } else {
+                it.y.raw += it.vy.raw;
+                const int landed = floor_block(it.y.to_int());
+                if (landed != below && holds(fx, landed)) {
+                    it.y = Fixed::from_int(landed * kBlockSize);
+                    it.vy = Fixed{};
+                    it.vx.raw = it.vx.raw * 3 / 4;
+                }
             }
         }
         const bool gone = (!is_helmet(kind) && it.age >= item_life(kind)) || it.y.to_int() > level.height * kBlockSize + kBlockSize;
@@ -335,7 +401,13 @@ void items_step(World& w, const Level& level, Fixed x, Fixed y, const std::pair<
         // The item of a continue sounds as it goes, however it goes (0x10838).
         if (it.kind == 13 && (touched || gone)) w.cues.push_back(0x6A);
         if (touched && flies) {  // it flies to its counter and is counted there
-            it.kind = it.kind == 11 ? kContentTakenLife : it.kind == 12 ? kContentTakenTime : kContentTaken;
+            bool second = false;
+            for (const Reach& r : reaches)
+                if (r.who == toucher) second = r.second;
+            it.kind = it.kind == 11   ? kContentTakenLife
+                      : it.kind == 12 ? kContentTakenTime
+                                      : static_cast<uint8_t>(kContentTaken | (second ? kItemForPartner : 0));
+            it.vx = Fixed{};
             it.age = 0;
             it.x -= Fixed::from_int(w.camera_x.to_int());
             it.y -= Fixed::from_int(w.camera_y.to_int());

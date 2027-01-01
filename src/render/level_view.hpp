@@ -26,7 +26,8 @@ void draw_player(Framebuffer& fb, const Level& level, const World& world, const 
                  const ItemArt& items = {});
 
 // The original's status bar alone, its parts `slide` pixels out towards the sides.
-void render_status(Framebuffer& fb, const Level& level, const World& world, const SpriteSet& hud, int slide);
+void render_status(Framebuffer& fb, const Level& level, const World& world, const SpriteSet& hud, int slide,
+                   const ItemArt& items = {});
 
 // What moves by itself in the picture, `frame` frames into the session: animated tiles are written into the level and
 // the frame noted for the drifting and waving rows; the turning colours are returned separately.

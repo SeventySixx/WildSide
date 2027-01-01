@@ -10,6 +10,8 @@
 #include <cstddef>
 #include <algorithm>
 #include <string>
+#include <tuple>
+#include <utility>
 
 namespace ws {
 
@@ -65,6 +67,12 @@ constexpr uint8_t kPartnerMark = 255;
 constexpr int kPointRed = 210, kPointRedRest = 248;
 constexpr uint8_t kPointGold = 250, kPointGoldShade = 251;
 constexpr int point_red(int colour) { return colour < 14 ? kPointRed + colour : kPointRedRest + colour - 14; }
+// With two, a player's diamonds on their counter and on the way to it have a colour of their own whatever the level's
+// are: the first's the green and the second's the blue that the original's levels give them (colours 7..10 of the first
+// line).
+constexpr uint8_t kGreenGem[4] = {176, 192, 253, 254};
+constexpr uint8_t kBlueGem[4] = {77, 78, 79, 252};
+constexpr size_t kSmallDiamond = 6;  // items.wss: the diamond of a burst, the size of a row of the status bar
 
 // How far up or down a bubble is, and who is inside it.
 int bubble_bob(uint32_t frame) {
@@ -728,10 +736,30 @@ void draw_item(Framebuffer& fb, const SpriteSet& set, size_t action, unsigned st
     draw_sprite(fb, set.frames[frames[step % frames.size()]], x, y, false, base);
 }
 
+// The colours of a counter's diamond; null: the level's, as in a game of one.
+const uint8_t* gem_of(bool two, bool second) { return !two ? nullptr : second ? kBlueGem : kGreenGem; }
+
+// A diamond's picture with its origin at (x, y), in the colours `gem`.
+void draw_diamond(Framebuffer& fb, const Frame& f, int x, int y, const uint8_t* gem) {
+    if (gem == nullptr) return draw_sprite(fb, f, x, y, false, 0);
+    Frame own = f;
+    for (uint8_t& v : own.pixels)
+        if (v >= 7 && v <= 10) v = gem[v - 7];
+    draw_sprite(fb, own, x, y, false, 0);
+}
+
+// Where a diamond taken or bursting makes for, as an origin for `f`: the counter's picture. With two, each counter has
+// its row, level with the hit points of who it belongs to.
+std::pair<int, int> diamond_counter(const Framebuffer& fb, const Frame& f, bool two, bool second) {
+    const int right = fb.width() - kDefaultWidth;
+    if (!two) return {294 + right, 48};
+    return {292 + right - f.left - f.width / 2, (second ? 44 : 34) - f.top - f.height / 2};
+}
+
 // Score and diamond bursts: pieces fly out for 8 frames, hang, and at 88 leave: the digits of "10000" to the left, the
 // diamonds to the counter (0x10A90, 0x108CA). Where they are follows from the age alone.
-void draw_burst(Framebuffer& fb, const Item& it, const SpriteSet& set, int cam_x, int cam_y) {
-    const bool score = it.kind == kContentScore;
+void draw_burst(Framebuffer& fb, const Item& it, const SpriteSet& set, int cam_x, int cam_y, bool two) {
+    const bool score = (it.kind & kItemKind) == kContentScore, second = (it.kind & kItemForPartner) != 0;
     // where each diamond is 8 frames after leaving (0x10A52): a column of four, then a diamond shape of six
     static constexpr int kOut[10][2] = {{-20, -36}, {-20, -27}, {-20, -18}, {-20, -9}, {6, -36},
                                         {-4, -28},  {16, -28},  {-4, -16},  {16, -16}, {6, -8}};
@@ -741,15 +769,19 @@ void draw_burst(Framebuffer& fb, const Item& it, const SpriteSet& set, int cam_x
         const int out = std::min(t, 8);
         const int vx = score ? -16 + 8 * i : kOut[i][0], vy = score ? -20 : kOut[i][1];  // pixels in the 8 frames
         int x = it.x.to_int() - cam_x + vx * out / 8, y = it.y.to_int() - cam_y + vy * out / 8;
-        if (t >= 88) {
-            if (score) {
-                x -= 6 * (t - 88);
-            } else {
-                x += (294 + fb.width() - kDefaultWidth - x) * (t - 87) / 32;
-                y += (48 - y) * (t - 87) / 32;
-            }
+        if (score) {
+            if (t >= 88) x -= 6 * (t - 88);
+            draw_item(fb, set, i == 0 ? 4 : 5, it.age, x, y, 0);
+            continue;
         }
-        draw_item(fb, set, score ? (i == 0 ? 4 : 5) : 6, it.age, x, y, 0);
+        const auto& frames = set.actions[kSmallDiamond];
+        const Frame& picture = set.frames[frames[it.age % frames.size()]];
+        if (t >= 88) {
+            const auto [tx, ty] = diamond_counter(fb, picture, two, second);
+            x += (tx - x) * (t - 87) / 32;
+            y += (ty - y) * (t - 87) / 32;
+        }
+        draw_diamond(fb, picture, x, y, gem_of(two, second));
     }
 }
 
@@ -911,21 +943,33 @@ void draw_puffs(Framebuffer& fb, const Level& level, const SpriteSet* set, int c
 void draw_items(Framebuffer& fb, const World& world, const ItemArt& art, int cam_x, int cam_y) {
     for (const Item& it : world.items) {
         // nothing of a burst shows before its box has finished bouncing
-        if (item_blinks(it) || (it.wait > 0 && (it.kind == kContentScore || it.kind == kContentDiamonds))) continue;
+        const uint8_t kind = it.kind & kItemKind;
+        const bool burst = kind == kContentScore || kind == kContentDiamonds;
+        if (item_blinks(it) || (it.wait > 0 && burst)) continue;
         const int x = it.x.to_int() - cam_x, y = it.y.to_int() - cam_y;
         if ((it.kind & kItemKind) >= kContentTaken) {  // over the screen, not the level: to its counter
-            const bool life = it.kind == kContentTakenLife, clock = it.kind == kContentTakenTime;
-            const int tx = clock ? 56 : (life ? 295 : 294) + fb.width() - kDefaultWidth, ty = life || clock ? 31 : 48;
+            const bool life = kind == kContentTakenLife, clock = kind == kContentTakenTime;
+            const bool diamond = !life && !clock, second = (it.kind & kItemForPartner) != 0;
+            int tx = clock ? 56 : 295 + fb.width() - kDefaultWidth, ty = 31;
+            const Frame* picture = nullptr;
+            if (art[0] != nullptr) {
+                const auto& frames = art[0]->actions[life ? 1u : clock ? 2u : 0u];
+                picture = &art[0]->frames[frames[it.age % frames.size()]];
+            }
+            if (diamond) {
+                std::tie(tx, ty) = picture != nullptr
+                                       ? diamond_counter(fb, *picture, world.partner.has_value(), second)
+                                       : std::pair<int, int>{294 + fb.width() - kDefaultWidth, second ? 44 : 48};
+            }
             const int t = std::min<int>(it.age, kTakenFlight - 1);
             const int sx = it.x.to_int() + (tx - it.x.to_int()) * t / (kTakenFlight - 1);
             const int sy = it.y.to_int() + (ty - it.y.to_int()) * t / (kTakenFlight - 1);
-            if (art[0] != nullptr)
-                draw_item(fb, *art[0], life ? 1u : clock ? 2u : 0u, it.age, sx, sy, 0);
+            if (picture != nullptr)
+                draw_diamond(fb, *picture, sx, sy, diamond ? gem_of(world.partner.has_value(), second) : nullptr);
             else
                 fb.fill_rect(sx - 6, sy - 13, 12, 12, kItemDiamond);
             continue;
         }
-        const uint8_t kind = it.kind & kItemKind;
         const bool helmet = kind >= kContentFirstHelmet && kind <= kContentLastHelmet;
         if (helmet) {
             const int n = kind - kContentFirstHelmet;  // 0..8
@@ -936,8 +980,8 @@ void draw_items(Framebuffer& fb, const World& world, const ItemArt& art, int cam
                 continue;
             }
         } else if (art[0] != nullptr) {
-            if (it.kind == kContentScore || it.kind == kContentDiamonds)
-                draw_burst(fb, it, *art[0], cam_x, cam_y);
+            if (burst)
+                draw_burst(fb, it, *art[0], cam_x, cam_y, world.partner.has_value());
             else if (it.kind >= 11 && it.kind <= 13)
                 draw_item(fb, *art[0], it.kind - 10u, it.age, x, y, 0);
             else
@@ -945,7 +989,7 @@ void draw_items(Framebuffer& fb, const World& world, const ItemArt& art, int cam
             continue;
         }
         const uint8_t colour = helmet                        ? kItemHelmet
-                               : it.kind == kContentScore    ? kItemScore
+                               : kind == kContentScore       ? kItemScore
                                : it.kind >= 11 && it.kind <= 13 ? kItemOther
                                                              : kItemDiamond;
         fb.fill_rect(x - 6, y - 13, 12, 12, colour);
@@ -964,7 +1008,8 @@ void draw_hud_picture(Framebuffer& fb, const SpriteSet& hud, size_t n, int x, in
 
 // The original's status bar (0x1427C, 0xBD0A-0xBFA4): the time top left, lives and diamonds top right, the hit points
 // below the time. Under 30 seconds the seconds hang over the player's head instead.
-void draw_status_bar(Framebuffer& fb, const Level& level, const World& world, const SpriteSet& hud, int slide) {
+void draw_status_bar(Framebuffer& fb, const Level& level, const World& world, const SpriteSet& hud, int slide,
+                     const ItemArt& art) {
     const auto put = [&](size_t n, int x, int y) { draw_hud_picture(fb, hud, n, x, y, slide); };
     const auto digit = [&](uint32_t d, int x, int y) { put(kHudDigit + d % 10, x, y); };
     const uint32_t seconds = (world.time_left + 59) / 60;
@@ -983,9 +1028,9 @@ void draw_status_bar(Framebuffer& fb, const Level& level, const World& world, co
     // With two, each row says whose it is: the first player's a little higher, the second's under it.
     const bool two = world.partner.has_value();
     const int row = two ? 30 : 36, left = two ? 27 : 16;
-    const auto label = [&](const char* who, int y) {
-        draw_text(fb, 17 - slide, y + 2, who, kPlayerOutline);  // its shadow
-        draw_text(fb, 16 - slide, y + 1, who, kWhite);
+    const auto label = [&](const char* who, int x, int y) {  // x: slid already
+        draw_text(fb, x + 1, y + 2, who, kPlayerOutline);  // its shadow
+        draw_text(fb, x, y + 1, who, kWhite);
     };
     const int full = std::clamp(world.health, 0, max_health(world, level));
     for (int i = 0; i < max_health(world, level); ++i)
@@ -993,8 +1038,8 @@ void draw_status_bar(Framebuffer& fb, const Level& level, const World& world, co
     if (two) {
         const Player& other = *world.partner;
         const int most = max_health(other, level);
-        label("P1", row);
-        label("P2", row + 10);
+        label("P1", 16 - slide, row);
+        label("P2", 16 - slide, row + 10);
         for (int i = 0; i < most; ++i) {
             const bool there = i < std::clamp(other.health, 0, most);
             const Frame& point = hud.frames[there ? kHudPoint : kHudPointLost];
@@ -1025,13 +1070,29 @@ void draw_status_bar(Framebuffer& fb, const Level& level, const World& world, co
         else digit(n, 280 + right, y);
     };
     count(world.lives, 16);
-    count(world.diamonds, 36);
     const auto icon = [&](size_t action, int x, int y) {
         const auto& ticks = hud.actions[action];
         put(ticks[level.scenery_frame % ticks.size()], x, y);
     };
     icon(0, 289 + right, 13);
-    icon(1, 288 + right, 34);
+    if (!two) {
+        count(world.diamonds, 36);
+        icon(1, 288 + right, 34);
+        return;
+    }
+    // A counter each, level with that player's hit points: the first's where theirs are, the second's under it.
+    for (const bool second : {false, true}) {
+        const int y = second ? row + 10 : row;
+        count(second ? world.partner->diamonds : world.diamonds, y);
+        label(second ? "P2" : "P1", 258 + right + slide, y);
+        if (art[0] != nullptr && art[0]->actions.size() > kSmallDiamond) {
+            const auto& ticks = art[0]->actions[kSmallDiamond];
+            const Frame& f = art[0]->frames[ticks[level.scenery_frame % ticks.size()]];
+            draw_diamond(fb, f, 292 + right + slide - f.left - f.width / 2, y + 4 - f.top - f.height / 2, gem_of(true, second));
+        } else {
+            fb.fill_rect(289 + right + slide, y + 1, 6, 6, gem_of(true, second)[3]);
+        }
+    }
 }
 
 // Without the original's pictures: diamonds, lives and the helmet number, top left under the hit points.
@@ -1039,6 +1100,10 @@ void draw_hud(Framebuffer& fb, const World& world) {
     int x = 4;
     fb.fill_rect(x, 14, 5, 5, kItemDiamond);
     x = draw_number(fb, x + 7, 14, static_cast<uint32_t>(world.diamonds)) + 4;
+    if (world.partner) {
+        fb.fill_rect(x, 14, 5, 5, kBlueGem[3]);
+        x = draw_number(fb, x + 7, 14, static_cast<uint32_t>(world.partner->diamonds)) + 4;
+    }
     fb.fill_rect(x, 14, 5, 5, kHealth);
     x = draw_number(fb, x + 7, 14, static_cast<uint32_t>(world.lives)) + 4;
     fb.fill_rect(x, 14, 5, 5, kItemHelmet);
@@ -1065,6 +1130,12 @@ Palette level_palette(const Level& level, const SpriteSet* sprites, const EnemyA
     pal.colors[kHealth] = Rgb{240, 60, 60};
     pal.colors[kBolt] = Rgb{255, 240, 120};
     pal.colors[kItemDiamond] = Rgb{80, 220, 255};
+    static constexpr Rgb kBlue[4] = {{0, 36, 255}, {0, 72, 255}, {36, 109, 255}, {72, 218, 255}};
+    static constexpr Rgb kGreen[4] = {{72, 0, 0}, {0, 109, 0}, {0, 182, 72}, {72, 255, 72}};
+    for (int i = 0; i < 4; ++i) {
+        pal.colors[kBlueGem[i]] = kBlue[i];
+        pal.colors[kGreenGem[i]] = kGreen[i];
+    }
     pal.colors[kItemScore] = Rgb{255, 200, 0};
     pal.colors[kItemHelmet] = Rgb{255, 120, 40};
     pal.colors[kItemOther] = Rgb{200, 200, 200};
@@ -1401,7 +1472,7 @@ void render_level(Framebuffer& fb, const Level& level, const World& world, const
     if (hud == nullptr && world.partner && world.bubble[1] == 0)  // their hit points, in their colour, under the first's
         for (int i = 0; i < world.partner->health; ++i) fb.fill_rect(9 + 9 * i - status_slide, 52, 6, 6, kPartnerMark);
     if (hud != nullptr) {
-        draw_status_bar(fb, level, world, *hud, status_slide);
+        draw_status_bar(fb, level, world, *hud, status_slide, items);
         return;
     }
     draw_hud(fb, world);
@@ -1410,8 +1481,9 @@ void render_level(Framebuffer& fb, const Level& level, const World& world, const
         for (int i = 0; i < world.health; ++i) fb.fill_rect(4 + 8 * i, 4, 6, 6, kHealth);
 }
 
-void render_status(Framebuffer& fb, const Level& level, const World& world, const SpriteSet& hud, int slide) {
-    draw_status_bar(fb, level, world, hud, slide);
+void render_status(Framebuffer& fb, const Level& level, const World& world, const SpriteSet& hud, int slide,
+                   const ItemArt& items) {
+    draw_status_bar(fb, level, world, hud, slide, items);
 }
 
 namespace {

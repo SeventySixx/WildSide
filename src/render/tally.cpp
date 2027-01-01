@@ -170,7 +170,7 @@ void render_tally(Framebuffer& fb, const Level& level, const World& world, const
             }
     });
     // the bar is made of sprites, in front of the plan
-    if (hud != nullptr) render_status(fb, level, world, *hud, std::max(0, frame - kStatusLeaves));
+    if (hud != nullptr) render_status(fb, level, world, *hud, std::max(0, frame - kStatusLeaves), items);
     if (frame < times.words) return;
 
     const int age = frame - times.words;

@@ -110,6 +110,7 @@ uint64_t world_hash(const World& w) {
         for (const Fixed v : {p->x, p->y, p->vx, p->vy}) h.add_u32(static_cast<uint32_t>(v.raw));
         h.add_u32(static_cast<uint32_t>(p->helmet) << 8 | static_cast<uint32_t>(p->health));
         h.add_u32(static_cast<uint32_t>(w.bubble[0]) << 16 | w.bubble[1]);
+        if (p->diamonds != 0) h.add_u32(static_cast<uint32_t>(p->diamonds));
     }
     for (const Peek& p : w.peeks) {
         h.add_u32(p.cell);
@@ -180,6 +181,7 @@ uint64_t world_hash(const World& w) {
             h.add_u32(static_cast<uint32_t>(it.x.raw));
             h.add_u32(static_cast<uint32_t>(it.y.raw));
             h.add_u32(static_cast<uint32_t>(it.vy.raw));
+            if (it.vx.raw != 0) h.add_u32(static_cast<uint32_t>(it.vx.raw));
             h.add_u32(static_cast<uint32_t>(it.age) | (static_cast<uint32_t>(it.kind) << 16) | (static_cast<uint32_t>(it.wait) << 24));
         }
     }

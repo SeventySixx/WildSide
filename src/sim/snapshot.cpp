@@ -39,7 +39,7 @@ template <class A> void fields(A& a, Chip& v) {
 }
 
 template <class A> void fields(A& a, Item& v) {
-    auto& [kind, age, wait, x, y, vy] = v;
+    auto& [kind, age, wait, x, y, vy, vx] = v;  // vx comes at the end of a saved game, with what two together add
     a(kind, age, wait, x, y, vy);
 }
 
@@ -71,9 +71,9 @@ template <class A> void fields(A& a, Player& v) {
     auto& [x, y, vx, vy, on_ground, crouching, facing_left, action, anim_phase, exit_timer, health, hurt_timer, dead,
         dying, gone, latched, struck, touching, touched_before, bounce, bounce_x, bounce_y, helmet, picked, change_from,
         change_age, change_length, last_input, stale_input, walking, prev_special, pose, pose_age, spinning, attacks,
-        diamond_power, health_bonus, against_wall, riding, landing_vy, wants_ledge, stalled, nudge, changing_stance,
-        kicked_off, hovered, thrust, surface, charge, lift, flipped, flipping, climbing, climb_accel, climb_phase, hoisting,
-        spin_phase, prev_jump, look_down] = v;
+        diamond_power, diamonds, health_bonus, against_wall, riding, landing_vy, wants_ledge, stalled, nudge,
+        changing_stance, kicked_off, hovered, thrust, surface, charge, lift, flipped, flipping, climbing, climb_accel,
+        climb_phase, hoisting, spin_phase, prev_jump, look_down] = v;
     a(x, y, vx, vy, on_ground, crouching, facing_left, action, anim_phase, exit_timer, health, hurt_timer, dead, dying,
       gone, latched, struck, touching, touched_before, bounce, bounce_x, bounce_y, helmet, picked, change_from, change_age,
       change_length, last_input, stale_input, walking, prev_special, pose, pose_age, spinning, attacks, against_wall, riding,
@@ -91,10 +91,10 @@ template <class A> void fields(A& a, World& v) {
     auto& [x, y, vx, vy, on_ground, crouching, facing_left, action, anim_phase, exit_timer, health, hurt_timer, dead,
         dying, gone, latched, struck, touching, touched_before, bounce, bounce_x, bounce_y, helmet, picked, change_from,
         change_age, change_length, last_input, stale_input, walking, prev_special, pose, pose_age, spinning, attacks,
-        diamond_power, health_bonus, against_wall, riding, landing_vy, wants_ledge, stalled, nudge, changing_stance,
-        kicked_off, hovered, thrust, surface, charge, lift, flipped, flipping, climbing, climb_accel, climb_phase, hoisting,
-        spin_phase, prev_jump, look_down] = static_cast<Player&>(v);
-    auto& [peeks, frame, finished, warp, to_level, to_point, to_x, to_y, enemies, shots, diamonds, arriving, lives, continues,
+        diamond_power, diamonds, health_bonus, against_wall, riding, landing_vy, wants_ledge, stalled, nudge,
+        changing_stance, kicked_off, hovered, thrust, surface, charge, lift, flipped, flipping, climbing, climb_accel,
+        climb_phase, hoisting, spin_phase, prev_jump, look_down] = static_cast<Player&>(v);
+    auto& [peeks, frame, finished, warp, to_level, to_point, to_x, to_y, enemies, shots, arriving, lives, continues,
         time_left, was_hit, took_item, play_ticks, game_over, score, items, events, place, emptied, hard_two, view_width, motor, loops, cues, changes,
         chips, drilled, camera_x, camera_y, wall_x, wall_speed, rng] = static_cast<Match&>(v);
     a(peeks, frame, x, y, vx, vy, on_ground, crouching, facing_left, action, anim_phase, finished, exit_timer, to_level,
@@ -276,6 +276,8 @@ constexpr uint32_t kVersion = 1, kVersionTwo = 2, kVersionTogether = 3;
 constexpr uint32_t kWithWeather = 0x100;
 // And this when the diamond power's effects and gifts follow, after the weather.
 constexpr uint32_t kWithPower = 0x200;
+// And this when the second player's diamonds, their boxes and the thrown diamonds follow, last (two together).
+constexpr uint32_t kWithSplit = 0x400;
 
 template <class A> void seat(A& a, SavedSeat& s) { a(s.level_number, s.state.world, s.state.level); }
 
@@ -296,6 +298,12 @@ template <class A> void powers(A& a, SaveGame& s) {
     if (s.seat.state.world.partner) one(*s.seat.state.world.partner);
     if (s.two_players) one(s.other.state.world);
     a(s.seat.state.world.warp);
+}
+
+template <class A> void split(A& a, SaveGame& s) {
+    World& w = s.seat.state.world;
+    a(w.partner->diamonds, w.second_boxes);
+    for (Item& it : w.items) a(it.vx);
 }
 
 template <class A> void body(A& a, SaveGame& s) {
@@ -376,7 +384,8 @@ std::vector<uint8_t> write_save(const SaveGame& save) {
     w.number(kMagic, 4);
     const bool two = save.seat.state.world.partner.has_value();
     const bool weather = save.seat.state.level.weather.ticks != 0 || (save.two_players && save.other.state.level.weather.ticks != 0);
-    w.number((two ? kVersionTogether : kVersion) | (weather ? kWithWeather : 0) | (has_power(save) ? kWithPower : 0), 4);
+    w.number((two ? kVersionTogether : kVersion) | (weather ? kWithWeather : 0) | (has_power(save) ? kWithPower : 0) |
+                 (two ? kWithSplit : 0), 4);
     w.extras = two;
     SaveGame copy = save;  // the field lists take what they can also read into
     body(w, copy);
@@ -386,6 +395,7 @@ std::vector<uint8_t> write_save(const SaveGame& save) {
         if (copy.two_players) w(copy.other.state.level.weather);
     }
     if (has_power(save)) powers(w, copy);
+    if (two) split(w, copy);
     w.number(checksum(w.out.data(), w.out.size()), 4);
     return std::move(w.out);
 }
@@ -399,8 +409,10 @@ bool read_save(const uint8_t* bytes, size_t size, SaveGame& out) {
     uint64_t version = r.number(4);
     const bool weather = (version & kWithWeather) != 0;
     const bool power = (version & kWithPower) != 0;
-    version &= ~static_cast<uint64_t>(kWithWeather | kWithPower);
+    const bool shares = (version & kWithSplit) != 0;
+    version &= ~static_cast<uint64_t>(kWithWeather | kWithPower | kWithSplit);
     if (version != kVersion && version != kVersionTwo && version != kVersionTogether) return false;
+    if (shares && version == kVersion) return false;
     r.extras = version == kVersionTogether;
     out = SaveGame{};
     body(r, out);
@@ -413,6 +425,7 @@ bool read_save(const uint8_t* bytes, size_t size, SaveGame& out) {
         if (out.two_players) r(out.other.state.level.weather);
     }
     if (power) powers(r, out);
+    if (shares) split(r, out);
     return r.good && r.at == r.end &&
            out.picture.size() == static_cast<size_t>(out.picture_width) * out.picture_height * 3;
 }

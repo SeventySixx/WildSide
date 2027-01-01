@@ -20,6 +20,11 @@ Two players at once in one level is not in the original: the shared camera, six 
 pair of helmets from a box, the second player's colours, the separate save slots and the screen that chooses the controls (put together from the
 story's art) are all the port's.
 
+So are the diamonds of two: each has a counter of their own (rows level with their hit points, the first's diamond always
+green and the second's always blue, whatever the level's colours). A prize box that holds one diamond throws out up to five (out of 100: 25 give one, 45 two, 15 three, 8 four, 7
+five), hurled to the sides with a little slide where they land, an odd one falling straight down; each counts for who
+picks it up. A burst of ten, which needs no touch, goes to who struck the box.
+
 The title's menu has four entries in a wider box: one player, two in turn, two at once, options. Its letters are the
 original's where it has them; L, Y, U, C, D, M, the 2 and the dash are the port's.
 
@@ -140,5 +145,5 @@ See RESEARCH.md, "Sound review" and "Weather".
   blow; in the original emulator runs never showed two blows in a row from a gem either, but what becomes of it there was
   not read.
 - **Simplified:** the flying machine's pilot finds walls, floors and ledges with probes of the port's own.
-- **Added:** with two playing, each has their own diamond effect; the diamonds they spend are the shared ones, and the
+- **Added:** with two playing, each has their own diamond effect, paid from their own counter, and the
   slow one of either slows the creatures for both.

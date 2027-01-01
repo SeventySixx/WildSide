@@ -141,9 +141,11 @@ struct Item {
     uint8_t wait = 0;  // frames before it comes out of its box
     Fixed x{}, y{};  // bottom centre
     Fixed vy{};
+    Fixed vx{};  // two together: a diamond thrown out of a box, which slides a little where it lands
 };
 inline constexpr size_t kMaxItems = 16;
-// Marks on a helmet's kind when two play together: whose it is, and that it is still on its way out to one side.
+// Marks on an item's kind when two play together. The first: it is the second player's (a helmet to take, diamonds on
+// their way to that counter). The other: a helmet still on its way out to one side.
 inline constexpr uint8_t kItemForPartner = 0x40, kItemSideways = 0x80, kItemKind = 0x3F;
 // A player who has fallen waits in a bubble: for so many frames, or (no life to spare) until the level is over.
 inline constexpr uint16_t kBubbleFrames = 180, kBubbleStays = 0xFFFF;
@@ -232,7 +234,8 @@ struct Player {
     uint16_t pose_age = 0;  // frames since the pose began (or since the spin began)
     bool spinning = false;  // helmet 2: a jump from the ground is a spin until the player lands
     std::vector<Attack> attacks;
-    DiamondPower diamond_power;  // each player's own; the diamonds are shared
+    DiamondPower diamond_power;  // each player's own
+    int diamonds = 0;            // each player's own, kept when a level starts; helmet 4's wave costs two
     uint8_t health_bonus = 0;    // hit points the diamond power has added (0xFC4A), kept until a death
     int8_t against_wall = 0;       // the side of a wall bumped into in the air, -1 or 1
     int32_t riding = 0;        // the platform underfoot, 1-based; 0 none
@@ -271,7 +274,6 @@ struct Match {
     int16_t to_x = 0, to_y = 0;
     std::vector<Enemy> enemies;
     std::vector<Shot> shots;
-    int diamonds = 0;  // kept when a level starts; helmet 4's wave costs two
     bool arriving = true;  // until enemies are first created: then they may appear in view
     // Counters and pick-ups; all of them stay when a level starts, a lost life clears the helmet.
     int lives = kStartLives;
@@ -334,6 +336,8 @@ constexpr uint8_t kLoopDriller = 1, kLoopBiter = 2, kLoopClock = 4;
 // one, is exchanged with it (see docs/public/DECISIONS.md, D20).
 struct World : Player, Match {
     std::optional<Player> partner;  // the second of a game played together
+    // Prize boxes last struck by the second player and still bouncing: what they give without a touch is theirs.
+    std::vector<uint32_t> second_boxes;
     std::array<uint16_t, 2> bubble{};  // frames each is still in their bubble, 0 in play: the first, the partner
     bool swapped = false;  // the second player is standing in as the first, who is in a bubble
     std::array<Burst, 2> bursts{};  // bubbles just burst, for the picture

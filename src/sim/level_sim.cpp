@@ -1213,8 +1213,11 @@ void open_box(World& w, Level& level, uint32_t cell) {
         level.map[cell] = level.used_block;
         t->kind = Block::kBreakable;
         start_show(level, *t, BlockShow::Kind::kPuff);  // 0x102B8, started with what comes out
+        const auto theirs = std::find(w.second_boxes.begin(), w.second_boxes.end(), cell);
+        const bool by_second = theirs != w.second_boxes.end();
+        if (by_second) w.second_boxes.erase(theirs);
         items_spawn(w, t->content, static_cast<int>(cell % static_cast<uint32_t>(level.width)),
-                    static_cast<int>(cell / static_cast<uint32_t>(level.width)), &level);
+                    static_cast<int>(cell / static_cast<uint32_t>(level.width)), &level, by_second);
     }
     note_change(w, *t);
 }
@@ -2049,6 +2052,7 @@ static void take_along(Player& p, uint16_t& bubble) {
     inside.facing_left = p.facing_left;
     inside.helmet = p.helmet;
     inside.health = p.health;
+    inside.diamonds = p.diamonds;
     p = std::move(inside);
 }
 
@@ -2067,6 +2071,7 @@ static void put_in_bubble(World& w, Player& p, uint16_t& bubble, const Level& le
     inside.vy = p.vy;
     inside.facing_left = p.facing_left;
     inside.helmet = p.helmet;
+    inside.diamonds = p.diamonds;
     p = std::move(inside);
     // the death routines work on the first player: the second takes that place for them
     const bool second = &p != static_cast<Player*>(&w);
@@ -2099,6 +2104,7 @@ static void before_bubble(World& w, const Level& level, Input in) {
     inside.facing_left = p.facing_left;
     inside.health = max_health(0, level);
     inside.last_input = in.held;
+    inside.diamonds = p.diamonds;
     p = std::move(inside);
 }
 
@@ -2134,6 +2140,7 @@ static void burst(World& w, const Level& level, Input in) {
     out.facing_left = p.facing_left;
     out.helmet = p.helmet;
     out.health = p.health;
+    out.diamonds = p.diamonds;
     out.hurt_timer = level.invulnerable_ticks;
     out.prev_jump = true;  // the press that burst it is not a jump
     out.last_input = in.held;
@@ -2256,6 +2263,7 @@ void level_world_init(World& w, const Level& level) {
     if (partner) {  // the second player keeps their helmet and hit points too
         join_partner(w, level);
         w.partner->helmet = fell ? 0 : partner->helmet;
+        w.partner->diamonds = partner->diamonds;
         w.partner->health_bonus = fell || partner->dead ? 0 : partner->health_bonus;
         if (!fell && !partner->dead && partner->health > 0) w.partner->health = partner->health;
         else w.partner->health = max_health(*w.partner, level);
@@ -2431,9 +2439,21 @@ static void step_frame(World& w, Input first, Input second, Level& level) {
     const auto noted = [&](size_t who, auto&& part) {
         const uint32_t before = w.events;
         w.events = 0;
+        std::vector<uint32_t> bouncing;  // the boxes struck before this part, on this frame
+        const auto struck_now = [](const Bump& b) { return b.kind == Bump::Kind::kBox && b.age == 0; };
+        if (together)
+            for (const Bump& b : level.bumps)
+                if (struck_now(b)) bouncing.push_back(b.cell);
         part(inputs[who], turns[who], who == 0);
         raised[who] |= w.events;
         w.events |= before;
+        if (!together) return;
+        const bool second = (who == 1) != w.swapped;
+        for (const Bump& b : level.bumps) {
+            if (!struck_now(b) || std::find(bouncing.begin(), bouncing.end(), b.cell) != bouncing.end()) continue;
+            w.second_boxes.erase(std::remove(w.second_boxes.begin(), w.second_boxes.end(), b.cell), w.second_boxes.end());
+            if (second) w.second_boxes.push_back(b.cell);
+        }
     };
     const auto each = [&](auto&& part) {
         noted(0, part);
@@ -2657,7 +2677,9 @@ void level_world_step(World& w, Input first, Input second, Level& level) {
     step_frame(w, second, first, level);
     change();
     if (w.partner->dead) {  // the last one in play has fallen: the death is shown where they are, as the first's
+        const int diamonds = w.diamonds;  // the first one's counter stays the first one's
         static_cast<Player&>(w) = *w.partner;
+        w.diamonds = diamonds;
         w.bubble[0] = 0;
     }
 }

@@ -19,7 +19,7 @@ settings are kept.
   blocks beside slopes are drawn in front of the player; a drill breaks prize boxes and ice; a pound on a sliding block
   throws the player up.
 - **Two at once**, chosen on the title screen: both players in the level, each with their own helmet and hit points,
-  sharing lives (six to begin with), diamonds, clock and score. One who falls (after the death is seen and four seconds pass) or is left behind comes back in a bubble. The bosses take more blows, and a setting in the F1 menu (co-op difficulty,
+  sharing lives (six to begin with), clock and score. Each has their own diamonds, and a box of one diamond may throw out up to five. One who falls (after the death is seen and four seconds pass) or is left behind comes back in a bubble. The bosses take more blows, and a setting in the F1 menu (co-op difficulty,
   hard at first) makes creatures a blow tougher and some of them faster. It needs at least one
   controller; with only one, the other player uses the keyboard. A screen before the game chooses who holds what.
 - Games of two at once have their own save slots.
