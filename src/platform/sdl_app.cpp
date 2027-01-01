@@ -1685,12 +1685,11 @@ int run_app(const AppOptions& given) {
                     // the second of two on their own controller, when there is one
                     if (two) partner_rumble.follow(other_pad(), *world.partner, world.felt[1], world.bubble[1]);
                 }
-                // the automatic save: once a level, as soon as its picture has come in
+                // the automatic save: once a level, as soon as its picture has come in, without a word
                 const int number_now = level_number(level_path);
                 if (settings.autosave && fade_in == 0 && !world.dead && !world.finished && !world.gone &&
                     autosaved[static_cast<size_t>(player)] != number_now && store(kAutoSlot)) {
                     autosaved[static_cast<size_t>(player)] = number_now;
-                    say("AUTOSAVED");
                 }
                 if (opts.max_frames == 0)
                     sound.follow(SoundScene::kPlay, level_number(level_path), level, world, true);

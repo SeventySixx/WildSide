@@ -25,6 +25,7 @@ void place(const IntroElement& e, unsigned frame, int& x, int& y) {
 // The game's name, which comes sliding in from the left at the end: its size whole, and its top line. On the way in
 // only its right part is there, so it is placed by its right edge.
 constexpr int kNameWidth = 218, kNameHeight = 47, kNameTop = 150;
+constexpr int kNameSpeed = 8;  // columns a frame, on the way in
 
 uint8_t brightest(const IntroScene& scene) {
     size_t best = 1;
@@ -34,17 +35,67 @@ uint8_t brightest(const IntroScene& scene) {
     return static_cast<uint8_t>(best);
 }
 
-void draw_elements(Framebuffer& fb, const Intro& intro, const IntroCursor& at, int left, const Intro* letters = nullptr) {
+// The name in its scene, whole, the first time: null in any other scene.
+const IntroElement* whole_name(const Intro& intro, const IntroScene& scene) {
+    const IntroElement* first = nullptr;
+    for (const IntroElement& e : scene.elements) {
+        const Frame& picture = intro.pictures[e.picture];
+        if (picture.width == kNameWidth && picture.height == kNameHeight && (first == nullptr || e.first < first->first))
+            first = &e;
+    }
+    return first;
+}
+
+// The little "TM", which goes in ahead of the name.
+bool is_mark(const IntroElement& e, const Frame& picture) { return picture.width == 16 && picture.height == 8 && e.vx > 0; }
+
+// In the wider picture the name, and the mark ahead of it, come from beyond its left side and not from the screen's: they
+// are left out of the screen (`apart`) and drawn over the whole width by draw_name.
+void draw_elements(Framebuffer& fb, const Intro& intro, const IntroCursor& at, int left, bool apart = false) {
     for (const IntroElement& e : intro.scenes[at.scene].elements) {
         if (at.frame < e.first || at.frame >= e.end) continue;
         int x = 0, y = 0;
         place(e, at.frame, x, y);
         const Frame& picture = intro.pictures[e.picture];
+        if (apart) {
+            // the pieces of the name as it shows at the screen's side: narrower than it, along its lines
+            const int top = y + picture.top;
+            const IntroElement* whole = whole_name(intro, intro.scenes[at.scene]);
+            const bool piece = whole != nullptr && at.frame < whole->first && x == 0 && picture.left == 0 &&
+                               picture.width < kNameWidth && top >= kNameTop && top <= kNameTop + 2;
+            if (piece || (whole != nullptr && is_mark(e, picture))) continue;
+        }
         draw_sprite(fb, picture, left + x, y, false, 0);
-        if (letters != nullptr && picture.height == kNameHeight && y + picture.top == kNameTop)
-            draw_wide_tag(fb, *letters, left + x + picture.left + picture.width - kNameWidth,
-                          brightest(intro.scenes[at.scene]));
     }
+}
+
+// The name and its mark over the wider picture, the screen `margin` columns in; `letters` signs it as the wider one.
+void draw_name(Framebuffer& fb, const Intro& intro, const IntroCursor& at, int margin, const Intro& letters) {
+    const IntroScene& scene = intro.scenes[at.scene];
+    const IntroElement* whole = whole_name(intro, scene);
+    if (whole == nullptr) return;
+    const Frame& name = intro.pictures[whole->picture];
+    int x = 0, y = 0;
+    place(*whole, whole->first, x, y);
+    // the column after its last, on the screen
+    int right = x + name.left + name.width - kNameSpeed * (static_cast<int>(whole->first) - static_cast<int>(at.frame));
+    bool there = at.frame < whole->first && right > -margin;
+    if (there) draw_sprite(fb, name, margin + right - name.width - name.left, y, false, 0);
+    for (const IntroElement& e : scene.elements) {
+        const Frame& picture = intro.pictures[e.picture];
+        if (at.frame >= whole->first && at.frame >= e.first && at.frame < e.end && picture.width == kNameWidth &&
+            picture.height == kNameHeight) {
+            place(e, at.frame, x, y);
+            right = x + picture.left + picture.width;
+            there = true;
+        }
+        if (!is_mark(e, picture) || at.frame >= e.end) continue;
+        // before its time it is where its own speed would have had it
+        const int early = std::max(0, static_cast<int>(e.first) - static_cast<int>(at.frame));
+        place(e, at.frame + early, x, y);
+        draw_sprite(fb, picture, margin + x - early * (e.vx >> 16), y, false, 0);
+    }
+    if (there) draw_wide_tag(fb, letters, margin + right - kNameWidth, brightest(scene));
 }
 
 // The castle's sky: one plain dark blue behind clouds and stars. Returns that blue's colour number, or 0 when the
@@ -330,7 +381,7 @@ void render_intro(Framebuffer& fb, const Intro& intro, const IntroCursor& at, co
     if (margin > 0) {
         // The screen itself is drawn alone first, so that nothing of it spills into the sides.
         Framebuffer middle(kDefaultWidth, fb.height());
-        draw_elements(middle, intro, at, 0, letters);
+        draw_elements(middle, intro, at, 0, letters != nullptr);
         // The background is laid out at rest, a shake's throw wider than asked, then moved as the screen is: so what a
         // shake uncovers, at the sides or where the screen was, is more of the same background.
         const int wide = margin + kJolt;
@@ -350,6 +401,7 @@ void render_intro(Framebuffer& fb, const Intro& intro, const IntroCursor& at, co
                 fb.set_pixel(x, y, uncovered ? behind : pixel);
             }
         }
+        if (letters != nullptr) draw_name(fb, intro, at, margin, *letters);
         return;
     }
     draw_elements(fb, intro, at, 0);

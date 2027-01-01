@@ -856,8 +856,13 @@ void test_menu() {
     CHECK(menu.row == ws::kRowTabs);
     ws::menu_key(menu, s, c, ws::MenuKey::kDown);
     ws::menu_key(menu, s, c, ws::MenuKey::kDown);
+    CHECK(s.widescreen);  // the second line, on unless turned off
     ws::menu_key(menu, s, c, ws::MenuKey::kRight);
-    CHECK(menu.tab == ws::kTabVideo && menu.row == 1 && s.scale == 4);
+    CHECK(!s.widescreen);
+    ws::menu_key(menu, s, c, ws::MenuKey::kRight);
+    ws::menu_key(menu, s, c, ws::MenuKey::kDown);
+    ws::menu_key(menu, s, c, ws::MenuKey::kRight);
+    CHECK(menu.tab == ws::kTabVideo && menu.row == 2 && s.widescreen && s.scale == 4);
     for (int i = 0; i < 10; ++i) ws::menu_key(menu, s, c, ws::MenuKey::kRight);
     CHECK(s.scale == ws::kMaxScale);
     ws::menu_key(menu, s, c, ws::MenuKey::kPreviousTab);

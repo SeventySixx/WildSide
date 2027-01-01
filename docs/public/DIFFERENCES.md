@@ -28,7 +28,7 @@ the level on either side. With it on, everything that goes by the sides of the p
 come to life, shoot and are left behind further out, so a level does not play quite as in the original; the two who
 play together can go further apart before one goes into the bubble; the advancing wall keeps to the side of the picture.
 The towers, as wide as the original's picture, have their sides filled with one of their own blocks, repeated (two by
-turns in one), which is only drawn. With it on, "WIDESCREEN" is written under the game's name, in the story's letters, and slides in with it. The introduction and the title fill the sides
+turns in one), which is only drawn. With it on, "WIDESCREEN" is written under the game's name, in the story's letters, and slides in with it. The name and its mark come in from beyond the wider picture's left side, a few frames earlier, at the same speed. The introduction and the title fill the sides
 with what the port adds: the outermost columns of the scenery run on, the castle's sky is carried on in its plain blue with its cut clouds finished by their mirror image and a few more stars, the lines of the yellow room are carried on towards
 the edges with one more upright line, and boxes are stacked at both sides of the alley and of the screen that chooses the controls. The ending, in the same yellow room, is
 widened the same way; in its shake the sides move with the screen, and the strip it would leave empty inside the wider

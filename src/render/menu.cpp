@@ -158,10 +158,10 @@ Row row_of(const Menu& menu, int row, const Settings& s, const Controls& c) {
         case kTabVideo:
             switch (row) {
                 case 0: return {"FULL SCREEN", yes_no(s.fullscreen)};
-                case 1: return {"WINDOW SIZE", "X" + std::to_string(s.scale)};
-                case 2: return {"SCALING", s.integer_scale ? "INTEGER" : "FIT"};
-                case 3: return {"ASPECT", s.wide_pixels ? "4:3" : "SQUARE PIXELS"};
-                case 4: return {"WIDESCREEN", on_off(s.widescreen)};
+                case 1: return {"WIDESCREEN", on_off(s.widescreen)};
+                case 2: return {"WINDOW SIZE", "X" + std::to_string(s.scale)};
+                case 3: return {"SCALING", s.integer_scale ? "INTEGER" : "FIT"};
+                case 4: return {"ASPECT", s.wide_pixels ? "4:3" : "SQUARE PIXELS"};
                 case 5: return {"PICTURE", s.smooth ? "SMOOTH" : "SHARP"};
                 case 6: return {"BRIGHTNESS", signed_text(s.brightness)};
                 case 7: return {"CONTRAST", signed_text(s.contrast)};
@@ -268,10 +268,10 @@ MenuAction change(Menu& menu, Settings& s, Controls& c, int step, bool accept) {
         case kTabVideo:
             switch (menu.row) {
                 case 0: s.fullscreen = !s.fullscreen; break;
-                case 1: s.scale = std::clamp(s.scale + step, kMinScale, kMaxScale); break;
-                case 2: s.integer_scale = !s.integer_scale; break;
-                case 3: s.wide_pixels = !s.wide_pixels; break;
-                case 4: s.widescreen = !s.widescreen; break;
+                case 1: s.widescreen = !s.widescreen; break;
+                case 2: s.scale = std::clamp(s.scale + step, kMinScale, kMaxScale); break;
+                case 3: s.integer_scale = !s.integer_scale; break;
+                case 4: s.wide_pixels = !s.wide_pixels; break;
                 case 5: s.smooth = !s.smooth; break;
                 case 6: s.brightness = std::clamp(s.brightness + step, -kMaxTone, kMaxTone); break;
                 case 7: s.contrast = std::clamp(s.contrast + step, -kMaxTone, kMaxTone); break;
