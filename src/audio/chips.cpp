@@ -18,10 +18,22 @@ Chips::~Chips() = default;
 void Chips::reset() {
     fm_->chip.reset();
     psg_ = Psg{};
+    released_ = 0;
+    pressing_ = {};
 }
 
 void Chips::write_fm(int port, uint8_t reg, uint8_t value) {
     const uint32_t base = port != 0 ? 2u : 0u;
+    if (port == 0 && reg == 0x28) {
+        const unsigned channel = value & 7u;
+        if ((value >> 4) == 0) {
+            released_ |= static_cast<uint8_t>(1u << channel);
+            pressing_[channel] = 0;
+        } else if ((released_ & (1u << channel)) != 0) {
+            pressing_[channel] = value;
+            return;
+        }
+    }
     fm_->chip.write(base, reg);
     fm_->chip.write(base + 1, value);
 }
@@ -73,6 +85,13 @@ void Chips::render(int16_t* out, size_t frames) {
     for (size_t i = 0; i < frames; ++i) {
         ymfm::ym2612::output_data fm;
         fm_->chip.generate(&fm);
+        if (released_ != 0) {
+            released_ = 0;
+            for (uint8_t& value : pressing_) {
+                if (value != 0) write_fm(0, 0x28, value);
+                value = 0;
+            }
+        }
         psg_.clock += kPsgClock / 16;
         while (psg_.clock >= kRate) {
             psg_.clock -= kRate;

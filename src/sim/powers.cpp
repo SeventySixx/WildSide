@@ -18,6 +18,7 @@ constexpr int kViewHeight = 224;
 constexpr int kBoltSpeed = 5;
 constexpr int kBoltHeight = 16;  // above the feet
 constexpr uint16_t kBoltFlipEvery = 12;
+constexpr uint16_t kBoltSoundEvery = 8;  // its sound again for as long as it flies (0x8A64)
 constexpr int kBoltBoxX = -2, kBoltBoxY = -7, kBoltBoxW = 4, kBoltBoxH = 14;
 // Helmet 3: a pose of 12 frames; after 8 of them an invisible box 28 pixels ahead, 10 above the feet, hurts for 4 frames.
 constexpr int kStrikeReach = 28, kStrikeHeight = 10;
@@ -80,6 +81,7 @@ void throw_bolt(World& w) {
     a.x = w.x;
     a.y = w.y - Fixed::from_int(kBoltHeight);
     a.vx = Fixed::from_int((w.facing_left ? -kBoltSpeed : kBoltSpeed) + w.vx.to_int());
+    w.cues.push_back(0x20);
     w.attacks.push_back(a);
 }
 
@@ -346,6 +348,7 @@ bool step_attack(World& w, Level& level, Attack& a) {
     a.x += a.vx;
     a.y += a.vy;
     if (a.age % kBoltFlipEvery == 0) a.mirrored = !a.mirrored;
+    if (a.age % kBoltSoundEvery == 0) w.cues.push_back(0x20);
     const int x = a.x.to_int(), y = a.y.to_int();
     if (solid_at(level, x, y)) {  // a bolt bursts against the wall
         w.cues.push_back(0x4B);
@@ -353,7 +356,10 @@ bool step_attack(World& w, Level& level, Attack& a) {
         return true;
     }
     if (outside_view(w, x, y)) return false;
-    if (enemies_strike(w, level, x + a.box_x, y + a.box_y, a.box_w, a.box_h)) go_up_in_puff(a);
+    if (enemies_strike(w, level, x + a.box_x, y + a.box_y, a.box_w, a.box_h)) {
+        w.cues.push_back(0x4B);  // as against a wall (0x8ABC)
+        go_up_in_puff(a);
+    }
     return true;
 }
 
@@ -397,8 +403,9 @@ void powers_step(World& w, Input in, Level& level) {
     diamond_step(w, in, level);
     if (w.dead) return;
 
-    // Helmet 4: A and C held together (not a fresh press), two diamonds to pay, one wave at a time.
-    if (w.helmet == 4 && in.pressed(kBtnAction) && special && w.diamonds >= kWaveCost && !wave_flying(w) &&
+    // Helmet 4: Start with run held, as for the diamond power it takes the place of (0x760C: bits 6 and 7 of the buttons),
+    // two diamonds to pay, one wave at a time.
+    if (w.helmet == 4 && in.pressed(kBtnAction) && in.pressed(kBtnStart) && w.diamonds >= kWaveCost && !wave_flying(w) &&
         w.attacks.size() < kMaxAttacks) {
         w.diamonds -= kWaveCost;
         w.events |= kEventWave;

@@ -12,12 +12,12 @@ namespace {
 
 // The original's sequence numbers (docs/public/RESEARCH.md, "Which sound is which").
 constexpr uint8_t kSeqTitle = 0x03, kSeqOptions = 0x65, kSeqMenu = 0x2D, kSeqEnding = 0x05, kSeqPrize = 0x0D, kSeqBreak = 0x11, kSeqSlide = 0x12,
-                  kSeqCrumble = 0x14, kSeqRise = 0x15, kSeqJump = 0x17, kSeqBolt = 0x20, kSeqStrike = 0x23,
-                  kSeqHelmetOff = 0x2A, kSeqDiamond = 0x2D, kSeqDiamondMark = 0x28, kSeqBeam = 0x35, kSeqWave = 0x3B,
+                  kSeqCrumble = 0x14, kSeqRise = 0x15, kSeqJump = 0x17, kSeqStrike = 0x23,
+                  kSeqDiamond = 0x2D, kSeqDiamondMark = 0x28, kSeqBeam = 0x35, kSeqWave = 0x3B,
                   kSeqSweep = 0x3E, kSeqBounce = 0x56, kSeqHurt = 0x61, kSeqTally = 0x74,
                   kSeqExit = 0x76, kSeqGiveUp = 0x68, kSeqTrap = 0x1E, kSeqColumnHurt = 0x6C, kSeqBallHurt = 0x6B;
-// Putting on each helmet (table 0x7ED8).
-constexpr uint8_t kSeqHelmet[10] = {kSeqHelmetOff, 0x30, 0x32, 0x2E, 0x31, 0x34, 0x1A, 0x2F, 0x1B, 0x33};
+// Putting on each helmet (table 0x7ED8); the first is for losing the one worn (0x7E3E).
+constexpr uint8_t kSeqHelmet[10] = {kSeqGiveUp, 0x30, 0x32, 0x2E, 0x31, 0x34, 0x1A, 0x2F, 0x1B, 0x33};
 constexpr uint8_t kSeqMotor = 0x19, kSeqCount = 0x0C;
 // World::loops: each goes on until what makes it has gone.
 constexpr struct { uint8_t bit, sequence; } kSeqLoops[] = {{kLoopDriller, 0x0B}, {kLoopBiter, 0x1F}, {kLoopClock, 0x0E}};
@@ -94,7 +94,8 @@ void GameSound::follow(SoundScene scene, int level_number, const Level& level, c
                     if (level.music >= 0) play(static_cast<uint8_t>(level.music));
                     music_level_ = level_number;
                 }
-                changing_ = partner_changing_ = false;
+                if (before != SoundScene::kPaused)
+                    changing_ = partner_changing_ = due_ = partner_due_ = held_ = false;
                 motor_ = false;
                 diamonds_ = world.diamonds;
                 break;
@@ -142,19 +143,29 @@ void GameSound::follow(SoundScene scene, int level_number, const Level& level, c
 }
 
 void GameSound::effects(const Level& level, const World& world) {
-    // A new helmet's sound plays with the music held, then the music goes on at its level's tempo (0x7CE4, 0x7E14).
+    // A helmet changes in two halves: the old one comes off with the music going on, then the new one's sound plays
+    // with the music held until it is on (0x7C40, 0x7CE4, 0x7E14). One that is only lost sounds once it is off.
     // With two playing together each has their own; the music waits while either is changing.
-    const bool changing = world.change_age < world.change_length;
-    const bool other = world.partner && world.partner->change_age < world.partner->change_length;
-    const bool was = changing_ || partner_changing_;
-    const bool began = changing && !changing_, other_began = other && !partner_changing_;
-    changing_ = changing;
-    partner_changing_ = other;
-    if (began || other_began) {
-        if (!was) original_->driver.pause();
-        if (began) play(kSeqHelmet[world.helmet % 10]);
-        if (other_began) play(kSeqHelmet[world.partner->helmet % 10]);
-    } else if (was && !changing && !other) {
+    const auto half = [&](const Player& p, bool& was, bool& due) {
+        const bool changing = p.change_age < p.change_length;
+        if (changing && !was) due = true;
+        was = changing;
+        if (due && p.change_age >= level.change[p.change_from % 10].size()) {
+            due = false;
+            if (p.helmet != 0 && !held_) {
+                original_->driver.pause();
+                held_ = true;
+            }
+            play(kSeqHelmet[p.helmet % 10]);
+        }
+    };
+    half(world, changing_, due_);
+    if (world.partner)
+        half(*world.partner, partner_changing_, partner_due_);
+    else
+        partner_changing_ = partner_due_ = false;
+    if (held_ && !changing_ && !partner_changing_) {
+        held_ = false;
         original_->driver.resume();
         if (level.music_tempo > 0) original_->driver.set_tempo(static_cast<uint8_t>(level.music_tempo));
     }
@@ -198,8 +209,7 @@ void GameSound::effects(const Level& level, const World& world) {
         const bool theirs = world.partner && world.pose == 0 && world.partner->pose != 0;
         const int worn = theirs ? world.partner->helmet : world.helmet;
         if (worn == 3) play(kSeqStrike);
-        if (worn == 5) play(kSeqSweep);
-        if (worn == 8) play(kSeqBolt);
+        if (worn == 5) play(kSeqSweep);  // helmet 8's is the bolt's own, a cue for as long as it flies
     }
     // the 20th and the 50th diamond have a sound (0x109F2)
     for (const int mark : {20, 50})

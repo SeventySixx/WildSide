@@ -202,7 +202,7 @@ struct Player {
     bool facing_left = false;
     uint8_t action = 0;       // ws::Action
     uint16_t anim_phase = 0;  // 8.8 frame counter of the current walk/crawl cycle
-    uint8_t exit_timer = 0;   // frames spent standing on an exit
+    uint8_t exit_timer = 0;   // frames spent standing on an exit; once dead, frames since (no helmet changing)
     int health = 0;
     int hurt_timer = 0;  // frames of invulnerability left
     bool dead = false;

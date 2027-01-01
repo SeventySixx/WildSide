@@ -3062,10 +3062,23 @@ void voice(World& w, const EnemyKind& k, const Enemy& was, const Enemy& now, siz
     // A head of a boss, two seconds into its going (0x39F6A).
     if (k.style == EnemyStyle::kHead && now.state == Enemy::State::kDying && now.pose_age == 120) w.cues.push_back(0x57);
     if ((now.state == Enemy::State::kDying && was.state != Enemy::State::kDying) ||
-        (now.state == Enemy::State::kGone && now.hits < was.hits))
-        say(kCueDie);
-    else if (now.hits < was.hits)
+        (now.state == Enemy::State::kGone && now.hits < was.hits)) {
+        if (k.style != EnemyStyle::kHopper) say(kCueDie);
+    } else if (now.hits < was.hits && k.style != EnemyStyle::kBounder) {
         say(kCueHurt);
+    }
+    // A hopper is heard a quarter of a second after it dies (0x3F3F0).
+    if (k.style == EnemyStyle::kHopper && now.state == Enemy::State::kDying && now.pose_age == 15) say(kCueDie);
+    // The armoured hopper thrown up by a blow: four times in the air, then once as it comes round (0x3660E, 0x3662A).
+    if (k.style == EnemyStyle::kBounder && now.stage == kRecoiling && now.state != Enemy::State::kDying) {
+        const int gone = k.param[kBoundRecoil] - now.timer;
+        if (gone >= 36 && gone <= 90 && gone % 18 == 0) say(kCueHurt);
+        if (gone == 112) w.cues.push_back(0x60);
+    }
+    // The headless walker, as it straightens up from a blow it outlived (0x3A930).
+    if (k.style == EnemyStyle::kThrower && was.stage == kFlinching && now.stage != kFlinching &&
+        now.state != Enemy::State::kDying)
+        w.cues.push_back(0x5F);
     if (now.deflects != was.deflects) say(kCueSpecial);
     // Those with stages of hiding say so themselves; the others when they appear.
     if (was.state == Enemy::State::kAsleep && now.state != Enemy::State::kAsleep && k.style != EnemyStyle::kTurret &&

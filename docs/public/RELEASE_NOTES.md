@@ -28,6 +28,18 @@ settings are kept.
 - The analog stick now crouches, crawls, slides and looks up, as the D-pad does.
 - The player is drawn one pixel higher, as in the original: the soles no longer show under a rock column the player
   passes behind.
+- Sounds of what comes out of the prize boxes, as in the original: the ten diamonds sound one by one; the 10000
+  points are silent; an extra life sounds when it is touched; a helmet already worn is heard again; on a change the new
+  helmet's sound comes once the old one is off, and losing a helmet has its own sound.
+- Helmet sounds: the thrown axe is heard for as long as it flies, and as it hits a creature; the wall-clinging helmet is
+  heard as it takes hold, and its kick off the wall is silent.
+- Fixed: the eyed helmet's wave is fired with Start while run is held, as in the original (it was run and special).
+- Dying: out of time, the alarm sounds again as in the original; a helmet worn by one who falls out of the level is heard
+  to come off.
+- Sounds: a note struck again on the same voice is heard again (it was silent after the first time), so that the
+  rumble of the two-piece cannons keeps going and the music loses no repeated notes. The armoured hopper, the
+  headless walker and the hopper sound when the original does.
+- A creature's looping sound stops when it is killed or left behind (it went on until the player died).
 - Black is no longer see-through in the helmets waiting to be picked up.
 - The pair of creatures that comes apart at a blow does so as in the original: it goes up in a ball between the two, and
   only the hat falls (a third creature was drawn in its place, again each time one of the two died).

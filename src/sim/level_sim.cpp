@@ -408,9 +408,7 @@ void control(World& w, Input in, const Level& level) {
         w.against_wall = 0;
         w.hovered = false;
         w.kicked_off = true;  // nothing moves on the frame of the kick (0xAC84 goes straight to the next one)
-        w.events |= kEventJump;
-        w.cues.push_back(0x22);
-        return;
+        return;  // and it makes no sound (measured)
     }
     // Helmet 1 is a board that never stands still: on the ground and in the air (0xB092) it goes the way it faces, and only the opposite
     // direction turns it round (0x9A20). 0x2000 a frame up to 2 pixels per frame, or 0x4000 up to 4 with run held;
@@ -2279,6 +2277,7 @@ static void start_dying(World& w, const Level& level) {
     w.hurt_timer = 0;
     w.riding = 0;
     w.on_ground = false;
+    w.exit_timer = 0;
     if (w.dying == 1 && w.helmet != 0) {
         set_helmet(w, level, 0);
         w.health = 0;
@@ -2320,6 +2319,13 @@ static void step_around_the_dead(World& w, Level& level) {
         start_dying(w, level);
     else if (!w.gone)
         dying_step(w);
+    // Two things are heard later on. Out of time, the alarm sounds again each second (0xBED2); and a helmet worn by
+    // one who fell out of the level is still taken off as he falls, unseen.
+    if (w.dying != 0 && w.change_age >= w.change_length) {
+        w.exit_timer = static_cast<uint8_t>(w.exit_timer % 240 + 1);
+        if (w.time_left == 0 && w.exit_timer % 60 == 0) w.cues.push_back(0x51);
+        if (w.dying == 2 && w.helmet != 0 && w.exit_timer == level.change[w.helmet % 10].size()) w.cues.push_back(0x68);
+    }
     w.motor = false;
     w.loops = 0;
     w.drilled.clear();
@@ -2340,6 +2346,7 @@ static void step_around_the_dead(World& w, Level& level) {
 // What one player's frame carries from one part of it to the next.
 struct Turn {
     bool was_on_ground = false, was_stalled = false, donned = false, changing = false;
+    int8_t was_against = 0;
     uint8_t due = 0;  // a helmet touched on the last frame
     Fixed prev_x{}, prev_y{};
 };
@@ -2401,6 +2408,7 @@ static void step_frame(World& w, Input first, Input second, Level& level) {
     w.taken = {};
     for (const uint32_t cell : boxes) open_box(w, level, cell);
     w.cues.clear();
+    w.loops = 0;  // what still makes a sound says so again each step: a dead or distant creature does not
     if (w.dead) {
         step_around_the_dead(w, level);
         return;
@@ -2441,6 +2449,7 @@ static void step_frame(World& w, Input first, Input second, Level& level) {
         apply_contacts(w, level);
         if (leading) platforms_step(w, level);
         t.was_on_ground = w.on_ground;
+        t.was_against = w.against_wall;
         const bool riding = ride(w, level);
         const Fixed prev_x = t.prev_x = w.x, prev_y = t.prev_y = w.y;
         t.was_stalled = w.stalled;
@@ -2547,6 +2556,8 @@ static void step_frame(World& w, Input first, Input second, Level& level) {
             if (held == -w.against_wall || (held == 0 && !wall_at(level, beside, w.y.to_int(), body_of(w, level.physics).height, 0)))
                 w.against_wall = 0;
         }
+        // Helmet 9 is heard as it catches a wall, each time (0xA9F6).
+        if (w.helmet == 9 && !w.on_ground && w.against_wall != 0 && t.was_against == 0) w.cues.push_back(0x22);
         // Helmet 6 lands with a thud (0xA96E).
         if (w.helmet == 6 && w.on_ground && !t.was_on_ground) w.cues.push_back(0x4C);
         if (w.on_ground) {

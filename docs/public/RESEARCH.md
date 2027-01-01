@@ -870,7 +870,7 @@ points per helmet are the bytes at `0xBDB6` (2, 3, 3, 3, 3, 3, 5, 3, 3, 3 for he
   show a frame between `0x1160` and `0x1180` take another branch. This is how the type 0 walker gets hurt.
 - The special button (C, `0xF813` bit 5, tested at `0x8CB6`) starts the power of: helmet 8 (object `0x89D2`, one at a time by
   flag `0xFA65`, the player stops), helmet 3 (object `0x868E`, one at a time by `0xFA6F`), helmet 5 (object `0x86FA`, only
-  on the ground, at most 7 alive by counter `0xFB70`). Helmet 4 works on A and C together while it has at least 2 hit points
+  on the ground, at most 7 alive by counter `0xFB70`). Helmet 4 works on Start with A (run) held while it has at least 2 hit points
   (`0x8C2A`, flags `0xFAB8`, animation `0x8B36`; object `0x86FA` is created at `0x7730`). Helmets 1, 2, 6, 7 and 9 have no
   C-button handler: their abilities are in movement code (`0x9A20` for helmet 1, `0xAF7A`/`0xA96E` for 6, `0xA72C`.. for 9).
   UNVERIFIED which game name belongs to which number; the objects' own code is not read yet.
@@ -901,7 +901,7 @@ Velocities are 16.16 longs; the code writes only the high word, so "5" means 5 p
   gravity +0x1000 (1/16 px/frame^2) on vy, at most 4 bounces: on a wall vx is reversed and decays by 1, on the floor vy is
   reversed and scaled by 3/4 (`v' = -v/2 - v/4`), dies on 0 bounces, off-window or hit. Death
   puff `0x8BDE`, sound `0x24`.
-- **Helmet 4**: A+C together (`0xF812` bits 6 and 7) with at least 2 diamonds (`0xFC42`, see the correction below): sets `0xFAB8 = 0x8001`, remembers the
+- **Helmet 4**: Start with A held (`0xF812` bits 7 and 6; not A+C, measured) with at least 2 diamonds (`0xFC42`, see the correction below): sets `0xFAB8 = 0x8001`, remembers the
   facing in `0xFABE`, pose animation `0x8B36` (10 ticks, frame `0x360`), sound `0x3B`. C alone sets `0xFAB8 = 1`. `0xE790` counts
   `0xFAB8` up to 3: the effect itself is not read yet.
 - Not read yet: helmets 1, 2, 6, 7, 9 (movement-code abilities) and the effect of `0xFAB8`.
@@ -911,10 +911,10 @@ Read from the disassembly, nothing run. What a helmet "is" is named only by beha
 is UNVERIFIED. The helmet number is the word at `0xFC46`; compares against it are spread over the movement code (count of
 `cmpi.w #n,(0xFC46)` sites in the ROM: helmet 1 13, 2 2, 3 8, 4 9, 5 21, 6 4, 7 1 (enemy side), 8 6, 9 17), so each helmet is
 a set of small branches, not one routine.
-- **Helmet 4 effect** (`0xE49A` and following, state word `0xFAB8`, facing `0xFABE`): C alone sets `0xFAB8 = 1`; A+C needs 2 hit
+- **Helmet 4 effect** (`0xE49A` and following, state word `0xFAB8`, facing `0xFABE`): C alone sets `0xFAB8 = 1`; A+Start needs 2 hit
   points and sets bit 15 as well. Each frame `0xFAB8` counts up (`0xE79C`); from the 3rd step on, one more block of a horizontal
   row in front of the player is processed per frame by `0xE446`: a cell whose type bits are `0x2000` is removed (the cell is
-  rewritten and the tile redrawn). So it digs a row of type-2 blocks. Bit 15 (A+C): creates object `0xEADE` (three stacked
+  rewritten and the tile redrawn). So it digs a row of type-2 blocks. Bit 15 (A+Start): creates object `0xEADE` (three stacked
   sprites drawn in front of the player at 16 or 24 px) and subtracts 2 from `0xFC42`. UNVERIFIED: which block
   type 2 is in our `BlockKind` (prize and breakable boxes are the candidates).
 - **Helmet 1** (walk code at `0x9A20`, taken only while `0xFA65` is clear): different ground speed rules: acceleration `0x2000`
@@ -972,8 +972,8 @@ a set of small branches, not one routine.
 
 **Correction (2026-12-22): `0xFC42` is the diamond counter, not hit points** (VERIFIED by reading: it is incremented by two
 pick-up routines with thresholds 20, 50 and 99 and capped at 99). The current hit points are `0xFC40`, clamped to the helmet's
-maximum from the table at `0xBDB6` (`0xB704..0xB72C`). So helmet 4's A+C attack needs 2 diamonds and costs 2.
-- **Helmet 4 wave (A+C) as read:** per frame `s = 0, 1, 2..`: a hurt box 8 px wide at x = player +- (34 + 8 s) (towards the facing
+maximum from the table at `0xBDB6` (`0xB704..0xB72C`). So helmet 4's A+Start attack needs 2 diamonds and costs 2.
+- **Helmet 4 wave (A+Start) as read:** per frame `s = 0, 1, 2..`: a hurt box 8 px wide at x = player +- (34 + 8 s) (towards the facing
   taken when it started), top at feet - 19 - 2 s, height 16 + 4 (s & ~1) capped at 80 (the frames `0x1160..0x1180`, boxes 8 wide
   and 16..80 tall). It follows the player's position each frame and ends when its tip leaves the window. The effect is drawn
   with hardware sprites built from tile tables (not extractable yet): the engine draws its box. UNVERIFIED: whether it hurts
@@ -1162,7 +1162,7 @@ VERIFIED by reading; not compared against the running game. It replaces the note
 VERIFIED by reading; not compared against the running game. It corrects the "digging" reading below: cells of class 2 are
 the **hidden** blocks, not a kind of rock.
 
-- C alone (`0x7750`) starts the beam (it costs nothing and hurts nothing; its geometry: "Helmet power art"); A+C is the wave.
+- C alone (`0x7750`) starts the beam (it costs nothing and hurts nothing; its geometry: "Helmet power art"); A+Start is the wave.
 - From the third frame, the column at the tip and the one behind it are processed (`0xE446`): a hidden cell is replaced by
   its block and put on a list with a timer of `0x12C` (300) frames (`0xE9C2`). When it runs out the cell is hidden again,
   unless its word changed in the meantime.
@@ -1350,7 +1350,7 @@ VERIFIED (code and rendered tiles; not compared with the running game). Every le
   colour line 3, the helmet's) and wave (`0x68E..0x695`, line 0).
 
 The sprites of both are built by `0xE49A..0xE994`, `s` the frame from 0:
-- **Wave** (A+C): a top, a middle repeated `s / 2` times (and once more, 4 px up, for an odd `s`) and the top upside down,
+- **Wave** (A+Start): a top, a middle repeated `s / 2` times (and once more, 4 px up, for an odd `s`) and the top upside down,
   8 px rows; 16, 24 and then 32 px wide, ending at the tip `player x +- (34 + 8 s)`; top at `y - 19 - 2 s`.
 - **Beam** (C): frames 0..3 are four shapes (tables `0xE570..0xE5FA`) from `(x +- 18, y - 15)`. From frame 4, with
   `k = s - 2`: 32 px wide from `x +- (18 + 12 k)`, a cap, `12 k + 8` px of body and the cap upside down, top at
@@ -1582,11 +1582,11 @@ matches its sequence); not compared with the console. Numbers are sequence numbe
   when the level number changes or after a death. Tempo per kind at `0x7ECC` (entry 11 for those flagged), set again after a
   helmet change (`0x7E14`).
 - Leaving a level pauses everything (`0xB852`); an exit block then plays `0x76`. Bonus screen `0x74`, ending `0x05`.
-- Jump `0x17`, hurt `0x61` (see below), death `0x60`. Putting a helmet on: music paused, table `0x7ED8` by helmet; taking it off `0x2A`.
+- Jump `0x17`, hurt `0x61` (see below), death `0x60`. Helmets: see "Sounds of the prize contents".
 - Blocks: break and ice `0x11`, prize `0x0D`, slider `0x12`, riser `0x15`, crumbling `0x14`, rubber `0x56` (UNVERIFIED which
   routine is the rubber's).
-- Items: diamond `0x2D`, the 20th and 50th `0x28`, falling bonus `0x0E`.
-- Powers: helmet 3 `0x23`, helmet 4 beam `0x35` and wave `0x3B`, helmet 5 `0x3E`, helmet 8 `0x20`.
+- Items: diamond `0x2D`, the 20th and 50th `0x28`; the rest under "Sounds of the prize contents".
+- Powers: helmet 3 `0x23`, helmet 4 beam `0x35` and wave `0x3B`, helmet 5 `0x3E`, helmet 8 `0x20`; see "Sounds of the player transformed".
 
 ### Enemy and power sounds (2026-12-24)
 VERIFIED that each type's code calls these (the 108 calls of `0xE1328` found by scanning; most are skipped when the
@@ -2259,6 +2259,71 @@ Each type was put beside the original in the emulator, the player started near i
   `0x57`, turns ten times 17 frames more and is gone (290 frames in all).
 - VERIFIED (code `0x371E6`, `0x378F8`): the little head of the last boss, giving up the chase, plays `0x4E` (a sequence
   with no channels) or `0x57` by a bit of the frame counter; the last boss coming apart plays `0x57`.
+
+## Sound review, second pass (2027-01-01)
+
+- VERIFIED (recorded from the running game with the music muted, against the driver's output): the loop of types 10
+  and 11 (`0x1F`) is steady. A key released and pressed again in the same instant is lost on an emulated YM2612 that
+  was not clocked in between; `ws::Chips` holds the press back one sample.
+- VERIFIED (disassembly, stream `0x367CC`): the armoured hopper that outlives a blow plays `0x5C` 36, 54, 72 and 90
+  frames after it and `0x60` after 112 (`0x3660E`, `0x3662A`). Not compared with the running game.
+- VERIFIED (disassembly): type 3 plays `0x5F` when it straightens up from a blow it outlived (`0x3A930`); a hopper's
+  `0x3F` comes 15 frames after its death (`0x3F3F0`). Not compared with the running game.
+- UNVERIFIED: the `0x5F` of `0x3A87E`, reached as a type 3 is set up; the engine does not play it.
+
+## Sounds of the prize contents (2027-01-01)
+
+VERIFIED (code; each content made to come out of one real prize box of level `03` in the emulator and the commands to the
+sound driver read frame by frame; helmet changes by writing the helmet to be put on). The box itself: `0x0D`.
+
+| Content | As it comes out | When taken |
+|---|---|---|
+| diamond | nothing | `0x2D` |
+| 10000 points | nothing, also when they give a life | (needs no touch) |
+| ten diamonds | `0x2D` for each: four frames in a row, six more from the 24th | (needs no touch) |
+| helmet | nothing | see below |
+| extra life | nothing | `0x29` at the touch (`0xB94C`) |
+| clock | `0x0E` for as long as it is about (`0x1078A`, stopped at `0x107E8`) | nothing |
+| continue | nothing | `0x2C` at the touch, and `0x6A` as it goes (also if it goes untaken) |
+
+An extra life from the score is silent, except in the count at the end of a level (`0xD7B2`).
+
+Helmets (`0x7C40`): the one already worn gives `0x2A` and nothing else changes. Otherwise the old one comes off with the
+music going on; then the music is held and the new one's sound plays (table `0x7ED8`). One that is only lost plays `0x68`
+once it is off, and the music is not held. Seen: `0x2E` 72 frames after a change from helmet 2 to 3, `0x68` 54 frames after
+losing helmet 3; both are the lengths of the scripts of the helmet coming off.
+
+## Sounds of the player transformed (2027-01-01)
+
+VERIFIED (every call to the sound driver in the player's code read; each helmet tried in the emulator on level `02`, the
+driver's commands read frame by frame). The player's code has no command that stops a sequence: none of his sounds is a
+loop. The jump is `0x17` for every helmet.
+
+| Helmet | Sounds |
+|---|---|
+| 3 | strike `0x23` at the press, `0x5A` if it hits; `0x13` as the sword turns down in a fall |
+| 4 | beam `0x35`; wave `0x3B`, fired by **Start with run held** (`0xFAB8`), not by A+C |
+| 5 | shot `0x3E`, `0x24` as the skull goes up in its puff |
+| 6 | `0x4C` on landing |
+| 8 | the bolt `0x20` as it appears and **every 8 frames while it flies** (`0x8A64`); `0x4B` on a wall or a creature |
+| 9 | `0x22` **each time it catches a wall** (`0xA9F6`); the kick off it is silent |
+
+Landing on a creature is `0x4C`, climbing `0x1C` (helmet 6's claws), hauling up onto a ledge `0x64`. The diamond powers make no
+sound of their own.
+
+## Sounds of dying and of what the levels are made of (2027-01-01)
+
+VERIFIED (code `0xB6F6..0xB852`, `0x5E02`; each death brought about in the emulator and the driver's commands read).
+
+- A blow: `0x61`, `0x6B` from a trap's ball, `0x6C` from its column (`0x6D` is for contact code `0x30` with a blow, which only
+  the advancing wall sets and with another kind of contact, so it is never heard). A blow that takes the helmet is still a
+  blow; `0x68` follows once the helmet is off.
+- Death: `0x60`, however it comes; the wall kills outright with it. With a helmet on, `0x68` once it is off - also when he
+  has fallen out of the level, after as long as the coming off would take.
+- Out of time: `0x51` and `0x60` together, and `0x51` again a second later.
+- The level's own elements with a sound: break and ice `0x11`, prize box `0x0D`, slider `0x12`, riser `0x15`, side slide
+  `0x10`, crumbling `0x14`, rubber `0x56`, count blocks `0x27`, traps `0x1E` (stopped as they hide), thunder `0x77`, the
+  exit `0x76`. Moving platforms, spiked blocks and flags have none.
 
 ## Weather (2026-12-31)
 

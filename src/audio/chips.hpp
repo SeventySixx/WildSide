@@ -30,6 +30,10 @@ public:
 private:
     struct Fm;
     std::unique_ptr<Fm> fm_;
+    // The chip only sees a key pressed again if it was clocked since the release. On the console the driver's writes are
+    // apart in time; here they come together, so such a press waits for the next sample.
+    uint8_t released_ = 0;               // channels (low 3 bits of register 0x28) let go since the last sample
+    std::array<uint8_t, 8> pressing_{};  // the press each of them is waiting to make, 0 = none
 
     struct Psg {
         std::array<uint16_t, 4> period{};  // of the three squares; [3] is the noise control

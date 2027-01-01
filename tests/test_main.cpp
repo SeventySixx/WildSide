@@ -466,6 +466,10 @@ void test_sprites() {
     ws::level_world_init(w, level);
     run(w, level, 0, 30);
     CHECK(w.action == static_cast<uint8_t>(ws::Action::kIdle));
+    // a looping sound lasts only while something keeps asking for it
+    w.loops = ws::kLoopBiter;
+    run(w, level, 0, 1);
+    CHECK(w.loops == 0);
     ws::Framebuffer fb;
     ws::render_level(fb, level, w, &set);
     // pictures hang from the row above the floor line, w.y - 1
@@ -537,6 +541,7 @@ void test_items() {
     CHECK(w.score == 0);
     run(w, level, 0, 1);
     CHECK(w.score == 10000 && w.lives == 3);  // just after the box has opened, without a touch
+    CHECK((w.events & ws::kEventItem) == 0 && w.cues.empty());  // and without a sound
     run(w, level, 0, 200);
     CHECK(w.score == 10000 && w.items.empty());
     w.x = ws::Fixed::from_int(104);
@@ -564,6 +569,16 @@ void test_items() {
     CHECK(w.diamonds == 14);
     run(w, level, 0, 10);
     CHECK(w.diamonds == 20 && w.items.empty());
+    // each of the ten sounds as it leaves
+    ws::items_spawn(w, 14, 6, 4);
+    int sounds = 0;
+    for (int i = 0; i < 60; ++i) {
+        run(w, level, 0, 1);
+        if ((w.events & ws::kEventItem) != 0) ++sounds;
+    }
+    CHECK(sounds == 10);
+    run(w, level, 0, 130);
+    CHECK(w.items.empty());
     w.diamonds = 99;
     ws::level_player_died(w);
     CHECK(w.helmet == 0 && w.lives == 3 && w.score == 50000 && !w.game_over);
@@ -656,6 +671,9 @@ void test_helmet_change() {
     CHECK(ws::change_step(w, level, helmet) == nullptr);
     run(w, level, ws::kBtnRight, 20);
     CHECK(w.x.to_int() > x);
+    w.cues.clear();
+    ws::set_helmet(w, level, 2);  // the one he wears already: heard, and nothing changes
+    CHECK(w.cues.size() == 1 && w.cues[0] == 0x2A);
 
     w.dead = true;  // struck down with a helmet on: it comes off first, then he is thrown
     run(w, level, 0, 1);
@@ -665,6 +683,27 @@ void test_helmet_change() {
     CHECK(w.vy == ws::Fixed::from_int(-4));
     run(w, level, 0, 120);
     CHECK(w.gone);
+
+    // Out of time: the alarm again a second later. Fallen out with a helmet on: its coming off is heard.
+    const auto count = [&](ws::World& dead, uint8_t cue, int frames) {
+        int heard = 0;
+        for (int i = 0; i < frames; ++i) {
+            run(dead, level, 0, 1);
+            heard += static_cast<int>(std::count(dead.cues.begin(), dead.cues.end(), cue));
+        }
+        return heard;
+    };
+    ws::World late;
+    ws::level_world_init(late, level);
+    run(late, level, 0, 8);
+    late.time_left = 1;
+    CHECK(count(late, 0x51, 70) == 2);
+    ws::World fallen;
+    ws::level_world_init(fallen, level);
+    run(fallen, level, 0, 8);
+    fallen.helmet = 2;
+    fallen.y = ws::Fixed::from_int(level.height * ws::kBlockSize + 8);
+    CHECK(count(fallen, 0x68, 40) == 1);
 }
 
 void test_cards() {
@@ -1312,6 +1351,25 @@ void test_sound_chips() {
     chips.write_fm(0, 0x28, 0xF0);
     n = crossings(chips);
     CHECK(n > 40);
+    // let go and pressed again at once, as the driver does with a repeated note: the note starts anew. A slow release
+    // and a fast second decay make a key that stayed down fall silent
+    chips.write_fm(0, 0x70, 0x14);
+    chips.write_fm(0, 0x80, 0x00);
+    const auto peak = [&] {
+        std::vector<int16_t> out(ws::Chips::kRate / 100 * 2);
+        chips.render(out.data(), out.size() / 2);
+        int low = out[0], high = out[0];
+        for (size_t i = 0; i < out.size(); i += 2) {
+            low = std::min<int>(low, out[i]);
+            high = std::max<int>(high, out[i]);
+        }
+        return high - low;
+    };
+    for (int i = 0; i < 100; ++i) peak();
+    const int faded = peak();
+    chips.write_fm(0, 0x28, 0x00);
+    chips.write_fm(0, 0x28, 0xF0);
+    CHECK(peak() > 4 * faded + 100);
 }
 
 void test_sound_driver() {
@@ -2757,9 +2815,15 @@ void test_power_micro() {
     CHECK(w.on_ground && frames > 20 && !w.hovered);  // a plain jump does not float
     run(w, level, ws::kBtnRight, 120);
     run(w, level, ws::kBtnJump, 1);
-    run(w, level, ws::kBtnRight, 6);
+    int caught = 0;  // heard once, as he takes hold
+    for (int i = 0; i < 6; ++i) {
+        run(w, level, ws::kBtnRight, 1);
+        caught += static_cast<int>(std::count(w.cues.begin(), w.cues.end(), 0x22));
+    }
+    CHECK(caught == 1);
     run(w, level, ws::kBtnRight | ws::kBtnJump, 1);
     CHECK(w.vx.raw < 0 && w.vy.raw < 0);  // kicked off
+    CHECK(w.cues.empty() && (w.events & ws::kEventJump) == 0);  // in silence
 }
 
 // A guard raises its shield against a player above, can be hurt otherwise, and leaps forward.
@@ -3185,7 +3249,12 @@ void test_power_bolt() {
     CHECK(first == w.x && w.attacks[0].y == w.y - ws::Fixed::from_int(16));
     run(w, level, ws::kBtnRight, 1);
     CHECK(w.attacks[0].x == first + ws::Fixed::from_int(5));  // 5 pixels per frame
-    run(w, level, 0, 11);
+    int heard = 0;  // its sound comes again every 8 frames of its flight
+    for (int i = 0; i < 11; ++i) {
+        run(w, level, 0, 1);
+        heard += static_cast<int>(std::count(w.cues.begin(), w.cues.end(), 0x20));
+    }
+    CHECK(heard == 1);
     CHECK(w.pose == 0);  // 17 frames after the press
     // Held down, the button fires once; a new press fires again.
     run(w, level, ws::kBtnSpecial, 30);
@@ -3458,7 +3527,7 @@ void test_power_wave() {
     const std::vector<std::string> arena = {"....................", "....................", "....................",
                                             "....................", "....................", "....................",
                                             "....................", "####################"};
-    const uint16_t both = ws::kBtnAction | ws::kBtnSpecial;
+    const uint16_t both = ws::kBtnAction | ws::kBtnStart;  // run held, Start
     // Without two diamonds, with the wrong helmet or with one button only: no wave (C alone is the free beam).
     for (const int variant : {0, 1, 2}) {
         ws::Level level = make_level(arena, 40, 111);
@@ -3947,7 +4016,7 @@ static void test_diamond_power() {
     static constexpr Case kCases[] = {
         {0, 19, 19, ws::GemEffect::kNone},      {0, 20, 0, ws::GemEffect::kOrbit},
         {0, 49, 29, ws::GemEffect::kOrbit},     {0, 50, 0, ws::GemEffect::kChain},
-        {4, 60, 60, ws::GemEffect::kNone},      {5, 4, 4, ws::GemEffect::kNone},
+        {4, 60, 58, ws::GemEffect::kNone},  // the wave instead      {5, 4, 4, ws::GemEffect::kNone},
         {5, 60, 55, ws::GemEffect::kBounce},    {1, 25, 5, ws::GemEffect::kShield},
         {2, 25, 5, ws::GemEffect::kRain},       {2, 55, 5, ws::GemEffect::kRainSeeking},
         {3, 25, 5, ws::GemEffect::kSlow},       {6, 55, 5, ws::GemEffect::kHealth},

@@ -58,7 +58,9 @@ private:
     SDL_AudioStream* stream_ = nullptr;
     SoundScene scene_ = SoundScene::kQuiet;
     int music_level_ = -1;  // the level whose music is loaded, -1 = it has to start again
-    bool changing_ = false, partner_changing_ = false;  // a helmet is being put on, by each of those playing
+    bool changing_ = false, partner_changing_ = false;  // a helmet is changing, for each of those playing
+    bool due_ = false, partner_due_ = false;  // its sound is still to come
+    bool held_ = false;                       // the music waits for the new one to be on
     bool motor_ = false;     // a flying machine is being heard
     int diamonds_ = 0;
     // Ten seconds at sixty frames a second, gone back at twice the speed: as the states (platform/sdl_app.cpp).
