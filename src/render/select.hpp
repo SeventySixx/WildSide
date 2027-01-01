@@ -7,6 +7,7 @@
 #include <cstdint>
 
 #include "data/intro.hpp"
+#include "render/framebuffer.hpp"
 
 namespace ws {
 
@@ -15,6 +16,14 @@ inline constexpr int kSelectLeft = 0, kSelectMiddle = 1, kSelectRight = 2;
 // controllers, and only then do the buttons count.
 inline constexpr unsigned kSelectFade = 30, kSelectVeil = 60, kSelectWords = 120;
 inline constexpr unsigned kSelectAgreed = 40;  // both have said OK: the frames it is shown before the game starts
+
+// The colours of the drawings of the controllers, as palette entries of whoever draws them.
+struct IconInk {
+    uint8_t body, light, shade, line, red;
+};
+// A controller 36 x 20 and the four arrow keys 35 x 22, the middle of each at `cx`.
+void draw_pad(Framebuffer& fb, int cx, int y, const IconInk& ink);
+void draw_keys(Framebuffer& fb, int cx, int y, const IconInk& ink);
 
 // The first device is the first controller; the second is the second controller, or the keyboard without one.
 struct Selection {

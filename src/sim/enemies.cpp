@@ -135,6 +135,7 @@ void throw_off(const World& w, Enemy& e, const EnemyKind& k) {
     // Type 27 keeps the player's speed, rises less and falls faster (0x362F4); the others go straight up (0x3C8A6).
     const bool sideways = k.kind == 27;
     die(e, k);
+    e.flash = kHitFlash;
     e.thrown = true;
     e.vx = sideways ? w.vx : Fixed{};
     e.vy = Fixed::from_raw(sideways ? -0x30000 : -0x48000);
@@ -2589,6 +2590,7 @@ void guard(const World& w, Enemy& e, const Level& level, const EnemyKind& k) {
 
 // Boxes overlap: landing on the enemy's top hits it and bounces, anything else hurts the player.
 constexpr uint8_t kWhirlwind = 24;
+constexpr uint8_t kSwallows = 2;  // takes the gems in its mouth
 
 // The types whose contact code lets a charging player beat them (44 tests of 0xFA6E, matched to the types).
 bool run_down(uint8_t type) {
@@ -2619,6 +2621,7 @@ bool spare(World& w, Enemy& e, const EnemyKind& k) {
     if (e.spared_wait != 0) return true;  // still reeling: a sword or a drill would take both at once
     if (e.spared) return false;
     e.spared = true;
+    e.flash = kHitFlash;
     e.spared_wait = kSparedWait;
     w.cues.push_back(kCueWorld | kHitCue);
     return true;
@@ -2680,8 +2683,10 @@ void touch(World& w, const Level& level, Enemy& e, const EnemyKind& k, Fixed pre
         e.vx = Fixed::from_raw(-push.raw / 2);
         if (py >= e.y.to_int())
             strike_player(w);
-        else if (!spare(w, e, k))
+        else if (!spare(w, e, k)) {
             die(e, k);
+            e.flash = kHitFlash;
+        }
         return;
     }
 
@@ -3164,6 +3169,10 @@ void enemies_step(World& w, Level& level, Fixed prev_x, Fixed prev_y, const std:
         const bool frozen = diamond_slows(w) && (w.frame & 3u) != 0;
         if (e.pose_age < 0xFFFF && !frozen) ++e.pose_age;
         if (e.spared_wait != 0) --e.spared_wait;
+        // a blow shows as fewer hit points; the mouth counts its mouthfuls in them
+        if (e.flash != 0) --e.flash;
+        if (e.hits < e.seen_hits && k.kind != kSwallows) e.flash = kHitFlash;
+        e.seen_hits = e.hits;
         const Hurried hurried(w, e, k);
         {
         // what it does, it does about the one of the two who is closer
@@ -3423,11 +3432,38 @@ void enemies_step(World& w, Level& level, Fixed prev_x, Fixed prev_y, const std:
 namespace {
 
 // A blow on whatever is in the box: of a helmet's power, or of a gem. Returns what was met.
-GemHit blow(World& w, const Level& level, int left, int top, int width, int height, bool gem) {
+// The box by which `e` can be touched, or null: the same for what hurts the player and for what hits the creature.
+const EnemyKind* contact_shape(const Enemy& e, const EnemyKind& base, EnemyKind& shaped) {
+    const bool alive = e.state == Enemy::State::kWalking || e.state == Enemy::State::kAttacking;
+    if (!alive || harmless(e, base) || (base.style == EnemyStyle::kPouncer && e.stage == kLatched)) return nullptr;
+    // nests and hiding turrets cannot be touched
+    if (base.style == EnemyStyle::kTurret) {
+        if (!out_of_hiding(e)) return nullptr;
+        shaped = mirrored_box(base, e.right);
+    } else if (pilot(e, base)) {
+        shaped = pilot_shape(base, e.right);
+    } else if (base.style == EnemyStyle::kSplitter && e.stage == kOnFoot) {
+        shaped = halved(base);
+    } else if (base.style == EnemyStyle::kPursuer && e.stage == 1) {
+        shaped = mirrored_box(reared(e, base), e.right);
+    } else if (base.style == EnemyStyle::kNest) {
+        if (!e.crawler) return nullptr;
+        shaped = turned(base, e.side);
+    } else {
+        return &base;
+    }
+    return &shaped;
+}
+
+// What reaches a creature: a helmet's attack (0x1C whatever it is), a gem or the Eyeclops' wave (by the table), or what
+// kills outright (the code -1 a sliding block gives).
+enum class Blow : uint8_t { kPower, kGem, kCrush };
+
+GemHit blow(World& w, const Level& level, int left, int top, int width, int height, Blow by) {
+    const bool gem = by == Blow::kGem, crush = by == Blow::kCrush;
     // The kinds a gem counts as a landing on (0x2C in the table at 0x1EBE), and the one that only swallows it.
     constexpr uint32_t kLandedOn = 1u << 3 | 1u << 8 | 1u << 9 | 1u << 10 | 1u << 11 | 1u << 13 | 1u << 16 | 1u << 17 |
                                    1u << 18 | 1u << 19 | 1u << 20 | 1u << 26 | 1u << 28;
-    constexpr uint8_t kSwallows = 2;
     for (Shot& s : w.shots) {  // an orb or an arrow can be struck down
         const int sx = s.x.to_int() + s.box_x, sy = s.y.to_int() + s.box_y;
         if (s.guide == 0 || s.guide == Shot::kPeek || s.guide == Shot::kEyeball || s.guide == Shot::kPopping || s.box_w == 0 || sx >= left + width || sx + s.box_w <= left || sy >= top + height ||
@@ -3438,29 +3474,9 @@ GemHit blow(World& w, const Level& level, int left, int top, int width, int heig
     }
     for (Enemy& e : w.enemies) {
         const EnemyKind& base = level.enemy_kinds[e.kind];
-        const bool alive = e.state == Enemy::State::kWalking || e.state == Enemy::State::kAttacking;
-        if (!alive || harmless(e, base) || (base.style == EnemyStyle::kPouncer && e.stage == kLatched)) continue;
-        // The same boxes that hurt the player: nests and hiding turrets cannot be touched.
-        const EnemyKind* k = &base;
         EnemyKind shaped;
-        if (base.style == EnemyStyle::kTurret) {
-            if (!out_of_hiding(e)) continue;
-            shaped = mirrored_box(base, e.right);
-            k = &shaped;
-        } else if (pilot(e, base)) {
-            shaped = pilot_shape(base, e.right);
-            k = &shaped;
-        } else if (base.style == EnemyStyle::kSplitter && e.stage == kOnFoot) {
-            shaped = halved(base);
-            k = &shaped;
-        } else if (base.style == EnemyStyle::kPursuer && e.stage == 1) {
-            shaped = mirrored_box(reared(e, base), e.right);
-            k = &shaped;
-        } else if (base.style == EnemyStyle::kNest) {
-            if (!e.crawler) continue;
-            shaped = turned(base, e.side);
-            k = &shaped;
-        }
+        const EnemyKind* k = contact_shape(e, base, shaped);
+        if (k == nullptr) continue;
         const int sag = e.stopped && k->head_lift != 0 ? 2 : 0;
         const int bx = e.x.to_int() + k->box_x, by = (e.y + floor_drop(base)).to_int() + k->box_y + sag;
         if (bx >= left + width || bx + k->box_w <= left || by >= top + height || by + k->box_h <= top) continue;
@@ -3472,9 +3488,13 @@ GemHit blow(World& w, const Level& level, int left, int top, int width, int heig
         // a blow that would do nothing does not count: from the front of a shy one, or at a leaping guard
         const bool counts = !(base.style == EnemyStyle::kShy && (e.stage == 1 || e.right != (w.x > e.x))) &&
                             !(base.style == EnemyStyle::kGuard && (e.stage == kVaulting || e.stage == kKnockedDown));
-        if ((counts || landed) && spare(w, e, base)) return met;
+        if (crush && base.kind >= 32) continue;  // not the last boss and its parts
+        if ((counts || landed || crush) && spare(w, e, base)) return met;
         const Enemy was = e;
-        if (landed) {
+        if (crush) {
+            die(e, base);
+            e.flash = kHitFlash;
+        } else if (landed) {
             hit(e, base);
         } else if (base.style == EnemyStyle::kShy) {
             if (!hit_shy(w, e, base)) continue;
@@ -3491,6 +3511,7 @@ GemHit blow(World& w, const Level& level, int left, int top, int width, int heig
             if (base.style != EnemyStyle::kGuard || (e.stage != kVaulting && e.stage != kKnockedDown)) hit(e, base);
         } else if (e.hits <= 1) {
             die(e, base);
+            e.flash = kHitFlash;
         } else {
             --e.hits;
             e.state = Enemy::State::kStunned;
@@ -3509,12 +3530,28 @@ GemHit blow(World& w, const Level& level, int left, int top, int width, int heig
 
 }  // namespace
 
+bool enemies_within(const World& w, const Level& level, int left, int top, int right, int bottom) {
+    for (const Enemy& e : w.enemies) {
+        const EnemyKind& base = level.enemy_kinds[e.kind];
+        EnemyKind shaped;
+        const EnemyKind* k = contact_shape(e, base, shaped);
+        if (k == nullptr) continue;
+        const int x = e.x.to_int() + k->box_x, y = (e.y + floor_drop(base)).to_int() + k->box_y;
+        if (x <= right && x + k->box_w >= left && y <= bottom && y + k->box_h >= top) return true;
+    }
+    return false;
+}
+
 bool enemies_strike(World& w, const Level& level, int left, int top, int width, int height) {
-    return blow(w, level, left, top, width, height, false) != GemHit::kNone;
+    return blow(w, level, left, top, width, height, Blow::kPower) != GemHit::kNone;
 }
 
 GemHit enemies_gem(World& w, const Level& level, int left, int top, int width, int height) {
-    return blow(w, level, left, top, width, height, true);
+    return blow(w, level, left, top, width, height, Blow::kGem);
+}
+
+void enemies_crush(World& w, const Level& level, int left, int top, int width, int height) {
+    blow(w, level, left, top, width, height, Blow::kCrush);
 }
 
 }  // namespace ws

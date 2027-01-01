@@ -16,9 +16,14 @@ enum Button : uint16_t {
     kBtnSpecial = 1 << 7,  // the helmet's power
 };
 
+// Set with the buttons when running is the rule and the button walks: kBtnAction then says the opposite of the button.
+inline constexpr uint16_t kRunInverted = 1 << 15;
+
 struct Input {
     uint16_t held = 0;
     bool pressed(Button b) const { return (held & b) != 0; }
+    // Whether the run button itself is down, whichever way running is set: what goes with start reads this.
+    bool run_key() const { return pressed(kBtnAction) != ((held & kRunInverted) != 0); }
 };
 
 }  // namespace ws

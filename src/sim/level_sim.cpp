@@ -807,10 +807,19 @@ void shows_step(World& w, Level& level) {
         lid.y += lid.vy;
         if ((lid.y >> 16) != before) ++lid.moves;
         lid.vy += lid.moves <= 50 ? -0x708 : 0x7D0;
-        if ((lid.y >> 16) >= level.height * kBlockSize)
+        if ((lid.y >> 16) >= level.height * kBlockSize) {
             level.lids.erase(level.lids.begin() + static_cast<std::ptrdiff_t>(i));
-        else
+            // those on the lids after it are on the same ones still, a number less
+            const int32_t gone = -static_cast<int32_t>(i) - 1;
+            const auto renumber = [gone](int32_t& riding) {
+                if (riding == gone) riding = 0;
+                else if (riding < gone) ++riding;
+            };
+            renumber(w.riding);
+            if (w.partner) renumber(w.partner->riding);
+        } else {
             ++i;
+        }
     }
 }
 
@@ -978,10 +987,12 @@ void slide_off(World& w, Level& level, int bx, int by, int dir) {
     level.slides.push_back(s);
 }
 
-void slides_step(Level& level) {
+void slides_step(World& w, Level& level) {
     for (size_t i = 0; i < level.slides.size();) {
         Slide& s = level.slides[i];
         s.x += 4 * s.dir;
+        // It kills what creatures it meets and goes on; the players it leaves alone.
+        enemies_crush(w, level, s.x, s.y, kBlockSize, kBlockSize);
         if (s.x % kBlockSize == 0) {
             const int bx = s.x / kBlockSize, by = s.y / kBlockSize, next = bx + s.dir;
             if (next < 0 || next >= level.width || level.shape_at(next, by) == Shape::kSolid) {
@@ -1636,12 +1647,31 @@ void platforms_step(World& w, Level& level) {
     }
 }
 
+// What can be stood on and carries: a platform, by its number from 1, or a countdown block's lid, from -1 down.
+struct Deck {
+    Fixed x, y, vx, vy, last_vy;
+    int width = 0, height = 0;
+    bool solid = false;
+};
+
+constexpr int kLidWidth = 16, kLidHeight = 8;  // the object of 0xFC4A
+
+static Deck deck_of(const Level& level, int32_t id) {
+    if (id > 0) {
+        const Platform& p = level.platforms[static_cast<size_t>(id - 1)];
+        return {p.x, p.y, p.vx, p.vy, p.last_vy, p.pixel_width(), p.pixel_height(), p.solid()};
+    }
+    const Lid& lid = level.lids[static_cast<size_t>(-id - 1)];
+    const Fixed vy = Fixed::from_raw(lid.vy);
+    return {Fixed::from_int(lid.x), Fixed::from_raw(lid.y), Fixed{}, vy, vy, kLidWidth, kLidHeight, true};
+}
+
 // Standing on one: it carries the player. Returns false once he is no longer over it.
 bool ride(World& w, const Level& level) {
     if (w.riding == 0) return false;
-    const Platform& p = level.platforms[static_cast<size_t>(w.riding - 1)];
+    const Deck p = deck_of(level, w.riding);
     const int half = body_of(w, level.physics).half;
-    if (w.on_ground && p.solid()) {
+    if (w.on_ground && p.solid) {
         w.x += p.vx;
         const int x = w.x.to_int(), left = p.x.to_int(), before = w.y.to_int();
         const int floor = p.vy > Fixed{} ? ground_in(level, x, level.physics.half_width, before, p.y.to_int(), before,
@@ -1653,7 +1683,7 @@ bool ride(World& w, const Level& level) {
             w.riding = 0;
             return false;  // still on the ground
         }
-        if (x + half >= left && x - half <= left + p.pixel_width() - 1) {
+        if (x + half >= left && x - half <= left + p.width - 1) {
             w.y = Fixed::from_int(p.y.to_int());
             w.vy = p.last_vy;  // as the original, which gives the rider its speed (0x8DA4)
             // Carried up into a ceiling he is crushed (0x908C).
@@ -1676,13 +1706,15 @@ void meet_platforms(World& w, Level& level) {
     for (int round = 0; round < 4; ++round) {
         bool pushed = false;
         const Body body = body_of(w, level.physics);
-        for (size_t i = 0; i < level.platforms.size() && !pushed; ++i) {
-            const Platform& p = level.platforms[i];
-            if (!p.solid() || w.riding == static_cast<int32_t>(i) + 1) continue;
+        const int32_t lids = static_cast<int32_t>(level.lids.size());
+        for (int32_t id = -lids; id <= static_cast<int32_t>(level.platforms.size()) && !pushed; ++id) {
+            if (id == 0 || w.riding == id) continue;
+            const Deck p = deck_of(level, id);
+            if (!p.solid) continue;
             const int l = w.x.to_int() - body.half, r = w.x.to_int() + body.half;
             const int t = w.y.to_int() - body.height, b = w.y.to_int() - 1;
-            const int x0 = p.x.to_int(), x1 = x0 + p.pixel_width() - 1;
-            const int y0 = p.y.to_int(), y1 = y0 + p.pixel_height() - 1;
+            const int x0 = p.x.to_int(), x1 = x0 + p.width - 1;
+            const int y0 = p.y.to_int(), y1 = y0 + p.height - 1;
             if (x0 > r || x1 < l || y0 > b || y1 < t) continue;
             const auto out = [](int from, int to, int lo, int hi) {
                 const int back = lo - to - 1, on = hi - from + 1;  // to before it, or past it
@@ -1705,7 +1737,7 @@ void meet_platforms(World& w, Level& level) {
                 w.landing_vy = w.vy.raw;
                 w.y = Fixed::from_int(y0);  // the speed goes on the next frame, when he rides it
                 w.on_ground = true;
-                w.riding = static_cast<int32_t>(i) + 1;
+                w.riding = id;
             } else {
                 w.y += Fixed::from_int(dy);
                 w.vy = p.vy + Fixed::from_raw(0x4000);
@@ -1802,10 +1834,11 @@ void move_parts(World& w, const Level& level, Input in) {
     if (w.helmet == 1) {
         w.spin_phase = static_cast<uint16_t>((w.spin_phase + (in.pressed(kBtnAction) ? 0x20 : 0x10)) & 0xFF);
     } else if (w.helmet == 5) {
-        // The tank's gunner ducks while down is held or a solid cell is where his head is (0x96E8).
+        // The tank's gunner ducks while down is held, a solid cell is where his head is (0x96E8) or a creature comes by at
+        // that height, 40 pixels to either side (0x9832).
         const int x = w.x.to_int(), y = w.y.to_int();
         const int left = x - (w.facing_left ? 4 : 11), right = x + (w.facing_left ? 11 : 4);
-        bool low = in.pressed(kBtnDown);
+        bool low = in.pressed(kBtnDown) || enemies_within(w, level, x - 40, y - 32, x + 40, y - 16);
         for (const int row : {y - 32, y - 17})
             for (const int column : {left, right})
                 if (row >= 0 && column >= 0 && column < level.width * kBlockSize && solid_at(level, column, row)) low = true;
@@ -2026,8 +2059,11 @@ void land_on_placed(World& w, const Level& level, const std::vector<uint32_t>& p
 
 // How far to one side of the first player the second one starts.
 constexpr int kPartnerGap = 20;
-// Further apart than this, one of the two is brought back to the other: both would not fit the picture.
-constexpr int kApartX = 288, kApartY = 176;
+// Up and down, two further apart than this are no longer both kept by looking half way (across it is half the picture).
+constexpr int kApartY = 128;
+// Where the one who leads is kept, from the middle of the look: a quarter of the picture across, and up and down this
+// far below it (going down) or above it (going up).
+constexpr int kLeadDown = 24, kLeadUp = 64;
 
 void join_partner(World& w, const Level& level) {
     Player p;
@@ -2060,11 +2096,10 @@ constexpr int kBeside = 28;  // where a bubble makes for: this far to a side of 
 static void start_dying(World& w, const Level& level);
 static void dying_step(World& w);
 
-// One who has fallen is to come back in a bubble, at the price of a life and of the helmet. First the death, as in a game
-// of one.
+// One who has fallen while the other plays on comes back in a bubble, at the price of the helmet but of no life: a life
+// is spent only when both are down. First the death, as in a game of one.
 static void put_in_bubble(World& w, Player& p, uint16_t& bubble, const Level& level) {
-    bubble = w.lives > 1 ? kBubbleFrames : kBubbleStays;
-    if (w.lives > 1) --w.lives;
+    bubble = kBubbleFrames;
     Player inside;
     inside.x = p.x;
     inside.y = p.y;
@@ -2190,6 +2225,14 @@ static void carry(World& w, const Level& level, Input in) {
 
 // What becomes of two once their frame is done. With the time gone, or nobody left in play, the first one's death goes
 // on as in a game of one.
+// Who of two far apart led the camera on the last frame: 1 the one further right or down, -1 the other, 0 neither. It
+// is read back from where the camera meant to look, so nothing more is kept (or saved).
+static int led(const World& w, size_t axis, int mid) {
+    if (w.look[axis] < 0) return 0;
+    const int off = w.look[axis] - w.glide[axis] - mid;
+    return off > 8 ? 1 : off < -8 ? -1 : 0;
+}
+
 static void after_both(World& w, const Level& level, Input second) {
     if (w.bubble[1] != 0) {
         if (!w.dead) carry(w, level, second);
@@ -2205,18 +2248,21 @@ static void after_both(World& w, const Level& level, Input second) {
         put_in_bubble(w, w, w.bubble[0], level);
     } else if (!w.dead) {
         const int dx = other.x.to_int() - w.x.to_int(), dy = other.y.to_int() - w.y.to_int();
-        // one who has dropped out of the side of the picture, while the other is far from them
-        const auto outside = [&](const Player& p) {
-            const int across = p.x.to_int() - w.camera_x.to_int();
-            return std::abs(dx) > w.view_width / 2 && (across < -8 || across > w.view_width + 8);
+        if (std::abs(dx) <= w.view_width / 2 && std::abs(dy) <= kApartY) return;
+        // One who has dropped out of the picture goes into a bubble, unless it is the camera that has yet to reach
+        // them: on an axis where they lead, they are waited for.
+        const auto left_behind = [&](const Player& p, const Player& mate) {
+            const int across = p.x.to_int() - w.camera_x.to_int(), down = p.y.to_int() - w.camera_y.to_int();
+            const int side_x = p.x > mate.x ? 1 : -1, side_y = p.y > mate.y ? 1 : -1;
+            const bool off_x = across < -8 || across > w.view_width + 8, off_y = down < 0 || down > kViewHeight + 32;
+            return (off_x && led(w, 0, (p.x.to_int() + mate.x.to_int()) / 2) != side_x) ||
+                   (off_y && led(w, 1, (p.y.to_int() + mate.y.to_int()) / 2) != side_y);
         };
-        if (outside(other)) return take_along(other, w.bubble[1]);
-        if (outside(w)) return take_along(w, w.bubble[0]);
-        const int apart = kApartX + w.beyond();
-        if (dx >= -apart && dx <= apart && dy >= -kApartY && dy <= kApartY) return;
-        // the one going slower is the one left behind
+        const bool first_behind = left_behind(w, other), second_behind = left_behind(other, w);
+        if (!first_behind && !second_behind) return;
+        // of two, the one going slower
         const auto speed = [](const Player& p) { return std::abs(p.vx.raw) + std::abs(p.vy.raw); };
-        if (speed(other) > speed(w))
+        if (first_behind && (!second_behind || speed(other) > speed(w)))
             take_along(w, w.bubble[0]);
         else
             take_along(other, w.bubble[1]);
@@ -2240,6 +2286,8 @@ void level_world_init(World& w, const Level& level) {
     const uint32_t score = w.score;
     const uint16_t place = w.place;
     const int view_width = w.view_width;
+    uint16_t found = w.helmets_found;
+    if (helmet != 0) found |= static_cast<uint16_t>(1u << helmet % 10);
     std::vector<uint32_t> emptied = std::move(w.emptied);
     const std::optional<Player> partner = std::move(w.partner);
     const bool fell = w.dead;  // a death takes both helmets
@@ -2247,6 +2295,7 @@ void level_world_init(World& w, const Level& level) {
     const int health = w.dead ? 0 : w.health;
     const uint8_t health_bonus = fell ? 0 : w.health_bonus;
     w = World{};
+    w.helmets_found = found;
     w.health_bonus = health_bonus;
     w.place = place;
     w.view_width = view_width;
@@ -2342,7 +2391,7 @@ static void step_around_the_dead(World& w, Level& level) {
     shards_step(w, level);
     shows_step(w, level);
     crumbling_step(level);
-    slides_step(level);
+    slides_step(w, level);
     spikers_step(w, level);
     traps_step(w, level);
     weather_step(w, level);
@@ -2359,21 +2408,48 @@ struct Turn {
     Fixed prev_x{}, prev_y{};
 };
 
-// Where the camera looks, across, with two in play: half way between them, until one is past three quarters of the
-// picture and the other short of one quarter; then it goes with the one who is going away, keeping them at three quarters.
-static int between(const Player& a, const Player& b, int view) {
-    const Player &left = a.x < b.x ? a : b, &right = a.x < b.x ? b : a;
-    int look = (left.x.to_int() + right.x.to_int()) / 2;
-    if (right.x.to_int() - left.x.to_int() <= view / 2) return look;
-    // going away: facing outwards; if both are, the faster of the two
-    bool rightwards = !right.facing_left, leftwards = left.facing_left;
-    if (rightwards && leftwards) {
-        rightwards = std::abs(right.vx.raw) > std::abs(left.vx.raw);
-        leftwards = std::abs(left.vx.raw) > std::abs(right.vx.raw);
-    }
-    if (rightwards) look = std::max(look, right.x.to_int() - view / 4);
-    if (leftwards) look = std::min(look, left.x.to_int() + view / 4);
-    return look;
+// Where the camera looks on one axis with two in play: half way between them while they are close. Further apart it is
+// led by the one of them going away from the other the faster, whichever way that is, and stays with them until the
+// other is clearly faster. `low` is the one further left or up; `low_away` and `high_away` are the pixels (16.16) each
+// has moved away from the other in this frame.
+static int between(const World& w, size_t axis, int low, int high, int32_t low_away, int32_t high_away, int close,
+                   int low_off, int high_off) {
+    constexpr int32_t kClearly = 0x8000;
+    const int mid = (low + high) / 2;
+    if (high - low <= close) return mid;
+    low_away = std::max(low_away, 0);
+    high_away = std::max(high_away, 0);
+    int side = led(w, axis, mid);
+    if (high_away > low_away + kClearly)
+        side = 1;
+    else if (low_away > high_away + kClearly)
+        side = -1;
+    else if (side == 0 && high_away != low_away)
+        side = high_away > low_away ? 1 : -1;
+    if (side > 0) return std::max(mid, high - high_off);
+    if (side < 0) return std::min(mid, low + low_off);
+    return mid;
+}
+
+// The two axes of it. One with nothing at all below them is falling out of the level, and does not lead it downwards.
+static std::pair<int, int> look_between(const World& w, const Level& level, std::pair<Fixed, Fixed> first_was,
+                                        std::pair<Fixed, Fixed> second_was) {
+    const Player &a = w, &b = *w.partner;
+    const int32_t ax = (a.x - first_was.first).raw, ay = (a.y - first_was.second).raw;
+    const int32_t bx = (b.x - second_was.first).raw, by = (b.y - second_was.second).raw;
+
+    const bool a_left = a.x < b.x;
+    const int quarter = w.view_width / 4;
+    const int x = between(w, 0, (a_left ? a : b).x.to_int(), (a_left ? b : a).x.to_int(), -(a_left ? ax : bx),
+                          a_left ? bx : ax, w.view_width / 2, quarter, quarter);
+
+    const bool a_up = a.y < b.y;
+    const Player &up = a_up ? a : b, &down = a_up ? b : a;
+    const bool lost = !ground_below(level, down) && ground_below(level, up);
+    int y = between(w, 1, up.y.to_int(), down.y.to_int(), -(a_up ? ay : by), lost ? 0 : a_up ? by : ay, kApartY, kLeadUp,
+                    kLeadDown);
+    if (lost && down.y.to_int() - up.y.to_int() > kApartY) y = up.y.to_int() + kLeadUp;
+    return {x, y};
 }
 
 // Where to look on an axis, given where the camera should: when that jumps (one going into a bubble or coming out, the
@@ -2539,7 +2615,7 @@ static void step_frame(World& w, Input first, Input second, Level& level) {
             if (!grounded && !w.on_ground && !caught && !w.kicked_off) move_horizontally(w, level);
         }
         if (w.riding != 0 && !w.on_ground) {  // jumping off keeps its speed
-            w.vx += level.platforms[static_cast<size_t>(w.riding - 1)].vx;
+            w.vx += deck_of(level, w.riding).vx;
             w.riding = 0;
         }
         if (!w.dead) meet_platforms(w, level);
@@ -2548,9 +2624,11 @@ static void step_frame(World& w, Input first, Input second, Level& level) {
     // The camera looks between the two who play; with one in play, at them.
     if (together) {
         const Fixed x = w.x, y = w.y;
-        const bool both = w.bubble[1] == 0;
-        w.x = Fixed::from_int(glide_to(w, 0, both ? between(w, *w.partner, w.view_width) : x.to_int()));
-        w.y = Fixed::from_int(glide_to(w, 1, both ? (y.to_int() + w.partner->y.to_int()) / 2 : y.to_int()));
+        std::pair<int, int> look{x.to_int(), y.to_int()};
+        if (w.bubble[1] == 0)
+            look = look_between(w, level, {turns[0].prev_x, turns[0].prev_y}, {turns[1].prev_x, turns[1].prev_y});
+        w.x = Fixed::from_int(glide_to(w, 0, look.first));
+        w.y = Fixed::from_int(glide_to(w, 1, look.second));
         follow_camera(w, level, false);
         w.x = x;
         w.y = y;
@@ -2619,7 +2697,7 @@ static void step_frame(World& w, Input first, Input second, Level& level) {
     shards_step(w, level);
     shows_step(w, level);
     crumbling_step(level);
-    slides_step(level);
+    slides_step(w, level);
     each([&](Input&, Turn&, bool) { check_hurting(w, level); });
     spikers_step(w, level);
     traps_step(w, level);
@@ -2685,6 +2763,7 @@ void level_world_step(World& w, Input first, Input second, Level& level) {
         static_cast<Player&>(w) = *w.partner;
         w.diamonds = diamonds;
         w.bubble[0] = 0;
+        w.second_fell = true;
     }
 }
 

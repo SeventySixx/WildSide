@@ -19,6 +19,8 @@ using ItemArt = std::array<const SpriteSet*, 3>;
 // Palette with the level colours in 0..63 and the engine's own actor colours above them.
 // `sprites` may be null: the player is then drawn as a plain box.
 // A sprite frame with its origin at (x, y), in the palette entries from `base`.
+inline constexpr int kSpriteBase = 80;  // palette entries of the player sprite
+
 void draw_sprite(Framebuffer& fb, const Frame& f, int x, int y, bool mirrored, int base);
 
 // The player alone, as render_level draws them.
@@ -49,7 +51,8 @@ void render_level(Framebuffer& fb, const Level& level, const World& world, const
                   int dissolve = 0, const SpriteSet* hud = nullptr, const SpriteSet* traps = nullptr, bool status = true,  // status: draw the bar
                   int status_slide = 0,
                   const Leaving* leaving = nullptr,  // pixels the bar's parts have moved out to the sides (game over, 0xC428)
-                  const SpriteSet* partner = nullptr);  // the second player's sprites, when two play together
+                  const SpriteSet* partner = nullptr,  // the second player's sprites, when two play together
+                  bool flash_hits = false);  // a creature just struck is drawn much lighter (not in the original)
 // The colours render_level draws the second player in, made from their sprites' and the helmet items' own.
 // How the second player is told apart: the kid and the knight (helmet 6) in colours of their own, from partner_outfit and
 // partner_knight; the other helmets by colours chosen for each (see helmet_colour in level_view.cpp).

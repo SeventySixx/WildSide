@@ -1,5 +1,7 @@
 #include "render/framebuffer.hpp"
 
+#include <algorithm>
+
 #include "core/hash.hpp"
 
 namespace ws {
@@ -15,8 +17,15 @@ void Framebuffer::fill_rect(int x, int y, int w, int h, uint8_t index) {
 }
 
 void Framebuffer::to_rgba(const Palette& pal, uint8_t* out) const {
-    for (uint8_t p : pix_) {
-        const Rgb& c = pal.colors[p % kPaletteSize];
+    const Rgb white = pal.colors[15];  // it fades along with the rest
+    for (size_t at = 0; at < pix_.size(); ++at) {
+        Rgb c = pal.colors[pix_[at] % kPaletteSize];
+        if (!light_.empty() && light_[at] != 0) {
+            // near white, but by how bright the pixel was, more sharply than before: the drawing stays readable
+            const int bright = std::min(255, 140 + (c.r * 3 + c.g * 6 + c.b) / 10 * 5 / 4);
+            const auto part = [bright](int of) { return static_cast<uint8_t>(bright * of / 255); };
+            c = Rgb{part(white.r), part(white.g), part(white.b)};
+        }
         *out++ = c.r;
         *out++ = c.g;
         *out++ = c.b;

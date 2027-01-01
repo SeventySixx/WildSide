@@ -14,7 +14,7 @@ struct Controls {
 
 // `raw` holds the three buttons as they are bound (run = A, jump = B, special = C of the original).
 inline uint16_t apply_controls(const Controls& controls, uint16_t raw) {
-    return controls.fast ? static_cast<uint16_t>(raw ^ kBtnAction) : raw;
+    return controls.fast ? static_cast<uint16_t>((raw ^ kBtnAction) | kRunInverted) : raw;
 }
 
 }  // namespace ws

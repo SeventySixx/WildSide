@@ -15,7 +15,7 @@ namespace {
 constexpr int kWidth = 320, kHeight = 224;
 constexpr int kDarkest = 100 - 50;  // per cent of its light the picture keeps under the veil
 // Colours of the controllers' drawings, above the 64 of the file.
-constexpr uint8_t kBody = 200, kLight = 201, kShade = 202, kInk = 203, kRed = 204;
+constexpr IconInk kIcons{200, 201, 202, 203, 204};
 
 // Where a character of the story's set is among the pictures: 1 + its tile (A-Z, a dot, 1-9, 0, punctuation).
 int tile_of(char c) {
@@ -39,37 +39,43 @@ void write(Framebuffer& fb, const Intro& art, int centre, int y, const char* tex
     }
 }
 
+int ramp(unsigned frame, unsigned from) {
+    return frame <= from ? 0 : static_cast<int>(std::min(frame - from, kSelectFade) * 256 / kSelectFade);
+}
+
+}  // namespace
+
 // A controller 36 x 20, its middle at `cx`.
-void draw_pad(Framebuffer& fb, int cx, int y) {
+void draw_pad(Framebuffer& fb, int cx, int y, const IconInk& ink) {
     const int x = cx - 18;
-    fb.fill_rect(x + 3, y, 30, 15, kInk);
-    fb.fill_rect(x, y + 3, 36, 12, kInk);
-    fb.fill_rect(x, y + 14, 11, 6, kInk);
-    fb.fill_rect(x + 25, y + 14, 11, 6, kInk);
-    fb.fill_rect(x + 4, y + 1, 28, 13, kBody);
-    fb.fill_rect(x + 1, y + 4, 34, 10, kBody);
-    fb.fill_rect(x + 1, y + 13, 9, 6, kBody);
-    fb.fill_rect(x + 26, y + 13, 9, 6, kBody);
-    fb.fill_rect(x + 4, y + 1, 28, 2, kLight);
-    fb.fill_rect(x + 8, y + 4, 3, 9, kInk);  // the cross
-    fb.fill_rect(x + 5, y + 7, 9, 3, kInk);
-    fb.fill_rect(x + 27, y + 4, 4, 4, kRed);  // the buttons
-    fb.fill_rect(x + 23, y + 9, 4, 4, kRed);
-    fb.fill_rect(x + 16, y + 9, 4, 2, kShade);
+    fb.fill_rect(x + 3, y, 30, 15, ink.line);
+    fb.fill_rect(x, y + 3, 36, 12, ink.line);
+    fb.fill_rect(x, y + 14, 11, 6, ink.line);
+    fb.fill_rect(x + 25, y + 14, 11, 6, ink.line);
+    fb.fill_rect(x + 4, y + 1, 28, 13, ink.body);
+    fb.fill_rect(x + 1, y + 4, 34, 10, ink.body);
+    fb.fill_rect(x + 1, y + 13, 9, 6, ink.body);
+    fb.fill_rect(x + 26, y + 13, 9, 6, ink.body);
+    fb.fill_rect(x + 4, y + 1, 28, 2, ink.light);
+    fb.fill_rect(x + 8, y + 4, 3, 9, ink.line);  // the cross
+    fb.fill_rect(x + 5, y + 7, 9, 3, ink.line);
+    fb.fill_rect(x + 27, y + 4, 4, 4, ink.red);  // the buttons
+    fb.fill_rect(x + 23, y + 9, 4, 4, ink.red);
+    fb.fill_rect(x + 16, y + 9, 4, 2, ink.shade);
 }
 
 // The four arrow keys, 35 x 22.
-void draw_keys(Framebuffer& fb, int cx, int y) {
+void draw_keys(Framebuffer& fb, int cx, int y, const IconInk& ink) {
     const auto key = [&](int x, int top, int dx, int dy) {
-        fb.fill_rect(x, top, 11, 11, kInk);
-        fb.fill_rect(x + 1, top + 1, 9, 9, kBody);
-        fb.fill_rect(x + 1, top + 1, 9, 1, kLight);
+        fb.fill_rect(x, top, 11, 11, ink.line);
+        fb.fill_rect(x + 1, top + 1, 9, 9, ink.body);
+        fb.fill_rect(x + 1, top + 1, 9, 1, ink.light);
         for (int i = 0; i < 3; ++i) {  // an arrow head, pointing (dx, dy)
             const int across = 2 * i + 1;
             if (dy != 0)
-                fb.fill_rect(x + 5 - i, top + 5 + dy * (1 - i), across, 1, kInk);
+                fb.fill_rect(x + 5 - i, top + 5 + dy * (1 - i), across, 1, ink.line);
             else
-                fb.fill_rect(x + 5 + dx * (1 - i), top + 5 - i, 1, across, kInk);
+                fb.fill_rect(x + 5 + dx * (1 - i), top + 5 - i, 1, across, ink.line);
         }
     };
     key(cx - 5, y, 0, -1);
@@ -77,12 +83,6 @@ void draw_keys(Framebuffer& fb, int cx, int y) {
     key(cx - 5, y + 11, 0, 1);
     key(cx + 7, y + 11, 1, 0);
 }
-
-int ramp(unsigned frame, unsigned from) {
-    return frame <= from ? 0 : static_cast<int>(std::min(frame - from, kSelectFade) * 256 / kSelectFade);
-}
-
-}  // namespace
 
 SelectAction step_selection(Selection& s, uint16_t first, uint16_t second) {
     const std::array<uint16_t, 2> held{first, second};
@@ -123,9 +123,9 @@ void render_selection(const Intro& art, const Selection& s, bool two_pads, uint8
         const int x = kColumn[s.side[d]], y = d == 0 ? 88 : 124;
         const bool keys = d == 1 && !two_pads;
         if (keys)
-            draw_keys(over, x, y);
+            draw_keys(over, x, y, kIcons);
         else
-            draw_pad(over, x, y + 1);
+            draw_pad(over, x, y + 1, kIcons);
         write(over, art, x, y + 24, keys ? "KEYBOARD" : two_pads && d == 1 ? "PAD 2" : "PAD 1", 1);
     }
     for (size_t d = 0; d < 2; ++d) {  // at the foot of the side each stands on
@@ -142,11 +142,11 @@ void render_selection(const Intro& art, const Selection& s, bool two_pads, uint8
     Palette pal;
     const auto& colours = art.scenes[0].palette;
     for (size_t i = 0; i < colours.size(); ++i) pal.colors[i] = Rgb{colours[i].r, colours[i].g, colours[i].b};
-    pal.colors[kBody] = Rgb{182, 182, 200};
-    pal.colors[kLight] = Rgb{236, 236, 255};
-    pal.colors[kShade] = Rgb{110, 110, 130};
-    pal.colors[kInk] = Rgb{18, 12, 36};
-    pal.colors[kRed] = Rgb{218, 36, 72};
+    pal.colors[kIcons.body] = Rgb{182, 182, 200};
+    pal.colors[kIcons.light] = Rgb{236, 236, 255};
+    pal.colors[kIcons.shade] = Rgb{110, 110, 130};
+    pal.colors[kIcons.line] = Rgb{18, 12, 36};
+    pal.colors[kIcons.red] = Rgb{218, 36, 72};
 
     const int light = ramp(s.frame, 0), veil = ramp(s.frame, kSelectVeil), words = ramp(s.frame, kSelectWords);
     const int kept = light * (100 - (100 - kDarkest) * veil / 256) / 100;

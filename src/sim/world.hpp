@@ -16,14 +16,18 @@ namespace ws {
 
 inline constexpr int kSimHz = 60;  // fixed timestep rate
 // Lives of a new game and after a continue; two playing together share them and begin with twice as many.
-inline constexpr int kStartLives = 3, kStartLivesTwo = 6;
+inline constexpr int kStartLives = 3;
 
 inline constexpr uint8_t kCueWorld = 0x80;
+inline constexpr uint8_t kHitFlash = 4;  // frames a creature that has been struck may be drawn lighter
 
 struct Enemy {
     // Two playing together, hard: the blow more it takes has been given, and nothing reaches it while this runs.
     bool spared = false;
     uint8_t spared_wait = 0;
+    // For the picture only, and not saved: the frames left of the flash of a blow, and the hit points last seen.
+    uint8_t flash = 0;
+    uint16_t seen_hits = 0;
     bool quick = false;  // one in four, drawn as it is made: the one that moves a pace faster
     uint8_t deflects = 0;  // blows a shield has taken (for the sound)
     enum class State : uint8_t { kWalking, kStunned, kDying, kGone, kAttacking, kAsleep, kAbsent };
@@ -240,7 +244,7 @@ struct Player {
     int diamonds = 0;            // each player's own, kept when a level starts; helmet 4's wave costs two
     uint8_t health_bonus = 0;    // hit points the diamond power has added (0xFC4A), kept until a death
     int8_t against_wall = 0;       // the side of a wall bumped into in the air, -1 or 1
-    int32_t riding = 0;        // the platform underfoot, 1-based; 0 none
+    int32_t riding = 0;        // underfoot: a platform, 1-based, or a countdown block's lid, -1 down; 0 none
     int32_t landing_vy = 0;    // how fast the player came down on it
     bool wants_ledge = false;  // jump pressed in the air: try the ledge after the vertical movement
     bool stalled = false;     // bumped into a wall in the air: no steering on the next frame
@@ -267,6 +271,7 @@ struct Player {
 
 // What those who play share: the level's creatures and things, the clock, the counters and the camera.
 struct Match {
+    uint16_t helmets_found = 0;  // bit n: helmet n has been put on in this game (the help at the pause); not hashed
     std::vector<Peek> peeks;
     uint32_t frame = 0;
     bool finished = false;    // the level has been left: go to `to_level`
@@ -345,6 +350,8 @@ struct World : Player, Match {
     std::vector<uint32_t> second_boxes;
     std::array<uint16_t, 2> bubble{};  // frames each is still in their bubble, 0 in play: the first, the partner
     bool swapped = false;  // the second player is standing in as the first, who is in a bubble
+    // The second was the last in play and fell: the death shown in the first one's place is theirs, and is drawn so.
+    bool second_fell = false;
     std::array<Burst, 2> bursts{};  // bubbles just burst, for the picture
     // Two together: the point the camera looked at last (across, down; -1 before the first), and how far it still is from
     // where it should be, after that has jumped.

@@ -26,6 +26,10 @@ void enemies_step(World& w, Level& level, Fixed prev_x, Fixed prev_y, const std:
 bool enemies_strike(World& w, const Level& level, int left, int top, int width, int height);
 // The same for a gem of the diamond power, which each kind of creature takes its own way: as a helmet's blow, as a
 // landing on its head, or not at all (the table at 0x1EBE). kSpent: the gem is used up whatever its effect.
+// Whether a creature that can be touched has its box on the rectangle, edges included.
+bool enemies_within(const World& w, const Level& level, int left, int top, int right, int bottom);
+// Kills outright a creature on the rectangle.
+void enemies_crush(World& w, const Level& level, int left, int top, int width, int height);
 enum class GemHit : uint8_t { kNone, kHit, kSpent };
 GemHit enemies_gem(World& w, const Level& level, int left, int top, int width, int height);
 

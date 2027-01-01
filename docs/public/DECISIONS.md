@@ -95,7 +95,7 @@ Chosen on the title screen, beside the game of two taking turns. Each has their 
 (a player left behind returns in a bubble; one who falls is seen to die and returns in it from above, four seconds later). Against the bosses two have more to do:
 the heads take 30 or 45 blows each in place of 20 or 30, and each eye of the last boss four in place of three (49 blows
 in all). Creatures have a setting of their own, "co-op difficulty" (hard by default, changeable while playing): on hard
-each takes one blow more, absorbed with a blink and half a second in which nothing reaches it, and one in four (drawn as it
+each takes one blow more, absorbed (shown by the flash of a hit, when that is on) with half a second in which nothing reaches it, and one in four (drawn as it
 is made, never one already in the picture as a level starts) moves one pace faster among the three its type has. The pace is raised only while the creature acts, so the setting is not part of the game's
 state or of saved games. Each has their own helmet and health. A helmet box gives two helmets, to the
 sides, each in its player's colour and taken only by them. Either player reaching an exit or flag takes both. The second
@@ -144,3 +144,22 @@ its number: some numbers are used by both. The second player's are in `World::pa
 in `World::felt`. Which
 sequences are music is fixed (`SoundMix::is_music`). The effects take the music's pace every sample, as the one tempo of
 the original gives it to them.
+
+## D25 - Helmet help at the pause (asked for by the user, 2027-01-01)
+
+A third line in the pause's box opens one page per helmet put on in this game (`Match::helmets_found`, one list for two
+playing together; saved behind a flag of its own). The texts say what the engine does; the helmets' names are common
+knowledge of the game, not read from the ROM. The room behind is the options screen's, widened as the ending's; the
+words lie on the menu's finer layer and stay within the 320 of the original, so 4:3 and 16:9 read the same. Big arrows
+at the top corners of the whole picture show where there is a page further on; the pages do not go round.
+
+**Co-op camera (approved 2027-01-01).** Close together the camera looks half way between the two. Far apart (half the
+picture across, 128 px up and down) it goes with the one moving away from the other the faster, in any direction, and
+stays with them until the other is clearly faster. The one who drops out of the picture on an axis they do not lead is
+taken along in a bubble; there is no other distance limit. One with nothing at all below them does not lead downwards, so
+that a fall out of the level does not drag the camera. Rejected: "follow who has their feet on the ground" up and down,
+which holds back the player who leads a descent.
+
+**Co-op deaths (approved 2027-01-01, replaces the six lives of D20).** Three lives, shared. One falling while the other
+is in play returns in a bubble and costs no life, only the helmet. A life is spent when nobody is in play (a player in a
+bubble is not in play); a line of text over the level follows, then the level starts over, or the game over.

@@ -11,7 +11,7 @@ inline constexpr int kCardDelay = 5;    // frames after the card appears before 
 
 // Where a letter is `frame` frames after the card appears. The original picks an edge and a point on it at random;
 // here they follow from the level and the letter's place in the name.
-void card_letter_position(const CardLetter& letter, int level, int index, int frame, int& x, int& y);
+void card_letter_position(const CardLetter& letter, int level, int index, int frame, int& x, int& y, int margin = 0);
 
 // The colours the card needs, in entries 0..31.
 Palette card_palette(const CardPicture& picture);

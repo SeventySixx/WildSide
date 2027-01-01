@@ -1394,6 +1394,10 @@ count in its window, followed by a flash (stream `0xFD3A`, tiles from `0x2CF`, 2
 sound `0x27`) flies up, 1 px/frame at first and `0x708` faster each frame for 50 pixel moves, then `0x7D0` slower each
 frame, until below the level; the cell becomes the layout block with that block's collision (`0x11542`).
 
+**The lid is a platform of 16x8. VERIFIED (code `0xFC42`..`0xFC9A`; run in the emulator, level `09`, 2027-01-01):** one
+standing on the block is carried up (to 178 px above it here), down again and set on the floor below; falling on the head
+of one standing under it, it crushes them.
+
 ## Growing blocks (2026-12-24)
 
 VERIFIED (code `0x11430`..`0x1152C`). A new copy shows special block `0x1A` for 8 frames, then `0x1B` for 8, then the
@@ -2412,3 +2416,33 @@ quarter of their pace.
 
 While a diamond power is about (flag `0xF5B8`), the eyes of the boss heads stop following the player and roll between
 up and down every 8 frames (`0x37A22`, `0x37AF0`; read only).
+
+**Run and Start with the run button inverted (`0xFDC9`). VERIFIED (run in the emulator, level `02`):** A with Start uses the
+diamond power (and helmet 4's wave) with the option on or off, and Start alone never does: both read the button itself,
+not the inverted flag that movement follows.
+
+## Census of mechanisms after the countdown lid (2027-01-01)
+
+VERIFIED (code and the data of every level; not a check of how exactly each behaves). The lid had been ported as a
+picture only, so what can carry or act was listed again:
+
+- Moving surfaces are allocated by `0x238E` alone: map platforms (`0x27B4`), the seven pieces of the waving row
+  (`0x4328`) and the countdown lid (`0xFC52`, through the vector `0x29C`). All three are now solid.
+- Every kind of special block and level object present in the data has a behaviour in the engine. Object types 8, 13, 14
+  and 15 occur in no level. Eight cells of level `42` are slopes flagged special; the engine treats them as plain slopes.
+- Level header effects are 0..3 and the only header flag used is the advancing wall: all implemented.
+
+## What a sliding block does on its way (2027-01-01)
+
+VERIFIED (code `0x1E4E`..`0x1E94`; run in the emulator, helmet 7, levels `39`, `11`, `17`, `1F`, each against the same
+run with the block's object taken away). The flying block (object class `0x3C`) is an attacker of the contact routine: a
+creature it meets gets the code -1, which its routine reads as death at once, whatever its hit points, and the block goes
+on. The player is neither hurt nor pushed by it. What it does to a pick-up was not looked at.
+
+The tank's gunner (`0x9832`), VERIFIED (code, and run with a creature put beside the tank on level `00`): he ducks when a
+touchable creature's box is within x +/- 40 and y - 31..y - 15 of the tank.
+
+**Attacks against creatures and blocks. VERIFIED (code `0x1D76`..`0x1EBA`, `0xBB80`, `0x933E`, `0x2574`):** an attack of the
+first list gives every creature `0x1C` and leaves the puff; frames `0x1160`..`0x1180` (helmet 4's wave) and the second list
+(the gems) give the code of the table at `0x1EBE` by creature type. Blocks are broken by the player's head and sides and
+by shards, never by an attack. Platforms collide with the player only.

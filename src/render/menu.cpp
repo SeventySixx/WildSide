@@ -29,9 +29,9 @@ constexpr int kRowLeft = kBoxLeft + 20, kRowWidth = kBoxWidth - 40;
 constexpr int kGameRowWidth = kPreviewLeft - 16 - kRowLeft;  // the game tab leaves room for the slot's picture
 constexpr int kHintTop = kBoxTop + kBoxHeight - 24;
 constexpr int kVisibleRows = 7;  // room is left below for a line or two
-// The game tab has one more, closer together, so that all of them show over its two lines.
-constexpr int row_height(int tab) { return tab == kTabGame ? 25 : kRowHeight; }
-constexpr int visible_rows(int tab) { return tab == kTabGame ? 8 : kVisibleRows; }
+// The game tab has two more, closer together, so that all of them show over its two lines.
+constexpr int row_height(int tab) { return tab == kTabGame ? 23 : kRowHeight; }
+constexpr int visible_rows(int tab) { return tab == kTabGame ? 9 : kVisibleRows; }
 
 constexpr const char* kTabNames[kMenuTabs] = {"GAME", "VIDEO", "AUDIO", "CONTROLS", "SHADERS"};
 
@@ -39,7 +39,7 @@ constexpr const char* kTabNames[kMenuTabs] = {"GAME", "VIDEO", "AUDIO", "CONTROL
 constexpr const char* kBindNames[kBinds] = {"up",    "down",  "left",   "right", "run",  "jump", "jump2",
                                             "power", "start", "rewind", "save",  "load", "menu"};
 
-enum GameRow { kGameResume, kGameSave, kGameLoad, kGameSlot, kGameAutosave, kGameCoop, kGameTitle, kGameQuit, kGameRows };
+enum GameRow { kGameResume, kGameSave, kGameLoad, kGameSlot, kGameAutosave, kGameCoop, kGameFlash, kGameTitle, kGameQuit, kGameRows };
 enum ControlRow { kRowRun, kRowTwoPads, kRowDeadZone, kRowVibration, kRowBinds };
 constexpr int kRowDefaults = kRowBinds + static_cast<int>(kBinds), kControlsRows = kRowDefaults + 1;
 // Along a filter's row in the list.
@@ -152,6 +152,7 @@ Row row_of(const Menu& menu, int row, const Settings& s, const Controls& c) {
                 case kGameSlot: return {"SLOT", slot_name(s.slot)};
                 case kGameAutosave: return {"AUTOSAVE", on_off(s.autosave)};
                 case kGameCoop: return {"CO-OP DIFFICULTY", s.coop_hard ? "HARD" : "NORMAL"};
+                case kGameFlash: return {"ENEMIES FLASH WHEN HIT", on_off(s.flash_hits)};
                 case kGameTitle: return {"BACK TO TITLE", ""};
                 default: return {"QUIT GAME", ""};
             }
@@ -262,6 +263,7 @@ MenuAction change(Menu& menu, Settings& s, Controls& c, int step, bool accept) {
                 case kGameSlot: s.slot = turned(s.slot, step, kSlots); break;
                 case kGameAutosave: s.autosave = !s.autosave; break;
                 case kGameCoop: s.coop_hard = !s.coop_hard; break;
+                case kGameFlash: s.flash_hits = !s.flash_hits; break;
                 case kGameTitle: return MenuAction::kTitle;
                 default: return MenuAction::kQuit;
             }
@@ -359,7 +361,8 @@ void show_tab(Menu& menu, int tab) {
 // On the game tab only the slot and the autosave have values; its commands answer to accept alone.
 bool is_command(const Menu& menu) {
     if (menu.tab == kTabControls) return menu.row == kRowDefaults;
-    return menu.tab == kTabGame && menu.row != kGameSlot && menu.row != kGameAutosave && menu.row != kGameCoop;
+    return menu.tab == kTabGame && menu.row != kGameSlot && menu.row != kGameAutosave && menu.row != kGameCoop &&
+           menu.row != kGameFlash;
 }
 
 int row_width(int tab) { return tab == kTabGame ? kGameRowWidth : kRowWidth; }
@@ -663,7 +666,8 @@ MenuColour menu_colour(uint8_t index) {
     static constexpr MenuColour kColours[] = {
         {0, 0, 0, 0},         {0, 8, 12, 170},      {4, 30, 38, 245},    {10, 62, 74, 255},  {24, 214, 220, 255},
         {14, 112, 122, 255},  {235, 255, 255, 255}, {150, 224, 228, 255}, {92, 150, 158, 255},
-        {0, 10, 16, 255},     {120, 244, 248, 255}, {60, 190, 205, 255},  {4, 30, 38, 90},    {10, 62, 74, 130}};
+        {0, 10, 16, 255},     {120, 244, 248, 255}, {60, 190, 205, 255},  {4, 30, 38, 90},    {10, 62, 74, 130},
+        {218, 36, 72, 255}};  // the red of the controller's buttons, in the helmet help
     return kColours[index < std::size(kColours) ? index : 0];
 }
 
@@ -684,7 +688,7 @@ std::string write_settings(const Settings& s, const Controls& c) {
         << "\ncontrast_trim " << s.contrast << "\nmusic_volume " << s.music << "\neffects_volume " << s.effects
         << "\nmute " << s.mute << "\nalways_run " << c.fast
         << "\ntwo_pads " << c.two_pads << "\nslot " << s.slot << "\nautosave " << s.autosave
-        << "\nvibration " << s.vibration << "\ncoop_hard " << s.coop_hard << "\ndead_zone " << s.dead_zone << "\nsee_through " << s.see_through
+        << "\nvibration " << s.vibration << "\ncoop_hard " << s.coop_hard << "\nflash_hits " << s.flash_hits << "\ndead_zone " << s.dead_zone << "\nsee_through " << s.see_through
         << "\nshaders " << s.shaders.write() << "\n";
     for (size_t i = 0; i < kBinds; ++i)
         out << "key_" << kBindNames[i] << ' ' << s.keys[i] << "\npad_" << kBindNames[i] << ' ' << s.pads[i] << '\n';
@@ -723,6 +727,7 @@ void read_settings(const std::string& text, Settings& s, Controls& c) {
         else if (name == "autosave") s.autosave = v != 0;
         else if (name == "vibration") s.vibration = v != 0;
         else if (name == "coop_hard") s.coop_hard = v != 0;
+        else if (name == "flash_hits") s.flash_hits = v != 0;
         else if (name == "dead_zone") s.dead_zone = std::clamp(v, kMinDeadZone, kMaxDeadZone);
         else if (name == "see_through") s.see_through = v != 0;
         else

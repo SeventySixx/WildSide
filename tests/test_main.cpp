@@ -17,6 +17,7 @@
 #include "data/intro.hpp"
 #include "data/level.hpp"
 #include "data/sprites.hpp"
+#include "render/help.hpp"
 #include "render/menu.hpp"
 #include "render/select.hpp"
 #include "render/card.hpp"
@@ -694,6 +695,53 @@ void test_sounds_of_two() {
     CHECK(std::count(w.cues.begin(), w.cues.end(), 0x2C) == 0);
 }
 
+// The helmets the help at the pause shows: those put on in this game, kept across levels and saved games.
+void test_helmets_found() {
+    ws::Level level = make_level({"............", "............", "############"}, 8, 32);
+    ws::World w;
+    ws::level_world_init(w, level);
+    CHECK(ws::help_pages(w.helmets_found) == std::vector<uint8_t>{0});
+    ws::set_helmet(w, level, 6);
+    ws::set_helmet(w, level, 2);
+    ws::set_helmet(w, level, 0);  // lost, not forgotten
+    CHECK((ws::help_pages(w.helmets_found) == std::vector<uint8_t>{0, 2, 6}));
+    w.dead = true;
+    ws::level_world_init(w, level);
+    CHECK((ws::help_pages(w.helmets_found) == std::vector<uint8_t>{0, 2, 6}));
+
+    const auto saved = [&](const ws::World& world) {
+        ws::SaveGame save, read;
+        save.seat.state = ws::take_snapshot(world, level);
+        const std::vector<uint8_t> bytes = ws::write_save(save);
+        CHECK(ws::read_save(bytes.data(), bytes.size(), read));
+        return read.seat.state.world.helmets_found;
+    };
+    CHECK(saved(w) == w.helmets_found);
+    // a game from before knows only of the one worn
+    w.helmets_found = 0;
+    w.helmet = 9;
+    CHECK(saved(w) == 1u << 9);
+}
+
+// With running set as the rule, run and start are still the run button and start (as the original reads them).
+void test_run_and_start_when_running_is_the_rule() {
+    ws::Level level = make_level({"............", "............", "############"}, 8, 32);
+    const ws::Controls walking, running{false, true};
+    for (const ws::Controls& controls : {walking, running}) {
+        for (const bool with_run : {false, true}) {
+            ws::World w;
+            ws::level_world_init(w, level);
+            w.diamonds = 60;
+            ws::Input still, press;
+            still.held = ws::apply_controls(controls, 0);
+            press.held = ws::apply_controls(controls, static_cast<uint16_t>(ws::kBtnStart | (with_run ? ws::kBtnAction : 0)));
+            for (int i = 0; i < 20; ++i) ws::level_world_step(w, still, still, level);
+            ws::level_world_step(w, press, still, level);
+            CHECK(w.diamonds == (with_run ? 10 : 60));
+        }
+    }
+}
+
 // Saved games written by earlier versions, each by that version's own code from invented data (tests/data/saves): every
 // later version has to load them. What is new in the format goes at the end, behind a flag of its own. A file here is
 // never written again; a change of format adds one.
@@ -902,8 +950,8 @@ void test_controls() {
     ws::Controls controls;
     CHECK(ws::apply_controls(controls, ws::kBtnJump | ws::kBtnLeft) == (ws::kBtnJump | ws::kBtnLeft));
     controls.fast = true;  // running unless the button is held
-    CHECK(ws::apply_controls(controls, 0) == ws::kBtnAction);
-    CHECK(ws::apply_controls(controls, ws::kBtnAction) == 0);
+    CHECK(ws::apply_controls(controls, 0) == (ws::kBtnAction | ws::kRunInverted));
+    CHECK(ws::apply_controls(controls, ws::kBtnAction) == ws::kRunInverted);
 
     int cursor = 0;
     bool moved = false;
@@ -1052,7 +1100,7 @@ void test_menu() {
     CHECK(menu.tab == ws::kTabGame && menu.row == 0);
     ws::menu_key(menu, s, c, ws::MenuKey::kUp);
     ws::menu_key(menu, s, c, ws::MenuKey::kUp);
-    CHECK(menu.row == 7 && ws::menu_key(menu, s, c, ws::MenuKey::kAccept) == ws::MenuAction::kQuit);
+    CHECK(menu.row == 8 && ws::menu_key(menu, s, c, ws::MenuKey::kAccept) == ws::MenuAction::kQuit);
     ws::menu_key(menu, s, c, ws::MenuKey::kNextTab);  // the cursor goes back to the tabs
     CHECK(menu.row == ws::kRowTabs);
     ws::menu_key(menu, s, c, ws::MenuKey::kDown);
@@ -3648,9 +3696,14 @@ void test_power_sweep() {
         run(w, level, 0, ws::kPowerLag);
         CHECK(w.attacks.size() == 1 && w.attacks[0].kind == ws::Attack::Kind::kSweep);
         run(w, level, 0, 3);
-        CHECK(w.attacks.size() == 1);
+        // the sweep that lands leaves its puff as well
+        const auto sent = [&] {
+            return std::count_if(w.attacks.begin(), w.attacks.end(),
+                                 [](const ws::Attack& a) { return a.kind != ws::Attack::Kind::kPuff; });
+        };
+        CHECK(sent() == 1);
         run(w, level, 0, 1);  // the 6th frame: the toss
-        CHECK(w.attacks.size() == 2);
+        CHECK(sent() == 2);
         run(w, level, 0, 12);
         const bool hit = w.enemies[0].state != ws::Enemy::State::kWalking;
         CHECK(hit == (enemy_x == 185));
@@ -3968,7 +4021,7 @@ static void test_two_helmets_and_bubble() {
     const int lives = w.lives;
     w.partner->dead = true;
     ws::level_world_step(w, ws::Input{}, ws::Input{}, level);
-    CHECK(w.bubble[1] != 0 && w.lives == lives - 1 && !w.dead);
+    CHECK(w.bubble[1] != 0 && w.lives == lives && !w.dead);
     for (int i = 0; i < 600 && w.bubble[1] != 0; ++i) ws::level_world_step(w, ws::Input{}, ws::Input{}, level);
     CHECK(w.bubble[1] == 0 && !w.partner->dead);
 
@@ -4003,6 +4056,127 @@ static void test_bubble_burst() {
     CHECK(w.bubble[1] == 0 && w.bursts[0].age != 0);
     for (int i = 0; i < 100; ++i) ws::level_world_step(w, ws::Input{}, ws::Input{}, level);
     CHECK(w.bursts[0].age == 0 && w.partner->on_ground);
+}
+
+// A countdown block's lid is a platform: whoever stands on the block goes up with it (measured in the original).
+static void test_lid_carries() {
+    std::vector<std::string> rows(12, std::string(20, '.'));
+    rows.push_back(std::string(20, '#'));
+    ws::Level level = make_level(rows, 88, 160);
+    ws::World w;
+    ws::level_world_init(w, level);
+    for (int i = 0; i < 60; ++i) ws::level_world_step(w, ws::Input{}, level);
+    CHECK(w.on_ground);
+    const int floor = w.y.to_int();
+    ws::Lid lid;
+    lid.x = 80;
+    lid.y = floor << 16;
+    level.lids.push_back(lid);
+    for (int i = 0; i < 40; ++i) ws::level_world_step(w, ws::Input{}, level);
+    CHECK(w.riding == -1 && w.on_ground);
+    CHECK(w.y.to_int() < floor - 40 && std::abs(w.y.to_int() - (level.lids[0].y >> 16)) <= 4);
+    for (int i = 0; i < 900 && !level.lids.empty(); ++i) ws::level_world_step(w, ws::Input{}, level);
+    CHECK(level.lids.empty() && w.riding == 0 && !w.dead);
+    CHECK(w.y.to_int() == floor);  // set down where he was taken from
+}
+
+// A sliding block strikes the creature in its way, and leaves the player alone (measured in the original).
+static void test_sliding_block_strikes() {
+    std::vector<std::string> rows(6, std::string(20, '.'));
+    rows.push_back(std::string(20, '#'));
+    ws::Level level = make_level(rows, 88, 96);
+    ws::World w;
+    ws::level_world_init(w, level);
+    for (int i = 0; i < 30; ++i) ws::level_world_step(w, ws::Input{}, level);
+    ws::EnemyKind kind;
+    level.enemy_kinds.push_back(kind);
+    ws::Enemy e;
+    e.kind = static_cast<uint8_t>(level.enemy_kinds.size() - 1);
+    e.x = ws::Fixed::from_int(200);
+    e.y = ws::Fixed::from_int(96);
+    e.hits = 5;  // death at once, however tough
+    w.enemies.push_back(e);
+    ws::Slide s;
+    s.x = 16;
+    s.y = 80;
+    s.dir = 1;
+    level.slides.push_back(s);
+    const int health = w.health;
+    for (int i = 0; i < 60; ++i) ws::level_world_step(w, ws::Input{}, level);
+    CHECK(w.enemies.empty() || w.enemies[0].state == ws::Enemy::State::kDying || w.enemies[0].state == ws::Enemy::State::kGone);
+    CHECK(w.health == health && !w.dead);
+}
+
+// Two far apart up and down: the camera goes with the one going away, downwards as upwards, and the other is taken
+// along in a bubble. One with nothing below them does not lead it down.
+static void test_camera_leads_up_and_down() {
+    std::vector<std::string> rows(60, std::string(20, '.'));
+    rows[20] = "##########..........";  // the ledge they start on
+    rows[59] = "###############.....";  // the floor far below, not across the whole level
+    ws::Level level = make_level(rows, 100, 320);
+    enum { kDown, kUp, kPit };
+    for (const int way : {kDown, kUp, kPit}) {
+        ws::World w;
+        ws::level_world_init(w, level);
+        ws::join_partner(w, level);
+        for (int i = 0; i < 60; ++i) ws::level_world_step(w, ws::Input{}, ws::Input{}, level);
+        const int was = w.camera_y.to_int();
+        // the second is moved off a step at a time, as if falling or climbing
+        const int step = way == kUp ? -6 : 6;
+        w.partner->x = ws::Fixed::from_int(way == kPit ? 280 : 200);
+        for (int i = 0; i < 80 && w.bubble[0] == 0 && w.bubble[1] == 0; ++i) {
+            w.partner->on_ground = false;
+            w.partner->y += ws::Fixed::from_int(step);
+            w.partner->vy = ws::Fixed{};
+            ws::level_world_step(w, ws::Input{}, ws::Input{}, level);
+        }
+        if (way == kPit) {
+            CHECK(w.bubble[0] == 0 && std::abs(w.camera_y.to_int() - was) <= 72);  // the camera stayed up
+        } else {
+            CHECK(w.bubble[0] != 0 && w.bubble[1] == 0);  // the one left standing
+            CHECK((w.camera_y.to_int() - was) * step > 0);
+        }
+    }
+}
+
+// A creature that loses a hit point, or is killed, is marked to flash for a few frames; it is not before that.
+static void test_hit_flash() {
+    std::vector<std::string> rows(6, std::string(20, '.'));
+    rows.push_back(std::string(20, '#'));
+    ws::Level level = make_level(rows, 40, 96);
+    ws::World w;
+    ws::level_world_init(w, level);
+    level.enemy_kinds.push_back(ws::EnemyKind{});
+    ws::Enemy e;
+    e.x = ws::Fixed::from_int(240);
+    e.y = ws::Fixed::from_int(96);
+    e.hits = 3;
+    w.enemies.push_back(e);
+    for (int i = 0; i < 5; ++i) ws::level_world_step(w, ws::Input{}, level);
+    CHECK(w.enemies.size() == 1 && w.enemies[0].flash == 0);
+    --w.enemies[0].hits;
+    ws::level_world_step(w, ws::Input{}, level);
+    CHECK(w.enemies[0].flash == ws::kHitFlash);
+    for (int i = 0; i < ws::kHitFlash; ++i) ws::level_world_step(w, ws::Input{}, level);
+    CHECK(w.enemies[0].flash == 0);
+}
+
+// With the first in a bubble the second's death is shown in the first one's place, and is marked as theirs.
+static void test_last_one_falls_second() {
+    std::vector<std::string> rows(10, std::string(80, '.'));
+    rows.push_back(std::string(80, '#'));
+    ws::Level level = make_level(rows, 200, 160);
+    ws::World w;
+    ws::level_world_init(w, level);
+    ws::join_partner(w, level);
+    for (int i = 0; i < 30; ++i) ws::level_world_step(w, ws::Input{}, ws::Input{}, level);
+    w.bubble[0] = ws::kBubbleStays;
+    CHECK(!w.second_fell);
+    w.partner->dead = true;
+    ws::level_world_step(w, ws::Input{}, ws::Input{}, level);
+    CHECK(w.dead && w.second_fell);
+    ws::level_world_init(w, level);
+    CHECK(!w.second_fell);
 }
 
 // A game of two together is saved with both, and goes on the same from the file; one of one keeps the old format.
@@ -4427,7 +4601,7 @@ static void test_coop_lives() {
         ws::World w;
         ws::level_world_init(w, level);
         if (two) ws::join_partner(w, level);
-        CHECK(ws::use_continue(w) && w.lives == (two ? 6 : 3));
+        CHECK(ws::use_continue(w) && w.lives == 3);
     }
 }
 
@@ -4474,7 +4648,7 @@ static void test_two_together() {
         one().y = ws::Fixed::from_int(level.height * ws::kBlockSize + 4);
         one().on_ground = false;
         ws::level_world_step(w, ws::Input{}, ws::Input{}, level);
-        CHECK(w.bubble[at] != 0 && one().dying == 2 && w.lives == before - 1);
+        CHECK(w.bubble[at] != 0 && one().dying == 2 && w.lives == before);
         int falling = 0, away = 0;
         for (; falling < 600 && one().dying != ws::kDyingAway; ++falling) ws::level_world_step(w, ws::Input{}, ws::Input{}, level);
         for (; away < 600 && one().dying != 0; ++away) {
@@ -4617,6 +4791,11 @@ int main() {
     test_controls();
     test_demos();
     test_two_together();
+    test_last_one_falls_second();
+    test_lid_carries();
+    test_sliding_block_strikes();
+    test_camera_leads_up_and_down();
+    test_hit_flash();
     test_saved_together();
     test_selection();
     test_drawn_helmet();
@@ -4627,6 +4806,8 @@ int main() {
     test_diamond_on_creatures();
     test_diamonds_for_two();
     test_sounds_of_two();
+    test_helmets_found();
+    test_run_and_start_when_running_is_the_rule();
     test_old_saves();
     test_secret_warp();
     test_flying_machine_pilot();

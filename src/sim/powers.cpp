@@ -237,7 +237,8 @@ bool step_wave(World& w, Level& level, Attack& a) {
         const int along = (w.x.to_int() - w.camera_x.to_int()) + (a.mirrored ? -kWaveSpeed * s : kWaveSpeed * s);
         if (a.mirrored ? along <= 2 : along >= w.view_width - 2) return false;
     }
-    enemies_strike(w, level, a.x.to_int() + a.box_x, a.y.to_int() + a.box_y, a.box_w, a.box_h);
+    // unlike the other attacks, the wave goes by the table of the gems (0x1E4E)
+    enemies_gem(w, level, a.x.to_int() + a.box_x, a.y.to_int() + a.box_y, a.box_w, a.box_h);
     return true;
 }
 
@@ -334,7 +335,12 @@ bool step_attack(World& w, Level& level, Attack& a) {
         a.x = w.x;  // it goes with the player
         a.y = w.y;
         a.mirrored = w.facing_left;
-        enemies_strike(w, level, a.x.to_int() + a.box_x, a.y.to_int() + a.box_y, a.box_w, a.box_h);
+        if (enemies_strike(w, level, a.x.to_int() + a.box_x, a.y.to_int() + a.box_y, a.box_w, a.box_h) &&
+            w.attacks.size() < kMaxAttacks) {
+            Attack puff = a;  // left where it landed, the sweep going on (0x1F08)
+            go_up_in_puff(puff);
+            w.attacks.push_back(puff);
+        }
         return a.age <= kSweepFrames;
     }
     if (a.kind == Attack::Kind::kStrike) {
@@ -405,7 +411,7 @@ void powers_step(World& w, Input in, Level& level) {
 
     // Helmet 4: Start with run held, as for the diamond power it takes the place of (0x760C: bits 6 and 7 of the buttons),
     // two diamonds to pay, one wave at a time.
-    if (w.helmet == 4 && in.pressed(kBtnAction) && in.pressed(kBtnStart) && w.diamonds >= kWaveCost && !wave_flying(w) &&
+    if (w.helmet == 4 && in.run_key() && in.pressed(kBtnStart) && w.diamonds >= kWaveCost && !wave_flying(w) &&
         w.attacks.size() < kMaxAttacks) {
         w.diamonds -= kWaveCost;
         w.events |= kEventWave;

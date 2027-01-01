@@ -43,7 +43,6 @@ constexpr uint8_t kItemHelmet = 74;
 constexpr uint8_t kItemOther = 75;
 constexpr uint8_t kHudText = 76;
 constexpr uint8_t kWhite = 15;  // the last colour of the first line, the white of the counters
-constexpr int kSpriteBase = 80;  // palette entries of the player sprite
 constexpr int kFlashLine = 48;
 
 // A dying head's pictures are mirrored for stretches of its turning (the eori of byte 0x16, 0x39EF0..0x39FBA).
@@ -369,7 +368,7 @@ constexpr bool hangs_from_the_floor_line(uint8_t kind) {
 }
 
 void draw_enemies(Framebuffer& fb, const Level& level, const World& world, const EnemyArt& art, const SpriteSet* items,
-                  int cam_x, int cam_y) {
+                  int cam_x, int cam_y, bool flash_hits) {
     // A winged dragon bursts in its own colours, over the dragon on foot that comes out of it.
     constexpr uint8_t kWingedDragon = 12;
     std::vector<const Enemy*> bursts;
@@ -548,7 +547,7 @@ void draw_enemies(Framebuffer& fb, const Level& level, const World& world, const
             continue;
         }
         if (k.style == EnemyStyle::kDropper && e.state == Enemy::State::kWalking && e.stage == 0) continue;  // not there
-        if ((e.spared_wait & 4) != 0) continue;  // and so does one that has taken its blow more
+        fb.lighten = flash_hits && e.flash != 0 && k.style != EnemyStyle::kHead;  // heads have their own
         if (k.style != EnemyStyle::kWalker) {
             const auto& list = set->actions[e.pose % set->actions.size()];
             const bool once = e.pose == static_cast<uint8_t>(EnemyAction::kDie) ||
@@ -610,6 +609,7 @@ void draw_enemies(Framebuffer& fb, const Level& level, const World& world, const
                         kEnemyBase + 16 * e.kind);
         }
     }
+    fb.lighten = false;
     if (items == nullptr || items->actions.size() <= 16) return;
     for (const Enemy* e : bursts) {
         const auto& puff = items->actions[16];
@@ -1341,7 +1341,7 @@ void draw_traps(Framebuffer& fb, const Level& level, const SpriteSet& set, int c
 void render_level(Framebuffer& fb, const Level& level, const World& world, const SpriteSet* sprites,
                   const EnemyArt& enemies, const ItemArt& items, int dissolve,
                   const SpriteSet* hud, const SpriteSet* traps, bool status, int status_slide, const Leaving* leaving,
-                  const SpriteSet* partner) {
+                  const SpriteSet* partner, bool flash_hits) {
     const int cam_x = world.camera_x.to_int();
     const int cam_y = world.camera_y.to_int();
     fb.clear(0);
@@ -1373,7 +1373,7 @@ void render_level(Framebuffer& fb, const Level& level, const World& world, const
     }
     if (!gone) {
         fb.erased_rows = object_rows;
-        draw_enemies(fb, level, world, enemies, items[0], cam_x, cam_y);
+        draw_enemies(fb, level, world, enemies, items[0], cam_x, cam_y, flash_hits);
         draw_shots(fb, world, enemies, cam_x, cam_y);
         fb.erased_rows = 0;
 
@@ -1408,6 +1408,8 @@ void render_level(Framebuffer& fb, const Level& level, const World& world, const
                        (level.invulnerable_ticks - world.hurt_timer - 1) % 6 < 2;
     if (world.partner && world.dying == kDyingAway) {
         // dead, and not yet back in the bubble
+    } else if (world.second_fell) {
+        // the second player's death, drawn below as theirs
     } else if (white) {
         Framebuffer shape(fb.width(), fb.height());  // cleared to 0, which no picture writes
         shape.erased_rows = fb.erased_rows;
@@ -1418,10 +1420,11 @@ void render_level(Framebuffer& fb, const Level& level, const World& world, const
     } else {
         draw_player(fb, level, drawn, sprites, items);
     }
-    if (world.partner && world.partner->dying != kDyingAway && !(world.dead && world.partner->dead)) {
+    const bool theirs = world.second_fell;  // the first one's place holds the second's death
+    if (world.partner && (theirs || (world.partner->dying != kDyingAway && !(world.dead && world.partner->dead)))) {
         // Drawn as the first is, apart, then moved onto their own colours.
         World other = drawn;
-        static_cast<Player&>(other) = *drawn.partner;
+        if (!theirs) static_cast<Player&>(other) = *drawn.partner;
         other.partner.reset();
         Framebuffer shape(fb.width(), fb.height());  // cleared to 0, which no picture writes
         shape.erased_rows = fb.erased_rows;

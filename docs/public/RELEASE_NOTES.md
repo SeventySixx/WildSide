@@ -1,70 +1,90 @@
-# WildSide 0.7.0
+# WildSide 0.8.4
 
-Two players in the same level at once. WildSide is a native reimplementation in C++20 of a 16-bit Mega Drive platform
-game, *Kid Chameleon*, for modern Windows and Linux. It is neither an emulator nor a static recompilation.
+Two players in the same level at once, widescreen, and the diamond power. WildSide is a native reimplementation in C++20
+of a 16-bit Mega Drive platform game, *Kid Chameleon*, for modern Windows and Linux. It is neither an emulator nor a
+static recompilation.
 
 **The packages contain no game data.** You need a dump of your own cartridge (USA / Europe).
 
 **Coming from 0.6.0:** you will be asked for your ROM once more, because the converted files have changed. Saves and
 settings are kept.
 
-## What is new
+## New features
 
+### Two players at once
+- Chosen on the title screen: both players in the level, each with their own helmet, hit points and diamonds; the clock,
+  the score and three lives are shared. It needs at least one controller; with only one, the other player uses the
+  keyboard. A screen before the game chooses who holds what.
+- One who falls while the other plays on comes back in a bubble at no cost of a life (the helmet is lost); one left out
+  of the picture comes along in a bubble. A life is spent only when both are down, with a few words flying in over the
+  level before it starts again.
+- The camera looks between the two while they are close; far apart it goes with whoever is going away faster, in any of
+  the four directions.
+- A box of one diamond may throw out up to five; the bosses take more blows; the co-op difficulty setting (F1, hard at
+  first) makes creatures a blow tougher and some of them faster.
+- Games of two at once have their own save slots.
+
+### Widescreen
+- A 16:9 picture, on by default (F1, Video turns it off): more of the level on either side, with enemies active over all
+  of it. The introduction, the title screen, the choice of controls, the cards before the levels, the tally, the demos
+  and the ending fill it too.
+
+### Game
 - **The diamond power** of the original, which was missing: with run held, press Start to spend 20 diamonds (50 for a
   stronger form) on an effect that depends on the helmet: gems that circle, hunt or rain down, a shield, slowed
   creatures, an extra hit point or a life.
 - **The secret way out of level 4** of the original.
-- Lightning bolts of a flying creature are drawn (they were yellow boxes); a flying machine's pilot jumps out as it is
-  brought down, then walks about and can be stomped; the eyes of the boss heads roll while a diamond power runs; a few
-  blocks beside slopes are drawn in front of the player; a drill breaks prize boxes and ice; a pound on a sliding block
-  throws the player up.
-- **Two at once**, chosen on the title screen: both players in the level, each with their own helmet and hit points,
-  sharing lives (six to begin with), clock and score. Each has their own diamonds, and a box of one diamond may throw out up to five. One who falls (after the death is seen and four seconds pass) or is left behind comes back in a bubble. The bosses take more blows, and a setting in the F1 menu (co-op difficulty,
-  hard at first) makes creatures a blow tougher and some of them faster. It needs at least one
-  controller; with only one, the other player uses the keyboard. A screen before the game chooses who holds what.
-- Games of two at once have their own save slots.
-- A widescreen picture (16:9), on by default (the F1 Video menu turns it off): more of the level on either side, with enemies
-  active over all of it. The demos play in it too. The introduction, the title screen, the choice of controls, the ending and the tally at a level's end fill the sides too; the other screens drawn for 4:3 stay in the middle.
-- The analog stick now crouches, crawls, slides and looks up, as the D-pad does.
-- The walking creatures (the green dragon among them) are drawn one pixel lower, as in the original: they no longer seem
-  to stand just above the ground.
-- In the levels where the background waves (water, hot air) its lines no longer smear at the left edge while the
-  picture scrolls.
-- The music and the sound effects are played apart: a sound no longer cuts the tune or another's sound.
-- The player is drawn one pixel higher, as in the original: the soles no longer show under a rock column the player
-  passes behind.
-- Sounds of what comes out of the prize boxes, as in the original: the ten diamonds sound one by one; the 10000
-  points are silent; an extra life sounds when it is touched; a helmet already worn is heard again; on a change the new
-  helmet's sound comes once the old one is off, and losing a helmet has its own sound.
-- Helmet sounds: the thrown axe is heard for as long as it flies, and as it hits a creature; the wall-clinging helmet is
-  heard as it takes hold, and its kick off the wall is silent.
-- Fixed: the eyed helmet's wave is fired with Start while run is held, as in the original (it was run and special).
-- Dying: out of time, the alarm sounds again as in the original; a helmet worn by one who falls out of the level is heard
-  to come off.
-- Sounds: a note struck again on the same voice is heard again (it was silent after the first time), so that the
-  rumble of the two-piece cannons keeps going and the music loses no repeated notes. The armoured hopper, the
-  headless walker and the hopper sound when the original does.
-- A creature's looping sound stops when it is killed or left behind (it went on until the player died).
-- Black is no longer see-through in the helmets waiting to be picked up.
-- The pair of creatures that comes apart at a blow does so as in the original: it goes up in a ball between the two, and
-  only the hat falls (a third creature was drawn in its place, again each time one of the two died).
-- Creatures put beside the original one by one: the headless thrower throws as often as it should, in its own colours;
-  a bouncing ball lands on the edge of a pillar instead of turning back; chains of crumbling blocks run at the right
-  pace; the turret's shot and the fireball's bounces are heard; the winged dragon bursts in its own colours; a boss's head that is hit flashes silver and white instead of vanishing
-  and coming back.
-- Sliding off the foot of a slope, you fall as in the original instead of catching on the corner of the next block.
+- **Helmet help** in the pause menu: a page for each helmet you have put on, with what it does, its diamond power and
+  the keys and buttons you have bound.
+- **Creatures light up when a blow lands** (F1, Game, "Enemies flash when hit", on by default). In the original only a
+  few show it.
+- The music and the sound effects are played apart, each with its own volume: a sound no longer cuts the tune or
+  another sound.
+
+## Fixes
+
+### Movement, blocks and creatures
+- A block sent sliding kills the creatures in its way.
+- The lid that flies off a countdown block carries whoever stands on it.
+- The tank's gunner ducks when a creature comes by at the height of his head.
+- The Eyeclops' ray treats each creature as the original does (some take it as a stomp, one not at all).
+- Sliding off the foot of a slope, you fall instead of catching on the corner of the next block.
+- The pair of creatures that comes apart at a blow goes up in a ball between the two, and only the hat falls (a third
+  creature was drawn in its place).
+- The headless thrower throws as often as it should, in its own colours; a bouncing ball lands on the edge of a pillar
+  instead of turning back; chains of crumbling blocks run at the right pace.
+
+### Pictures
 - The weather of the original: in eight levels night falls as you play, with rain or snow, thunder and lightning in the
   mountains, and hail that hurts.
-- Sounds that were missing are heard (the biting heads, the count after a level, the bosses among them), and three that
-  went on until the level was left now stop. A boss's head turns for as long as in the original as it goes.
+- The walking creatures are drawn a pixel lower and the player a pixel higher, as in the original.
+- Where the background waves (water, hot air) its lines no longer smear at the left edge while the picture scrolls.
+- Lightning bolts of a flying creature are drawn (they were yellow boxes); a flying machine's pilot jumps out as it is
+  brought down; the eyes of the boss heads roll while a diamond power runs; some blocks beside slopes are drawn in front
+  of the player; the winged dragon bursts in its own colours; a boss's head that is hit flashes instead of vanishing.
+- Black is no longer see-through in the helmets waiting to be picked up.
+
+### Sound
+- Sounds of what comes out of the prize boxes, of the helmets, and of dying, as in the original.
+- A note struck again on the same voice is heard again (it was silent after the first time).
+- A creature's looping sound stops when it is killed or left behind.
+- Missing sounds are heard (biting heads, the count after a level, the bosses among them), and three that went on until
+  the level was left now stop.
+
+### Controls and saving
+- The analog stick crouches, crawls, slides and looks up, as the D-pad does.
+- With running set to "always", Run and Start together use the diamond power and the Eyeclops ray again.
+- The eyed helmet's wave is fired with Start while run is held, as in the original.
+- A drill breaks prize boxes and ice; a pound on a sliding block throws the player up.
+- The automatic save is made only on reaching another level: never when a game starts or a level starts over.
 
 ## Downloads
 
 | System | File |
 |---|---|
-| Windows 10 / 11, 64-bit | `WildSide-v0.7.0-Windows-x64.zip` |
-| Linux x86-64, glibc 2.35 or later | `WildSide-v0.7.0-Linux-x64.AppImage` |
-| Linux, unpacked folder | `WildSide-v0.7.0-Linux-x64.tar.gz` |
+| Windows 10 / 11, 64-bit | `WildSide-v0.8.4-Windows-x64.zip` |
+| Linux x86-64, glibc 2.35 or later | `WildSide-v0.8.4-Linux-x64.AppImage` |
+| Linux, unpacked folder | `WildSide-v0.8.4-Linux-x64.tar.gz` |
 
 ## Getting started
 
@@ -90,7 +110,7 @@ In game, **F1** (or both sticks pressed) opens the WildSide menu.
 
 - It is not identical to the original: long random games still drift apart, and some details are simplified or missing.
   The list is in
-  [DIFFERENCES.md](https://github.com/SeventySixx/WildSide/blob/v0.7.0/docs/public/DIFFERENCES.md).
+  [DIFFERENCES.md](https://github.com/SeventySixx/WildSide/blob/v0.8.4/docs/public/DIFFERENCES.md).
 - On Linux it has only been tried under WSL: not yet on a real desktop, on a Steam Deck or with a controller.
 - The RecompLauncher integration has not yet been tried in the launcher itself.
 

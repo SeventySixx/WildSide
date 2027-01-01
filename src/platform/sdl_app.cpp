@@ -34,8 +34,10 @@
 #include "render/title.hpp"
 #include "sim/controls.hpp"
 #include "render/framebuffer.hpp"
+#include "render/help.hpp"
 #include "render/level_view.hpp"
 #include "render/menu.hpp"
+#include "render/menu_font.hpp"
 #include "render/placeholder.hpp"
 #include "render/scene.hpp"
 #include "sim/items.hpp"
@@ -146,6 +148,43 @@ std::string level_file(const std::string& folder, int number) {
     return folder + name;
 }
 
+// The words for two players both down, drawn by lot, in gold over the level, which darkens behind them. Their letters
+// fly in from the edges as those of a level's name do.
+constexpr int kBothDownFrames = 360;
+
+Palette both_down_palette() {
+    Palette palette;
+    palette.colors[0] = {0, 0, 0};
+    palette.colors[1] = {255, 238, 136};
+    palette.colors[2] = {255, 170, 34};
+    palette.colors[3] = {204, 85, 0};
+    palette.colors[4] = {102, 0, 0};
+    return palette;
+}
+
+constexpr const char* kBothDownWords[] = {"SO MUCH FOR TEAMWORK",    "TWO KIDS, ZERO PLANS", "WELL, THAT WENT WELL",
+                                          "SYNCHRONIZED FAILING",    "AT LEAST YOU AGREED",  "WHOSE IDEA WAS THAT",
+                                          "IT WAS THE OTHER KID",    "BLAME THE CONTROLLER", "TOGETHER TO THE END",
+                                          "NO ONE LEFT TO SAVE YOU", "THE WILD SIDE WINS",   "BOTH KIDS HAVE FALLEN",
+                                          "SILENCE IN THE WILD",     "DOUBLE K.O.",          "TRY AGAIN, TOGETHER"};
+
+// Every one of them comes up, in an order drawn by lot, before any comes again. The lot is the platform's own: nothing
+// of the game depends on it.
+struct WordsBag {
+    std::array<uint8_t, std::size(kBothDownWords)> left{};
+    size_t count = 0;
+    size_t last = std::size(kBothDownWords);
+    const char* draw() {
+        if (count == 0)
+            for (; count < left.size(); ++count) left[count] = static_cast<uint8_t>(count);
+        size_t at = static_cast<size_t>(SDL_rand(static_cast<Sint32>(count)));
+        if (left[at] == last) at = (at + 1) % count;  // not the same one twice running, over a refill
+        last = left[at];
+        left[at] = left[--count];
+        return kBothDownWords[last];
+    }
+};
+
 // The cards between levels sit next to the level files; without them one level follows the other at once.
 Cards read_cards(const std::string& level_path) {
     Cards cards;
@@ -189,6 +228,60 @@ Title read_pause(const std::string& level_path) {
     return pictures;
 }
 
+// The pause's box made a line longer for "HELMET HELP", in the box's own 8x8 letters: E, M, T and P are taken from the
+// words of the two boxes (`box` is the one shown, `other` the other), H and L are drawn to match.
+Frame with_help_line(const Frame& box, const Frame& other) {
+    constexpr int kWidth = 128, kHeight = 40, kAdded = 16;
+    if (box.width != kWidth || box.height != kHeight || other.width != kWidth || other.height != kHeight) return box;
+    const bool restarts = [&] {  // which of the two says RESTART ROUND: its second line reaches further right
+        const auto right = [](const Frame& f) {
+            for (int x = kWidth - 8; x > 0; --x)
+                for (int y = 24; y < 32; ++y)
+                    if (f.pixels[static_cast<size_t>(y * kWidth + x)] == f.pixels[0]) return x;
+            return 0;
+        };
+        return right(box) > right(other);
+    }();
+    const Frame& restart = restarts ? box : other;
+    const Frame& give_up = restarts ? other : box;
+    const uint8_t ink = box.pixels[0], paper = box.pixels[static_cast<size_t>(5 * kWidth + 5)];
+
+    Frame out = box;
+    out.height = kHeight + kAdded;
+    out.pixels.assign(static_cast<size_t>(kWidth * (kHeight + kAdded)), 0);
+    const auto row = [&](int to, int from) {
+        std::copy_n(box.pixels.begin() + from * kWidth, kWidth, out.pixels.begin() + to * kWidth);
+    };
+    for (int y = 0; y < 32; ++y) row(y, y);
+    for (int y = 32; y < 32 + kAdded; ++y) row(y, 5);  // empty inside
+    for (int y = 32; y < kHeight; ++y) row(y + kAdded, y);
+
+    static constexpr const char* kH[8] = {"###..#..", "###..#..", "###..#..", "######..", "###..#..", "###..#..", "###..#..", "###..#.."};
+    static constexpr const char* kL[8] = {"###.....", "###.....", "###.....", "###.....", "###.....", "###.....", "######..", "######.."};
+    const auto drawn = [&](int cell, const char* const (&glyph)[8]) {
+        for (int y = 0; y < 8; ++y)
+            for (int x = 0; x < 8; ++x)
+                out.pixels[static_cast<size_t>((40 + y) * kWidth + 16 + 8 * cell + x)] = glyph[y][x] == '#' ? ink : paper;
+    };
+    const auto taken = [&](int cell, const Frame& from, int x0, int y0) {
+        for (int y = 0; y < 8; ++y)
+            for (int x = 0; x < 8; ++x)
+                out.pixels[static_cast<size_t>((40 + y) * kWidth + 16 + 8 * cell + x)] =
+                    from.pixels[static_cast<size_t>((y0 + y) * kWidth + x0 + x)];
+    };
+    drawn(0, kH);
+    taken(1, restart, 24, 8);   // E of RESUME
+    drawn(2, kL);
+    taken(3, restart, 48, 8);   // M of RESUME
+    taken(4, restart, 24, 8);
+    taken(5, restart, 40, 24);  // T of RESTART
+    drawn(7, kH);
+    taken(8, restart, 24, 8);
+    drawn(9, kL);
+    taken(10, give_up, 64, 24);  // P of GIVE UP
+    return out;
+}
+
 // The pause as the original shows it (0x6874): every colour at half its value, and the menu's box with the cursor on
 // `item`, on the grid of the foreground's cells.
 void draw_pause(std::vector<uint8_t>& rgba, int width, int height, const Title& menu, const World& world, int item) {
@@ -212,7 +305,8 @@ void draw_pause(std::vector<uint8_t>& rgba, int width, int height, const Title& 
     };
     const int left = (width - kViewWidthClassic) / 2 + 96 - ((world.camera_x.to_int() + 96) & 7);
     const int top = 64 - ((world.camera_y.to_int() + 64) & 7);
-    put(menu.pictures[world.lives > 1 ? kPauseRestart : kPauseGiveUp], left, top);
+    const Frame& box = menu.pictures[world.lives > 1 ? kPauseRestart : kPauseGiveUp];
+    put(with_help_line(box, menu.pictures[world.lives > 1 ? kPauseGiveUp : kPauseRestart]), left, top);
     put(menu.pictures[kPauseCursor], left + 8, top + 8 + 16 * item);
 }
 
@@ -353,6 +447,34 @@ Palette faded(const Palette& palette, Rgb to, int step) {
         c.b = static_cast<uint8_t>(c.b + (to.b - c.b) * step / kFadeFrames);
     }
     return out;
+}
+
+// Over the picture already in `rgba`, `age` frames after the two went down; `fade` is how far gone it all is.
+void draw_both_down(std::vector<uint8_t>& rgba, int width, int height, const char* words, int level, int age, int fade) {
+    Framebuffer over(width, height);
+    const int margin = (width - kViewWidthClassic) / 2;
+    const int first = (kViewWidthClassic - menu_text_width(words)) / 2;
+    const int advance = menu_text_width("AA") - menu_text_width("A");
+    for (int i = 0; words[i] != 0; ++i) {
+        const char letter[2] = {words[i], 0};
+        const CardLetter at{0, static_cast<int16_t>(first + i * advance), static_cast<int16_t>(height / 2 - 7)};
+        int x = 0, y = 0;
+        card_letter_position(at, std::max(level, 0), i, age, x, y, margin);
+        draw_menu_text(over, margin + x, y, letter, MenuInk{1, 2, 3, 4});
+    }
+    // the level goes down to half its light while the letters are on their way
+    const int shade = 128 - 64 * std::min(age, kCardFlight) / kCardFlight;
+    for (size_t p = 0; p + 3 < rgba.size(); p += 4)
+        for (size_t c = 0; c < 3; ++c) rgba[p + c] = static_cast<uint8_t>(rgba[p + c] * shade / 128);
+    const Palette gold = faded(both_down_palette(), Rgb{}, fade);
+    for (size_t p = 0; p < over.pixels().size(); ++p) {
+        const uint8_t index = over.pixels()[p];
+        if (index == 0 || p * 4 + 2 >= rgba.size()) continue;
+        const Rgb c = gold.colors[index];
+        rgba[p * 4] = c.r;
+        rgba[p * 4 + 1] = c.g;
+        rgba[p * 4 + 2] = c.b;
+    }
 }
 
 // A sprite file sitting next to the level file. They are optional.
@@ -582,7 +704,6 @@ int run_app(const AppOptions& given) {
         if (opts.coop) {
             join_partner(world, level);
             world.partner->diamonds = world.diamonds;
-            if (opts.lives <= 0) world.lives = kStartLivesTwo;
         }
         choose_sprites(world.helmet);
         palette = level_palette(level, sprites, enemy_art, item_art);
@@ -592,7 +713,8 @@ int run_app(const AppOptions& given) {
     // The title screen waits for start (windowed play only; runs with --frames go straight to the game); a game over
     // shows its screen for a while and then starts a new game from the first level.
     enum class Screen { kIntro, kTitle, kOptions, kDemo, kPlay, kGameOver, kFade, kCard, kTally, kEnding, kPaused, kLoad, kCardOut,
-                        kSelect };
+                        kSelect, kHelp, kBothDown };
+    int help_page = 0;
     // Runs with --frames are headless checks: no sound.
     const std::vector<uint16_t> script = read_script(opts.script);
     const bool scripted = !script.empty();
@@ -683,6 +805,7 @@ int run_app(const AppOptions& given) {
     bool together = opts.coop;  // two players in the level at once (World::partner)
     // Two at once: who holds what is chosen on a screen of its own. Swapped, the second device plays first.
     const Intro select_art = playing_level ? read_scenes(opts.level_path, "select.wsi") : Intro{};
+    Palette help_colours;  // of the helmet help's picture
     Selection selection;
     bool seats_swapped = false;
     if (opts.select && !select_art.scenes.empty()) screen = Screen::kSelect;
@@ -701,6 +824,11 @@ int run_app(const AppOptions& given) {
         screen_frames = 0;
         return true;
     };
+    // Both of two down: the words for it come over the level, which then fades and starts over.
+    bool mourned = false;
+    WordsBag words_bag;
+    const char* words = kBothDownWords[0];
+
     // The title and the game over fade out before the card: the picture they leave, and whether one is fading.
     std::vector<uint8_t> left_picture;
     bool leaving = false;
@@ -725,7 +853,7 @@ int run_app(const AppOptions& given) {
         history.clear();
         sound.forget();
     };
-    std::array<int, 2> autosaved{-1, -1};  // by player: the level the automatic save is of
+    bool autosave_due = false;  // another level has been reached: no start, death or load of the same one asks for it
 
     // A new game: the first level, the helmet-less player, the counters start over.
     const auto new_game = [&](bool story = true) {
@@ -750,7 +878,7 @@ int run_app(const AppOptions& given) {
         together = false;
         player = 0;
         fade_in = 0;
-        autosaved = {-1, -1};
+        autosave_due = false;
         forget_history();
     };
 
@@ -776,7 +904,6 @@ int run_app(const AppOptions& given) {
         player = 0;
         if (together) {
             join_partner(world, level);
-            if (opts.lives <= 0) world.lives = kStartLivesTwo;
         }
         if (two) other = Seat{world, level, level_path};
         if (!leave_for_card(level_path)) screen = Screen::kPlay;
@@ -805,6 +932,7 @@ int run_app(const AppOptions& given) {
         forget_history();
         if (world.gone) {
             // A life and the helmet are lost; the level starts over.
+            autosave_due = false;
             level_player_died(world);
             if (world.game_over) {
                 screen = Screen::kGameOver;
@@ -836,7 +964,10 @@ int run_app(const AppOptions& given) {
             enemy_art = read_enemy_art(level_path, level, enemy_sets);
             palette = level_palette(level, sprites, enemy_art, item_art);
             level_world_init(world, level);
-            if (level_path != left) world.time_left = kTimeLimit;
+            if (level_path != left) {
+                world.time_left = kTimeLimit;
+                autosave_due = true;
+            }
         }
     };
 
@@ -1143,8 +1274,7 @@ int run_app(const AppOptions& given) {
         history.clear();
         sound.jump();
         rewinding = false;
-        autosaved = {-1, -1};
-        autosaved[static_cast<size_t>(player)] = level_number(level_path);  // loading is no start of a level
+        autosave_due = false;
         say("LOADED " + slot_words(settings.slot));
         return true;
     };
@@ -1359,7 +1489,7 @@ int run_app(const AppOptions& given) {
         if (menu_box.open) acc = 0;    // the game waits
 
         while (acc >= kStepNs && running) {
-            if (screen != Screen::kPaused) ++scenery_frames;
+            if (screen != Screen::kPaused && screen != Screen::kHelp) ++scenery_frames;
             if (opts.intro || opts.ending) ++intro_steps;
             Input in;
             if (opts.use_test_replay) {
@@ -1564,6 +1694,7 @@ int run_app(const AppOptions& given) {
                 }
             } else if (screen == Screen::kFade) {
                 if (++screen_frames >= kFadeFrames) {
+                    mourned = false;
                     // A round given up from the pause menu starts again at once: no card, and the turn stays.
                     const bool card = !restarted && (world.dead || !world.to_point);
                     screen = Screen::kPlay;
@@ -1585,6 +1716,17 @@ int run_app(const AppOptions& given) {
                         after_load = screen;
                         load_left = screen == Screen::kCard ? kCardLoadFrames : kLevelLoadFrames;
                         screen = Screen::kLoad;
+                    }
+                }
+            } else if (screen == Screen::kBothDown) {
+                if (++screen_frames >= kBothDownFrames) {
+                    if (world.lives <= 1 && have_over) {
+                        to_game_over();
+                    } else {
+                        mourned = true;
+                        fade_to = Rgb{};
+                        screen = Screen::kFade;
+                        screen_frames = 0;
                     }
                 }
             } else if (screen == Screen::kEnding) {
@@ -1646,9 +1788,15 @@ int run_app(const AppOptions& given) {
                     }
                 }
             } else if (screen == Screen::kPaused) {
-                if ((fresh & kBtnUp) != 0) pause_item = 0;
-                if ((fresh & kBtnDown) != 0) pause_item = 1;
-                if ((fresh & kBtnStart) != 0) {
+                if ((fresh & kBtnUp) != 0) pause_item = std::max(pause_item - 1, 0);
+                if ((fresh & kBtnDown) != 0) pause_item = std::min(pause_item + 1, 2);
+                if (pause_item == 2 && (fresh & (kBtnStart | kBtnJump)) != 0) {
+                    screen = Screen::kHelp;
+                    // it opens at the helmet worn
+                    const std::vector<uint8_t> pages = help_pages(world.helmets_found);
+                    const auto at = std::find(pages.begin(), pages.end(), world.helmet % 10);
+                    help_page = at != pages.end() ? static_cast<int>(at - pages.begin()) : 0;
+                } else if ((fresh & kBtnStart) != 0) {
                     screen = Screen::kPlay;
                     if (pause_item != 0 && world.lives > 1) {
                         // Restart round (0x6B40): a life is gone, with the helmet.
@@ -1662,6 +1810,13 @@ int run_app(const AppOptions& given) {
                         if (world.partner) world.bubble = {0, kBubbleStays};
                     }
                 }
+            } else if (screen == Screen::kHelp) {
+                const int pages = static_cast<int>(help_pages(world.helmets_found).size());
+                const int was = help_page;  // the pages do not go round: the arrows say which way there are more
+                if ((fresh & kBtnLeft) != 0) help_page = std::max(help_page - 1, 0);
+                if ((fresh & kBtnRight) != 0) help_page = std::min(help_page + 1, pages - 1);
+                if (help_page != was) sound.menu_move();
+                if ((fresh & (kBtnStart | kBtnSpecial)) != 0) screen = Screen::kPaused;
             } else if (playing_level && (fresh & kBtnStart) != 0 && (in.held & kBtnAction) == 0 && fade_in == 0 && !world.dead &&
                        !pause.pictures.empty()) {
                 // Not with A held (the console's A is our run button): the original ignores that press (0x74C8).
@@ -1686,11 +1841,10 @@ int run_app(const AppOptions& given) {
                     // the second of two on their own controller, when there is one
                     if (two) partner_rumble.follow(other_pad(), *world.partner, world.felt[1], world.bubble[1]);
                 }
-                // the automatic save: once a level, as soon as its picture has come in, without a word
-                const int number_now = level_number(level_path);
-                if (settings.autosave && fade_in == 0 && !world.dead && !world.finished && !world.gone &&
-                    autosaved[static_cast<size_t>(player)] != number_now && store(kAutoSlot)) {
-                    autosaved[static_cast<size_t>(player)] = number_now;
+                // the automatic save: on reaching another level, as soon as its picture has come in, without a word
+                if (autosave_due && settings.autosave && fade_in == 0 && !world.dead && !world.finished && !world.gone &&
+                    store(kAutoSlot)) {
+                    autosave_due = false;
                 }
                 if (opts.max_frames == 0)
                     sound.follow(SoundScene::kPlay, level_number(level_path), level, world, true);
@@ -1707,9 +1861,13 @@ int run_app(const AppOptions& given) {
                     tally_frames = tally_rest = 0;
                     life_at = -1;
                     screen = Screen::kTally;
-                } else if (world.gone && world.lives <= 1 && have_over) {
+                } else if (world.gone && world.lives <= 1 && have_over && !world.partner) {
                     // The last life: no fade, the screen of the game over comes over the level (0xB838).
                     to_game_over();
+                } else if (world.gone && world.partner) {
+                    screen = Screen::kBothDown;
+                    screen_frames = 0;
+                    words = words_bag.draw();
                 } else if (world.gone || world.finished) {
                     fade_to = world.finished && world.to_point ? Rgb{255, 255, 0} : Rgb{};
                     screen = Screen::kFade;
@@ -1722,9 +1880,9 @@ int run_app(const AppOptions& given) {
             // While something loads the sound is left as it is.
             if (playing_level && opts.max_frames == 0 && screen != Screen::kLoad && screen != Screen::kCardOut) {
                 const SoundScene scene = screen == Screen::kPlay     ? SoundScene::kPlay
-                                         : screen == Screen::kPaused ? SoundScene::kPaused
+                                         : screen == Screen::kPaused || screen == Screen::kHelp ? SoundScene::kPaused
                                          : screen == Screen::kGameOver ? SoundScene::kGameOver
-                                         : screen == Screen::kFade   ? SoundScene::kLeaving
+                                         : screen == Screen::kFade || screen == Screen::kBothDown ? SoundScene::kLeaving
                                          : screen == Screen::kTally  ? SoundScene::kTally
                                          : screen == Screen::kEnding ? SoundScene::kEnding
                                          : screen == Screen::kTitle || screen == Screen::kSelect ? SoundScene::kTitle
@@ -1742,12 +1900,11 @@ int run_app(const AppOptions& given) {
         if (playing_level) animate_scenery(level, scenery_frames);
         const bool titled = screen == Screen::kTitle && !title.pictures.empty();
         fit_view();
-        // Levels fill the wide picture, and so do the tally at their end, the introduction, the title, the ending and the
+        // Levels fill the wide picture, and so do the cards before them, the tally at their end, the introduction, the title, the ending and the
         // choice of controls. The other screens drawn for the original's 320 are drawn at that width and put in the middle.
         const bool title_shown = titled || (screen == Screen::kOptions && options_left == 0 &&
                                             options_frames <= kOptionsBlackFrom && !title.pictures.empty());
         const bool of_320 = !title_shown && screen != Screen::kIntro && (!playing_level || screen == Screen::kOptions ||
-                            screen == Screen::kCard || screen == Screen::kCardOut ||
                             (screen == Screen::kEnding && ending.scenes.empty()));
         if (const int width = of_320 ? kViewWidthClassic : shown_width(); width != fb.width())
             fb = Framebuffer(width, fb.height());
@@ -1758,6 +1915,21 @@ int run_app(const AppOptions& given) {
             fb.clear(0);  // it is drawn straight to colours, below
         } else if (screen == Screen::kEnding && !ending.scenes.empty()) {
             render_intro(fb, ending, ending_at);
+        } else if (screen == Screen::kHelp) {
+            const std::vector<uint8_t> pages = help_pages(world.helmets_found);
+            const uint8_t helmet = pages[static_cast<size_t>(help_page) % pages.size()];
+            const SpriteSet* figure = have_player[helmet] ? &player_sets[helmet] : nullptr;
+            render_help_room(fb, options, fb.width() > kViewWidthClassic ? &select_art : nullptr,
+                             static_cast<int>(static_cast<size_t>(help_page) % pages.size()), static_cast<int>(pages.size()));
+            Palette colours = title_palette(options);
+            if (figure != nullptr) {
+                const Palette worn = level_palette(level, figure);
+                for (size_t i = 0; i < figure->palette.size(); ++i)
+                    colours.colors[kSpriteBase + i] = worn.colors[kSpriteBase + i];
+            }
+            colours.colors[kArrowFill] = Rgb{235, 255, 255};
+            colours.colors[kArrowEdge] = Rgb{14, 112, 122};
+            help_colours = colours;
         } else if (screen == Screen::kOptions && options_left == 0 && options_frames <= kOptionsBlackFrom &&
                    !title.pictures.empty()) {
             render_title(fb, title, title_frames, menu, menu_item, pad != nullptr,
@@ -1790,7 +1962,7 @@ int run_app(const AppOptions& given) {
                              life_at < 0 ? -1 : static_cast<int>(tally_frames) - life_at, partner_sprites());
             else
                 render_level(fb, level, world, sprites, enemy_art, item_art, 0, hud, traps, true, 0, nullptr,
-                             partner_sprites());
+                             partner_sprites(), settings.flash_hits);
             if (screen == Screen::kTitle) render_banner(fb, "WILDSIDE", "PRESS START");
             if (screen == Screen::kEnding) {
                 char line[32];
@@ -1804,7 +1976,9 @@ int run_app(const AppOptions& given) {
         Palette moving = playing_level ? turned_colours(palette, level, scenery_frames) : palette;
         if (playing_level && world.warp != 0 && world.warp < kWarpShow) moving = warp_colours(moving, kWarpShow - world.warp - warp_dissolve(world.warp));
         if (world.partner) add_partner_colours(moving, partner_sprites(), world, level, item_art);
-        if (screen == Screen::kSelect) {
+        if (screen == Screen::kHelp) {
+            fb.to_rgba(help_colours, rgba.data());
+        } else if (screen == Screen::kSelect) {
             render_selection(select_art, selection, second_pad != nullptr, rgba.data(), fb.width());
         } else if (screen == Screen::kIntro) {
             fb.to_rgba(intro_palette(intro, intro_at), rgba.data());
@@ -1836,6 +2010,12 @@ int run_app(const AppOptions& given) {
         } else {
             fb.to_rgba(moving, rgba.data());
         }
+        if (screen == Screen::kBothDown || (screen == Screen::kFade && mourned)) {
+            const bool leaving_it = screen == Screen::kFade;
+            draw_both_down(rgba, fb.width(), fb.height(), words, level_number(level_path),
+                           leaving_it ? kBothDownFrames : static_cast<int>(screen_frames),
+                           leaving_it ? static_cast<int>(screen_frames) : 0);
+        }
         if (fb.width() < shown_width()) {  // black at either side
             const size_t row = static_cast<size_t>(fb.width()) * 4, across = static_cast<size_t>(shown_width()) * 4;
             std::vector<uint8_t> whole(across * static_cast<size_t>(fb.height()), 0);
@@ -1863,7 +2043,8 @@ int run_app(const AppOptions& given) {
             if (shot_log != nullptr && step_at % std::max(opts.shots_every, 1u) == 0) {
                 static constexpr const char* kScreens[] = {"intro", "title",    "options", "demo",  "play",
                                                            "gameover", "fade",  "card",    "tally", "ending",
-                                                           "pause", "load",     "cardout", "select"};
+                                                           "pause", "load",     "cardout", "select",
+                                                           "help",     "bothdown"};
                 std::fprintf(shot_log, "%zu %s level %02x x %d y %d hp %d vx %d vy %d yraw %d", step_at,
                              kScreens[static_cast<int>(screen)], static_cast<unsigned>(std::max(level_number(level_path), 0)),
                              world.x.to_int(), world.y.to_int() - 1, world.health, static_cast<int>(world.vx.raw),
@@ -1903,6 +2084,42 @@ int run_app(const AppOptions& given) {
         SDL_RenderTexture(renderer, picture, nullptr, nullptr);
         if (settings.slot != kAutoSlot) asking_slot = false;
         const bool noticed = !notice.empty() && SDL_GetTicks() < notice_until;
+        if (screen == Screen::kHelp && !menu_box.open) {
+            const auto bound = [&](BindAction action) {
+                HelpBound names{button_label(settings.pads[action]), key_label(settings.keys[action])};
+                for (std::string* name : {&names.pad, &names.key})
+                    for (char& c : *name) c = static_cast<char>(std::toupper(static_cast<unsigned char>(c)));
+                return names;
+            };
+            const std::vector<uint8_t> pages = help_pages(world.helmets_found);
+            const size_t at = static_cast<size_t>(help_page) % pages.size();
+            render_help_text(menu_small, pages[at], static_cast<int>(at), static_cast<int>(pages.size()),
+                             HelpKeys{bound(kBindJump), bound(kBindRun), bound(kBindPower), bound(kBindStart)});
+            // the player, between the title and the table, finer than the game's picture could hold them
+            const uint8_t helmet = pages[at];
+            if (have_player[helmet]) {
+                const Framebuffer figure = help_figure(player_sets[helmet]);
+                if (figure.width() > 0) {
+                    std::vector<uint8_t> pixels(rgba_size(figure));
+                    figure.to_rgba(help_colours, pixels.data());
+                    for (size_t i = 0; i < figure.pixels().size(); ++i)
+                        if (figure.pixels()[i] == 0) pixels[4 * i + 3] = 0;
+                    SDL_Texture* drawn = SDL_CreateTexture(renderer, SDL_PIXELFORMAT_RGBA32, SDL_TEXTUREACCESS_STATIC,
+                                                           figure.width(), figure.height());
+                    SDL_SetTextureScaleMode(drawn, SDL_SCALEMODE_NEAREST);
+                    SDL_SetTextureBlendMode(drawn, SDL_BLENDMODE_BLEND);
+                    SDL_UpdateTexture(drawn, nullptr, pixels.data(), figure.width() * 4);
+                    const float wide = static_cast<float>(figure.width()) * kHelpFigureScale,
+                                tall = static_cast<float>(figure.height()) * kHelpFigureScale,
+                                down = static_cast<float>(logical_height()) / 224.0F;
+                    const SDL_FRect place{static_cast<float>(margin()) + kHelpFigureX - wide / 2,
+                                          (kHelpFigureY - tall / 2) * down, wide, tall * down};
+                    SDL_RenderTexture(renderer, drawn, nullptr, &place);
+                    SDL_DestroyTexture(drawn);
+                }
+            }
+            show_layer(menu_small_tex, menu_small);
+        }
         if (menu_box.open) {
             render_menu(menu_fb, menu_small, menu_box, settings, controls, [&]() -> const MenuView& {
                 for (size_t i = 0; i < kBinds; ++i) {

@@ -112,6 +112,7 @@ void set_helmet(World& w, const Level& level, uint8_t helmet) {
         w.vx = Fixed{};  // the same helmet again is put on anew: he starts over from standing still
     }
     w.helmet = helmet;
+    if (helmet != 0) w.helmets_found |= static_cast<uint16_t>(1u << helmet % 10);
     w.health = max_health(helmet, level) + w.health_bonus;
     w.pose = 0;
     w.spinning = false;
@@ -182,7 +183,7 @@ bool BonusCount::count(World& w) {
 bool use_continue(World& w) {
     if (w.continues <= 0) return false;
     --w.continues;
-    w.lives = w.partner ? kStartLivesTwo : kStartLives;
+    w.lives = kStartLives;
     w.diamonds = 0;
     if (w.partner) w.partner->diamonds = 0;
     w.helmet = 0;

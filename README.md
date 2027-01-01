@@ -20,7 +20,7 @@ WildSide is playable from the Sega logo to the ending, including:
 - All levels, including their blocks, exits, enemies and bosses.
 - All nine helmets and their unique abilities.
 - Collectibles, lives and continues.
-- Two-player mode.
+- Two-player mode, taking turns or both in the level at once.
 - Level cards and bonus screens.
 - Music and sound effects.
 
@@ -46,21 +46,18 @@ for modern systems:
 - Customizable controls.
 - Windowed and fullscreen modes.
 - Two players taking turns, as in the original.
+- Two-player co-op: both players in the level at the same time, with shared lives, clock and score.
+- Widescreen (16:9), on by default.
+- "Helmet help" in the pause menu.
+- Optional flash on creatures as a blow lands.
 - Rewind functionality with up to 10 seconds of gameplay history.
 - Quick save and quick load.
 - Five manual save slots and a dedicated autosave slot.
 - Save previews with screenshots, dates and timestamps.
-- Optional autosave at the beginning of each level.
+- Optional autosave on reaching a new level.
 - Configurable video and audio settings.
 - Customizable screen filters and shaders.
 - Controller vibration and adjustable analog stick dead zones.
-
-## Coming soon
-
-Not in the current release:
-
-- **Two-player co-op mode:** a new way to play, with both players in the level at the same time.
-- **Widescreen mode:** a wider view of the levels, offered as a mode openly different from the original.
 
 ## Installation
 
@@ -131,6 +128,10 @@ always provide access to the WildSide menu.
 The original game's six-button control modes are replaced by individually
 configurable keyboard and gamepad bindings.
 
+## Helmet help
+
+"Helmet help" in the pause menu shows what each helmet found so far does, with your keys and buttons.
+
 ## WildSide menu
 
 The WildSide menu pauses the game and provides access to settings, save states
@@ -142,7 +143,9 @@ and additional features through five tabs.
 - Save and load game states.
 - Select one of five manual save slots or the dedicated autosave slot.
 - Preview saved games with a screenshot, date and time.
-- Enable or disable automatic saves at the beginning of each level.
+- Enable or disable the automatic save made on reaching a new level (not on starting a game or after a death).
+- Co-op difficulty, for two playing at once.
+- Enemies flash when hit (on by default).
 - Return to the title screen.
 - Quit the game.
 

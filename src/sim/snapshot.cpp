@@ -14,7 +14,7 @@ namespace {
 // Every struct is listed field by field through a structured binding, which stops compiling when a member is added:
 // nothing can be left out of a saved game by forgetting it here.
 template <class A> void fields(A& a, Enemy& v) {
-    auto& [spared, spared_wait, quick, deflects, home, wait, state, kind, right, falling, second_leg, stopped, stood, pinned, pace, head_right, side,
+    auto& [spared, spared_wait, flash, seen_hits, quick, deflects, home, wait, state, kind, right, falling, second_leg, stopped, stood, pinned, pace, head_right, side,
            crawler, born, thrown, drop_y, floor_y, stage, pose, pose_age, vx, goal_x, goal_y, anchor_y, acc_x, acc_y, step,
            hits, turn_timer, timer, attack_timer, age, x, y, vy] = v;
     a(deflects, home, wait, state, kind, right, falling, second_leg, stopped, stood, pinned, pace, head_right, side, crawler,
@@ -94,7 +94,7 @@ template <class A> void fields(A& a, World& v) {
         diamond_power, diamonds, health_bonus, against_wall, riding, landing_vy, wants_ledge, stalled, nudge,
         changing_stance, kicked_off, hovered, thrust, surface, charge, lift, flipped, flipping, climbing, climb_accel,
         climb_phase, hoisting, spin_phase, prev_jump, look_down] = static_cast<Player&>(v);
-    auto& [peeks, frame, finished, warp, to_level, to_point, to_x, to_y, enemies, shots, arriving, lives, continues,
+    auto& [helmets_found, peeks, frame, finished, warp, to_level, to_point, to_x, to_y, enemies, shots, arriving, lives, continues,
         time_left, was_hit, took_item, play_ticks, game_over, score, items, events, place, emptied, hard_two, view_width, motor, loops, cues, partner_cues, changes,
         chips, drilled, camera_x, camera_y, wall_x, wall_speed, rng] = static_cast<Match&>(v);
     a(peeks, frame, x, y, vx, vy, on_ground, crouching, facing_left, action, anim_phase, finished, exit_timer, to_level,
@@ -278,6 +278,8 @@ constexpr uint32_t kWithWeather = 0x100;
 constexpr uint32_t kWithPower = 0x200;
 // And this when the second player's diamonds, their boxes and the thrown diamonds follow, last (two together).
 constexpr uint32_t kWithSplit = 0x400;
+// And this when the helmets found so far follow, last.
+constexpr uint32_t kWithFound = 0x800;
 
 template <class A> void seat(A& a, SavedSeat& s) { a(s.level_number, s.state.world, s.state.level); }
 
@@ -304,6 +306,17 @@ template <class A> void split(A& a, SaveGame& s) {
     World& w = s.seat.state.world;
     a(w.partner->diamonds, w.second_boxes);
     for (Item& it : w.items) a(it.vx);
+}
+
+template <class A> void found(A& a, SaveGame& s) {
+    a(s.seat.state.world.helmets_found);
+    if (s.two_players) a(s.other.state.world.helmets_found);
+}
+
+// Those worn count as found: all there is to know of a saved game from before.
+void count_worn(World& w) {
+    if (w.helmet != 0) w.helmets_found |= static_cast<uint16_t>(1u << w.helmet % 10);
+    if (w.partner && w.partner->helmet != 0) w.helmets_found |= static_cast<uint16_t>(1u << w.partner->helmet % 10);
 }
 
 template <class A> void body(A& a, SaveGame& s) {
@@ -375,7 +388,8 @@ bool snapshot_fits(const Snapshot& snapshot, const Level& level) {
     for (const Peek& p : w.peeks)
         if (p.cell >= cells) return false;
     const auto fits = [&](const Player& p) {
-        return p.helmet < 10 && p.change_from < 10 && p.riding >= 0 && static_cast<size_t>(p.riding) <= level.platforms.size();
+        return p.helmet < 10 && p.change_from < 10 && p.riding >= -static_cast<int64_t>(s.lids.size()) &&
+               p.riding <= static_cast<int64_t>(level.platforms.size());
     };
     return fits(w) && (!w.partner || fits(*w.partner));
 }
@@ -385,7 +399,8 @@ std::vector<uint8_t> write_save(const SaveGame& save) {
     w.number(kMagic, 4);
     const bool two = save.seat.state.world.partner.has_value();
     const bool weather = save.seat.state.level.weather.ticks != 0 || (save.two_players && save.other.state.level.weather.ticks != 0);
-    w.number((two ? kVersionTogether : kVersion) | (weather ? kWithWeather : 0) | (has_power(save) ? kWithPower : 0) |
+    const bool finds = save.seat.state.world.helmets_found != 0 || (save.two_players && save.other.state.world.helmets_found != 0);
+    w.number((finds ? kWithFound : 0) | (two ? kVersionTogether : kVersion) | (weather ? kWithWeather : 0) | (has_power(save) ? kWithPower : 0) |
                  (two ? kWithSplit : 0), 4);
     w.extras = two;
     SaveGame copy = save;  // the field lists take what they can also read into
@@ -397,6 +412,7 @@ std::vector<uint8_t> write_save(const SaveGame& save) {
     }
     if (has_power(save)) powers(w, copy);
     if (two) split(w, copy);
+    if (finds) found(w, copy);
     w.number(checksum(w.out.data(), w.out.size()), 4);
     return std::move(w.out);
 }
@@ -411,7 +427,8 @@ bool read_save(const uint8_t* bytes, size_t size, SaveGame& out) {
     const bool weather = (version & kWithWeather) != 0;
     const bool power = (version & kWithPower) != 0;
     const bool shares = (version & kWithSplit) != 0;
-    version &= ~static_cast<uint64_t>(kWithWeather | kWithPower | kWithSplit);
+    const bool finds = (version & kWithFound) != 0;
+    version &= ~static_cast<uint64_t>(kWithWeather | kWithPower | kWithSplit | kWithFound);
     if (version != kVersion && version != kVersionTwo && version != kVersionTogether) return false;
     if (shares && version == kVersion) return false;
     r.extras = version == kVersionTogether;
@@ -427,6 +444,9 @@ bool read_save(const uint8_t* bytes, size_t size, SaveGame& out) {
     }
     if (power) powers(r, out);
     if (shares) split(r, out);
+    if (finds) found(r, out);
+    count_worn(out.seat.state.world);
+    if (out.two_players) count_worn(out.other.state.world);
     return r.good && r.at == r.end &&
            out.picture.size() == static_cast<size_t>(out.picture_width) * out.picture_height * 3;
 }

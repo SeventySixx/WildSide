@@ -152,7 +152,7 @@ void set_up(World& w, int index) {
 }
 
 void try_start(World& w, Input in) {
-    if (!in.pressed(kBtnAction) || !in.pressed(kBtnStart) || w.helmet == 4) return;
+    if (!in.run_key() || !in.pressed(kBtnStart) || w.helmet == 4) return;
     int index = w.helmet % 10;
     if (index == 5) {  // helmet 5 has its own price, and nothing stronger
         if (w.diamonds < kCostHelmet5) return;

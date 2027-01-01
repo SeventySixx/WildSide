@@ -16,9 +16,14 @@ player standing still (`tools/compare_enemies.py`); later also long games, the w
 The F1 / L3+R3 menu and its settings (scaling, 4:3, smoothing, volume, dead zone of the stick) are not in the original,
 nor are the brightness and contrast settings, the screen filters, the rewind, saved games and autosave, and the controller's vibration.
 
-Two players at once in one level is not in the original: the shared camera, six lives in place of three, the tougher bosses, the co-op difficulty setting (on hard, every creature takes a blow more and one in four moves a pace faster), the bubble that brings a player back, the
+Creatures light up when a blow lands (an option, on by default): in the original only a few show it, by their own pictures.
+
+Two players at once in one level is not in the original: the shared camera, three shared lives spent only when both are down, the line of text then shown, the tougher bosses, the co-op difficulty setting (on hard, every creature takes a blow more and one in four moves a pace faster), the bubble that brings a player back, the
 pair of helmets from a box, the second player's colours, the separate save slots and the screen that chooses the controls (put together from the
 story's art) are all the port's.
+
+So is "Helmet help", a third line of the pause's box (in its letters; H and L drawn to match) that opens pages of the
+port's own on the helmets put on in this game.
 
 So is the sound's mix: the music, the sounds of each who plays and the sounds of the level (creatures, shots, traps,
 weather) are each played apart, with one volume in the F1 menu for the music and one for all effects. On the console all
@@ -43,7 +48,7 @@ the edges with one more upright line, and boxes are stacked at both sides of the
 widened the same way; in its shake the sides move with the screen, and the strip it would leave empty inside the wider
 picture shows the room. The tally at a level's end takes the
 whole width too: the room's lines are carried on, the level is redrawn as a plan over all of it, and the words stay laid
-out in the middle. Only the level cards stay at 320 with black sides. The recorded demos play in the wide picture too: enemies wake
+out in the middle. The level cards carry their flat ground out to the sides. The recorded demos play in the wide picture too: enemies wake
 earlier in it, but in both demos the player's path, sampled every 32 steps, is the same as at 320. With the setting off nothing differs.
 
 ## Terrain, movement, levels
@@ -53,7 +58,7 @@ earlier in it, but in both demos the player's path, sampled every 32 steps, is t
 | Changed | The clinging enemy (type 23), once shaken off, cannot cling again or hurt until it has landed: without this a player on the ground could never get rid of it (reported by a player). How the original gets out of this is unverified. |
 | Unverified | Collision probes: which points of the body test walls, ceiling, ground and slopes is our own choice (the slope shape itself is the original's). The two sides of the body resting on solid blocks may differ. |
 | Simplified | Hidden blocks are not solid. Classes 1 and 3 are empty: the floor, wall and slope probes read do not look at them; other code might. |
-| Unverified | What a sliding block (type 5) does to enemies or items in its way; here nothing. |
+| Unverified | What a sliding block (type 5) does to a pick-up in its way; here nothing. |
 | Unverified | Conveyor belts: listed as missing before, but no block or object has been found that acts as one. |
 | Unverified | A timed block that comes back where the player stands: what the original does is not known; here the usual wall and floor rules apply. |
 | Unverified | The lava jets follow the code read, not compared by eye; their sound always starts (one condition of the original is not understood). |
@@ -85,7 +90,6 @@ earlier in it, but in both demos the player's path, sampled every 32 steps, is t
 
 | Kind | Difference |
 |---|---|
-| Missing | The tank's gunner also ducks under an enemy passing overhead (`0x9832`); here only for down and for solid cells. |
 | Simplified | The board's rider looks about on the level's frame count, so the phase differs; the skull is drawn over the smoke of its own shot. |
 | Unverified | Helmet 9 ends a run or a wall jump a pixel off in two of the compared scripts; helmet 6 landing from a climb clears the vertical speed a frame early (same position). |
 | Unverified | Board on a ceiling against a wall: the original's speed stays 0 where ours cycles (no visible effect). Enemies and water with helmets were not compared. |
@@ -111,7 +115,7 @@ earlier in it, but in both demos the player's path, sampled every 32 steps, is t
 | Unverified | Crouching at the very edge of a ledge starts to fall one frame early (level `2F`). |
 | Unverified | After a fall off a ledge the original sometimes stays in its walking state, where a wall met in the air does not stop the steering (seen on level `0B`); the port always treats it as a fall after a jump. Treating every such fall that way agreed much worse, so the condition is not known. |
 | Unverified | Pushing into a wall while sliding down it, the original sometimes lets the speed build up to the next pixel; here it stays at zero (level `0B`). Only a later jump from there can tell. |
-| Unverified | Enemies and objects pass through platforms. |
+| Unverified | Pick-ups pass through platforms here; creatures do in the original too (its platform collision is the player's alone). |
 | Verified | A boss head that only comes into range during play is shown (still) two frames before the original shows it. |
 | Unverified | A little head of the last boss that has fired stays 80 frames as a picture only; whether it can still hurt or be stomped in the original is not known. |
 | Unverified | Arriving through an exit block next to certain cells, the original moves the player 5 px aside and the engine does not (2 of 187 ways out: levels `29`, `3F`). |
