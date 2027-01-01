@@ -37,7 +37,7 @@ Palette level_palette(const Level& level, const SpriteSet* sprites = nullptr, co
 
 // What differs while a level is being left at its flag (0xC048). Scenery and objects stop where they are.
 struct Leaving {
-    const uint8_t* room = nullptr;  // 320 x 224 palette entries in place of the background, or nullptr
+    const uint8_t* room = nullptr;  // palette entries for the whole picture in place of the background, or nullptr
     bool objects_gone = false;      // flag, enemies and every other object have been removed
     int object_rows = 0;            // wiped from the objects' pictures
     int player_rows = 0;            // and from the player's

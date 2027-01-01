@@ -1741,13 +1741,12 @@ int run_app(const AppOptions& given) {
         if (playing_level) animate_scenery(level, scenery_frames);
         const bool titled = screen == Screen::kTitle && !title.pictures.empty();
         fit_view();
-        // Levels fill the wide picture. What was drawn for the original's 320 (the screens before and between them, the
-        // demo, the tally) is drawn at that width and put in the middle. The introduction, the title and the choice of controls fill the sides too.
+        // Levels fill the wide picture, and so do the tally at their end, the introduction, the title, the ending and the
+        // choice of controls. The other screens drawn for the original's 320 are drawn at that width and put in the middle.
         const bool title_shown = titled || (screen == Screen::kOptions && options_left == 0 &&
                                             options_frames <= kOptionsBlackFrom && !title.pictures.empty());
         const bool of_320 = !title_shown && screen != Screen::kIntro && (!playing_level || screen == Screen::kOptions ||
                             screen == Screen::kCard || screen == Screen::kCardOut ||
-                            screen == Screen::kTally || (screen == Screen::kFade && tallied) ||
                             (screen == Screen::kEnding && ending.scenes.empty()));
         if (const int width = of_320 ? kViewWidthClassic : shown_width(); width != fb.width())
             fb = Framebuffer(width, fb.height());
@@ -1785,7 +1784,7 @@ int run_app(const AppOptions& given) {
                 palette = level_palette(level, sprites, enemy_art, item_art);
             }
             if (screen == Screen::kTally || (screen == Screen::kFade && tallied))
-                render_tally(fb, level, classic(world), sprites, enemy_art, item_art, traps, tally, bonuses,
+                render_tally(fb, level, world, sprites, enemy_art, item_art, traps, tally, bonuses,
                              static_cast<int>(tally_frames), hud,
                              life_at < 0 ? -1 : static_cast<int>(tally_frames) - life_at, partner_sprites());
             else

@@ -1,5 +1,7 @@
 #include "render/tally.hpp"
 
+#include "render/intro.hpp"
+
 #include <cstddef>
 #include <algorithm>
 #include <vector>
@@ -29,16 +31,33 @@ PlanBlock plan_of(const Level& level, int bx, int by) {
 }
 
 // Calls `visit(column, row, block)` for every cell of the view drawn by `frames` frames of work, and returns the
-// frames the whole view takes.
+// frames the whole view takes. The work is that of the original's view; what the wider picture shows beside it is drawn
+// along with its row, at no cost.
 template <class Visit>
 int for_plan(const Level& level, const World& world, int frames, Visit visit) {
-    const int first_x = std::max(0, world.camera_x.to_int() / kBlockSize);
+    const int camera = world.camera_x.to_int(), width = kDefaultWidth + world.beyond();
+    const int first_x = std::max(0, (camera + world.beyond() / 2) / kBlockSize);
+    const int shown_from = camera >= 0 ? camera / kBlockSize : -((-camera + kBlockSize - 1) / kBlockSize);
+    const int shown_to = (camera + width - 1) / kBlockSize;
+    // The columns from `from` to before `to` of the wider picture's own; past the level's ends only the room shows. (The
+    // towers, whose sides the port fills, have no flag.)
+    const auto beside = [&](int from, int to, int by) {
+        for (int bx = from; bx < to; ++bx)
+            visit(bx, by, bx >= 0 && bx < level.width ? plan_of(level, bx, by) : kPlanEmpty);
+    };
     const int first_y = std::max(0, world.camera_y.to_int() / kBlockSize);
     int frame = 0, budget = kBudget;
     for (int row = 0; row < kRows && first_y + row < level.height; ++row) {
         for (int column = 0; column < kColumns && first_x + column < level.width; ++column) {
             const PlanBlock block = plan_of(level, first_x + column, first_y + row);
-            if (frame < frames) visit(first_x + column, first_y + row, block);
+            if (frame < frames) {
+                visit(first_x + column, first_y + row, block);
+                if (world.beyond() != 0) {
+                    const bool last = column + 1 == kColumns || first_x + column + 1 >= level.width;
+                    if (column == 0) beside(shown_from, first_x, first_y + row);
+                    if (last) beside(first_x + column + 1, shown_to + 1, first_y + row);
+                }
+            }
             budget -= block == kPlanEmpty ? 2 : 6;
             if (budget < 0) {
                 ++frame;
@@ -120,11 +139,16 @@ void render_tally(Framebuffer& fb, const Level& level, const World& world, const
                   const EnemyArt& enemies, const ItemArt& items, const SpriteSet* traps, const Tally& tally,
                   const BonusCount& bonuses, int frame, const SpriteSet* hud, int life_age, const SpriteSet* partner) {
     const TallyTimes times = tally_times(level, world, bonuses);
-    std::vector<uint8_t> room(size_t{320} * 224, 0);  // entry 0 is the backdrop
-    const bool in_room = frame >= times.room && tally.room.size() == room.size();
-    if (in_room)
+    const int width = fb.width(), margin = (width - kDefaultWidth) / 2;
+    std::vector<uint8_t> room(static_cast<size_t>(width) * 224, 0);  // entry 0 is the backdrop
+    const bool in_room = frame >= times.room && tally.room.size() == size_t{320} * 224;
+    if (in_room) {
+        const std::vector<uint8_t> wide =
+            margin > 0 ? widen_room(tally.room, tally.palette, width) : std::vector<uint8_t>{};
+        const std::vector<uint8_t>& shown = margin > 0 ? wide : tally.room;
         for (size_t i = 0; i < room.size(); ++i)
-            if (tally.room[i] != 0) room[i] = static_cast<uint8_t>(kPlanBase + tally.room[i]);
+            if (shown[i] != 0) room[i] = static_cast<uint8_t>(kPlanBase + shown[i]);
+    }
     Leaving leaving;
     leaving.room = in_room ? room.data() : nullptr;
     leaving.objects_gone = frame >= kObjectsGone;
@@ -140,9 +164,9 @@ void render_tally(Framebuffer& fb, const Level& level, const World& world, const
             for (int x = 0; x < kBlockSize; ++x) {
                 const uint8_t v = pixels[static_cast<size_t>(y * kBlockSize + x)];
                 const int sx = bx * kBlockSize + x - cam_x, sy = by * kBlockSize + y - cam_y;
-                if (sx < 0 || sy < 0 || sx >= 320 || sy >= 224) continue;
+                if (sx < 0 || sy < 0 || sx >= width || sy >= 224) continue;
                 fb.set_pixel(sx, sy, v != 0 ? static_cast<uint8_t>(kPlanBase + v)
-                                            : room[static_cast<size_t>(sy * 320 + sx)]);
+                                            : room[static_cast<size_t>(sy * width + sx)]);
             }
     });
     // the bar is made of sprites, in front of the plan
@@ -150,36 +174,39 @@ void render_tally(Framebuffer& fb, const Level& level, const World& world, const
     if (frame < times.words) return;
 
     const int age = frame - times.words;
+    // the words are laid out on the original's picture, in the middle; they still come from beyond the sides
+    const auto word = [&](int which, int x, int y) { draw_word(fb, tally, which, margin + x, y); };
+    const auto number = [&](uint32_t value, int x, int y) { draw_number(fb, tally, value, margin + x, y); };
     int line = 0;
     // How far a line still has to go, at 8 pixels a frame.
     const auto away = [&]() { return 8 * std::max(0, fly_frames(line) - age); };
     const auto next_y = [&]() { return 204 - 24 * line; };
 
-    draw_word(fb, tally, kWordContinues, 40 - away(), next_y());
-    draw_number(fb, tally, static_cast<uint32_t>(std::max(0, world.continues)), 208 + away(), next_y());
+    word(kWordContinues, 40 - away(), next_y());
+    number(static_cast<uint32_t>(std::max(0, world.continues)), 208 + away(), next_y());
     ++line;
-    draw_word(fb, tally, kWordScore, 120 - away(), next_y());
-    draw_number(fb, tally, world.score, 208 + away(), next_y());
+    word(kWordScore, 120 - away(), next_y());
+    number(world.score, 208 + away(), next_y());
     ++line;
     for (const Bonus& b : bonuses.bonuses) {
         static constexpr struct {
             int word, x;
         } kNames[] = {{kWordTime, 64}, {kWordNoHit, 24}, {kWordNoPrize, 0}, {kWordPath, 56}, {kWordSpeed, 48}};
-        draw_word(fb, tally, kNames[b.kind].word, kNames[b.kind].x - away(), next_y());
-        draw_word(fb, tally, kWordBonus, 120 - away(), next_y());
-        draw_number(fb, tally, b.points, 208 + away(), next_y());
+        word(kNames[b.kind].word, kNames[b.kind].x - away(), next_y());
+        word(kWordBonus, 120 - away(), next_y());
+        number(b.points, 208 + away(), next_y());
         ++line;
         if (b.kind == kBonusSpeed) {
-            draw_word(fb, tally, kWordUnder, 48 - away(), next_y());
-            draw_number(fb, tally, bonuses.speed_limit, 60 - away(), next_y());
-            draw_word(fb, tally, kWordSeconds, 148 - away(), next_y());
+            word(kWordUnder, 48 - away(), next_y());
+            number(bonuses.speed_limit, 60 - away(), next_y());
+            word(kWordSeconds, 148 - away(), next_y());
             ++line;
         }
     }
     if (life_age >= 0) {
         int x = 0, y = 0;
         extra_life_place(life_age, x, y);
-        draw_word(fb, tally, kWordExtraLife, x, y);
+        word(kWordExtraLife, x, y);
     }
 }
 

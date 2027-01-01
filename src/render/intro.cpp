@@ -362,6 +362,20 @@ bool skip_intro(const Intro& intro, IntroCursor& at) {
     return true;
 }
 
+std::vector<uint8_t> widen_room(const std::vector<uint8_t>& room, const std::array<LevelColour, 16>& colours, int width) {
+    // the room as a scene of one picture, for the introduction's own sides
+    Intro still;
+    still.pictures.push_back(Frame{0, 0, kDefaultWidth, static_cast<int>(room.size()) / kDefaultWidth, room});
+    IntroScene scene;
+    scene.length = 1;
+    std::copy(colours.begin(), colours.end(), scene.palette.begin());
+    scene.elements.push_back(IntroElement{0, 0, 1, 0, 0, 0, 0, 0});
+    still.scenes.push_back(scene);
+    Framebuffer fb(width, still.pictures[0].height);
+    draw_intro_sides(fb, still, IntroCursor{}, (width - kDefaultWidth) / 2);
+    return fb.pixels();
+}
+
 void draw_wide_tag(Framebuffer& fb, const Intro& letters, int x, uint8_t colour) {
     constexpr int kY = 200;  // the line of "(c) 1992 SEGA"
     for (const char* c = "WIDESCREEN"; *c != 0; ++c, x += 8) {

@@ -32,8 +32,9 @@ turns in one), which is only drawn. With it on, "WIDESCREEN" is written under th
 with what the port adds: the outermost columns of the scenery run on, the castle's sky is carried on in its plain blue with its cut clouds finished by their mirror image and a few more stars, the lines of the yellow room are carried on towards
 the edges with one more upright line, and boxes are stacked at both sides of the alley and of the screen that chooses the controls. The ending, in the same yellow room, is
 widened the same way; in its shake the sides move with the screen, and the strip it would leave empty inside the wider
-picture shows the room. The other screens drawn for 320
-(cards, bonus) stay at 320 with black sides. The recorded demos play in the wide picture too: enemies wake
+picture shows the room. The tally at a level's end takes the
+whole width too: the room's lines are carried on, the level is redrawn as a plan over all of it, and the words stay laid
+out in the middle. Only the level cards stay at 320 with black sides. The recorded demos play in the wide picture too: enemies wake
 earlier in it, but in both demos the player's path, sampled every 32 steps, is the same as at 320. With the setting off nothing differs.
 
 ## Terrain, movement, levels

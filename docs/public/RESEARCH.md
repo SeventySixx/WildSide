@@ -155,8 +155,14 @@ against `0xFFFFF81C` with a 320-ish range -> **camera X = `0xFFFFF81C`, camera Y
 **Sprite drawing (`0x11B6`, per object, VERIFIED flow):** skip if +0x13 clear; look up a sprite-frame definition via
 a table of longs at ROM `0xA09FE` indexed by the frame id; compute the position relative to the camera; cull if
 outside roughly -0x80..0x160 (Y) / -0x40..0x160 (X); build the VDP sprite attribute word from the palette line,
-priority (+0x10), tile base (first word of the frame record + +0x24) and the flip flag; the frame record has two
-x-offset words (+4 / +6) chosen by the flip flag. Continues at `0x129E`/`0x132A` (not yet read).
+priority (+0x10), tile base (first word of the frame record + +0x24) and the flip flag. The word at +4 / +6 (chosen by
+the vertical flip) is subtracted from the screen y: the sprite's top is `y - camera - height + y_offset`, so its last
+row is the object's own y. VERIFIED (disassembly; sprite table and picture of the running game).
+
+**The player's y is one row above the floor line** (a standing player on a floor at line `F` has y = `F - 1`). The
+engine keeps the player's position on the floor line and draws from one row above it. Rock columns are cells drawn in front, the floor under
+them is not: the map words of levels 02 and 03 give the same priorities as the engine's blocks. VERIFIED (running game;
+the same picture at 35 places behind rock columns).
 
 **Scrolling (VERIFIED code, DECODED values):** the three stubs at `0x2FFDC` go to `0x3009A`, `0x30194`, `0x3038A`.
 - `0x3009A`: writes camera Y (`0xFFFFF820`) to VSRAM for plane A, and `>>2` for plane B (the background moves at 1/4
@@ -578,6 +584,8 @@ the original uses there is UNVERIFIED).
 - cycle: comes out (28 frames), changes its lamp at pauses of 90, 5, 10, 7, 50 frames, shoots (projectile 9 frames
   into a 27 frame pose, 4 px/frame), waits 30, hides 70, comes out turned round for 20, hides 70;
 - can be hit only while fully out; hit points 2, 4 or 6 by spawn word; a hit interrupts the current pause.
+- its lamp is a second object over it; it is put out while the turret flinches and for good when it dies (`0x323C6`,
+  `0x323E6`). VERIFIED (disassembly).
 The debris thrown by the projectile and on death is described under "Effects" below.
 
 **Enemy type 6** (code `0x35EF2`), a bouncing ball, read from disassembly (a wall is met by the whole height of its box,

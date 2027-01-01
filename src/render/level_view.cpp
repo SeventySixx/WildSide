@@ -433,7 +433,8 @@ void draw_enemies(Framebuffer& fb, const Level& level, const World& world, const
             const auto& list = set->actions[e.pose % set->actions.size()];
             const int palette = kEnemyBase + 16 * e.kind;
             draw_sprite(fb, set->frames[list[std::min<size_t>(e.pose_age, list.size() - 1)]], x, y, e.right, palette);
-            if (e.side != 0) {
+            // its lamp is a picture of its own, put out as it dies (0x323E6)
+            if (e.side != 0 && e.state != Enemy::State::kDying) {
                 const auto& lamp = set->actions[static_cast<size_t>(EnemyAction::kHead)];
                 draw_sprite(fb, set->frames[lamp[0]], x, y, e.right, palette);
             }
@@ -1085,7 +1086,7 @@ void draw_mounted(Framebuffer& fb, const Level& level, const World& world, const
     const auto put = [&](int frame) {
         if (world.flipped)
             draw_turned(fb, sprites.frames[static_cast<size_t>(frame)], px,
-                        py - standing_height(level.physics, world.helmet), !world.facing_left, 2, kSpriteBase);
+                        py + 1 - standing_height(level.physics, world.helmet), !world.facing_left, 2, kSpriteBase);
         else
             draw_sprite(fb, sprites.frames[static_cast<size_t>(frame)], px, py, world.facing_left, kSpriteBase);
     };
@@ -1127,7 +1128,8 @@ void draw_player(Framebuffer& fb, const Level& level, const World& world, const 
     const int cam_x = world.camera_x.to_int();
     const int cam_y = world.camera_y.to_int();
     const int px = world.x.to_int() - cam_x;
-    const int py = world.y.to_int() - cam_y;
+    // world.y is the floor line, one below the feet; the pictures hang from the original's y, their last row
+    const int py = world.y.to_int() - 1 - cam_y;
     int change_helmet = 0;
     const ChangeStep* change = change_step(world, level, change_helmet);
     if (world.dying == 1 && change == nullptr && sprites != nullptr && sprites->actions.size() > size_t{kActions} + 1) {
@@ -1192,7 +1194,7 @@ void draw_player(Framebuffer& fb, const Level& level, const World& world, const 
         // Upside down: the frame turned half a turn around the head.
         const auto& cycle = sprites->actions[world.action % kActions];
         draw_turned(fb, sprites->frames[cycle[(world.anim_phase >> 8) % cycle.size()]], px,
-                    py - standing_height(level.physics, world.helmet), !world.facing_left, 2, kSpriteBase);
+                    py + 1 - standing_height(level.physics, world.helmet), !world.facing_left, 2, kSpriteBase);
     } else if (sprites != nullptr) {
         const auto& cycle = sprites->actions[world.action % kActions];
         draw_sprite(fb, sprites->frames[cycle[(world.anim_phase >> 8) % cycle.size()]], px, py, world.facing_left,
@@ -1265,8 +1267,8 @@ void render_level(Framebuffer& fb, const Level& level, const World& world, const
     const int object_rows = leaving != nullptr ? leaving->object_rows : 0;
     if (leaving != nullptr && leaving->room != nullptr)
         for (int y = 0; y < std::min(fb.height(), 224); ++y)
-            for (int x = 0; x < std::min(fb.width(), 320); ++x)
-                fb.set_pixel(x, y, leaving->room[static_cast<size_t>(y * 320 + x)]);
+            for (int x = 0; x < fb.width(); ++x)
+                fb.set_pixel(x, y, leaving->room[static_cast<size_t>(y * fb.width() + x)]);
     draw_sides(fb, level, world.place, cam_x, cam_y);
     draw_cells(fb, level, cam_x, cam_y, false);
     draw_bumps(fb, level, cam_x, cam_y);

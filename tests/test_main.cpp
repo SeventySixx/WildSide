@@ -468,7 +468,8 @@ void test_sprites() {
     CHECK(w.action == static_cast<uint8_t>(ws::Action::kIdle));
     ws::Framebuffer fb;
     ws::render_level(fb, level, w, &set);
-    const int row = (w.y.to_int() - 1) * 320;
+    // pictures hang from the row above the floor line, w.y - 1
+    const int row = (w.y.to_int() - 2) * 320;
     CHECK(fb.pixels()[static_cast<size_t>(row + w.x.to_int() - 1)] == 81);
     CHECK(fb.pixels()[static_cast<size_t>(row + w.x.to_int())] == 0);
     CHECK(ws::level_palette(level, &set).colors[81].r == 99);
