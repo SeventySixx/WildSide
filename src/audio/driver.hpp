@@ -24,6 +24,9 @@ public:
     void resume();
     void set_tempo(uint8_t beats);  // beats a minute, for everything that plays
     bool playing(uint8_t sequence) const;
+    // The pace as it stands, in ticks a picture frame (8.8): a sequence can change it.
+    uint16_t pace() const { return tempo_; }
+    void set_pace(uint16_t ticks) { tempo_ = ticks; }
     // Fills `frames` pairs of stereo samples at Chips::kRate, advancing the music.
     void render(int16_t* out, size_t frames);
 
@@ -105,6 +108,46 @@ private:
         uint32_t at = 0, end = 0, loop_length = 0;
         uint8_t period = 1, wait = 0;  // output samples per byte
     } dac_;
+};
+
+// Who a sound is of: kSecond is the second of two playing together.
+enum class SoundSource { kPlayer, kSecond, kWorld };
+
+// Music, the sounds of each who plays and the sounds of the level, each on a pair of chips of its own, with a volume for
+// the music and one for the effects. Not as on the console, where all share one pair and take voices and the sample
+// channel from each other: here the tune is never cut, nor a player's sound by a creature's. The tempo stays one for
+// all, as there: whichever sequence sets it, music or effect, sets it for everything.
+class SoundMix {
+public:
+    explicit SoundMix(const SoundBank& bank);
+
+    // The tunes: the first eleven sequences (the levels', the title's, the ending's), the options' and the bonus count's.
+    static constexpr bool is_music(uint8_t sequence) { return sequence <= 0x0A || sequence == 0x65 || sequence == 0x74; }
+
+    void set_volumes(int music, int effects);  // in tenths
+    // `source` says whose sound it is; the level's are those of creatures, traps and weather. A tune is a tune anyway.
+    void start(uint8_t sequence, SoundSource source = SoundSource::kPlayer) {
+        (is_music(sequence) ? music_ : source == SoundSource::kWorld ? world_ : source == SoundSource::kSecond ? second_ : player_)
+            .start(sequence);
+    }
+    void stop(uint8_t sequence);  // wherever it plays
+    bool playing(uint8_t sequence) const {
+        return music_.playing(sequence) || player_.playing(sequence) || second_.playing(sequence) ||
+               world_.playing(sequence);
+    }
+    void stop_all();
+    void pause();
+    void resume();
+    void set_tempo(uint8_t beats);
+    void render(int16_t* out, size_t frames);
+
+private:
+    std::array<SoundDriver*, 4> all() { return {&music_, &player_, &second_, &world_}; }
+
+    SoundDriver music_, player_, second_, world_;
+    uint16_t pace_;  // the tempo of all four
+    int music_volume_ = 10, effects_volume_ = 10;
+    std::array<int, 2> idle_{};  // what a silent pair of chips puts out, per side: counted once, not twice
 };
 
 }  // namespace ws

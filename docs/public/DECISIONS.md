@@ -134,3 +134,13 @@ simulation: enemies are active over the whole wider view (the user's choice), op
 one block of their own walls at the sides, chosen by eye per level (`side_block` in `render/level_view.cpp`), at full
 brightness. What is laid out for 320 is drawn at 320 and centred; the recorded demo also plays at 320, as its recording
 needs.
+
+## D24 - Music and effects apart (approved 2027-01-01)
+
+Four `SoundDriver`s (music, the player, the second player, the level), each with its own pair of chips, mixed with two volumes
+(`SoundMix`). On the console there is one pair, and sounds take voices and the sample channel from each other; the user
+chose the better sound over that. Who makes a sound is marked where it is raised (`kCueWorld` in `World::cues`), not by
+its number: some numbers are used by both. The second player's are in `World::partner_cues`, and for the event bits
+in `World::felt`. Which
+sequences are music is fixed (`SoundMix::is_music`). The effects take the music's pace every sample, as the one tempo of
+the original gives it to them.

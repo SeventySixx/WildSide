@@ -20,6 +20,10 @@ Two players at once in one level is not in the original: the shared camera, six 
 pair of helmets from a box, the second player's colours, the separate save slots and the screen that chooses the controls (put together from the
 story's art) are all the port's.
 
+So is the sound's mix: the music, the sounds of each who plays and the sounds of the level (creatures, shots, traps,
+weather) are each played apart, with one volume in the F1 menu for the music and one for all effects. On the console all
+share the chips and take voices (and the sample channel) from each other; here they do not.
+
 So are the diamonds of two: each has a counter of their own (rows level with their hit points, the first's diamond always
 green and the second's always blue, whatever the level's colours). A prize box that holds one diamond throws out up to five (out of 100: 25 give one, 45 two, 15 three, 8 four, 7
 five), hurled to the sides with a little slide where they land, an odd one falling straight down; each counts for who

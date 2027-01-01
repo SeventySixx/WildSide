@@ -22,12 +22,20 @@ inline bool nearer_partner(const World& w, Fixed x, Fixed y) {
     return w.dead || away(*w.partner) < away(w);
 }
 
+// The sounds asked for since there were `from` of them were the second player's: they are heard apart.
+inline void hand_over_cues(World& w, size_t from) {
+    const auto first = w.cues.begin() + static_cast<std::ptrdiff_t>(from);
+    w.partner_cues.insert(w.partner_cues.end(), first, w.cues.end());
+    w.cues.erase(first, w.cues.end());
+}
+
 // While it lives, what is done is done for one of the two: for the partner (`second`) they stand in the first one's
 // place, as wide as their helmet makes them. What happens meanwhile is theirs to feel.
 class StandIn {
 public:
     StandIn(World& world, Level& level, bool second)
-        : world_(world), level_(level), second_(second), half_(level.physics.half_width), before_(world.events) {
+        : world_(world), level_(level), second_(second), half_(level.physics.half_width), before_(world.events),
+          cued_(world.cues.size()) {
         world_.events = 0;
         if (!second_) return;
         std::swap(static_cast<Player&>(world_), *world_.partner);
@@ -37,6 +45,7 @@ public:
         world_.taken[second_ ? 1 : 0] |= world_.events;
         world_.events |= before_;
         if (!second_) return;
+        hand_over_cues(world_, cued_);
         std::swap(static_cast<Player&>(world_), *world_.partner);
         level_.physics.half_width = half_;
     }
@@ -49,6 +58,7 @@ private:
     const bool second_;
     decltype(Physics::half_width) half_;
     const uint32_t before_;
+    const size_t cued_;
 };
 
 // Does `part` for each of the two in play: for the first, then for the second.

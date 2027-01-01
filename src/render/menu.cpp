@@ -91,7 +91,7 @@ int rows_of(const Menu& menu, const Settings& s) {
     switch (menu.tab) {
         case kTabGame: return kGameRows;
         case kTabVideo: return 9;
-        case kTabAudio: return 2;
+        case kTabAudio: return 3;
         case kTabControls: return kControlsRows;
         case kTabShaders: return menu.filter < 0 ? 1 + filter_count() : kPageParameters + parameters_of(s, menu.filter) + 2;
         default: return 0;
@@ -168,7 +168,8 @@ Row row_of(const Menu& menu, int row, const Settings& s, const Controls& c) {
                 default: return {"VSYNC", yes_no(s.vsync)};
             }
         case kTabAudio:
-            if (row == 0) return {"VOLUME", std::to_string(s.volume * 10) + "%"};
+            if (row == 0) return {"MUSIC", std::to_string(s.music * 10) + "%"};
+            if (row == 1) return {"SOUND EFFECTS", std::to_string(s.effects * 10) + "%"};
             return {"MUTE", yes_no(s.mute)};
         case kTabControls: {
             if (row == kRowRun) return {"RUN", c.fast ? "ALWAYS" : "HOLD BUTTON"};
@@ -280,7 +281,9 @@ MenuAction change(Menu& menu, Settings& s, Controls& c, int step, bool accept) {
             break;
         case kTabAudio:
             if (menu.row == 0)
-                s.volume = std::clamp(s.volume + step, 0, kMaxVolume);
+                s.music = std::clamp(s.music + step, 0, kMaxVolume);
+            else if (menu.row == 1)
+                s.effects = std::clamp(s.effects + step, 0, kMaxVolume);
             else
                 s.mute = !s.mute;
             break;
@@ -678,7 +681,7 @@ std::string write_settings(const Settings& s, const Controls& c) {
     std::ostringstream out;
     out << "fullscreen " << s.fullscreen << "\nscale " << s.scale << "\ninteger_scale " << s.integer_scale
         << "\nwide_pixels " << s.wide_pixels << "\nwidescreen " << s.widescreen << "\nsmooth " << s.smooth << "\nvsync " << s.vsync << "\nbrightness_trim " << s.brightness
-        << "\ncontrast_trim " << s.contrast << "\nvolume " << s.volume
+        << "\ncontrast_trim " << s.contrast << "\nmusic_volume " << s.music << "\neffects_volume " << s.effects
         << "\nmute " << s.mute << "\nalways_run " << c.fast
         << "\ntwo_pads " << c.two_pads << "\nslot " << s.slot << "\nautosave " << s.autosave
         << "\nvibration " << s.vibration << "\ncoop_hard " << s.coop_hard << "\ndead_zone " << s.dead_zone << "\nsee_through " << s.see_through
@@ -711,7 +714,8 @@ void read_settings(const std::string& text, Settings& s, Controls& c) {
         else if (name == "vsync") s.vsync = v != 0;
         else if (name == "brightness_trim") s.brightness = std::clamp(v, -kMaxTone, kMaxTone);
         else if (name == "contrast_trim") s.contrast = std::clamp(v, -kMaxTone, kMaxTone);
-        else if (name == "volume") s.volume = std::clamp(v, 0, kMaxVolume);
+        else if (name == "music_volume") s.music = std::clamp(v, 0, kMaxVolume);
+        else if (name == "effects_volume") s.effects = std::clamp(v, 0, kMaxVolume);
         else if (name == "mute") s.mute = v != 0;
         else if (name == "always_run") c.fast = v != 0;
         else if (name == "two_pads") c.two_pads = v != 0;

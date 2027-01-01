@@ -26,6 +26,11 @@ settings are kept.
 - A widescreen picture (16:9), on by default (the F1 Video menu turns it off): more of the level on either side, with enemies
   active over all of it. The demos play in it too. The introduction, the title screen, the choice of controls, the ending and the tally at a level's end fill the sides too; the other screens drawn for 4:3 stay in the middle.
 - The analog stick now crouches, crawls, slides and looks up, as the D-pad does.
+- The walking creatures (the green dragon among them) are drawn one pixel lower, as in the original: they no longer seem
+  to stand just above the ground.
+- In the levels where the background waves (water, hot air) its lines no longer smear at the left edge while the
+  picture scrolls.
+- The music and the sound effects are played apart: a sound no longer cuts the tune or another's sound.
 - The player is drawn one pixel higher, as in the original: the soles no longer show under a rock column the player
   passes behind.
 - Sounds of what comes out of the prize boxes, as in the original: the ten diamonds sound one by one; the 10000
@@ -77,7 +82,8 @@ In game, **F1** (or both sticks pressed) opens the WildSide menu.
 - Rewind: hold Backspace or L1 to go back up to 10 seconds.
 - Quick save and load, five save slots and an automatic one, each with a picture, date and time.
 - Rebindable keyboard and controller, always-run option, stick dead zone, vibration.
-- Screen filters (CRT, scanlines, composite video, edge smoothing and more), brightness, contrast, volume.
+- Screen filters (CRT, scanlines, composite video, edge smoothing and more), brightness, contrast, separate volumes for music and
+  effects.
 - A `recomplauncher.json` for [RecompLauncher](https://recomplauncher.com).
 
 ## Known limits

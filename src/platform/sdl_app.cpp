@@ -928,7 +928,7 @@ int run_app(const AppOptions& given) {
         if (!all && settings.fullscreen != before.fullscreen) SDL_SetWindowFullscreen(window, settings.fullscreen);
         if (!all && settings.scale != before.scale && !settings.fullscreen)
             SDL_SetWindowSize(window, shown_width() * settings.scale, fb.height() * settings.scale);
-        sound.set_volume(settings.mute ? 0 : settings.volume);
+        sound.set_volume(settings.music, settings.effects, settings.mute);
     };
     apply_settings(settings, true);
 

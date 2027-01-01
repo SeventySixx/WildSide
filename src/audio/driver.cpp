@@ -14,6 +14,16 @@ constexpr uint8_t kFmChannel[kFmVoices] = {0, 1, 4, 5, 6, 2};
 constexpr uint32_t kFrameTime = 896040, kSampleTime = 1008;
 constexpr uint8_t kDefaultTempo = 120;
 
+// Several pairs of chips together can go past what a sample holds: above the knee the mix is eased towards the top instead
+// of being cut off. A tune alone stays below it.
+constexpr int kKnee = 24576, kRoom = 32767 - kKnee;
+constexpr int limited(int level) {
+    const int size = level < 0 ? -level : level;
+    if (size <= kKnee) return level;
+    const int eased = kKnee + kRoom * (size - kKnee) / (size - kKnee + kRoom);
+    return level < 0 ? -eased : eased;
+}
+
 constexpr int fm_port(uint8_t channel) { return channel >= 4 ? 1 : 0; }
 constexpr uint8_t fm_index(uint8_t channel) { return channel >= 4 ? static_cast<uint8_t>(channel - 4) : channel; }
 // 0x0A81: ticks per picture frame in 1/256, 24 ticks to a beat.
@@ -504,6 +514,59 @@ void SoundDriver::apply_bends() {
             const uint16_t period = square_period(v.channel, v.note);
             chips_.write_psg(static_cast<uint8_t>(0x80 | (i - kSquares) << 5 | (period & 15)));
             chips_.write_psg(static_cast<uint8_t>(period >> 4));
+        }
+    }
+}
+
+SoundMix::SoundMix(const SoundBank& bank) : music_(bank), player_(bank), second_(bank), world_(bank), pace_(music_.pace()) {
+    Chips silent;
+    int16_t sample[2];
+    silent.write_fm(0, 0x27, 0);
+    silent.render(sample, 1);
+    idle_ = {sample[0], sample[1]};
+}
+
+void SoundMix::set_volumes(int music, int effects) {
+    music_volume_ = std::clamp(music, 0, 10);
+    effects_volume_ = std::clamp(effects, 0, 10);
+}
+
+void SoundMix::stop(uint8_t sequence) {
+    for (SoundDriver* d : all()) d->stop(sequence);
+}
+
+void SoundMix::stop_all() {
+    for (SoundDriver* d : all()) d->stop_all();
+}
+
+void SoundMix::pause() {
+    for (SoundDriver* d : all()) d->pause();
+}
+
+void SoundMix::resume() {
+    for (SoundDriver* d : all()) d->resume();
+}
+
+void SoundMix::set_tempo(uint8_t beats) {
+    for (SoundDriver* d : all()) d->set_tempo(beats);
+    pace_ = music_.pace();
+}
+
+void SoundMix::render(int16_t* out, size_t frames) {
+    for (size_t i = 0; i < frames; ++i) {
+        int16_t tune[2], own[2], other[2], around[2];
+        const auto step = [&](SoundDriver& d, int16_t* sample) {
+            d.set_pace(pace_);
+            d.render(sample, 1);
+            pace_ = d.pace();  // a sequence of this one may have changed it
+        };
+        step(music_, tune);
+        step(player_, own);
+        step(second_, other);
+        step(world_, around);
+        for (size_t side = 0; side < 2; ++side) {
+            const int mixed = (tune[side] - idle_[side]) * music_volume_ + (own[side] + other[side] + around[side] - 3 * idle_[side]) * effects_volume_;
+            out[2 * i + side] = static_cast<int16_t>(limited(mixed / 10 + idle_[side]));
         }
     }
 }

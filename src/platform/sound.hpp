@@ -35,7 +35,7 @@ public:
     void menu_move();  // the cursor of the title's menu
     void cue(uint8_t sequence);  // a sound a scene asks for
     void counting(bool on);      // the bonus is being counted
-    void set_volume(int tenths);  // of the full volume
+    void set_volume(int music, int effects, bool mute);  // in tenths of the full volume
     // Once a displayed frame: keeps the device fed.
     void pump();
     // In place of follow() on a step of rewinding: what was heard, backwards.
@@ -50,7 +50,8 @@ public:
 private:
     struct Original;
     void effects(const Level& level, const World& world);
-    void play(uint8_t sequence);
+    // A sequence number, kCueWorld with it for the level's own; `second`: the second player's.
+    void play(uint8_t cue, bool second = false);
     void beeps(uint32_t events);
     void beep(int from, int to, int ms);
 

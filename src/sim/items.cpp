@@ -60,6 +60,20 @@ int floor_block(int px) { return px >= 0 ? px / kBlockSize : -((-px + kBlockSize
 
 bool is_helmet(uint8_t kind) { return kind >= kContentFirstHelmet && kind <= kContentLastHelmet; }
 
+// The sounds of `who` among those playing, as they stand now.
+std::vector<uint8_t>& cues_of(World& w, const Player& who) {
+    return &who == static_cast<const Player*>(&w) ? w.cues : w.partner_cues;
+}
+
+// A diamond's sound is the one's whose it is: `second` is the second player, as counters go. With them out of play it is
+// left to all.
+void heard_by_owner(World& w, bool second) {
+    w.events |= kEventItem;
+    if (!w.partner) return;
+    const size_t at = second != w.swapped ? 1 : 0;
+    if (at == 0 || w.bubble[1] == 0) w.taken[at] |= kEventItem;
+}
+
 // Kind 0 and 15 are diamonds, 11 an extra life, 12 a clock, 13 a continue. Kinds 1 and 14 are never picked up.
 void collect(World& w, Player& who, uint8_t kind) {
     if (is_helmet(kind)) {
@@ -70,7 +84,7 @@ void collect(World& w, Player& who, uint8_t kind) {
         w.time_left = std::min(kTimeCap, w.time_left + kTimeBonus);
     } else if (kind == 13) {
         ++w.continues;
-        w.cues.push_back(0x2C);
+        cues_of(w, who).push_back(0x2C);
     }
 }
 
@@ -293,7 +307,8 @@ void items_step(World& w, const Level& level, Fixed x, Fixed y, const std::pair<
         if (it.wait > 0) {
             // the score of its burst counts as soon as the box has finished (0x10A90)
             if (--it.wait == 0 && it.kind == kContentScore) take_score_item(w);  // without a sound
-            if (it.wait == 0 && (it.kind & kItemKind) == kContentDiamonds) w.events |= kEventItem;  // the first of the ten leaves
+            if (it.wait == 0 && (it.kind & kItemKind) == kContentDiamonds)
+                heard_by_owner(w, (it.kind & kItemForPartner) != 0);  // the first of the ten leaves
             ++i;
             continue;
         }
@@ -319,7 +334,7 @@ void items_step(World& w, const Level& level, Fixed x, Fixed y, const std::pair<
             // each diamond of the ten sounds as it leaves (0x1090C)
             if (kind == kContentDiamonds &&
                 (it.age < kBurstFirst || (it.age >= kBurstSecondAt && it.age < kBurstSecondAt + kBurstDiamonds - kBurstFirst)))
-                w.events |= kEventItem;
+                heard_by_owner(w, for_second);
             const int arrived = it.age - kBurstFlight;  // frames since the first one reached the counter
             if (kind == kContentDiamonds && arrived >= 0 && (arrived < kBurstFirst || arrived >= kBurstSecondAt)) {
                 int& counter = diamonds_of(w, for_second);
@@ -392,14 +407,17 @@ void items_step(World& w, const Level& level, Fixed x, Fixed y, const std::pair<
             w.took_item = true;
             // a new helmet has its own sound, played while it is put on
             if (kind >= 11 && kind <= 13) {
-                if (kind == 11) w.cues.push_back(0x29);  // 0xB94C
+                if (kind == 11) cues_of(w, *toucher).push_back(0x29);  // 0xB94C
                 w.events |= kEventBonus;  // felt only: a clock is silent when taken, the others have their cue
                 w.taken[toucher == static_cast<Player*>(&w) ? 0 : 1] |= kEventBonus;  // felt by who took it
             }
-            else if (!is_helmet(kind)) w.events |= kEventItem;
+            else if (!is_helmet(kind)) {
+                w.events |= kEventItem;
+                w.taken[toucher == static_cast<Player*>(&w) ? 0 : 1] |= kEventItem;
+            }
         }
         // The item of a continue sounds as it goes, however it goes (0x10838).
-        if (it.kind == 13 && (touched || gone)) w.cues.push_back(0x6A);
+        if (it.kind == 13 && (touched || gone)) (toucher != nullptr ? cues_of(w, *toucher) : w.cues).push_back(0x6A);
         if (touched && flies) {  // it flies to its counter and is counted there
             bool second = false;
             for (const Reach& r : reaches)

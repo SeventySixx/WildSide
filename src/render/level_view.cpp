@@ -109,29 +109,38 @@ void draw_background(Framebuffer& fb, const Level& level, int cam_x, int cam_y) 
         return;
     }
     const int top = std::max(cam_y, 0) / 4;
-    for (int row = top / 8; row < b.height && row * 8 - top < fb.height(); ++row) {
+    // A row of cells into `to`, which may reach `margin` pixels past the picture on either side: the plane goes round.
+    const auto draw_row = [&](Framebuffer& to, int row, int y, int margin) {
         const int speed = b.speed[static_cast<size_t>(row)];
         // the two slowest bands also drift on their own
         const int scrolled = speed <= 16 ? std::max(cam_x, 0) * speed / 16
                                          : std::max(cam_x, 0) / 8 + static_cast<int>(level.scenery_frame >> (speed - 17));
-        for (int i = 0; i * 8 - scrolled % 8 < fb.width(); ++i) {
-            const int column = (scrolled / 8 + i) % b.width;
-            draw_cell(fb, level, b.cells[static_cast<size_t>(row * b.width + column)], i * 8 - scrolled % 8,
-                      row * 8 - top);
+        const int before = (margin + 7) / 8;  // whole cells left of the picture
+        for (int i = -before; i * 8 - scrolled % 8 < fb.width() + margin; ++i) {
+            const int column = ((scrolled / 8 + i) % b.width + b.width) % b.width;
+            draw_cell(to, level, b.cells[static_cast<size_t>(row * b.width + column)], margin + i * 8 - scrolled % 8, y);
         }
-    }
+    };
+    for (int row = top / 8; row < b.height && row * 8 - top < fb.height(); ++row) draw_row(fb, row, row * 8 - top, 0);
     if (level.wave_kind == 0) return;
     // Water goes on every 4 frames, hot air jumps every 16 (0x305AC, 0x3069A).
     const size_t phase = level.wave_kind == 1 ? (level.scenery_frame >> 2) & 63u : level.scenery_frame & 0x30u;
-    std::vector<uint8_t> row(static_cast<size_t>(fb.width()));
+    // A line moved aside brings in what lies past the edge of the picture.
+    constexpr int kMargin = 128;  // as far as an offset can reach
+    Framebuffer wide(fb.width() + 2 * kMargin, 8);
+    int drawn = -1;  // the row of cells `wide` holds
     for (int i = 0; i < level.wave_lines; ++i) {
         const int y = level.wave_line - top + i;
-        if (y < 0 || y >= fb.height()) continue;
+        const int line = level.wave_line + i;  // of the background
+        if (y < 0 || y >= fb.height() || line / 8 >= b.height) continue;
+        if (line / 8 != drawn) {
+            drawn = line / 8;
+            wide.clear(0);
+            draw_row(wide, drawn, 0, kMargin);
+        }
         const int shift = level.wave[phase + static_cast<size_t>(i)];
-        const size_t at = static_cast<size_t>(y) * static_cast<size_t>(fb.width());
-        std::copy_n(fb.pixels().begin() + static_cast<std::ptrdiff_t>(at), row.size(), row.begin());
-        for (int x = 0; x < fb.width(); ++x)
-            fb.set_pixel(x, y, row[static_cast<size_t>(std::clamp(x - shift, 0, fb.width() - 1))]);
+        const size_t at = static_cast<size_t>((line % 8) * wide.width() + kMargin - shift);
+        for (int x = 0; x < fb.width(); ++x) fb.set_pixel(x, y, wide.pixels()[at + static_cast<size_t>(x)]);
     }
 }
 
@@ -349,6 +358,16 @@ void draw_eyes(Framebuffer& fb, const Level& level, const World& world, const En
     }
 }
 
+// The engine keeps every creature's y one row above the floor line, and the pictures' last row hangs from it. In the
+// original these types keep theirs on the line itself, so their pictures belong a row lower (docs/public/RESEARCH.md,
+// "Where a creature's y is").
+constexpr bool hangs_from_the_floor_line(uint8_t kind) {
+    constexpr uint8_t kOnTheLine[] = {0, 1, 3, 4, 8, 9, 10, 11, 13, 16, 17, 18, 19, 26};
+    for (const uint8_t k : kOnTheLine)
+        if (k == kind) return true;
+    return false;
+}
+
 void draw_enemies(Framebuffer& fb, const Level& level, const World& world, const EnemyArt& art, const SpriteSet* items,
                   int cam_x, int cam_y) {
     // A winged dragon bursts in its own colours, over the dragon on foot that comes out of it.
@@ -357,7 +376,8 @@ void draw_enemies(Framebuffer& fb, const Level& level, const World& world, const
     for (const Enemy& e : world.enemies) {
         const EnemyKind& k = level.enemy_kinds[e.kind];
         if (e.state == Enemy::State::kGone || e.state == Enemy::State::kAbsent || e.state == Enemy::State::kAsleep) continue;
-        const int x = e.x.to_int() - cam_x, y = e.y.to_int() - cam_y;
+        const int x = e.x.to_int() - cam_x;
+        const int y = e.y.to_int() - cam_y + (hangs_from_the_floor_line(k.kind) ? 1 : 0);
         if (e.state == Enemy::State::kDying && k.kind == kWingedDragon && e.kind < kEnemyPalettes) {
             bursts.push_back(&e);
             continue;

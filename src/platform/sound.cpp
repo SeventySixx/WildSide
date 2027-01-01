@@ -28,7 +28,7 @@ constexpr size_t kTapeFrame = Chips::kRate / kSimHz;  // samples
 
 struct GameSound::Original {
     SoundBank bank;
-    SoundDriver driver{bank};
+    SoundMix driver{bank};
 };
 
 GameSound::GameSound(const std::string& bank_path) {
@@ -62,7 +62,10 @@ void GameSound::close() {
     stream_ = nullptr;
 }
 
-void GameSound::play(uint8_t sequence) { original_->driver.start(sequence); }
+void GameSound::play(uint8_t cue, bool second) {
+    const SoundSource source = (cue & kCueWorld) != 0 ? SoundSource::kWorld : second ? SoundSource::kSecond : SoundSource::kPlayer;
+    original_->driver.start(static_cast<uint8_t>(cue & ~kCueWorld), source);
+}
 
 void GameSound::menu_move() {
     if (original_) play(kSeqMenu);
@@ -78,7 +81,7 @@ void GameSound::follow(SoundScene scene, int level_number, const Level& level, c
         if (stepped) beeps(world.events);
         return;
     }
-    SoundDriver& driver = original_->driver;
+    SoundMix& driver = original_->driver;
     if (scene != scene_) {
         const SoundScene before = scene_;
         scene_ = scene;
@@ -147,7 +150,7 @@ void GameSound::effects(const Level& level, const World& world) {
     // A helmet changes in two halves: the old one comes off with the music going on, then the new one's sound plays
     // with the music held until it is on (0x7C40, 0x7CE4, 0x7E14). One that is only lost sounds once it is off.
     // With two playing together each has their own; the music waits while either is changing.
-    const auto half = [&](const Player& p, bool& was, bool& due) {
+    const auto half = [&](const Player& p, bool& was, bool& due, bool second) {
         const bool changing = p.change_age < p.change_length;
         if (changing && !was) due = true;
         was = changing;
@@ -157,12 +160,12 @@ void GameSound::effects(const Level& level, const World& world) {
                 original_->driver.pause();
                 held_ = true;
             }
-            play(kSeqHelmet[p.helmet % 10]);
+            play(kSeqHelmet[p.helmet % 10], second);
         }
     };
-    half(world, changing_, due_);
+    half(world, changing_, due_, false);
     if (world.partner)
-        half(*world.partner, partner_changing_, partner_due_);
+        half(*world.partner, partner_changing_, partner_due_, true);
     else
         partner_changing_ = partner_due_ = false;
     if (held_ && !changing_ && !partner_changing_) {
@@ -171,31 +174,34 @@ void GameSound::effects(const Level& level, const World& world) {
         if (level.music_tempo > 0) original_->driver.set_tempo(static_cast<uint8_t>(level.music_tempo));
     }
     for (const uint8_t sequence : world.cues) play(sequence);
+    for (const uint8_t sequence : world.partner_cues) play(sequence, true);
     if (world.motor != motor_) {
         motor_ = world.motor;
         if (motor_)
-            play(kSeqMotor);
+            play(kCueWorld | kSeqMotor);
         else
             original_->driver.stop(kSeqMotor);
     }
     for (const auto& loop : kSeqLoops) {
         const bool wanted = (world.loops & loop.bit) != 0, heard = original_->driver.playing(loop.sequence);
-        if (wanted && !heard) play(loop.sequence);
+        if (wanted && !heard) play(kCueWorld | loop.sequence);
         if (!wanted && heard) original_->driver.stop(loop.sequence);
     }
     const uint32_t e = world.events;
+    // what the second felt and the first did not is the second's alone
+    const uint32_t theirs_alone = world.partner ? world.felt[1] & ~world.felt[0] : 0;
     const auto on = [&](uint32_t bit, uint8_t sequence) {
-        if ((e & bit) != 0) play(sequence);
+        if ((e & bit) != 0) play(sequence, (theirs_alone & bit) != 0);
     };
     on(kEventJump, kSeqJump);
     on(kEventItem, kSeqDiamond);
     if ((e & kEventTrapStop) != 0) original_->driver.stop(kSeqTrap);
-    on(kEventTrapStart, kSeqTrap);
+    on(kEventTrapStart, kCueWorld | kSeqTrap);
     if (!world.dead) {
         // the traps have hurt sounds of their own (0xB73C)
-        if ((e & kEventTrapColumn) != 0) play(kSeqColumnHurt);
-        else if ((e & kEventTrapBall) != 0) play(kSeqBallHurt);
-        else if (!world.dead) on(kEventHurt, kSeqHurt);  // the blow that kills has the death's sound
+        if ((e & kEventTrapColumn) != 0) on(kEventTrapColumn, kSeqColumnHurt);
+        else if ((e & kEventTrapBall) != 0) on(kEventTrapBall, kSeqBallHurt);
+        else on(kEventHurt, kSeqHurt);  // the blow that kills has the death's sound
     }
     on(kEventBlock, kSeqBreak);
     on(kEventPrize, kSeqPrize);
@@ -205,18 +211,23 @@ void GameSound::effects(const Level& level, const World& world) {
     on(kEventBounce, kSeqBounce);
     on(kEventBeam, kSeqBeam);
     on(kEventWave, kSeqWave);
-    if ((e & kEventPower) != 0) {
-        // whose power it was: the one of the two shown in its pose
-        const bool theirs = world.partner && world.pose == 0 && world.partner->pose != 0;
-        const int worn = theirs ? world.partner->helmet : world.helmet;
-        if (worn == 3) play(kSeqStrike);
-        if (worn == 5) play(kSeqSweep);  // helmet 8's is the bolt's own, a cue for as long as it flies
+    // each one's power, by the helmet they wear
+    const auto power = [&](const Player& p, bool second) {
+        if (p.helmet == 3) play(kSeqStrike, second);
+        if (p.helmet == 5) play(kSeqSweep, second);  // helmet 8's is the bolt's own, a cue for as long as it flies
+    };
+    if (!world.partner) {
+        if ((e & kEventPower) != 0) power(world, false);
+    } else {
+        if ((world.felt[0] & kEventPower) != 0) power(world, false);
+        if ((world.felt[1] & kEventPower) != 0) power(*world.partner, true);
     }
     // the 20th and the 50th diamond have a sound (0x109F2), on either player's counter
     const int theirs = world.partner ? world.partner->diamonds : 0;
-    for (const int mark : {20, 50})
-        if ((diamonds_ < mark && world.diamonds >= mark) || (partner_diamonds_ < mark && theirs >= mark))
-            play(kSeqDiamondMark);
+    for (const int mark : {20, 50}) {
+            if (diamonds_ < mark && world.diamonds >= mark) play(kSeqDiamondMark);
+            if (partner_diamonds_ < mark && theirs >= mark) play(kSeqDiamondMark, true);
+        }
     diamonds_ = world.diamonds;
     partner_diamonds_ = theirs;
 }
@@ -228,8 +239,11 @@ void GameSound::counting(bool on) {
     if (!on && heard) original_->driver.stop(kSeqCount);
 }
 
-void GameSound::set_volume(int tenths) {
-    if (stream_ != nullptr) SDL_SetAudioStreamGain(stream_, static_cast<float>(tenths) / 10.0F);
+void GameSound::set_volume(int music, int effects, bool mute) {
+    if (original_) original_->driver.set_volumes(music, effects);
+    // the beeps are all effects
+    const int whole = mute ? 0 : original_ ? 10 : effects;
+    if (stream_ != nullptr) SDL_SetAudioStreamGain(stream_, static_cast<float>(whole) / 10.0F);
 }
 
 void GameSound::pump() {

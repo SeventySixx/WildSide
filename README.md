@@ -160,7 +160,7 @@ opens and prompts the player to select a manual save slot.
 
 ### Audio
 
-- Volume settings.
+- Separate volumes for music and sound effects.
 
 ### Controls
 

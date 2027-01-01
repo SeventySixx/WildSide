@@ -95,7 +95,7 @@ template <class A> void fields(A& a, World& v) {
         changing_stance, kicked_off, hovered, thrust, surface, charge, lift, flipped, flipping, climbing, climb_accel,
         climb_phase, hoisting, spin_phase, prev_jump, look_down] = static_cast<Player&>(v);
     auto& [peeks, frame, finished, warp, to_level, to_point, to_x, to_y, enemies, shots, arriving, lives, continues,
-        time_left, was_hit, took_item, play_ticks, game_over, score, items, events, place, emptied, hard_two, view_width, motor, loops, cues, changes,
+        time_left, was_hit, took_item, play_ticks, game_over, score, items, events, place, emptied, hard_two, view_width, motor, loops, cues, partner_cues, changes,
         chips, drilled, camera_x, camera_y, wall_x, wall_speed, rng] = static_cast<Match&>(v);
     a(peeks, frame, x, y, vx, vy, on_ground, crouching, facing_left, action, anim_phase, finished, exit_timer, to_level,
       to_point, to_x, to_y, enemies, shots, health, hurt_timer, dead, dying, gone, latched, struck, touching, touched_before,
@@ -332,6 +332,7 @@ void restore_snapshot(const Snapshot& snapshot, World& world, Level& level) {
     world = snapshot.world;
     world.events = 0;
     world.cues.clear();
+    world.partner_cues.clear();
     const LevelState& s = snapshot.level;
     level.start_x = s.start_x;
     level.start_y = s.start_y;

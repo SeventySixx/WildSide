@@ -2146,7 +2146,7 @@ static void burst(World& w, const Level& level, Input in) {
     out.last_input = in.held;
     p = std::move(out);
     w.bubble[1] = 0;
-    w.cues.push_back(0x56);
+    w.partner_cues.push_back(0x56);
 }
 
 // The bubble floats after the other player, gathering speed and slowing as it arrives. A button bursts it, and it bursts
@@ -2416,6 +2416,7 @@ static void step_frame(World& w, Input first, Input second, Level& level) {
     w.taken = {};
     for (const uint32_t cell : boxes) open_box(w, level, cell);
     w.cues.clear();
+    w.partner_cues.clear();
     w.loops = 0;  // what still makes a sound says so again each step: a dead or distant creature does not
     if (w.dead) {
         step_around_the_dead(w, level);
@@ -2444,7 +2445,9 @@ static void step_frame(World& w, Input first, Input second, Level& level) {
         if (together)
             for (const Bump& b : level.bumps)
                 if (struck_now(b)) bouncing.push_back(b.cell);
+        const size_t cued = w.cues.size();
         part(inputs[who], turns[who], who == 0);
+        if (who == 1) hand_over_cues(w, cued);
         raised[who] |= w.events;
         w.events |= before;
         if (!together) return;
@@ -2676,6 +2679,7 @@ void level_world_step(World& w, Input first, Input second, Level& level) {
     change();
     step_frame(w, second, first, level);
     change();
+    std::swap(w.cues, w.partner_cues);  // it was the second who was run as the first
     if (w.partner->dead) {  // the last one in play has fallen: the death is shown where they are, as the first's
         const int diamonds = w.diamonds;  // the first one's counter stays the first one's
         static_cast<Player&>(w) = *w.partner;

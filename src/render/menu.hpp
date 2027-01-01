@@ -40,7 +40,7 @@ struct Settings {
     bool vsync = true;
     int brightness = 0;  // of the game's picture, -kMaxTone..kMaxTone
     int contrast = 0;
-    int volume = 10;  // 0..kMaxVolume
+    int music = 10, effects = 10;  // volumes, 0..kMaxVolume
     bool mute = false;
     int slot = 0;  // the one saved to and loaded from, 0..kAutoSlot
     bool autosave = true;

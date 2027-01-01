@@ -18,6 +18,8 @@ inline constexpr int kSimHz = 60;  // fixed timestep rate
 // Lives of a new game and after a continue; two playing together share them and begin with twice as many.
 inline constexpr int kStartLives = 3, kStartLivesTwo = 6;
 
+inline constexpr uint8_t kCueWorld = 0x80;
+
 struct Enemy {
     // Two playing together, hard: the blow more it takes has been given, and nothing reaches it while this runs.
     bool spared = false;
@@ -300,7 +302,10 @@ struct Match {
     int beyond() const { return view_width - kViewWidthClassic; }  // what the wide picture has over the original's
     bool motor = false;         // a flying machine is close enough to be heard
     uint8_t loops = 0;          // kLoop*: the sounds that go round for as long as what makes them is there
-    std::vector<uint8_t> cues;  // sounds of the last level step, by the original's sequence numbers; not hashed
+    // Sounds of the last level step, by the original's sequence numbers (all below 0x80); not hashed. kCueWorld marks
+    // one that the level makes rather than those who play: creatures, shots, weather (they are heard on their own).
+    std::vector<uint8_t> cues;
+    std::vector<uint8_t> partner_cues;  // the same for what the second of two playing together does; not saved either
     uint32_t changes = 0;     // running hash of the blocks changed in the level
     std::vector<Chip> chips;
     struct Drilled {

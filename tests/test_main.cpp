@@ -665,6 +665,35 @@ void test_diamonds_for_two() {
     CHECK(!back.items.empty() && back.items.front().vx.raw == 0x1234);
 }
 
+// What each of two does is told apart for the sound: their events in `felt`, what they ask for in a list each.
+void test_sounds_of_two() {
+    ws::Level level = make_level({"............", "............", "############"}, 8, 32);
+    ws::World w;
+    ws::level_world_init(w, level);
+    ws::join_partner(w, level);
+    ws::Input still, jump;
+    jump.held = ws::kBtnJump;
+    for (int i = 0; i < 30; ++i) ws::level_world_step(w, still, still, level);
+    ws::level_world_step(w, still, jump, level);
+    CHECK((w.felt[1] & ws::kEventJump) != 0 && (w.felt[0] & ws::kEventJump) == 0);
+    for (int i = 0; i < 60; ++i) ws::level_world_step(w, still, still, level);
+    ws::level_world_step(w, jump, still, level);
+    CHECK((w.felt[0] & ws::kEventJump) != 0 && (w.felt[1] & ws::kEventJump) == 0);
+
+    // a continue the second one touches is theirs to hear
+    for (int i = 0; i < 60; ++i) ws::level_world_step(w, still, still, level);
+    w.x = ws::Fixed::from_int(8);
+    w.partner->x = ws::Fixed::from_int(104);
+    ws::Item one;
+    one.kind = 13;
+    one.x = w.partner->x;
+    one.y = w.partner->y;
+    w.items.push_back(one);
+    ws::level_world_step(w, still, still, level);
+    CHECK(std::count(w.partner_cues.begin(), w.partner_cues.end(), 0x2C) == 1);
+    CHECK(std::count(w.cues.begin(), w.cues.end(), 0x2C) == 0);
+}
+
 // Saved games written by earlier versions, each by that version's own code from invented data (tests/data/saves): every
 // later version has to load them. What is new in the format goes at the end, behind a flag of its own. A file here is
 // never written again; a change of format adds one.
@@ -1063,7 +1092,7 @@ void test_menu() {
     for (const bool got : reached) CHECK(got);
     menu.tab = ws::kTabAudio;
     ws::menu_click(menu, s, c, 80, 180, true);
-    CHECK(s.volume == ws::kMaxVolume - 1);
+    CHECK(s.music == ws::kMaxVolume - 1 && s.effects == ws::kMaxVolume);
     ws::menu_point(menu, s, 80, 210);
     CHECK(menu.row == 1);
 
@@ -1071,8 +1100,8 @@ void test_menu() {
     ws::Controls controls;
     c.fast = true;
     s.mute = true;
-    ws::read_settings(ws::write_settings(s, c) + "volume\nunknown 3\nscale 99\n", read, controls);
-    CHECK(read.volume == s.volume && read.mute && read.scale == ws::kMaxScale && controls.fast);
+    ws::read_settings(ws::write_settings(s, c) + "music_volume\nunknown 3\nscale 99\n", read, controls);
+    CHECK(read.music == s.music && read.effects == s.effects && read.mute && read.scale == ws::kMaxScale && controls.fast);
 }
 
 // A state taken out, written to a save file and read back goes on exactly as the game it was taken from.
@@ -1528,6 +1557,63 @@ void test_sound_driver() {
     loudest();
     loudest();
     CHECK(loudest() == 0 && !driver.playing(0));
+}
+
+// Music and effects apart: each has its volume, and an effect takes nothing from the tune.
+void test_sound_mix() {
+    ws::SoundBank bank;
+    bank.patches = {2, 0, 2, 0, 255, 0, 0, 255, 255};
+    // twelve sequences, all the same note: 0 is a tune, 11 an effect
+    bank.sequences.assign(24, 0);
+    for (size_t i = 0; i < 12; ++i) bank.sequences[2 * i] = 24;
+    for (const uint8_t b : {1, 27, 0, 0x61, 0, 0x98, 0xD8, 69, 0x60}) bank.sequences.push_back(b);
+    for (size_t i = 0; i < bank.psg_period.size(); ++i) bank.psg_period[i] = 254;
+    const auto heard = [&](uint8_t sequence, int music, int effects) {
+        ws::SoundMix mix(bank);
+        mix.set_volumes(music, effects);
+        std::vector<int16_t> out(ws::Chips::kRate / 4 * 2);
+        mix.start(sequence);
+        CHECK(mix.playing(sequence));
+        mix.render(out.data(), out.size() / 2);
+        int low = out[0], high = out[0];
+        for (size_t i = 0; i < out.size(); i += 2) {
+            low = std::min<int>(low, out[i]);
+            high = std::max<int>(high, out[i]);
+        }
+        return high - low;
+    };
+    CHECK(ws::SoundMix::is_music(0) && !ws::SoundMix::is_music(11));
+    const int full = heard(0, 10, 10);
+    CHECK(full > 500 && heard(11, 10, 10) == full);
+    CHECK(heard(0, 0, 10) == 0 && heard(11, 10, 0) == 0);
+    CHECK(heard(0, 10, 0) == full && heard(11, 0, 10) == full);
+    CHECK(heard(0, 5, 10) > full / 3 && heard(0, 5, 10) < 2 * full / 3);
+    // three creatures' sounds hold every square of theirs, and a player's sound is still heard on top of them
+    ws::SoundMix mix(bank);
+    for (int i = 0; i < 3; ++i) mix.start(11, ws::SoundSource::kWorld);
+    mix.start(11);
+    mix.start(11, ws::SoundSource::kSecond);
+    std::vector<int16_t> out(ws::Chips::kRate / 4 * 2);
+    mix.render(out.data(), out.size() / 2);
+    int low = out[0], high = out[0];
+    for (size_t i = 0; i < out.size(); i += 2) {
+        low = std::min<int>(low, out[i]);
+        high = std::max<int>(high, out[i]);
+    }
+    CHECK(high - low > 9 * full / 2);  // five at once, less what the limiter takes
+    mix.stop(11);
+    CHECK(!mix.playing(11));
+    // an effect that sets the tempo goes at its own, as it does alone
+    for (const uint8_t b : {1, 36, 0, 0x68, 160, 0x61, 0, 0x98, 0xD8, 69, 0x60}) bank.sequences.push_back(b);
+    bank.sequences[22] = static_cast<uint8_t>(bank.sequences.size() - 11);
+    ws::SoundDriver alone(bank);
+    ws::SoundMix paced(bank);
+    alone.start(11);
+    paced.start(11);
+    std::vector<int16_t> expected(out.size());
+    alone.render(expected.data(), expected.size() / 2);
+    paced.render(out.data(), out.size() / 2);
+    CHECK(out == expected);
 }
 
 void test_status_bar() {
@@ -3963,7 +4049,7 @@ static void test_weather() {
     level.health = 50;
     ws::World w;
     ws::level_world_init(w, level);
-    const auto thunder = [&] { return std::count(w.cues.begin(), w.cues.end(), 0x77) != 0; };
+    const auto thunder = [&] { return std::count(w.cues.begin(), w.cues.end(), ws::kCueWorld | 0x77) != 0; };
     run(w, level, 0, 1500);
     CHECK(!thunder() && !ws::weather_bolt(level) && ws::weather_night_steps(level) == 63);
     run(w, level, 0, 1);
@@ -4457,6 +4543,7 @@ int main() {
     test_bonuses();
     test_sound_chips();
     test_sound_driver();
+    test_sound_mix();
     test_status_bar();
     test_scenery();
     test_cards();
@@ -4539,6 +4626,7 @@ int main() {
     test_diamond_power();
     test_diamond_on_creatures();
     test_diamonds_for_two();
+    test_sounds_of_two();
     test_old_saves();
     test_secret_warp();
     test_flying_machine_pilot();

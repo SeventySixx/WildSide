@@ -164,6 +164,13 @@ engine keeps the player's position on the floor line and draws from one row abov
 them is not: the map words of levels 02 and 03 give the same priorities as the engine's blocks. VERIFIED (running game;
 the same picture at 35 places behind rock columns).
 
+**Where a creature's y is.** The same sprite routine draws them, last row on the object's y, but the types do not agree
+on where that y is for one standing on a floor at line `F`: types 0, 1, 3, 4, 8, 9, 10, 11, 13, 16, 17, 18, 19 and 26
+keep `F`, the others measured keep `F - 1`. The engine keeps `F - 1` for all and draws the first group a row lower.
+VERIFIED (object positions of all levels against the engine's; the picture of the dragon of level 00 against the
+original's). Types 5, 20 and 22 were found at either, by level; they are drawn from the engine's y (UNVERIFIED which
+spawns differ and why).
+
 **Scrolling (VERIFIED code, DECODED values):** the three stubs at `0x2FFDC` go to `0x3009A`, `0x30194`, `0x3038A`.
 - `0x3009A`: writes camera Y (`0xFFFFF820`) to VSRAM for plane A, and `>>2` for plane B (the background moves at 1/4
   speed vertically — VERIFIED), then DMA of 0x1C0 words (448 = 224 lines x 2 planes) from RAM `0xFF7432` to VRAM

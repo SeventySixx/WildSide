@@ -98,7 +98,7 @@ void weather_step(World& w, Level& level) {
     const uint32_t t = ++s.ticks;
     if (art.storm && t > kLightning) {
         if (--s.bolt == 0) {
-            w.cues.push_back(kSeqThunder);
+            w.cues.push_back(kCueWorld | kSeqThunder);
         } else if (s.bolt == -kBoltFrames) {
             s.bolt = static_cast<int16_t>(kBoltWait - static_cast<int>(w.rng.next() & kBoltRandom));
         }
