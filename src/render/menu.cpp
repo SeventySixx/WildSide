@@ -30,11 +30,11 @@ constexpr int kGameRowWidth = kPreviewLeft - 16 - kRowLeft;  // the game tab lea
 constexpr int kHintTop = kBoxTop + kBoxHeight - 24;
 constexpr int kVisibleRows = 7;  // room is left below for a line or two
 // The game tab has two more, closer together, so that all of them show over its two lines.
-constexpr int row_height(int tab) { return tab == kTabGame || tab == kTabVideo || tab == kTabHacks ? 23 : kRowHeight; }
-constexpr int visible_rows(int tab) { return tab == kTabGame ? 9 : tab == kTabVideo || tab == kTabHacks ? 10 : kVisibleRows; }
+constexpr int row_height(int tab) { return tab == kTabHacks ? 21 : tab == kTabGame || tab == kTabVideo || tab == kTabHacks ? 23 : kRowHeight; }
+constexpr int visible_rows(int tab) { return tab == kTabGame ? 9 : tab == kTabHacks ? 11 : tab == kTabVideo ? 10 : kVisibleRows; }
 
 // The rows of the hacks tab, and what the jump one can be.
-enum HackRow { kHackFlash, kHackItems, kHackMask, kHackMirror, kHackJump, kHackInvincible, kHackLives, kHackTime, kHackDiamonds, kHackSpeed, kHackRows };
+enum HackRow { kHackFlash, kHackItems, kHackMask, kHackSolid, kHackMirror, kHackJump, kHackInvincible, kHackLives, kHackTime, kHackDiamonds, kHackSpeed, kHackRows };
 constexpr const char* kJumpNames[] = {"OFF", "DOUBLE JUMP", "MOON JUMP"};
 
 constexpr const char* kTabNames[kMenuTabs] = {"GAME", "VIDEO", "AUDIO", "CONTROLS", "SHADERS", "HACKS"};
@@ -196,6 +196,7 @@ Row row_of(const Menu& menu, int row, const Settings& s, const Controls& c) {
                 case kHackMask: return {"SAME MASK INCREMENTS LIFE", on_off(s.mask_life)};
                 case kHackInvincible: return {"INVINCIBILITY", on_off(s.invincible)};
                 case kHackSpeed: return {"GAME SPEED", std::to_string(s.game_speed) + "%"};
+                case kHackSolid: return {"SOLID PLAYERS (CO-OP)", on_off(s.solid_players)};
                 default: return {"MIRROR MODE", on_off(s.mirror)};
             }
         case kTabShaders: {
@@ -318,6 +319,7 @@ MenuAction change(Menu& menu, Settings& s, Controls& c, int step, bool accept) {
                 case kHackMask: s.mask_life = !s.mask_life; break;
                 case kHackInvincible: s.invincible = !s.invincible; break;
                 case kHackSpeed: s.game_speed = 50 + 25 * turned((s.game_speed - 50) / 25, step, 7); break;  // 50 to 200 by 25
+                case kHackSolid: s.solid_players = !s.solid_players; break;
                 default: s.mirror = !s.mirror; break;
             }
             break;
@@ -727,7 +729,7 @@ std::string write_settings(const Settings& s, const Controls& c) {
         << "\nmute " << s.mute << "\nalways_run " << c.fast
         << "\ntwo_pads " << c.two_pads << "\nslot " << s.slot << "\nautosave " << s.autosave
         << "\nvibration " << s.vibration << "\ncoop_hard " << s.coop_hard << "\nflash_hits " << s.flash_hits << "\ninfinite_lives " << s.infinite_lives << "\ninfinite_time " << s.infinite_time
-        << "\ninfinite_diamonds " << s.infinite_diamonds << "\nmask_life " << s.mask_life << "\nkeep_items " << s.keep_items << "\ninvincible " << s.invincible << "\njump_hack " << s.jump_hack << "\ngame_speed " << s.game_speed << "\nmirror " << s.mirror << "\ndead_zone " << s.dead_zone << "\nsee_through " << s.see_through
+        << "\ninfinite_diamonds " << s.infinite_diamonds << "\nmask_life " << s.mask_life << "\nkeep_items " << s.keep_items << "\ninvincible " << s.invincible << "\njump_hack " << s.jump_hack << "\ngame_speed " << s.game_speed << "\nmirror " << s.mirror << "\nsolid_players " << s.solid_players << "\ndead_zone " << s.dead_zone << "\nsee_through " << s.see_through
         << "\nshaders " << s.shaders.write() << "\n";
     for (size_t i = 0; i < kBinds; ++i)
         out << "key_" << kBindNames[i] << ' ' << s.keys[i] << "\npad_" << kBindNames[i] << ' ' << s.pads[i] << '\n';
@@ -771,6 +773,7 @@ void read_settings(const std::string& text, Settings& s, Controls& c) {
         else if (name == "infinite_time") s.infinite_time = v != 0;
         else if (name == "infinite_diamonds") s.infinite_diamonds = v != 0;
         else if (name == "mirror") s.mirror = v != 0;
+        else if (name == "solid_players") s.solid_players = v != 0;
         else if (name == "keep_items") s.keep_items = v != 0;
         else if (name == "invincible") s.invincible = v != 0;
         else if (name == "jump_hack") s.jump_hack = std::clamp(v, 0, 2);

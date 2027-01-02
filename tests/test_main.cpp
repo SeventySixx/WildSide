@@ -425,6 +425,48 @@ void test_mirror() {
     CHECK((fb.pixels() == std::vector<uint8_t>{0, 0, 0, 1, 0, 0, 2, 0}));
 }
 
+// The hack of the solid players: they push each other, and one stands and is carried on the other's head.
+void test_solid_players() {
+    ws::Level level = make_level({"....................", "....................", "....................",
+                                  "....................", "....................", "####################"}, 100, 80);
+    ws::World w;
+    ws::level_world_init(w, level);
+    ws::join_partner(w, level);
+    w.hacks.solid = true;
+    const int wide = 2 * level.physics.half_width;
+    const auto both = [&](uint16_t first, uint16_t second, int frames) {
+        for (int i = 0; i < frames; ++i) ws::level_world_step(w, {first}, {second}, level);
+    };
+    const auto place = [&](int first, int second) {
+        w.x = ws::Fixed::from_int(first);
+        w.partner->x = ws::Fixed::from_int(second);
+        w.y = w.partner->y = ws::Fixed::from_int(80);
+        w.vx = w.partner->vx = w.vy = w.partner->vy = ws::Fixed{};
+    };
+    both(0, 0, 2);
+    place(100, 150);
+    both(ws::kBtnRight, 0, 60);  // pushed along, never through
+    CHECK(w.partner->x.to_int() > 160 && w.partner->x.to_int() - w.x.to_int() > wide);
+    place(100, 150);
+    both(ws::kBtnRight, ws::kBtnLeft, 60);  // head on: both stop
+    CHECK(w.partner->x.to_int() - w.x.to_int() > wide && std::abs(w.x.to_int() + w.partner->x.to_int() - 250) < 4);
+    // from above: the first comes down on the second's head and is carried
+    place(150, 150);
+    w.y = ws::Fixed::from_int(30);
+    w.on_ground = false;
+    both(0, 0, 40);
+    CHECK(w.on_mate && w.on_ground && w.y.to_int() < 80 - level.physics.height + 2);
+    const int x = w.x.to_int(), mate = w.partner->x.to_int();
+    both(0, ws::kBtnRight, 15);
+    CHECK(w.on_mate && w.partner->x.to_int() > mate + 5 && w.x.to_int() - x == w.partner->x.to_int() - mate);
+    w.hacks.solid = false;  // and down they come without it
+    both(0, 0, 60);
+    CHECK(!w.on_mate && w.y.to_int() == 80);
+    place(100, 130);
+    both(ws::kBtnRight, 0, 60);
+    CHECK(w.x.to_int() > w.partner->x.to_int());
+}
+
 void test_level_play() {
     const std::vector<std::string> rows = {
         "................",
@@ -1226,14 +1268,14 @@ void test_menu() {
     CHECK(s.scale == ws::kMaxScale);
     ws::menu_key(menu, s, c, ws::MenuKey::kPreviousTab);
     ws::menu_key(menu, s, c, ws::MenuKey::kPreviousTab);
-    CHECK(menu.tab == ws::kTabHacks && ws::menu_rows(menu) == 10);
-    menu.row = 4;  // the jump hack goes round three, the speed round 50, 75 and 100
+    CHECK(menu.tab == ws::kTabHacks && ws::menu_rows(menu) == 11);
+    menu.row = 5;  // the jump hack goes round three, the speed round 50, 75 and 100
     ws::menu_key(menu, s, c, ws::MenuKey::kRight);
     ws::menu_key(menu, s, c, ws::MenuKey::kRight);
     CHECK(s.jump_hack == 2);
     ws::menu_key(menu, s, c, ws::MenuKey::kRight);
     CHECK(s.jump_hack == 0);
-    menu.row = 9;
+    menu.row = 10;
     ws::menu_key(menu, s, c, ws::MenuKey::kLeft);
     CHECK(s.game_speed == 75);
     for (int i = 0; i < 5; ++i) ws::menu_key(menu, s, c, ws::MenuKey::kRight);
@@ -4877,6 +4919,7 @@ int main() {
     test_hacks();
     test_more_hacks();
     test_mirror();
+    test_solid_players();
     test_level_play();
     test_sprites();
     test_timed_blocks();

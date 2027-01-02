@@ -239,7 +239,7 @@ bool climb_ledge(World& w, const Level& level) {
 // What the ground is made of (0x8600): 1 ice if more than half of the solid cells underfoot are ice blocks, 2 if at
 // least half are rubber - which is also the case with no solid cell there at all, as on a slope.
 int surface_under(const World& w, const Level& level) {
-    if (w.riding != 0) return 0;  // on a platform: the plain ground's numbers
+    if (w.riding != 0 || w.on_mate) return 0;  // on a platform: the plain ground's numbers
     const int half = body_of(w, level.physics).half;
     const int x = w.x.to_int(), row = floor_block(w.y.to_int());
     int solid = 0, ice = 0, rubber = 0;
@@ -1766,7 +1766,7 @@ bool move_vertically(World& w, Input in, Level& level) {
     const int x = w.x.to_int();
     const int before = w.y.to_int();
     if (w.on_ground) {
-        if (w.riding != 0) return false;
+        if (w.riding != 0 || w.on_mate) return false;
         // Standing where the floor is, the height's fraction stays (seen after hauling onto a ledge).
         const int top = floor_under(w, level);
         if (top != kNoSurface && top != w.y.to_int()) w.y = Fixed::from_int(top);
@@ -2447,7 +2447,84 @@ struct Turn {
     int8_t was_against = 0;
     uint8_t due = 0;  // a helmet touched on the last frame
     Fixed prev_x{}, prev_y{};
+    Fixed start_x{}, start_y{};  // before anything moved them, a platform included
 };
+
+// The hack of the solid players. One of two as the rules below see them: where they are, where they were before this
+// frame's movement, and their size.
+struct Solid {
+    Player& p;
+    Fixed from_x, from_y;
+    Body body;
+    int x() const { return p.x.to_int(); }
+    int feet() const { return p.y.to_int(); }  // the line under the body
+};
+
+static bool overlap(int ax, int afeet, const Body& a, int bx, int bfeet, const Body& b) {
+    return std::abs(ax - bx) <= a.half + b.half && afeet - a.height < bfeet && bfeet - b.height < afeet;
+}
+
+// Moves one of them a pixel to the side (-1 or 1), unless a wall or the edge of the level is there.
+static bool shove(const Level& level, Solid& s, int side) {
+    const int next = s.x() + side, edge = next + side * s.body.half;
+    const int skip = s.p.on_ground && !s.p.on_mate ? std::min({step_up(level.physics), s.body.height - 1, kBlockSize - 1}) : 0;
+    if (edge < 0 || edge >= level.width * kBlockSize || wall_at(level, edge, s.feet(), s.body.height, skip)) return false;
+    s.p.x += Fixed::from_int(side);
+    return true;
+}
+
+static void get_off(Solid& s) {
+    s.p.on_mate = false;
+    s.p.on_ground = false;
+}
+
+// Carries the one who stands on the other's head; false once they are no longer there.
+static bool carry_mate(const Level& level, Solid& top, Solid& under) {
+    if (!top.p.on_ground) return false;  // they have jumped
+    const int moved = under.x() - under.from_x.to_int();
+    for (int i = 0; i < std::abs(moved); ++i)
+        if (!shove(level, top, moved < 0 ? -1 : 1)) break;
+    if (std::abs(top.x() - under.x()) > top.body.half + under.body.half) return false;
+    const int feet = under.feet() - under.body.height;
+    const int head = feet - top.body.height;
+    if (head < 0 || solid_at(level, top.x() - top.body.half, head) || solid_at(level, top.x() + top.body.half, head)) {
+        // no room above: the one below is stopped where they were
+        under.p.y = under.from_y;
+        under.p.vy = Fixed{};
+        return true;
+    }
+    top.p.y = Fixed::from_int(feet);
+    top.p.vy = Fixed{};
+    return true;
+}
+
+static void meet_mates(const Level& level, Solid& a, Solid& b) {
+    for (auto [top, under] : {std::pair<Solid*, Solid*>{&a, &b}, std::pair<Solid*, Solid*>{&b, &a}}) {
+        if (!top->p.on_mate) continue;
+        if (!carry_mate(level, *top, *under)) get_off(*top);
+        return;
+    }
+    if (!overlap(a.x(), a.feet(), a.body, b.x(), b.feet(), b.body)) return;
+    // Those who were in each other already (they start on one spot, and come out of bubbles anywhere) walk apart freely.
+    if (overlap(a.from_x.to_int(), a.from_y.to_int(), a.body, b.from_x.to_int(), b.from_y.to_int(), b.body)) return;
+    // One who was over the other's head comes down on it.
+    for (auto [top, under] : {std::pair<Solid*, Solid*>{&a, &b}, std::pair<Solid*, Solid*>{&b, &a}}) {
+        if (top->from_y.to_int() > under->from_y.to_int() - under->body.height || top->p.vy < under->p.vy) continue;
+        top->p.y = Fixed::from_int(under->feet() - under->body.height);
+        top->p.vy = Fixed{};
+        top->p.on_ground = true;
+        top->p.on_mate = true;
+        return;
+    }
+    // Else they are side by side: pushed apart a pixel each in turn, so that one walking into the other takes them along
+    // at half the pace, and two walking into each other stay where they are.
+    const int side = a.from_x <= b.from_x ? 1 : -1;  // from a towards b
+    for (int i = 0; i < 64 && overlap(a.x(), a.feet(), a.body, b.x(), b.feet(), b.body); ++i) {
+        Solid& first = i % 2 == 0 ? b : a;
+        Solid& second = i % 2 == 0 ? a : b;
+        if (!shove(level, first, &first == &b ? side : -side) && !shove(level, second, &second == &b ? side : -side)) break;
+    }
+}
 
 // Where the camera looks on one axis with two in play: half way between them while they are close. Further apart it is
 // led by the one of them going away from the other the faster, whichever way that is, and stays with them until the
@@ -2590,7 +2667,9 @@ static void step_frame(World& w, Input first, Input second, Level& level) {
         if (leading) platforms_step(w, level);
         t.was_on_ground = w.on_ground;
         t.was_against = w.against_wall;
-        const bool riding = ride(w, level);
+        t.start_x = w.x;
+        t.start_y = w.y;
+        const bool riding = ride(w, level) || w.on_mate;
         const Fixed prev_x = t.prev_x = w.x, prev_y = t.prev_y = w.y;
         t.was_stalled = w.stalled;
         // A helmet touched on the last frame goes on now: on the ground before his step, which is then not taken, in the
@@ -2662,6 +2741,28 @@ static void step_frame(World& w, Input first, Input second, Level& level) {
         if (!w.dead) meet_platforms(w, level);
         if (w.y.to_int() > level.height * kBlockSize) w.dead = true;  // out of the bottom of the level (0x9142)
     });
+    if (together) {
+        Player& other = *w.partner;
+        const bool solid = w.hacks.solid && w.bubble[0] == 0 && w.bubble[1] == 0 && !w.dead && !other.dead && !w.climbing &&
+                           !other.climbing && w.hoisting == 0 && other.hoisting == 0;
+        if (solid) {
+            const auto size = [&](const Player& p) {
+                const Physics& ph = level.physics;
+                if (p.crouching) return Body{ph.crouch_half_width, ph.crouch_height};
+                const int32_t half = ph.helmet_half[p.helmet % 10];
+                return Body{half != 0 ? half : ph.half_width, standing_height(ph, p.helmet)};
+            };
+            Solid a{w, turns[0].start_x, turns[0].start_y, size(w)};
+            Solid b{other, turns[1].start_x, turns[1].start_y, size(other)};
+            meet_mates(level, a, b);
+        } else {  // nothing holds anyone up any more
+            for (Player* p : {static_cast<Player*>(&w), &other})
+                if (p->on_mate) {
+                    p->on_mate = false;
+                    p->on_ground = false;
+                }
+        }
+    }
     // The camera looks between the two who play; with one in play, at them.
     if (together) {
         const Fixed x = w.x, y = w.y;

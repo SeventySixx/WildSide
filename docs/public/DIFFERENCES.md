@@ -21,7 +21,7 @@ Creatures light up when a blow lands (an option, on by default): in the original
 Sound effects are centred: in the original a few lean to one side, and a sample keeps the side of the instrument that had
 its channel before.
 
-The hacks of the menu (lives, time, diamonds, items, jumps, invincibility, speed, hit points) are not the original's
+The hacks of the menu (lives, time, diamonds, items, jumps, invincibility, speed, hit points, mirror, solid players) are not the original's
 and are off unless asked for.
 
 Two players at once in one level is not in the original: the shared camera, three shared lives spent only when both are down, the line of text then shown, the tougher bosses, the co-op difficulty setting (on hard, every creature takes a blow more and one in four moves a pace faster), the bubble that brings a player back, the

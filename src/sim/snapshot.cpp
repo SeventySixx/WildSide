@@ -71,7 +71,7 @@ template <class A> void fields(A& a, Player& v) {
     auto& [x, y, vx, vy, on_ground, crouching, facing_left, action, anim_phase, exit_timer, health, hurt_timer, dead,
         dying, gone, latched, struck, touching, touched_before, bounce, bounce_x, bounce_y, helmet, picked, change_from,
         change_age, change_length, last_input, stale_input, walking, prev_special, pose, pose_age, spinning, attacks,
-        diamond_power, diamonds, health_bonus, mask_bonus, air_jumped, against_wall, riding, landing_vy, wants_ledge, stalled, nudge,
+        diamond_power, diamonds, health_bonus, mask_bonus, air_jumped, on_mate, against_wall, riding, landing_vy, wants_ledge, stalled, nudge,
         changing_stance, kicked_off, hovered, thrust, surface, charge, lift, flipped, flipping, climbing, climb_accel,
         climb_phase, hoisting, spin_phase, prev_jump, look_down] = v;
     a(x, y, vx, vy, on_ground, crouching, facing_left, action, anim_phase, exit_timer, health, hurt_timer, dead, dying,
@@ -91,7 +91,7 @@ template <class A> void fields(A& a, World& v) {
     auto& [x, y, vx, vy, on_ground, crouching, facing_left, action, anim_phase, exit_timer, health, hurt_timer, dead,
         dying, gone, latched, struck, touching, touched_before, bounce, bounce_x, bounce_y, helmet, picked, change_from,
         change_age, change_length, last_input, stale_input, walking, prev_special, pose, pose_age, spinning, attacks,
-        diamond_power, diamonds, health_bonus, mask_bonus, air_jumped, against_wall, riding, landing_vy, wants_ledge, stalled, nudge,
+        diamond_power, diamonds, health_bonus, mask_bonus, air_jumped, on_mate, against_wall, riding, landing_vy, wants_ledge, stalled, nudge,
         changing_stance, kicked_off, hovered, thrust, surface, charge, lift, flipped, flipping, climbing, climb_accel,
         climb_phase, hoisting, spin_phase, prev_jump, look_down] = static_cast<Player&>(v);
     auto& [helmets_found, peeks, frame, finished, warp, to_level, to_point, to_x, to_y, enemies, shots, arriving, lives, continues,

@@ -1627,7 +1627,7 @@ int run_app(const AppOptions& given) {
             }
             // the hacks of the menu, before anything of this frame that goes by them
             world.hacks = {settings.infinite_lives, settings.infinite_time, settings.infinite_diamonds, settings.mask_life,
-                           settings.keep_items, settings.invincible, static_cast<uint8_t>(settings.jump_hack)};
+                           settings.keep_items, settings.invincible, static_cast<uint8_t>(settings.jump_hack), settings.solid_players};
             if (went_back) {
                 sound.rewind_step();
                 scenery_frames = scenery_frames > 3 ? scenery_frames - 3 : 0;  // the scenery runs backwards too

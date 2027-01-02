@@ -245,6 +245,7 @@ struct Player {
     uint8_t health_bonus = 0;    // hit points the diamond power has added (0xFC4A), kept until a death
     uint8_t mask_bonus = 0;      // and those of the hack Hacks::mask, gone with another helmet or a death
     bool air_jumped = false;     // the jump Hacks::kDouble gives in the air has been made
+    bool on_mate = false;        // standing on the other player's head (Hacks::solid)
     int8_t against_wall = 0;       // the side of a wall bumped into in the air, -1 or 1
     int32_t riding = 0;        // underfoot: a platform, 1-based, or a countdown block's lid, -1 down; 0 none
     int32_t landing_vy = 0;    // how fast the player came down on it
@@ -311,6 +312,7 @@ struct Match {
         bool invincible = false;  // creatures, traps and hail take nothing (falls, crushing and the wall still kill)
         enum Jump : uint8_t { kPlain, kDouble, kMoon, kJumps };
         uint8_t jump = kPlain;  // one more jump in the air, or half the weight
+        bool solid = false;     // two together cannot go through each other, push, and stand on one another
     };
     Hacks hacks;
     // How wide the picture is: the original's, or the wide one, where all that goes by the picture's sides (the camera,

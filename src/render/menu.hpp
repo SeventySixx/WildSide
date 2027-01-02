@@ -52,6 +52,7 @@ struct Settings {
     bool infinite_lives = false, infinite_time = false, infinite_diamonds = false, mask_life = false;
     bool keep_items = false, invincible = false;
     bool mirror = false;  // levels shown left to right, left and right swapped with them
+    bool solid_players = false;  // two together are solid to each other
     int jump_hack = 0;     // World::Hacks::Jump
     int game_speed = 100;  // of the play itself, per cent: 50 to 200 by 25; menus, cards and sound keep their pace
     int dead_zone = 35;  // of the left stick, in hundredths of its travel
