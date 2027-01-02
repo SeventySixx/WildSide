@@ -67,6 +67,9 @@ BonusCount level_bonuses(const World& w, int path, int speed);
 int max_health(uint8_t helmet, const Level& level);
 int max_health(const Player& p, const Level& level);  // with what the diamond power has added
 
+inline constexpr int kMostDiamonds = 99;
+inline constexpr int kHackHealthCap = 10;  // hit points the hack of the helmet taken again goes up to
+
 // The player puts a helmet on (0 = none): the hit points are full again.
 void set_helmet(World& w, const Level& level, uint8_t helmet);
 
@@ -86,5 +89,7 @@ int shown_helmet_of(const Player& p, const Level& level);
 
 // A lost life: the helmet is gone; with the last one `game_over` is set.
 void lose_life(World& w);
+// Is the life being played the last one? Never with the hack of infinite lives.
+bool last_life(const World& w);
 
 }  // namespace ws

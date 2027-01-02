@@ -40,6 +40,7 @@ struct Settings {
     bool vsync = true;
     int brightness = 0;  // of the game's picture, -kMaxTone..kMaxTone
     int contrast = 0;
+    int saturation = 0;
     int music = 10, effects = 10;  // volumes, 0..kMaxVolume
     bool mute = false;
     int slot = 0;  // the one saved to and loaded from, 0..kAutoSlot
@@ -47,6 +48,12 @@ struct Settings {
     bool vibration = true;
     bool coop_hard = true;  // two at once: creatures faster and with a blow more
     bool flash_hits = true;  // creatures light up for a moment when struck
+    // World::Hacks
+    bool infinite_lives = false, infinite_time = false, infinite_diamonds = false, mask_life = false;
+    bool keep_items = false, invincible = false;
+    bool mirror = false;  // levels shown left to right, left and right swapped with them
+    int jump_hack = 0;     // World::Hacks::Jump
+    int game_speed = 100;  // of the play itself, per cent: 50 to 200 by 25; menus, cards and sound keep their pace
     int dead_zone = 35;  // of the left stick, in hundredths of its travel
     // SDL scancodes: the arrows, X, Z, Space, C, Return, Backspace, F5, F9, none.
     std::array<int, kBinds> keys{82, 81, 80, 79, 27, 29, 44, 6, 40, 42, 62, 66, kUnbound};
@@ -61,12 +68,13 @@ inline constexpr int kMaxTone = 20;
 // What the menu's 0 stands for, in the same steps.
 inline constexpr int kBaseBrightness = -5, kBaseContrast = -8;
 
-// Brightness (3 levels of 255 a step) and contrast (2.5% a step, round the middle grey) of an RGBA picture.
-void adjust_picture(std::vector<uint8_t>& rgba, int brightness, int contrast);
+// Brightness (3 levels of 255 a step), contrast (2.5% a step, round the middle grey) and saturation (5% a step, round
+// each pixel's own grey: kMaxTone below is black and white, kMaxTone above twice the colour) of an RGBA picture.
+void adjust_picture(std::vector<uint8_t>& rgba, int brightness, int contrast, int saturation = 0);
 
 inline constexpr int kMinDeadZone = 5, kMaxDeadZone = 90, kDeadZoneStep = 5;
 
-enum MenuTab { kTabGame, kTabVideo, kTabAudio, kTabControls, kTabShaders, kMenuTabs };
+enum MenuTab { kTabGame, kTabVideo, kTabAudio, kTabControls, kTabShaders, kTabHacks, kMenuTabs };
 
 // The row above the first: the tabs themselves, where left and right change tab.
 inline constexpr int kRowTabs = -1;

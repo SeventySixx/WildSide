@@ -48,6 +48,7 @@ void take_score_item(World& w) {
 // A diamond burst is ten (0x108CA): four leave on its first four frames and six more from the 24th (table 0x108AC).
 constexpr int kBurstDiamonds = 10, kBurstFirst = 4, kBurstSecondAt = 24;
 // Each is counted when it reaches the counter, 120 frames after it left.
+constexpr uint16_t kKeptAge = 17;  // past the 16 frames of being thrown out
 constexpr int kBurstFlight = 120;
 constexpr int kScoreBurstLife = 180;  // long enough for the last digit to leave the screen
 
@@ -100,9 +101,14 @@ int max_health(uint8_t helmet, const Level& level) {
     return level.health + kHelmetHealth[helmet % 10] - kHelmetHealth[0];
 }
 
-int max_health(const Player& p, const Level& level) { return max_health(p.helmet, level) + p.health_bonus; }
+int max_health(const Player& p, const Level& level) { return max_health(p.helmet, level) + p.health_bonus + p.mask_bonus; }
 
 void set_helmet(World& w, const Level& level, uint8_t helmet) {
+    // Hack: the same helmet again is a hit point more, for as long as it is worn.
+    if (helmet != w.helmet)
+        w.mask_bonus = 0;
+    else if (w.hacks.mask && helmet != 0 && max_health(helmet, level) + w.health_bonus + w.mask_bonus < kHackHealthCap)
+        ++w.mask_bonus;
     if (helmet != w.helmet) {
         w.change_from = w.helmet;
         w.change_age = 0;
@@ -113,7 +119,7 @@ void set_helmet(World& w, const Level& level, uint8_t helmet) {
     }
     w.helmet = helmet;
     if (helmet != 0) w.helmets_found |= static_cast<uint16_t>(1u << helmet % 10);
-    w.health = max_health(helmet, level) + w.health_bonus;
+    w.health = max_health(helmet, level) + w.health_bonus + w.mask_bonus;
     w.pose = 0;
     w.spinning = false;
 }
@@ -146,9 +152,12 @@ void add_score(World& w, uint32_t points) {
 
 void lose_life(World& w) {
     w.helmet = 0;
-    if (w.lives > 0) --w.lives;
+    w.mask_bonus = 0;
+    if (w.lives > 0 && !w.hacks.lives) --w.lives;
     w.game_over = w.lives == 0;  // 0xB838: the death routine leaves for the game over screen when the count reaches zero
 }
+
+bool last_life(const World& w) { return !w.hacks.lives && w.lives <= 1; }
 
 BonusCount level_bonuses(const World& w, int path, int speed) {
     BonusCount out;
@@ -255,6 +264,13 @@ void items_spawn(World& w, uint8_t content, int bx, int by, const Level* level, 
             w.emptied.push_back(key);
         }
     }
+    // With the hack that keeps them they pile up: the oldest left lying makes room.
+    if (w.hacks.items && w.items.size() >= kMaxItems) {
+        const auto lying = std::find_if(w.items.begin(), w.items.end(), [](const Item& it) {
+            return (it.kind & kItemKind) < kContentTaken && !is_burst(it.kind) && !is_helmet(it.kind & kItemKind);
+        });
+        if (lying != w.items.end()) w.items.erase(lying);
+    }
     // Both bursts need no touch.
     if (w.items.size() >= kMaxItems) {
         if (content == kContentScore) take_score_item(w);
@@ -347,6 +363,8 @@ void items_step(World& w, const Level& level, Fixed x, Fixed y, const std::pair<
                 ++i;
             continue;
         }
+        // Kept by the hack: its age stops once it is out of the box, short of the blinking and of the end.
+        if (w.hacks.items && !is_helmet(kind)) it.age = std::min<uint16_t>(it.age, kKeptAge);
         // Falls until it comes down on a cell that is not open (empty or hidden: 0x10C38), slopes included; the box it
         // starts in does not hold it.
         const auto holds = [&](int cell_x, int cell_y) {

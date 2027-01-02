@@ -2,6 +2,7 @@
 // 64 are used as 4 lines x 16 colours (the layout idea of the original console, not emulating it).
 #pragma once
 
+#include <algorithm>
 #include <cstddef>
 #include <array>
 #include <cstdint>
@@ -37,6 +38,14 @@ public:
     // Everything drawn from now on is shown much lighter (a creature that has just been struck): each pixel keeps its
     // colour in the picture and becomes a shade of colour 15, the level's white, by its brightness, when turned into RGBA.
     bool lighten = false;
+    // The picture of a level is turned left to right before what is read on it is drawn (the hack of the mirror).
+    bool mirrored = false;
+    void mirror() {
+        for (std::vector<uint8_t>* rows : {&pix_, &light_})
+            for (size_t at = 0; at < rows->size(); at += static_cast<size_t>(w_))
+                std::reverse(rows->begin() + static_cast<std::ptrdiff_t>(at),
+                             rows->begin() + static_cast<std::ptrdiff_t>(at) + w_);
+    }
 
     int width() const { return w_; }
     int height() const { return h_; }

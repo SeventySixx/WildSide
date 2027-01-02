@@ -48,8 +48,8 @@ Rejected: running the original Z80 program on an emulated processor (emulation);
 ## D15: the F1 menu (2026-12-27, asked for by the user; the technical choices are the assistant's)
 A screen of the port's own over the game, which waits meanwhile. State, input rules and drawing are in `render/menu.cpp`,
 free of SDL and covered by the unit tests; `platform` feeds it and carries out the settings. The logo is `images/logo.png`,
-loaded with SDL's own PNG reader and drawn at window resolution. There is no mods tab while there
-is no mod system (removed 2026-12-30).
+loaded with SDL's own PNG reader and drawn at window resolution. The "Hacks" tab (asked for by the user; the old
+empty "Mods" place) holds the settings that change how the original behaves; there is no mod system.
 Its lettering is its own 10x14 font (`render/menu_font.cpp`) on a picture twice the game's size.
 
 ## D16: screen filters, rewind, saved games (2026-12-28, asked for by the user; the technical choices are the assistant's)

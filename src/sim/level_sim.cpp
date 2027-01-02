@@ -343,6 +343,13 @@ void control(World& w, Input in, const Level& level) {
             !(w.flipped && (w.y.to_int() < 34 || solid_at(level, w.x.to_int(), w.y.to_int() - 34))))
             w.flipping = 1;
     }
+    // Hack: lighter in the air, so that a jump goes twice as high and lasts twice as long.
+    const bool moon = w.hacks.jump == World::Hacks::kMoon;
+    if (moon) {
+        p.gravity /= 2;
+        p.gravity_jump_held /= 2;
+    }
+    if (w.on_ground) w.air_jumped = false;
     const bool jump = in.pressed(kBtnJump);
     const bool new_press = jump && !w.prev_jump;
     w.prev_jump = jump;
@@ -409,6 +416,13 @@ void control(World& w, Input in, const Level& level) {
         w.hovered = false;
         w.kicked_off = true;  // nothing moves on the frame of the kick (0xAC84 goes straight to the next one)
         return;  // and it makes no sound (measured)
+    }
+    // Hack: a second jump in the air, as strong as one from the ground.
+    if (w.hacks.jump == World::Hacks::kDouble && !w.on_ground && new_press && !w.air_jumped) {
+        const int speed = w.vx.raw < 0 ? -w.vx.raw : w.vx.raw;
+        w.vy = Fixed::from_raw(w.flipped ? (3 << 16) + speed / 2 : -p.jump_unit * (256 + (speed >> 12)));
+        w.air_jumped = true;
+        w.events |= kEventJump;
     }
     // Helmet 1 is a board that never stands still: on the ground and in the air (0xB092) it goes the way it faces, and only the opposite
     // direction turns it round (0x9A20). 0x2000 a frame up to 2 pixels per frame, or 0x4000 up to 4 with run held;
@@ -509,7 +523,7 @@ void control(World& w, Input in, const Level& level) {
             }
             if (w.hovered && w.vy.raw + 0x600 <= (1 << 16)) gravity = 0x600;
         }
-        w.vy = Fixed::from_raw(std::clamp(w.vy.raw + gravity, -p.max_fall, p.max_fall));
+        w.vy = Fixed::from_raw(std::clamp(w.vy.raw + gravity, -p.max_fall, moon ? p.max_fall / 2 : p.max_fall));
     }
 }
 
@@ -2318,10 +2332,11 @@ void level_world_init(World& w, const Level& level) {
     const bool fell = w.dead;  // a death takes both helmets
     // Hit points are written by a new game, a death, a hit and a new helmet, never by a level starting.
     const int health = w.dead ? 0 : w.health;
-    const uint8_t health_bonus = fell ? 0 : w.health_bonus;
+    const uint8_t health_bonus = fell ? 0 : w.health_bonus, mask_bonus = fell ? 0 : w.mask_bonus;
     w = World{};
     w.helmets_found = found;
     w.health_bonus = health_bonus;
+    w.mask_bonus = mask_bonus;
     w.place = place;
     w.view_width = view_width;
     w.emptied = std::move(emptied);
@@ -2339,6 +2354,7 @@ void level_world_init(World& w, const Level& level) {
         w.partner->helmet = fell ? 0 : partner->helmet;
         w.partner->diamonds = partner->diamonds;
         w.partner->health_bonus = fell || partner->dead ? 0 : partner->health_bonus;
+        w.partner->mask_bonus = fell || partner->dead ? 0 : partner->mask_bonus;
         if (!fell && !partner->dead && partner->health > 0) w.partner->health = partner->health;
         else w.partner->health = max_health(*w.partner, level);
     }
@@ -2420,7 +2436,7 @@ static void step_around_the_dead(World& w, Level& level) {
     spikers_step(w, level);
     traps_step(w, level);
     weather_step(w, level);
-    if (w.time_left > 0) --w.time_left;  // the clock runs on
+    if (w.time_left > 0 && !w.hacks.time) --w.time_left;  // the clock runs on
     w.rng.next();
     ++w.frame;
 }
@@ -2744,7 +2760,7 @@ static void step_frame(World& w, Input first, Input second, Level& level) {
     });
     const bool changing = turns[0].changing;
     if (!changing) ++w.play_ticks;
-    if (!changing && w.time_left > 0 && --w.time_left == 0) {  // 0xBED2
+    if (!changing && !w.hacks.time && w.time_left > 0 && --w.time_left == 0) {  // 0xBED2
         w.dead = true;
         w.cues.push_back(0x51);
     }
@@ -2764,13 +2780,22 @@ static void step_frame(World& w, Input first, Input second, Level& level) {
     ++w.frame;
 }
 
+// Hack: both counters of diamonds are full before a step and after it, whatever was spent in between.
+static void fill_diamonds(World& w) {
+    if (!w.hacks.diamonds) return;
+    w.diamonds = kMostDiamonds;
+    if (w.partner) w.partner->diamonds = kMostDiamonds;
+}
+
 void level_world_step(World& w, Input first, Input second, Level& level) {
+    fill_diamonds(w);
     for (Burst& drops : w.bursts)
         if (drops.age != 0 && ++drops.age > kBurstFrames) drops.age = 0;
     // While the first of two is in a bubble the second stands in as the player the rules are run for.
     const bool stand_in = w.partner && w.bubble[0] != 0 && w.bubble[1] == 0 && !w.dead;
     if (!stand_in) {
         step_frame(w, first, second, level);
+        fill_diamonds(w);
         return;
     }
     const auto change = [&]() {
@@ -2790,6 +2815,7 @@ void level_world_step(World& w, Input first, Input second, Level& level) {
         w.bubble[0] = 0;
         w.second_fell = true;
     }
+    fill_diamonds(w);
 }
 
 }  // namespace ws

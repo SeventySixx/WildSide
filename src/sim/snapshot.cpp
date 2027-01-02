@@ -71,7 +71,7 @@ template <class A> void fields(A& a, Player& v) {
     auto& [x, y, vx, vy, on_ground, crouching, facing_left, action, anim_phase, exit_timer, health, hurt_timer, dead,
         dying, gone, latched, struck, touching, touched_before, bounce, bounce_x, bounce_y, helmet, picked, change_from,
         change_age, change_length, last_input, stale_input, walking, prev_special, pose, pose_age, spinning, attacks,
-        diamond_power, diamonds, health_bonus, against_wall, riding, landing_vy, wants_ledge, stalled, nudge,
+        diamond_power, diamonds, health_bonus, mask_bonus, air_jumped, against_wall, riding, landing_vy, wants_ledge, stalled, nudge,
         changing_stance, kicked_off, hovered, thrust, surface, charge, lift, flipped, flipping, climbing, climb_accel,
         climb_phase, hoisting, spin_phase, prev_jump, look_down] = v;
     a(x, y, vx, vy, on_ground, crouching, facing_left, action, anim_phase, exit_timer, health, hurt_timer, dead, dying,
@@ -91,11 +91,11 @@ template <class A> void fields(A& a, World& v) {
     auto& [x, y, vx, vy, on_ground, crouching, facing_left, action, anim_phase, exit_timer, health, hurt_timer, dead,
         dying, gone, latched, struck, touching, touched_before, bounce, bounce_x, bounce_y, helmet, picked, change_from,
         change_age, change_length, last_input, stale_input, walking, prev_special, pose, pose_age, spinning, attacks,
-        diamond_power, diamonds, health_bonus, against_wall, riding, landing_vy, wants_ledge, stalled, nudge,
+        diamond_power, diamonds, health_bonus, mask_bonus, air_jumped, against_wall, riding, landing_vy, wants_ledge, stalled, nudge,
         changing_stance, kicked_off, hovered, thrust, surface, charge, lift, flipped, flipping, climbing, climb_accel,
         climb_phase, hoisting, spin_phase, prev_jump, look_down] = static_cast<Player&>(v);
     auto& [helmets_found, peeks, frame, finished, warp, to_level, to_point, to_x, to_y, enemies, shots, arriving, lives, continues,
-        time_left, was_hit, took_item, play_ticks, game_over, score, items, events, place, emptied, hard_two, view_width, motor, loops, cues, partner_cues, changes,
+        time_left, was_hit, took_item, play_ticks, game_over, score, items, events, place, emptied, hard_two, hacks, view_width, motor, loops, cues, partner_cues, changes,
         chips, drilled, camera_x, camera_y, wall_x, wall_speed, rng] = static_cast<Match&>(v);
     a(peeks, frame, x, y, vx, vy, on_ground, crouching, facing_left, action, anim_phase, finished, exit_timer, to_level,
       to_point, to_x, to_y, enemies, shots, health, hurt_timer, dead, dying, gone, latched, struck, touching, touched_before,
@@ -280,6 +280,8 @@ constexpr uint32_t kWithPower = 0x200;
 constexpr uint32_t kWithSplit = 0x400;
 // And this when the helmets found so far follow, last.
 constexpr uint32_t kWithFound = 0x800;
+// And this when the hit points of the mask hack follow, last.
+constexpr uint32_t kWithMask = 0x1000;
 
 template <class A> void seat(A& a, SavedSeat& s) { a(s.level_number, s.state.world, s.state.level); }
 
@@ -311,6 +313,18 @@ template <class A> void split(A& a, SaveGame& s) {
 template <class A> void found(A& a, SaveGame& s) {
     a(s.seat.state.world.helmets_found);
     if (s.two_players) a(s.other.state.world.helmets_found);
+}
+
+bool has_mask(const SaveGame& s) {
+    const World& w = s.seat.state.world;
+    return w.mask_bonus != 0 || (w.partner && w.partner->mask_bonus != 0) ||
+           (s.two_players && s.other.state.world.mask_bonus != 0);
+}
+
+template <class A> void masks(A& a, SaveGame& s) {
+    a(s.seat.state.world.mask_bonus);
+    if (s.seat.state.world.partner) a(s.seat.state.world.partner->mask_bonus);
+    if (s.two_players) a(s.other.state.world.mask_bonus);
 }
 
 // Those worn count as found: all there is to know of a saved game from before.
@@ -401,7 +415,7 @@ std::vector<uint8_t> write_save(const SaveGame& save) {
     const bool weather = save.seat.state.level.weather.ticks != 0 || (save.two_players && save.other.state.level.weather.ticks != 0);
     const bool finds = save.seat.state.world.helmets_found != 0 || (save.two_players && save.other.state.world.helmets_found != 0);
     w.number((finds ? kWithFound : 0) | (two ? kVersionTogether : kVersion) | (weather ? kWithWeather : 0) | (has_power(save) ? kWithPower : 0) |
-                 (two ? kWithSplit : 0), 4);
+                 (two ? kWithSplit : 0) | (has_mask(save) ? kWithMask : 0), 4);
     w.extras = two;
     SaveGame copy = save;  // the field lists take what they can also read into
     body(w, copy);
@@ -413,6 +427,7 @@ std::vector<uint8_t> write_save(const SaveGame& save) {
     if (has_power(save)) powers(w, copy);
     if (two) split(w, copy);
     if (finds) found(w, copy);
+    if (has_mask(save)) masks(w, copy);
     w.number(checksum(w.out.data(), w.out.size()), 4);
     return std::move(w.out);
 }
@@ -428,7 +443,8 @@ bool read_save(const uint8_t* bytes, size_t size, SaveGame& out) {
     const bool power = (version & kWithPower) != 0;
     const bool shares = (version & kWithSplit) != 0;
     const bool finds = (version & kWithFound) != 0;
-    version &= ~static_cast<uint64_t>(kWithWeather | kWithPower | kWithSplit | kWithFound);
+    const bool mask = (version & kWithMask) != 0;
+    version &= ~static_cast<uint64_t>(kWithWeather | kWithPower | kWithSplit | kWithFound | kWithMask);
     if (version != kVersion && version != kVersionTwo && version != kVersionTogether) return false;
     if (shares && version == kVersion) return false;
     r.extras = version == kVersionTogether;
@@ -445,6 +461,7 @@ bool read_save(const uint8_t* bytes, size_t size, SaveGame& out) {
     if (power) powers(r, out);
     if (shares) split(r, out);
     if (finds) found(r, out);
+    if (mask) masks(r, out);
     count_worn(out.seat.state.world);
     if (out.two_players) count_worn(out.other.state.world);
     return r.good && r.at == r.end &&

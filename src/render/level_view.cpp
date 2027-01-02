@@ -1499,6 +1499,7 @@ void render_level(Framebuffer& fb, const Level& level, const World& world, const
     draw_cells(fb, level, cam_x, cam_y, true);
     draw_debris(fb, level, items[0], cam_x, cam_y);
     draw_wall(fb, level, world, cam_x, cam_y);
+    if (fb.mirrored) fb.mirror();  // the level, not the status bar over it
     if (!status) return;
     if (hud == nullptr && world.partner && world.bubble[1] == 0)  // their hit points, in their colour, under the first's
         for (int i = 0; i < world.partner->health; ++i) fb.fill_rect(9 + 9 * i - status_slide, 52, 6, 6, kPartnerMark);

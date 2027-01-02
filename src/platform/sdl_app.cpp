@@ -305,8 +305,8 @@ void draw_pause(std::vector<uint8_t>& rgba, int width, int height, const Title& 
     };
     const int left = (width - kViewWidthClassic) / 2 + 96 - ((world.camera_x.to_int() + 96) & 7);
     const int top = 64 - ((world.camera_y.to_int() + 64) & 7);
-    const Frame& box = menu.pictures[world.lives > 1 ? kPauseRestart : kPauseGiveUp];
-    put(with_help_line(box, menu.pictures[world.lives > 1 ? kPauseGiveUp : kPauseRestart]), left, top);
+    const Frame& box = menu.pictures[last_life(world) ? kPauseGiveUp : kPauseRestart];
+    put(with_help_line(box, menu.pictures[last_life(world) ? kPauseRestart : kPauseGiveUp]), left, top);
     put(menu.pictures[kPauseCursor], left + 8, top + 8 + 16 * item);
 }
 
@@ -1511,7 +1511,9 @@ int run_app(const AppOptions& given) {
         }
 
         const Uint64 now = SDL_GetTicksNS();
-        acc += std::min<Uint64>(now - last, 5 * kStepNs);  // avoid a spiral of death
+        // the hack of the game's speed is for the play alone: time comes to it more slowly or faster
+        const Uint64 pace = screen == Screen::kPlay ? static_cast<Uint64>(settings.game_speed) : 100;
+        acc += std::min<Uint64>(now - last, 5 * kStepNs) * pace / 100;  // avoid a spiral of death
         last = now;
         if (scripted) acc = kStepNs;  // one step a picture, however long it takes
         if (menu_box.open) acc = 0;    // the game waits
@@ -1623,6 +1625,9 @@ int run_app(const AppOptions& given) {
                 rewinding = false;
                 sound.rewind_end(rewound_from_death, world);
             }
+            // the hacks of the menu, before anything of this frame that goes by them
+            world.hacks = {settings.infinite_lives, settings.infinite_time, settings.infinite_diamonds, settings.mask_life,
+                           settings.keep_items, settings.invincible, static_cast<uint8_t>(settings.jump_hack)};
             if (went_back) {
                 sound.rewind_step();
                 scenery_frames = scenery_frames > 3 ? scenery_frames - 3 : 0;  // the scenery runs backwards too
@@ -1748,7 +1753,7 @@ int run_app(const AppOptions& given) {
                 }
             } else if (screen == Screen::kBothDown) {
                 if (++screen_frames >= kBothDownFrames) {
-                    if (world.lives <= 1 && have_over) {
+                    if (last_life(world) && have_over) {
                         to_game_over();
                     } else {
                         mourned = true;
@@ -1826,7 +1831,7 @@ int run_app(const AppOptions& given) {
                     help_page = at != pages.end() ? static_cast<int>(at - pages.begin()) : 0;
                 } else if ((fresh & kBtnStart) != 0) {
                     screen = Screen::kPlay;
-                    if (pause_item != 0 && world.lives > 1) {
+                    if (pause_item != 0 && !last_life(world)) {
                         // Restart round (0x6B40): a life is gone, with the helmet.
                         world.dead = world.gone = restarted = true;  // at once, without the death
                         fade_to = Rgb{};
@@ -1856,6 +1861,12 @@ int run_app(const AppOptions& given) {
                 Input pressed_now = in;
                 if (opts.max_frames == 0) pressed_now.held = apply_controls(controls, in.held);
                 if (opts.max_frames == 0) second.held = apply_controls(controls, second.held);
+                if (settings.mirror)  // what is seen to the right is to the left in the level
+                    for (Input* seen : {&pressed_now, &second}) {
+                        const uint16_t sides = seen->held & (kBtnLeft | kBtnRight);
+                        if (sides == kBtnLeft || sides == kBtnRight)
+                            seen->held = static_cast<uint16_t>(seen->held ^ (kBtnLeft | kBtnRight));
+                    }
                 if (opts.max_frames == 0) history.record(take_snapshot(world, level));
                 if (opts.boxes >= 1 && opts.boxes <= 9)  // whatever level is in play
                     for (Trigger& box : level.triggers)
@@ -1889,7 +1900,7 @@ int run_app(const AppOptions& given) {
                     tally_frames = tally_rest = 0;
                     life_at = -1;
                     screen = Screen::kTally;
-                } else if (world.gone && world.lives <= 1 && have_over && !world.partner) {
+                } else if (world.gone && last_life(world) && have_over && !world.partner) {
                     // The last life: no fade, the screen of the game over comes over the level (0xB838).
                     to_game_over();
                 } else if (world.gone && world.partner) {
@@ -1926,6 +1937,7 @@ int run_app(const AppOptions& given) {
 
         if (!menu_box.open) sound.pump();
         if (playing_level) animate_scenery(level, scenery_frames);
+        fb.mirrored = settings.mirror;  // the demos too
         const bool titled = screen == Screen::kTitle && !title.pictures.empty();
         fit_view();
         // Levels fill the wide picture, and so do the cards before them, the tally at their end, the introduction, the title, the ending and the
@@ -2093,7 +2105,7 @@ int run_app(const AppOptions& given) {
             if (++step_at >= script.size()) running = false;
         }
         // after the pause and the shots: the player's tone is for the screen only
-        adjust_picture(rgba, kBaseBrightness + settings.brightness, kBaseContrast + settings.contrast);
+        adjust_picture(rgba, kBaseBrightness + settings.brightness, kBaseContrast + settings.contrast, settings.saturation);
         SDL_UpdateTexture(tex, nullptr, rgba.data(), shown_width() * 4);
         SDL_SetRenderDrawColor(renderer, 0, 0, 0, 255);
         SDL_RenderClear(renderer);

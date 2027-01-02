@@ -30,16 +30,20 @@ constexpr int kGameRowWidth = kPreviewLeft - 16 - kRowLeft;  // the game tab lea
 constexpr int kHintTop = kBoxTop + kBoxHeight - 24;
 constexpr int kVisibleRows = 7;  // room is left below for a line or two
 // The game tab has two more, closer together, so that all of them show over its two lines.
-constexpr int row_height(int tab) { return tab == kTabGame ? 23 : kRowHeight; }
-constexpr int visible_rows(int tab) { return tab == kTabGame ? 9 : kVisibleRows; }
+constexpr int row_height(int tab) { return tab == kTabGame || tab == kTabVideo || tab == kTabHacks ? 23 : kRowHeight; }
+constexpr int visible_rows(int tab) { return tab == kTabGame ? 9 : tab == kTabVideo || tab == kTabHacks ? 10 : kVisibleRows; }
 
-constexpr const char* kTabNames[kMenuTabs] = {"GAME", "VIDEO", "AUDIO", "CONTROLS", "SHADERS"};
+// The rows of the hacks tab, and what the jump one can be.
+enum HackRow { kHackFlash, kHackItems, kHackMask, kHackMirror, kHackJump, kHackInvincible, kHackLives, kHackTime, kHackDiamonds, kHackSpeed, kHackRows };
+constexpr const char* kJumpNames[] = {"OFF", "DOUBLE JUMP", "MOON JUMP"};
+
+constexpr const char* kTabNames[kMenuTabs] = {"GAME", "VIDEO", "AUDIO", "CONTROLS", "SHADERS", "HACKS"};
 
 // In the settings file.
 constexpr const char* kBindNames[kBinds] = {"up",    "down",  "left",   "right", "run",  "jump", "jump2",
                                             "power", "start", "rewind", "save",  "load", "menu"};
 
-enum GameRow { kGameResume, kGameSave, kGameLoad, kGameSlot, kGameAutosave, kGameCoop, kGameFlash, kGameTitle, kGameQuit, kGameRows };
+enum GameRow { kGameResume, kGameSave, kGameLoad, kGameSlot, kGameAutosave, kGameCoop, kGameTitle, kGameQuit, kGameRows };
 enum ControlRow { kRowRun, kRowTwoPads, kRowDeadZone, kRowVibration, kRowBinds };
 constexpr int kRowDefaults = kRowBinds + static_cast<int>(kBinds), kControlsRows = kRowDefaults + 1;
 // Along a filter's row in the list.
@@ -90,9 +94,10 @@ enum PageRow { kPageEnabled, kPagePlace, kPageParameters };
 int rows_of(const Menu& menu, const Settings& s) {
     switch (menu.tab) {
         case kTabGame: return kGameRows;
-        case kTabVideo: return 9;
+        case kTabVideo: return 10;
         case kTabAudio: return 3;
         case kTabControls: return kControlsRows;
+        case kTabHacks: return kHackRows;  // changes to how the original plays and looks
         case kTabShaders: return menu.filter < 0 ? 1 + filter_count() : kPageParameters + parameters_of(s, menu.filter) + 2;
         default: return 0;
     }
@@ -152,7 +157,6 @@ Row row_of(const Menu& menu, int row, const Settings& s, const Controls& c) {
                 case kGameSlot: return {"SLOT", slot_name(s.slot)};
                 case kGameAutosave: return {"AUTOSAVE", on_off(s.autosave)};
                 case kGameCoop: return {"CO-OP DIFFICULTY", s.coop_hard ? "HARD" : "NORMAL"};
-                case kGameFlash: return {"ENEMIES FLASH WHEN HIT", on_off(s.flash_hits)};
                 case kGameTitle: return {"BACK TO TITLE", ""};
                 default: return {"QUIT GAME", ""};
             }
@@ -166,6 +170,7 @@ Row row_of(const Menu& menu, int row, const Settings& s, const Controls& c) {
                 case 5: return {"PICTURE", s.smooth ? "SMOOTH" : "SHARP"};
                 case 6: return {"BRIGHTNESS", signed_text(s.brightness)};
                 case 7: return {"CONTRAST", signed_text(s.contrast)};
+                case 8: return {"SATURATION", signed_text(s.saturation)};
                 default: return {"VSYNC", yes_no(s.vsync)};
             }
         case kTabAudio:
@@ -180,6 +185,19 @@ Row row_of(const Menu& menu, int row, const Settings& s, const Controls& c) {
             if (row == kRowDefaults) return {"DEFAULT KEYS AND BUTTONS", ""};
             return {binding_label(row - kRowBinds), ""};  // its two columns are drawn by render_menu
         }
+        case kTabHacks:
+            switch (row) {
+                case kHackFlash: return {"ENEMIES FLASH WHEN HIT", on_off(s.flash_hits)};
+                case kHackLives: return {"INFINITE LIVES", on_off(s.infinite_lives)};
+                case kHackItems: return {"ITEMS NEVER VANISH", on_off(s.keep_items)};
+                case kHackJump: return {"JUMP HACK", kJumpNames[s.jump_hack]};
+                case kHackTime: return {"INFINITE TIME", on_off(s.infinite_time)};
+                case kHackDiamonds: return {"INFINITE DIAMONDS", on_off(s.infinite_diamonds)};
+                case kHackMask: return {"SAME MASK INCREMENTS LIFE", on_off(s.mask_life)};
+                case kHackInvincible: return {"INVINCIBILITY", on_off(s.invincible)};
+                case kHackSpeed: return {"GAME SPEED", std::to_string(s.game_speed) + "%"};
+                default: return {"MIRROR MODE", on_off(s.mirror)};
+            }
         case kTabShaders: {
             if (menu.filter < 0) {
                 if (row == 0) return {"SEE THROUGH THE MENU", yes_no(s.see_through)};
@@ -263,7 +281,6 @@ MenuAction change(Menu& menu, Settings& s, Controls& c, int step, bool accept) {
                 case kGameSlot: s.slot = turned(s.slot, step, kSlots); break;
                 case kGameAutosave: s.autosave = !s.autosave; break;
                 case kGameCoop: s.coop_hard = !s.coop_hard; break;
-                case kGameFlash: s.flash_hits = !s.flash_hits; break;
                 case kGameTitle: return MenuAction::kTitle;
                 default: return MenuAction::kQuit;
             }
@@ -278,6 +295,7 @@ MenuAction change(Menu& menu, Settings& s, Controls& c, int step, bool accept) {
                 case 5: s.smooth = !s.smooth; break;
                 case 6: s.brightness = std::clamp(s.brightness + step, -kMaxTone, kMaxTone); break;
                 case 7: s.contrast = std::clamp(s.contrast + step, -kMaxTone, kMaxTone); break;
+                case 8: s.saturation = std::clamp(s.saturation + step, -kMaxTone, kMaxTone); break;
                 default: s.vsync = !s.vsync; break;
             }
             break;
@@ -288,6 +306,20 @@ MenuAction change(Menu& menu, Settings& s, Controls& c, int step, bool accept) {
                 s.effects = std::clamp(s.effects + step, 0, kMaxVolume);
             else
                 s.mute = !s.mute;
+            break;
+        case kTabHacks:
+            switch (menu.row) {
+                case kHackFlash: s.flash_hits = !s.flash_hits; break;
+                case kHackLives: s.infinite_lives = !s.infinite_lives; break;
+                case kHackItems: s.keep_items = !s.keep_items; break;
+                case kHackJump: s.jump_hack = turned(s.jump_hack, step, static_cast<int>(std::size(kJumpNames))); break;
+                case kHackTime: s.infinite_time = !s.infinite_time; break;
+                case kHackDiamonds: s.infinite_diamonds = !s.infinite_diamonds; break;
+                case kHackMask: s.mask_life = !s.mask_life; break;
+                case kHackInvincible: s.invincible = !s.invincible; break;
+                case kHackSpeed: s.game_speed = 50 + 25 * turned((s.game_speed - 50) / 25, step, 7); break;  // 50 to 200 by 25
+                default: s.mirror = !s.mirror; break;
+            }
             break;
         case kTabControls:
             if (menu.row == kRowRun)
@@ -361,8 +393,7 @@ void show_tab(Menu& menu, int tab) {
 // On the game tab only the slot and the autosave have values; its commands answer to accept alone.
 bool is_command(const Menu& menu) {
     if (menu.tab == kTabControls) return menu.row == kRowDefaults;
-    return menu.tab == kTabGame && menu.row != kGameSlot && menu.row != kGameAutosave && menu.row != kGameCoop &&
-           menu.row != kGameFlash;
+    return menu.tab == kTabGame && menu.row != kGameSlot && menu.row != kGameAutosave && menu.row != kGameCoop;
 }
 
 int row_width(int tab) { return tab == kTabGame ? kGameRowWidth : kRowWidth; }
@@ -671,7 +702,14 @@ MenuColour menu_colour(uint8_t index) {
     return kColours[index < std::size(kColours) ? index : 0];
 }
 
-void adjust_picture(std::vector<uint8_t>& rgba, int brightness, int contrast) {
+void adjust_picture(std::vector<uint8_t>& rgba, int brightness, int contrast, int saturation) {
+    if (saturation != 0)
+        for (size_t i = 0; i + 3 < rgba.size(); i += 4) {
+            const int grey = (77 * rgba[i] + 150 * rgba[i + 1] + 29 * rgba[i + 2]) >> 8;
+            for (size_t c = 0; c < 3; ++c)
+                rgba[i + c] = static_cast<uint8_t>(
+                    std::clamp(grey + (rgba[i + c] - grey) * (kMaxTone + saturation) / kMaxTone, 0, 255));
+        }
     if (brightness == 0 && contrast == 0) return;
     std::array<uint8_t, 256> table{};
     for (int v = 0; v < 256; ++v)
@@ -685,10 +723,11 @@ std::string write_settings(const Settings& s, const Controls& c) {
     std::ostringstream out;
     out << "fullscreen " << s.fullscreen << "\nscale " << s.scale << "\ninteger_scale " << s.integer_scale
         << "\nwide_pixels " << s.wide_pixels << "\nwidescreen " << s.widescreen << "\nsmooth " << s.smooth << "\nvsync " << s.vsync << "\nbrightness_trim " << s.brightness
-        << "\ncontrast_trim " << s.contrast << "\nmusic_volume " << s.music << "\neffects_volume " << s.effects
+        << "\ncontrast_trim " << s.contrast << "\nsaturation_trim " << s.saturation << "\nmusic_volume " << s.music << "\neffects_volume " << s.effects
         << "\nmute " << s.mute << "\nalways_run " << c.fast
         << "\ntwo_pads " << c.two_pads << "\nslot " << s.slot << "\nautosave " << s.autosave
-        << "\nvibration " << s.vibration << "\ncoop_hard " << s.coop_hard << "\nflash_hits " << s.flash_hits << "\ndead_zone " << s.dead_zone << "\nsee_through " << s.see_through
+        << "\nvibration " << s.vibration << "\ncoop_hard " << s.coop_hard << "\nflash_hits " << s.flash_hits << "\ninfinite_lives " << s.infinite_lives << "\ninfinite_time " << s.infinite_time
+        << "\ninfinite_diamonds " << s.infinite_diamonds << "\nmask_life " << s.mask_life << "\nkeep_items " << s.keep_items << "\ninvincible " << s.invincible << "\njump_hack " << s.jump_hack << "\ngame_speed " << s.game_speed << "\nmirror " << s.mirror << "\ndead_zone " << s.dead_zone << "\nsee_through " << s.see_through
         << "\nshaders " << s.shaders.write() << "\n";
     for (size_t i = 0; i < kBinds; ++i)
         out << "key_" << kBindNames[i] << ' ' << s.keys[i] << "\npad_" << kBindNames[i] << ' ' << s.pads[i] << '\n';
@@ -718,6 +757,7 @@ void read_settings(const std::string& text, Settings& s, Controls& c) {
         else if (name == "vsync") s.vsync = v != 0;
         else if (name == "brightness_trim") s.brightness = std::clamp(v, -kMaxTone, kMaxTone);
         else if (name == "contrast_trim") s.contrast = std::clamp(v, -kMaxTone, kMaxTone);
+        else if (name == "saturation_trim") s.saturation = std::clamp(v, -kMaxTone, kMaxTone);
         else if (name == "music_volume") s.music = std::clamp(v, 0, kMaxVolume);
         else if (name == "effects_volume") s.effects = std::clamp(v, 0, kMaxVolume);
         else if (name == "mute") s.mute = v != 0;
@@ -727,6 +767,15 @@ void read_settings(const std::string& text, Settings& s, Controls& c) {
         else if (name == "autosave") s.autosave = v != 0;
         else if (name == "vibration") s.vibration = v != 0;
         else if (name == "coop_hard") s.coop_hard = v != 0;
+        else if (name == "infinite_lives") s.infinite_lives = v != 0;
+        else if (name == "infinite_time") s.infinite_time = v != 0;
+        else if (name == "infinite_diamonds") s.infinite_diamonds = v != 0;
+        else if (name == "mirror") s.mirror = v != 0;
+        else if (name == "keep_items") s.keep_items = v != 0;
+        else if (name == "invincible") s.invincible = v != 0;
+        else if (name == "jump_hack") s.jump_hack = std::clamp(v, 0, 2);
+        else if (name == "game_speed") s.game_speed = std::clamp(v / 25 * 25, 50, 200);
+        else if (name == "mask_life") s.mask_life = v != 0;
         else if (name == "flash_hits") s.flash_hits = v != 0;
         else if (name == "dead_zone") s.dead_zone = std::clamp(v, kMinDeadZone, kMaxDeadZone);
         else if (name == "see_through") s.see_through = v != 0;

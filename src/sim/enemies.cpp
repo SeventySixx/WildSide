@@ -781,7 +781,7 @@ void strike_player(World& w) {
 }
 
 void hurt_player(World& w, const Level& level) {
-    if (w.hurt_timer != 0 || w.change_age < w.change_length) return;
+    if (w.hacks.invincible || w.hurt_timer != 0 || w.change_age < w.change_length) return;
     w.events |= kEventHurt;
     w.was_hit = true;
     if (w.health <= 1) {

@@ -94,6 +94,7 @@ uint64_t world_hash(const World& w) {
     if (w.changes != 0) h.add_u32(w.changes);
     if (w.warp != 0) h.add_u32(w.warp);
     const auto power = [&](const Player& of) {
+        if (of.mask_bonus != 0) h.add_u32(of.mask_bonus);
         if (of.diamond_power.index == 0 && of.health_bonus == 0) return;
         h.add_u32(static_cast<uint32_t>(of.diamond_power.index) | (static_cast<uint32_t>(of.health_bonus) << 8) |
                   (static_cast<uint32_t>(static_cast<uint16_t>(of.diamond_power.timer)) << 16));

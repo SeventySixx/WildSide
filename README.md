@@ -48,9 +48,27 @@ Known differences and limitations are documented in
 
 Already in the source, to be part of the next release:
 
+- **New:** game hacks, in a "Hacks" tab of the menu (see below).
+- **New:** saturation setting (F1, Video), below brightness and contrast.
 - **Fix:** sound effects are heard on both sides (the landing in armour could come out of one ear only).
 - **Fix:** walking up, walking down and sliding down a slope have their own animations, as in the original (convert
   your ROM again to get them).
+
+### Game hacks
+
+Optional changes to how the original plays, for one or two players. All are off by default, except the flash of a hit
+creature, which moves there from the Game tab.
+
+| Hack | What it does |
+|---|---|
+| Enemies flash when hit | Creatures light up for a moment when a blow lands. |
+| Items never vanish | Diamonds and bonuses out of the boxes wait until they are taken. |
+| Same mask increments life | The helmet already worn, taken again, adds a hit point (up to 10) for as long as it is worn. |
+| Mirror mode | Levels and demos are seen left to right, with left and right swapped to match. |
+| Jump hack | A double jump, or a moon jump. |
+| Invincibility | Creatures, traps and hail do no harm; falls, crushing and the advancing wall still kill. |
+| Infinite lives / time / diamonds | They do not run out. |
+| Game speed | From 50 to 200%. Menus and sound keep their pace. |
 
 ## Features
 
@@ -151,7 +169,7 @@ configurable keyboard and gamepad bindings.
 ## WildSide menu
 
 The WildSide menu pauses the game and provides access to settings, save states
-and additional features through five tabs.
+and additional features through six tabs.
 
 ### Game
 
@@ -161,7 +179,6 @@ and additional features through five tabs.
 - Preview saved games with a screenshot, date and time.
 - Enable or disable the automatic save made on reaching a new level (not on starting a game or after a death).
 - Co-op difficulty, for two playing at once.
-- Enemies flash when hit (on by default).
 - Return to the title screen.
 - Quit the game.
 
@@ -175,7 +192,7 @@ opens and prompts the player to select a manual save slot.
 - Display size and aspect ratio.
 - Widescreen (16:9): more of the level on either side. On by default (F1, Video turns it off); with it on, enemies are active over the whole wider view.
 - Image smoothing.
-- Brightness and contrast.
+- Brightness, contrast and saturation.
 
 ### Audio
 
@@ -203,6 +220,24 @@ The two edge-smoothing filters are mutually exclusive and grouped under
 the same position in the rendering order.
 
 All filters are disabled by default.
+
+### Hacks
+
+Changes to how the original behaves, for one or two players.
+
+- Enemies flash when hit (on by default).
+- Items never vanish: diamonds and bonuses out of the boxes wait until they are taken.
+- Same mask increments life: the helmet already worn, picked up again, refills the hit points and adds one, up to 10;
+  the added ones go with another helmet or a death.
+- Mirror mode: the levels are seen left to right, and left and right on the pad go with them. The demos too.
+- Jump hack: a double jump, or a moon jump (twice as high and slower to come down).
+- Invincibility: creatures, traps and hail take nothing; falls, crushing and the advancing wall still kill.
+- Infinite lives.
+- Infinite time.
+- Infinite diamonds (the counter stays full, so the diamond power is always its stronger form).
+- Game speed: from 50 to 200%, in steps of 25. Menus and sound keep their pace.
+
+All but the first are off by default.
 
 ### Menu navigation
 

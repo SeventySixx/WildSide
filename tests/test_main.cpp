@@ -337,6 +337,94 @@ void test_slope_animation() {
     CHECK(w.action == static_cast<uint8_t>(ws::Action::kIdle));
 }
 
+// The hacks: lives, time and diamonds that do not run out, and a hit point for the helmet taken again.
+void test_hacks() {
+    ws::Level level = make_level({"........", "........", "########"}, 24, 32);
+    ws::World w;
+    ws::level_world_init(w, level);
+    w.hacks = {.lives = true, .time = true, .diamonds = true, .mask = true};
+    const uint32_t time = w.time_left;
+    run(w, level, 0, 5);
+    CHECK(w.time_left == time && w.diamonds == 99);
+    w.lives = 1;
+    ws::level_player_died(w);
+    CHECK(w.lives == 1 && !w.game_over && !ws::last_life(w));
+    ws::set_helmet(w, level, 2);
+    const int first = w.health;
+    w.health = 1;
+    ws::set_helmet(w, level, 2);
+    CHECK(w.health == first + 1);
+    for (int i = 0; i < 20; ++i) ws::set_helmet(w, level, 2);
+    CHECK(w.health == ws::kHackHealthCap && w.mask_bonus != 0);
+    // for as long as it is worn: kept into the next level and a saved game, gone with another helmet or a death
+    ws::level_world_init(w, level);
+    CHECK(w.health == ws::kHackHealthCap && ws::max_health(w, level) == ws::kHackHealthCap);
+    w.helmets_found = 0;
+    const std::vector<uint8_t> file = ws::write_save({.seat = {0, ws::take_snapshot(w, level)}});
+    ws::SaveGame read;
+    CHECK(ws::read_save(file.data(), file.size(), read) && read.seat.state.world.mask_bonus == w.mask_bonus);
+    ws::set_helmet(w, level, 3);
+    CHECK(w.mask_bonus == 0 && w.health == ws::max_health(3, level));
+    ws::set_helmet(w, level, 3);
+    ws::level_player_died(w);
+    CHECK(w.mask_bonus == 0);
+    w.hacks = {};
+    run(w, level, 0, 1);
+    CHECK(w.time_left == time - 1);
+}
+
+// Invincibility, the two jumps and the items that stay.
+void test_more_hacks() {
+    const std::vector<std::string> rows = {"........", "........", "........", "........", "........", "........",
+                                           "........", "........", "........", "########"};
+    // how high a jump takes, with a second press on the way down when asked
+    const auto highest = [&](uint8_t jump, bool again) {
+        ws::Level level = make_level(rows, 24, 144);
+        ws::World w;
+        ws::level_world_init(w, level);
+        run(w, level, 0, 2);
+        w.hacks.jump = jump;
+        int top = w.y.to_int();
+        for (int i = 0; i < 200; ++i) {
+            const bool press = i < 20 || (again && i > 22 && i < 45);
+            run(w, level, press ? ws::kBtnJump : 0, 1);
+            top = std::min(top, w.y.to_int());
+        }
+        CHECK(w.on_ground);
+        return 144 - top;
+    };
+    const int plain = highest(ws::World::Hacks::kPlain, false);
+    CHECK(plain > 16 && highest(ws::World::Hacks::kPlain, true) == plain);
+    CHECK(highest(ws::World::Hacks::kDouble, true) > plain + 16);
+    CHECK(highest(ws::World::Hacks::kMoon, false) > plain * 3 / 2);
+    ws::Level level = make_level(rows, 24, 144);
+    ws::World w;
+    ws::level_world_init(w, level);
+    w.hacks.invincible = true;
+    const int health = w.health;
+    ws::hurt_player_from_terrain(w, level);
+    CHECK(w.health == health && !w.dead);
+    w.hacks.items = true;
+    ws::Item diamond;
+    diamond.x = ws::Fixed::from_int(100);
+    diamond.y = ws::Fixed::from_int(144);
+    w.items.push_back(diamond);
+    run(w, level, 0, 2000);
+    CHECK(w.items.size() == 1 && !ws::item_blinks(w.items[0]));
+    w.hacks.items = false;
+    run(w, level, 0, 2000);
+    CHECK(w.items.empty());
+}
+
+// The mirrored picture: every row end to end.
+void test_mirror() {
+    ws::Framebuffer fb(4, 2);
+    fb.set_pixel(0, 0, 1);
+    fb.set_pixel(1, 1, 2);
+    fb.mirror();
+    CHECK((fb.pixels() == std::vector<uint8_t>{0, 0, 0, 1, 0, 0, 2, 0}));
+}
+
 void test_level_play() {
     const std::vector<std::string> rows = {
         "................",
@@ -1122,7 +1210,7 @@ void test_menu() {
     CHECK(menu.tab == ws::kTabGame && menu.row == 0);
     ws::menu_key(menu, s, c, ws::MenuKey::kUp);
     ws::menu_key(menu, s, c, ws::MenuKey::kUp);
-    CHECK(menu.row == 8 && ws::menu_key(menu, s, c, ws::MenuKey::kAccept) == ws::MenuAction::kQuit);
+    CHECK(menu.row == 7 && ws::menu_key(menu, s, c, ws::MenuKey::kAccept) == ws::MenuAction::kQuit);
     ws::menu_key(menu, s, c, ws::MenuKey::kNextTab);  // the cursor goes back to the tabs
     CHECK(menu.row == ws::kRowTabs);
     ws::menu_key(menu, s, c, ws::MenuKey::kDown);
@@ -1138,7 +1226,28 @@ void test_menu() {
     CHECK(s.scale == ws::kMaxScale);
     ws::menu_key(menu, s, c, ws::MenuKey::kPreviousTab);
     ws::menu_key(menu, s, c, ws::MenuKey::kPreviousTab);
-    CHECK(menu.tab == ws::kTabShaders);  // the last tab: round the end
+    CHECK(menu.tab == ws::kTabHacks && ws::menu_rows(menu) == 10);
+    menu.row = 4;  // the jump hack goes round three, the speed round 50, 75 and 100
+    ws::menu_key(menu, s, c, ws::MenuKey::kRight);
+    ws::menu_key(menu, s, c, ws::MenuKey::kRight);
+    CHECK(s.jump_hack == 2);
+    ws::menu_key(menu, s, c, ws::MenuKey::kRight);
+    CHECK(s.jump_hack == 0);
+    menu.row = 9;
+    ws::menu_key(menu, s, c, ws::MenuKey::kLeft);
+    CHECK(s.game_speed == 75);
+    for (int i = 0; i < 5; ++i) ws::menu_key(menu, s, c, ws::MenuKey::kRight);
+    CHECK(s.game_speed == 200);
+    ws::menu_key(menu, s, c, ws::MenuKey::kRight);  // round to the slowest
+    CHECK(s.game_speed == 50);
+    for (int i = 0; i < 2; ++i) ws::menu_key(menu, s, c, ws::MenuKey::kRight);
+    CHECK(s.game_speed == 100);  // the last tab: round the end
+    menu.row = 0;
+    CHECK(s.flash_hits);
+    ws::menu_key(menu, s, c, ws::MenuKey::kAccept);
+    CHECK(!s.flash_hits);
+    ws::menu_key(menu, s, c, ws::MenuKey::kRight);
+    CHECK(s.flash_hits && menu.tab == ws::kTabHacks);
     ws::menu_key(menu, s, c, ws::MenuKey::kNextTab);
     CHECK(menu.tab == ws::kTabGame);
 
@@ -1150,6 +1259,12 @@ void test_menu() {
     CHECK((tone == std::vector<uint8_t>{0, 128, 255, 7}));
     ws::adjust_picture(tone, -10, -20);  // half the contrast, 30 levels darker; alpha is left alone
     CHECK((tone == std::vector<uint8_t>{34, 98, 161, 7}));
+    std::vector<uint8_t> colour = {200, 100, 50, 7};
+    ws::adjust_picture(colour, 0, 0, -ws::kMaxTone);  // black and white
+    CHECK((colour == std::vector<uint8_t>{124, 124, 124, 7}));
+    colour = {200, 100, 50, 7};
+    ws::adjust_picture(colour, 0, 0, ws::kMaxTone);  // twice the colour, within what there is
+    CHECK((colour == std::vector<uint8_t>{255, 76, 0, 7}));
     ws::Framebuffer fb(ws::kMenuWidth, ws::kMenuHeight);
     ws::Framebuffer small(ws::kMenuSmallWidth, ws::kMenuSmallHeight);
     ws::render_menu(fb, small, menu, s, c, ws::MenuView{});
@@ -4759,6 +4874,9 @@ int main() {
     test_traps();
     test_block_behind_slope();
     test_slope_animation();
+    test_hacks();
+    test_more_hacks();
+    test_mirror();
     test_level_play();
     test_sprites();
     test_timed_blocks();
