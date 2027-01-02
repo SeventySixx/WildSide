@@ -48,27 +48,11 @@ Known differences and limitations are documented in
 
 Already in the source, to be part of the next release:
 
-- **New:** game hacks, in a "Hacks" tab of the menu (see below).
+- **New:** game hacks, in a "Hacks" tab of the menu.
 - **New:** saturation setting (F1, Video), below brightness and contrast.
 - **Fix:** sound effects are heard on both sides (the landing in armour could come out of one ear only).
 - **Fix:** walking up, walking down and sliding down a slope have their own animations, as in the original (convert
   your ROM again to get them).
-
-### Game hacks
-
-Optional changes to how the original plays, for one or two players. All are off by default, except the flash of a hit
-creature, which moves there from the Game tab.
-
-| Hack | What it does |
-|---|---|
-| Enemies flash when hit | Creatures light up for a moment when a blow lands. |
-| Items never vanish | Diamonds and bonuses out of the boxes wait until they are taken. |
-| Same mask increments life | The helmet already worn, taken again, adds a hit point (up to 10) for as long as it is worn. |
-| Mirror mode | Levels and demos are seen left to right, with left and right swapped to match. |
-| Jump hack | A double jump, or a moon jump. |
-| Invincibility | Creatures, traps and hail do no harm; falls, crushing and the advancing wall still kill. |
-| Infinite lives / time / diamonds | They do not run out. |
-| Game speed | From 50 to 200%. Menus and sound keep their pace. |
 
 ## Features
 
