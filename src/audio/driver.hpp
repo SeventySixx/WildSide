@@ -31,6 +31,8 @@ public:
     void render(int16_t* out, size_t frames);
 
     Chips& chips() { return chips_; }
+    // Everything it plays is heard on both sides alike, whatever side its instrument asks for.
+    void centre() { centred_ = true; }
 
 private:
     static constexpr size_t kChannels = 16;
@@ -94,6 +96,7 @@ private:
 
     const SoundBank& bank_;
     Chips chips_;
+    bool centred_ = false;
     std::array<Channel, kChannels> channels_{};
     std::array<Voice, 10> voices_{};
     std::array<Square, 4> squares_{};

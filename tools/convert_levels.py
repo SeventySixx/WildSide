@@ -153,6 +153,7 @@ def player_sprites(rom, helmet=0):
     if not helmet:
         actions.append([0x54])  # struck down (0xB806)
         actions.append(animation(rom, 0x8BB4))  # hauling onto a ledge (0xAC16)
+    actions += slope_actions(rom, helmet, idle)  # the last two of every player file
     ptrs, _, _, _ = load_streamed_frames(rom)
     pal = set_palette(rom, ptrs, idle[0])
     for a in actions:
@@ -160,6 +161,18 @@ def player_sprites(rom, helmet=0):
             if set_palette(rom, ptrs, fid) != pal:
                 raise ValueError(f"helmet {helmet}: frame {fid:#x} has another palette than its idle frame")
     return sprite_file(rom, actions)
+
+
+def slope_actions(rom, helmet, idle):
+    """Walking up a slope and coming down it (0xA13A): per helmet six frames at the address in the table at 0xA190, and
+    six more after them. Helmets 3, 4 and 8 get no footing there and only ever come down (their first six are another
+    helmet's); the board and the tank do not walk on slopes."""
+    if helmet in (1, 5):
+        return [idle, idle]
+    at = u32(rom, 0xA190 + 4 * helmet)
+    down = [u16(rom, at + 12 + 2 * i) for i in range(6)]
+    up = down if helmet in (3, 4, 8) else [u16(rom, at + 2 * i) for i in range(6)]
+    return [up, down]
 
 
 def player_palette(rom, ptrs, frame_id):

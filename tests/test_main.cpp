@@ -315,6 +315,28 @@ void test_block_behind_slope() {
     CHECK(w.on_ground);
 }
 
+// On a slope the player has the climbing or the coming-down animation, and the flat one again after it.
+void test_slope_animation() {
+    ws::Level level = make_level({"........", "........", "....##..", ".../##..", "../###..", "./####..", "########"}, 12, 96);
+    level.has_slopes = true;
+    for (auto& group : level.slopes.limits) group = {1 << 15, 3 << 15, 1 << 12, 1 << 12, -(1 << 15)};
+    for (auto& group : level.slopes.pace)
+        for (auto& pace : group) pace = {1 << 15, 1 << 12, 3 << 15, 1 << 12};
+    ws::World w;
+    ws::level_world_init(w, level);
+    run(w, level, 0, 2);
+    CHECK(w.action == static_cast<uint8_t>(ws::Action::kIdle));
+    for (int i = 0; i < 200 && w.y.to_int() > 68; ++i) run(w, level, ws::kBtnRight, 1);
+    CHECK(w.on_ground && w.action == static_cast<uint8_t>(ws::Action::kSlopeUp) && !w.facing_left);
+    const uint16_t phase = w.anim_phase;
+    run(w, level, ws::kBtnRight, 1);
+    CHECK(w.anim_phase == (phase + 0x40) % 1536);
+    run(w, level, 0, 40);  // let go: he slides back, looking down the slope
+    CHECK(w.action == static_cast<uint8_t>(ws::Action::kSlopeDown) && w.facing_left && w.vx.raw < 0);
+    run(w, level, 0, 200);
+    CHECK(w.action == static_cast<uint8_t>(ws::Action::kIdle));
+}
+
 void test_level_play() {
     const std::vector<std::string> rows = {
         "................",
@@ -1605,6 +1627,40 @@ void test_sound_driver() {
     loudest();
     loudest();
     CHECK(loudest() == 0 && !driver.playing(0));
+}
+
+// An effect is heard on both sides, whatever side its instrument asks for; a tune keeps its place.
+void test_sound_centred() {
+    ws::SoundBank bank;
+    // an FM instrument all on the left, then as an effect (sequence 11) and as a tune (sequence 0)
+    bank.patches = {2, 0, 0, 0, 0, 0x07, 0x80};
+    for (int op = 0; op < 4; ++op)
+        for (const int r : {1, 0, 31, 0, 0, 15}) bank.patches.push_back(static_cast<uint8_t>(r));
+    bank.patches.resize(2 + 39, 0);
+    bank.patches[2 + 37] = 0x0F;
+    bank.sequences.assign(24, 0);
+    for (size_t i = 0; i < 12; ++i) bank.sequences[2 * i] = 24;
+    for (const uint8_t b : {1, 27, 0, 0x61, 0, 0x98, 0xD8, 69, 0x60}) bank.sequences.push_back(b);
+    bank.fm_pitch.fill(644);
+    const auto sides = [&](uint8_t sequence) {
+        ws::SoundMix mix(bank);
+        mix.start(sequence);
+        std::vector<int16_t> out(ws::Chips::kRate / 8 * 2);
+        mix.render(out.data(), out.size() / 2);
+        std::array<int, 2> swing{};
+        for (size_t side = 0; side < 2; ++side) {
+            int low = out[side], high = out[side];
+            for (size_t i = side; i < out.size(); i += 2) {
+                low = std::min<int>(low, out[i]);
+                high = std::max<int>(high, out[i]);
+            }
+            swing[side] = high - low;
+        }
+        return swing;
+    };
+    const auto effect = sides(11), tune = sides(0);
+    CHECK(effect[0] > 500 && effect[1] == effect[0]);
+    CHECK(tune[0] > 500 && tune[1] < tune[0] / 4);
 }
 
 // Music and effects apart: each has its volume, and an effect takes nothing from the tune.
@@ -4702,6 +4758,7 @@ int main() {
     test_level_format();
     test_traps();
     test_block_behind_slope();
+    test_slope_animation();
     test_level_play();
     test_sprites();
     test_timed_blocks();
@@ -4718,6 +4775,7 @@ int main() {
     test_sound_chips();
     test_sound_driver();
     test_sound_mix();
+    test_sound_centred();
     test_status_bar();
     test_scenery();
     test_cards();

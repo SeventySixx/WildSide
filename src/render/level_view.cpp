@@ -1169,6 +1169,14 @@ Palette level_palette(const Level& level, const SpriteSet* sprites, const EnemyA
     return pal;
 }
 
+// The frames of the player's movement: on a slope the last two lists of the file, where it has them.
+const std::vector<uint16_t>& movement_cycle(const SpriteSet& sprites, const World& world) {
+    const size_t n = sprites.actions.size();
+    if (world.action < kActions) return sprites.actions[world.action];
+    if (n != size_t{kPlayerActions} && n != size_t{kHelmetActions}) return sprites.actions[static_cast<size_t>(Action::kWalk)];
+    return sprites.actions[n - kSlopeActions + (world.action - static_cast<size_t>(Action::kSlopeUp)) % kSlopeActions];
+}
+
 // Helmets 1 and 5 are two sprites: the board's rider and the flame behind it, the tank and its gunner.
 void draw_mounted(Framebuffer& fb, const Level& level, const World& world, const SpriteSet& sprites, int px, int py) {
     const auto list = [&](PowerAction a) -> const auto& {
@@ -1181,7 +1189,7 @@ void draw_mounted(Framebuffer& fb, const Level& level, const World& world, const
         else
             draw_sprite(fb, sprites.frames[static_cast<size_t>(frame)], px, py, world.facing_left, kSpriteBase);
     };
-    const auto& cycle = sprites.actions[world.action % kActions];
+    const auto& cycle = movement_cycle(sprites, world);
     if (world.helmet == 1) {
         if (world.flipping != 0) {  // no flame while it turns over
             const auto& turn = list(PowerAction::kSpin);
@@ -1283,11 +1291,11 @@ void draw_player(Framebuffer& fb, const Level& level, const World& world, const 
         draw_sprite(fb, sprites->frames[rush[(world.anim_phase >> 8) % rush.size()]], px, py, world.facing_left, kSpriteBase);
     } else if (sprites != nullptr && world.flipped) {
         // Upside down: the frame turned half a turn around the head.
-        const auto& cycle = sprites->actions[world.action % kActions];
+        const auto& cycle = movement_cycle(*sprites, world);
         draw_turned(fb, sprites->frames[cycle[(world.anim_phase >> 8) % cycle.size()]], px,
                     py + 1 - standing_height(level.physics, world.helmet), !world.facing_left, 2, kSpriteBase);
     } else if (sprites != nullptr) {
-        const auto& cycle = sprites->actions[world.action % kActions];
+        const auto& cycle = movement_cycle(*sprites, world);
         draw_sprite(fb, sprites->frames[cycle[(world.anim_phase >> 8) % cycle.size()]], px, py, world.facing_left,
                     kSpriteBase);
     } else {

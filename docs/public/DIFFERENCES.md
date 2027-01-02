@@ -18,6 +18,9 @@ nor are the brightness and contrast settings, the screen filters, the rewind, sa
 
 Creatures light up when a blow lands (an option, on by default): in the original only a few show it, by their own pictures.
 
+Sound effects are centred: in the original a few lean to one side, and a sample keeps the side of the instrument that had
+its channel before.
+
 Two players at once in one level is not in the original: the shared camera, three shared lives spent only when both are down, the line of text then shown, the tougher bosses, the co-op difficulty setting (on hard, every creature takes a blow more and one in four moves a pace faster), the bubble that brings a player back, the
 pair of helmets from a box, the second player's colours, the separate save slots and the screen that chooses the controls (put together from the
 story's art) are all the port's.

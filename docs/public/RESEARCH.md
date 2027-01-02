@@ -487,6 +487,17 @@ VERIFIED by reading the code and looking at the extracted frames; timing not com
   helmet 7 only (the test at `0x94F8`), not to the helmet-less kid.
 - Streamed sprite mirrored (`0x132A`): right edge = X + x_off (read from the code).
 
+## Player animation on slopes (2027-01-02)
+
+VERIFIED (disassembly of 0x9D22..0xA18C; level `2c` in the emulator, up, sliding back and down).
+
+- Walking on a slope is a movement state of its own. Its frames come from the table at `0xA190` (one pointer per helmet): six
+  words to go up, six more to come down. The phase advances by `0x40` a frame whatever the speed (`0x50` uphill with run).
+- The player faces the way held on the pad (up = uphill, down = downhill), else the way they move: with nothing held they
+  slide, looking downhill. Helmets 3, 4 and 8 always look downhill (their "up" words are another helmet's).
+- The charging run of helmet 7 does not show there. That its counter survives to the next flat ground is read from the
+  code only (UNVERIFIED in play).
+
 ## Block reactions and level order
 
 VERIFIED by reading the code, not compared with the running original.

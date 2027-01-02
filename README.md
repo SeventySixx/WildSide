@@ -2,6 +2,14 @@
   <img src="images/logo.png" alt="WildSide" width="640">
 </p>
 
+<p align="center">
+  <a href="https://recomplauncher.com/game/wildside"><picture><source media="(prefers-color-scheme: dark)" srcset="https://recomplauncher.com/assets/press/launcher/badge-light.svg"><img alt="Get it on RecompLauncher" src="https://recomplauncher.com/assets/press/launcher/badge-dark.svg" height="42"></picture></a>
+<a href="https://quiverlauncher.com/apps/kid-chameleon-wildside">
+  <img src="https://quiverlauncher.com/badges/available-on-quiver-compact.png" alt="Available on Quiver Launcher" height="42" />
+</a>
+
+</p>
+
 # WildSide
 
 WildSide is a native, cross-platform 2D platform engine inspired by the technical
@@ -35,6 +43,14 @@ remain simplified or unimplemented.
 
 Known differences and limitations are documented in
 [DIFFERENCES.md](docs/public/DIFFERENCES.md).
+
+## Coming soon
+
+Already in the source, to be part of the next release:
+
+- **Fix:** sound effects are heard on both sides (the landing in armour could come out of one ear only).
+- **Fix:** walking up, walking down and sliding down a slope have their own animations, as in the original (convert
+  your ROM again to get them).
 
 ## Features
 

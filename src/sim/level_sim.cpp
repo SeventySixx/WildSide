@@ -1850,8 +1850,33 @@ void move_parts(World& w, const Level& level, Input in) {
     }
 }
 
+// On a slope the legs have two animations of their own, at one pace whatever the speed (0xA13A): going uphill, a
+// quicker one with run held, and coming down, which is also how one slides. One never stands there.
+void animate_slope(World& w, Input in, int up) {
+    const int dir = static_cast<int>(in.pressed(kBtnRight)) - static_cast<int>(in.pressed(kBtnLeft));
+    const int way = static_cast<int>(in.pressed(kBtnUp)) - static_cast<int>(in.pressed(kBtnDown));
+    if (w.helmet == 3 || w.helmet == 4 || w.helmet == 8)
+        w.facing_left = up > 0;  // no footing: they look downhill
+    else if (dir != 0)
+        w.facing_left = dir < 0;
+    else if (way != 0)
+        w.facing_left = way * up < 0;
+    else if (w.vx.raw != 0)
+        w.facing_left = w.vx.raw < 0;
+    const bool uphill_now = (w.facing_left ? -1 : 1) == up;
+    w.action = static_cast<uint8_t>(uphill_now ? Action::kSlopeUp : Action::kSlopeDown);
+    w.anim_phase = static_cast<uint16_t>((w.anim_phase + (uphill_now && in.pressed(kBtnAction) ? 0x50 : 0x40)) % 1536);
+    // the charging run does not show there, nor strike; what was built up is there again on the flat
+    w.charge = static_cast<uint8_t>(std::min<int>(w.charge, kCharged - 16));
+}
+
 // Chooses the animation from the movement state. The cycle advances with the distance covered.
-void animate(World& w, Input in) {
+void animate(World& w, Input in, const Level& level) {
+    if (level.has_slopes && w.on_ground && !w.flipped && !w.crouching && w.helmet != 1 && w.helmet != 5)
+        if (const int up = uphill(w, level); up != 0) {
+            animate_slope(w, in, up);
+            return;
+        }
     if (in.pressed(kBtnRight) && !in.pressed(kBtnLeft)) w.facing_left = false;
     if (in.pressed(kBtnLeft) && !in.pressed(kBtnRight)) w.facing_left = true;
     const int speed = w.vx.raw < 0 ? -w.vx.raw : w.vx.raw;
@@ -2724,7 +2749,7 @@ static void step_frame(World& w, Input first, Input second, Level& level) {
         w.cues.push_back(0x51);
     }
     each([&](Input& in, Turn&, bool) {
-        if (!w.climbing) animate(w, in);
+        if (!w.climbing) animate(w, in, level);
         move_parts(w, level, in);
     });
     // Each feels what they did and took, and both what the level does; what hurts outside their own parts of the frame

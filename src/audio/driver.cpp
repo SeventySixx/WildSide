@@ -364,7 +364,7 @@ void SoundDriver::fm_note(size_t c, uint8_t note) {
     if (channel == 2) chips_.write_fm(0, 0x27, p[2] & 0x40);
     chips_.write_fm(0, 0x22, p[1]);
     chips_.write_fm(port, static_cast<uint8_t>(0xB0 + n), p[3]);
-    chips_.write_fm(port, static_cast<uint8_t>(0xB4 + n), p[4]);
+    chips_.write_fm(port, static_cast<uint8_t>(0xB4 + n), static_cast<uint8_t>(centred_ ? p[4] | 0xC0 : p[4]));
     for (size_t op = 0; op < 4; ++op) {
         const uint8_t at = static_cast<uint8_t>(n + 4 * op);
         for (size_t r = 0; r < 6; ++r)
@@ -447,6 +447,8 @@ void SoundDriver::sample_note(size_t c, uint8_t note) {
     dac_.loop_length = std::min<uint32_t>(word(bank_.samples, record + 8), length);
     dac_.period = std::max<uint8_t>(rate & 15, 1);
     dac_.wait = 0;
+    // a sample takes the side of whatever instrument had channel 6 before it
+    if (centred_) chips_.write_fm(1, 0xB6, 0xC0);
     chips_.write_fm(0, 0x2B, 0x80);
 }
 
@@ -519,6 +521,9 @@ void SoundDriver::apply_bends() {
 }
 
 SoundMix::SoundMix(const SoundBank& bank) : music_(bank), player_(bank), second_(bank), world_(bank), pace_(music_.pace()) {
+    // The effects are heard on both sides: the tune alone keeps its own places. With chips of their own, what one
+    // effect left on a channel stayed there, and the samples that came after it (a landing in armour) were on one side.
+    for (SoundDriver* d : {&player_, &second_, &world_}) d->centre();
     Chips silent;
     int16_t sample[2];
     silent.write_fm(0, 0x27, 0);

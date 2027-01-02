@@ -490,6 +490,21 @@ bool read_sprites(const std::string& level_path, const std::string& name, Sprite
     return ok;
 }
 
+// A player's file; one converted by an earlier version has no slope animations and walks there as on the flat.
+bool read_player(const std::string& level_path, const std::string& name, SpriteSet& sprites, int actions) {
+    const std::string path = folder_of(level_path) + name;
+    size_t size = 0;
+    void* bytes = SDL_LoadFile(path.c_str(), &size);
+    if (!bytes) return false;
+    std::string error;
+    const auto* data = static_cast<const uint8_t*>(bytes);
+    const bool ok = load_sprites(data, size, sprites, error, actions) ||
+                    load_sprites(data, size, sprites, error, actions - kSlopeActions);
+    SDL_free(bytes);
+    if (!ok) std::fprintf(stderr, "Ignoring %s: %s\n", path.c_str(), error.c_str());
+    return ok;
+}
+
 // The graphics of the level's enemy kinds; `sets` owns them.
 EnemyArt read_enemy_art(const std::string& level_path, const Level& level, std::vector<SpriteSet>& sets) {
     sets.assign(level.enemy_kinds.size(), SpriteSet{});
@@ -655,13 +670,13 @@ int run_app(const AppOptions& given) {
                                                            : nullptr;
     };
     if (playing_level) {
-        have_player[0] = read_sprites(opts.level_path, "player.wss", player_sets[0], kActions + 3);  // helmet change, death, hauling
+        have_player[0] = read_player(opts.level_path, "player.wss", player_sets[0], kPlayerActions);
         if (have_player[0]) partner_kid = partner_outfit(player_sets[0]);
         for (int h = 1; h < 10; ++h) {
             char name[32];
             std::snprintf(name, sizeof name, "player_%d.wss", h);
             have_player[static_cast<size_t>(h)] =
-                read_sprites(opts.level_path, name, player_sets[static_cast<size_t>(h)], kActions + kPowerActions + 1);
+                read_player(opts.level_path, name, player_sets[static_cast<size_t>(h)], kHelmetActions);
         }
         if (have_player[6]) partner_steel = partner_knight(player_sets[6]);
         if (have_player[9]) partner_tiny = partner_small(player_sets[9]);
