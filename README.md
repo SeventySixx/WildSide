@@ -153,7 +153,7 @@ configurable keyboard and gamepad bindings.
 ## WildSide menu
 
 The WildSide menu pauses the game and provides access to settings, save states
-and additional features through six tabs.
+and additional features through five tabs.
 
 ### Game
 
@@ -163,6 +163,7 @@ and additional features through six tabs.
 - Preview saved games with a screenshot, date and time.
 - Enable or disable the automatic save made on reaching a new level (not on starting a game or after a death).
 - Co-op difficulty, for two playing at once.
+- Enemies flash when hit (on by default).
 - Return to the title screen.
 - Quit the game.
 
@@ -204,24 +205,6 @@ The two edge-smoothing filters are mutually exclusive and grouped under
 the same position in the rendering order.
 
 All filters are disabled by default.
-
-### Hacks
-
-Changes to how the original behaves, for one or two players.
-
-- Enemies flash when hit (on by default).
-- Items never vanish: diamonds and bonuses out of the boxes wait until they are taken.
-- Same mask increments life: the helmet already worn, picked up again, refills the hit points and adds one, up to 10;
-  the added ones go with another helmet or a death.
-- Mirror mode: the levels are seen left to right, and left and right on the pad go with them. The demos too.
-- Jump hack: a double jump, or a moon jump (twice as high and slower to come down).
-- Invincibility: creatures, traps and hail take nothing; falls, crushing and the advancing wall still kill.
-- Infinite lives.
-- Infinite time.
-- Infinite diamonds (the counter stays full, so the diamond power is always its stronger form).
-- Game speed: from 50 to 200%, in steps of 25. Menus and sound keep their pace.
-
-All but the first are off by default.
 
 ### Menu navigation
 
